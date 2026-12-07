@@ -17,6 +17,7 @@ media-reports/
 binder-reports/
 runtime-input/
 unwind-input/
+platform-policy-reports/
 .rom-cache/
 *.img
 *.zip

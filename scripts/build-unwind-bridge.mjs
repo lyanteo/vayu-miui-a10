@@ -30,8 +30,30 @@ for (const [abi, target, directory, qemu, linker] of [
   fs.mkdirSync(output, { recursive: true });
   const cxx = path.join(runtimeRoot, 'vndk30', directory, 'libc++.so');
   const needed = readElf(cxx).versionedImports.filter(item => item.version === 'LIBC_R').map(item => item.name);
-  const archive = execFileSync(compiler, ['-target', `${target}29`, '--print-file-name=libunwind.a'], { encoding: 'utf8' }).trim();
+  let archive = execFileSync(compiler, ['-target', `${target}29`, '--print-file-name=libunwind.a'], { encoding: 'utf8' }).trim();
   if (!path.isAbsolute(archive) || !fs.existsSync(archive)) throw new Error('Android NDK libunwind archive not found');
+  let archiveSource = `Android NDK ${path.relative(ndk, archive)}`;
+  let downloadedArchive = false;
+  if (abi === 'ELF32-machine40') {
+    const base = 'https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9/+/refs/tags/android-11.0.0_r48/';
+    const inputs = [
+      ['lib/gcc/arm-linux-androideabi/4.9.x/armv7-a/libgcc.a', '35d6f3a4292de305d02709e96b622cf901a5b06a', 'source-libgcc.a'],
+      ['COPYING3', '94a9ed024d3859793618152ea559a168bbcbb5e2', 'COPYING3.txt'],
+      ['COPYING.RUNTIME', 'e1b3c69c179dfaff5744ea4bf853e6b0d90c9ef9', 'COPYING.RUNTIME.txt'],
+    ];
+    const downloads = await Promise.allSettled(inputs.map(async ([member, expected, name]) => {
+      const response = await fetch(`${base}${member}?format=TEXT`, { signal: AbortSignal.timeout(60000) });
+      if (!response.ok) throw new Error(`GNU unwind source HTTP ${response.status}`);
+      const data = Buffer.from(await response.text(), 'base64');
+      const blob = createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
+      if (blob !== expected) throw new Error(`GNU unwind source Git blob differs: ${member}`);
+      fs.writeFileSync(path.join(output, name), data);
+    }));
+    for (const result of downloads) if (result.status === 'rejected') throw result.reason;
+    archive = path.join(output, 'source-libgcc.a');
+    archiveSource = `${base}${inputs[0][0]} (Git blob ${inputs[0][1]})`;
+    downloadedArchive = true;
+  }
   const ar = path.join(path.dirname(compiler), 'llvm-ar');
   const objects = path.join(output, 'objects');
   fs.mkdirSync(objects);
@@ -91,7 +113,7 @@ for (const [abi, target, directory, qemu, linker] of [
   const log = `${run.stdout ?? ''}${run.stderr ?? ''}`;
   fs.writeFileSync(path.join(output, 'emulation.txt'), log);
   fs.writeFileSync(path.join(output, 'elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--version-info', shim]));
-  const result = { abi, target: `${target}29`, archive: path.relative(ndk, archive),
+  const result = { abi, target: `${target}29`, archiveSource,
     archiveSha256: createHash('sha256').update(fs.readFileSync(archive)).digest('hex'), promoted,
     library: `${directory}/libvayu_unwind_compat.so`,
     librarySha256: createHash('sha256').update(fs.readFileSync(shim)).digest('hex'), exports: metadata.versionedExports,
@@ -101,6 +123,7 @@ for (const [abi, target, directory, qemu, linker] of [
   results.push(result);
   fs.rmSync(objects, { recursive: true, force: true });
   fs.unlinkSync(exportedArchive);
+  if (downloadedArchive) fs.unlinkSync(archive);
   console.log(`${abi}: control ${result.controlPassed ? 'passed' : 'failed'}, emulation ${result.emulationPassed ? 'passed' : 'failed'}\n${controlLog}${log}`);
 }
 const passed = results.every(item => item.emulationPassed);
