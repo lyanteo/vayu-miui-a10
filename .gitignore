@@ -5,6 +5,7 @@ provider-reports/
 provider-input/
 compatibility-reports/
 layout-reports/
+policy-reports/
 .rom-cache/
 *.img
 *.zip
