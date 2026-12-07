@@ -1,0 +1,29 @@
+diff --git a/src/Unwind-EHABI.cpp b/src/Unwind-EHABI.cpp
+--- a/src/Unwind-EHABI.cpp
++++ b/src/Unwind-EHABI.cpp
+@@ -179,7 +179,24 @@ static _Unwind_Reason_Code unwindOneFrame(_Unwind_State state,
+   if (result != _URC_CONTINUE_UNWIND)
+     return result;
+ 
+-  if (unw_step(reinterpret_cast<unw_cursor_t*>(context)) != UNW_STEP_SUCCESS)
++  unw_cursor_t *cursor = reinterpret_cast<unw_cursor_t*>(context);
++  unw_word_t previousSP = 0;
++  unw_word_t nextSP = 0;
++  if (unw_get_reg(cursor, UNW_REG_SP, &previousSP) != UNW_ESUCCESS)
+     return _URC_FAILURE;
++  const int step = unw_step(cursor);
++  if (step == UNW_STEP_SUCCESS)
++    return _URC_CONTINUE_UNWIND;
++
++  // The Android libc++ __cxa_end_cleanup trampoline has cantunwind metadata.
++  // step() can restore the caller's registers, then report END because that
++  // trampoline has no unwind information. During resume, unwind_phase2 must
++  // first replace that temporary PC with the saved landing-pad PC (EHABI
++  // 7.4.6). Permit only END after a real upward stack step; failed or unchanged
++  // cursors still fail, and ordinary search/cleanup steps retain their checks.
++  if (state != _US_UNWIND_FRAME_RESUME || step != UNW_STEP_END ||
++      unw_get_reg(cursor, UNW_REG_SP, &nextSP) != UNW_ESUCCESS ||
++      nextSP <= previousSP)
++    return _URC_FAILURE;
+   return _URC_CONTINUE_UNWIND;
+ }

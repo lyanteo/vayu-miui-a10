@@ -35,6 +35,7 @@ for (const [abi, target, directory, qemu, linker] of [
   let archiveSource = `Android NDK ${path.relative(ndk, archive)}`;
   let downloadedArchive = false;
   let androidSource;
+  let sourcePatch;
   if (abi === 'ELF32-machine40') {
     // Android 11 bionic uses external/libunwind_llvm specifically for ARM32.
     // Its EHABI implementation must match the original Android 11 libc++.
@@ -44,6 +45,11 @@ for (const [abi, target, directory, qemu, linker] of [
     execFileSync('git', ['clone', '--quiet', '--depth', '1', '--branch', 'android-11.0.0_r48', repository, androidSource], { timeout: 120000 });
     const head = execFileSync('git', ['-C', androidSource, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     if (head !== revision) throw new Error('Android ARM32 unwind source revision differs');
+    const patch = path.join(project, 'compat/android-arm-unwind-resume.patch');
+    execFileSync('git', ['-C', androidSource, 'apply', '--check', patch]);
+    execFileSync('git', ['-C', androidSource, 'apply', patch]);
+    sourcePatch = { file: 'compat/android-arm-unwind-resume.patch',
+      sha256: createHash('sha256').update(fs.readFileSync(patch)).digest('hex') };
     const sources = ['libunwind.cpp', 'Unwind-EHABI.cpp', 'Unwind-sjlj.c', 'UnwindLevel1-gcc-ext.c',
       'UnwindLevel1.c', 'UnwindRegistersSave.S', 'UnwindRegistersRestore.S'];
     const compiled = [];
@@ -133,13 +139,15 @@ for (const [abi, target, directory, qemu, linker] of [
   fs.writeFileSync(path.join(output, 'stock-cxx-elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--unwind', cxx], { maxBuffer: 8 * 1024 * 1024 }));
   fs.writeFileSync(path.join(output, 'emulation.txt'), log);
   fs.writeFileSync(path.join(output, 'elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--version-info', '--unwind', shim]));
-  const result = { abi, target: `${target}29`, archiveSource,
+  const result = { abi, target: `${target}29`, archiveSource, sourcePatch,
     archiveSha256: createHash('sha256').update(fs.readFileSync(archive)).digest('hex'), promoted,
     library: `${directory}/libvayu_unwind_compat.so`,
     librarySha256: createHash('sha256').update(fs.readFileSync(shim)).digest('hex'), exports: metadata.versionedExports,
     requiredByStockVndkCxx: needed, emulationExit: run.status, emulationSignal: run.signal,
     controlPassed: controlRun.status === 0 && controlLog.includes('Android 10 linker/libc control passed'),
-    emulationPassed: run.status === 0 && log.includes('100 stack destructors and backtrace passed') };
+    extendedCleanupTestsPassed: run.status === 0 && log.includes('Nested cleanup, nested exceptions and rethrow passed'),
+    emulationPassed: run.status === 0 && log.includes('100 stack destructors and backtrace passed')
+      && log.includes('Nested cleanup, nested exceptions and rethrow passed') };
   results.push(result);
   fs.rmSync(objects, { recursive: true, force: true });
   fs.unlinkSync(exportedArchive);

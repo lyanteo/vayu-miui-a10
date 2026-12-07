@@ -64,10 +64,11 @@ async function main() {
       const run = spawnSync(path.join(root, directory, linker), [path.join(root, directory, name)],
         { cwd: root, env, encoding: 'utf8', timeout: 15000, maxBuffer: 1024 * 1024 });
       const log = `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? `\n${run.error.message}\n` : ''}`;
-      const passed = run.status === 0 && log.includes(marker);
+      const extendedCleanupPassed = name !== 'unwind-test' || log.includes('Nested cleanup, nested exceptions and rethrow passed');
+      const passed = run.status === 0 && log.includes(marker) && extendedCleanupPassed;
       const filename = `${directory}-${name}.txt`;
       fs.writeFileSync(path.join(root, filename), log);
-      results.push({ abi, test: name, passed, exit: run.status, signal: run.signal, log: filename });
+      results.push({ abi, test: name, passed, extendedCleanupPassed, exit: run.status, signal: run.signal, log: filename });
       console.log(`${abi} ${name}: ${passed ? 'passed' : 'failed'}\n${log}`);
       if (!passed && name === 'unwind-test') {
         const trace = spawnSync(path.join(root, directory, linker), [path.join(root, directory, name)],
