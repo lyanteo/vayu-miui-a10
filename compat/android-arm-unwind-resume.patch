@@ -27,3 +27,18 @@ diff --git a/src/Unwind-EHABI.cpp b/src/Unwind-EHABI.cpp
 +    return _URC_FAILURE;
    return _URC_CONTINUE_UNWIND;
  }
+diff --git a/src/UnwindCursor.hpp b/src/UnwindCursor.hpp
+--- a/src/UnwindCursor.hpp
++++ b/src/UnwindCursor.hpp
+@@ -1823,6 +1823,11 @@
+ template <typename A, typename R>
+ void UnwindCursor<A, R>::setInfoBasedOnIPRegister(bool isReturnAddress) {
+   pint_t pc = (pint_t)this->getReg(UNW_REG_IP);
+ #if defined(_LIBUNWIND_ARM_EHABI)
++  // A resume can replace a temporary cantunwind trampoline PC with the saved
++  // landing-pad PC. Recompute availability for the new address instead of
++  // retaining the previous address's missing-info flag. Failed lookups still
++  // set this flag below.
++  _unwindInfoMissing = false;
+   // Remove the thumb bit so the IP represents the actual instruction address.
+   // This matches the behaviour of _Unwind_GetIP on arm.
