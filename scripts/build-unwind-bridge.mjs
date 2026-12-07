@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import { executableLinkerCopy } from './runtime-linker.mjs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -110,8 +111,7 @@ for (const [abi, target, directory, qemu, linker] of [
   const executable = path.join(output, 'unwind-test');
   execFileSync(compiler, [...common, path.join(project, 'tests/unwind-runtime.cpp'), '-lvayu_throw_test', '-o', executable]);
   const search = [output, path.dirname(cxx), path.join(runtimeRoot, 'donor', directory)].join(':');
-  const stockLinker = path.join(runtimeRoot, 'donor/bin', linker);
-  fs.chmodSync(stockLinker, 0o755);
+  const stockLinker = await executableLinkerCopy(path.join(runtimeRoot, 'donor/bin', linker));
   const controlSource = path.join(output, 'control.c');
   const control = path.join(output, 'control');
   fs.writeFileSync(controlSource, '#include <stdio.h>\nint main(void) { puts("Android 10 linker/libc control passed"); return 0; }\n');
@@ -125,7 +125,7 @@ for (const [abi, target, directory, qemu, linker] of [
       { encoding: 'utf8', timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
     fs.writeFileSync(path.join(output, 'control-trace.txt'), `${trace.stdout ?? ''}${trace.stderr ?? ''}`);
   }
-  const run = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${search}`, path.join(runtimeRoot, 'donor/bin', linker), executable],
+  const run = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${search}`, stockLinker, executable],
     { encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024 });
   const log = `${run.stdout ?? ''}${run.stderr ?? ''}`;
   if (run.status !== 0) {

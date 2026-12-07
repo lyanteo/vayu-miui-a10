@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import { executableLinkerCopy } from './runtime-linker.mjs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -49,8 +50,8 @@ async function main() {
   execFileSync(compiler, ['-target', 'armv7a-linux-androideabi29', '-nostdlib++', '-unwindlib=none',
     '-fno-exceptions', '-fno-rtti', test, `-L${output}`, '-lvayu_media_compat', '-o', executable]);
   const search = [output, path.join(runtimeRoot, 'donor/lib')].join(':');
-  fs.chmodSync(path.join(runtimeRoot, 'donor/bin/linker'), 0o755);
-  const run = spawnSync('qemu-arm', ['-E', `LD_LIBRARY_PATH=${search}`, path.join(runtimeRoot, 'donor/bin/linker'), executable],
+  const stockLinker = await executableLinkerCopy(path.join(runtimeRoot, 'donor/bin/linker'));
+  const run = spawnSync('qemu-arm', ['-E', `LD_LIBRARY_PATH=${search}`, stockLinker, executable],
     { encoding: 'utf8', timeout: 60000, maxBuffer: 1024 * 1024 });
   const log = `${run.stdout ?? ''}${run.stderr ?? ''}`;
   const passed = run.status === 0 && log.includes('All ten ARM32 MIME pointers and values passed');

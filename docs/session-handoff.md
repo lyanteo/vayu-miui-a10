@@ -22,7 +22,10 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   library private donor jika tersedia. Baca laporan run berikutnya; status
   Actions saja belum membuktikan kompatibilitas.
 - Run berikutnya adalah `47908181371`, dari commit
-  `95b52ed15bd23a75eb993316f21950ed9aa61024`; pemantauan latarnya telah dimulai.
+  `95b52ed15bd23a75eb993316f21950ed9aa61024`: pengumpulan dan verifikasi 597 file
+  runtime selesai, tetapi tes terhenti sebelum eksekusi karena `chmod` linker
+  cache yang dimiliki root ditolak. Eksekusi diperbaiki untuk memakai salinan
+  linker sementara dengan checksum yang sama, tanpa mengubah cache sumber.
 
 ## Langkah berikutnya
 
