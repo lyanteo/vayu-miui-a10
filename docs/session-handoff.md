@@ -116,6 +116,22 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   `-22` ditolak), sebelum pembacaan konfigurasi sistem. Kontrol HIDL, XML rusak,
   format tidak valid dan semua root/type disertakan. Konfigurasi stock tidak
   diubah. Ini belum hasil VINTF dan tidak memvalidasi layanan atau boot.
+- Run VINTF awal `47922051085` gagal sebelum eksekusi akibat header NDK memakai
+  ABI `std::__ndk1`. Perbaikan memakai header libc++ Android 10 dari revisi
+  `ac104f5121944a74aa012b04a3c3085e5ecc8bbf`; run `47923272873` **selesai**:
+  60 XML per ABI, kontrol lolos, seluruh XML donor diterima. Ketiga fragmen AIDL
+  asli vayu, manifest utama dan matrix vendor metadata 2.0 ditolak pada kedua
+  ABI. Laporan/log telah dibaca di `vayu-reports-47923272873/`. Ini bukti
+  ketidakcocokan parser, belum backport VINTF/HAL. Probe tambahan metadata 2.0
+  kosong sedang ditambahkan untuk memisahkan kegagalan metadata dari isi HAL.
+- Run policy `47923346501` selesai dan laporannya telah dibaca: stock vayu lolos
+  tanpa `-N`, kandidat **gagal 16 neverallow** pada delapan allow tambahan.
+  Terdapat 5.350 neverallow stock. Konflik pada vps/perf/UCE, ashmemd dan
+  kapabilitas install_recovery dicatat di `docs/selinux-neverallow.md`.
+  `port-plan.json` kini menyatakan kandidat tidak layak assembly; kompilasi lama
+  yang memakai `-N` tidak boleh dianggap validasi tersebut. Skrip sedang
+  ditambah laporan asal atribut/keanggotaan untuk menyusun adaptasi yang tepat.
+  Tidak ada neverallow dihapus dan tidak ada policy dimuat ke HP.
 
 ## Langkah berikutnya
 

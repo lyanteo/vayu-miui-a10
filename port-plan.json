@@ -44,6 +44,9 @@
     "namespaceInitialControl": "47916723726",
     "namespaceDonorControl": "47917530401",
     "namespaceRuntimeBundle": "47920142659",
+    "vintfParserInitialBuild": "47922051085",
+    "vintfParserExecution": "47923272873",
+    "policyNeverallowReview": "47923346501",
     "unwindCompileFlagsReview": "47896608619",
     "unwindResumeInitial": "47900846418"
   },
@@ -131,11 +134,18 @@
     "readyToPackage": false
   },
   "policyCandidate": {
-    "status": "candidate-compiled-with-stock-vayu-policy",
+    "status": "candidate-fails-neverallow-checks",
     "addedTypes": 76,
     "selectedStatements": 702,
     "renamedAttributes": 6,
     "compiled": true,
+    "compiledWithNeverallowDisabled": true,
+    "stockCompiledWithNeverallowEnabled": true,
+    "candidateCompiledWithNeverallowEnabled": false,
+    "neverallowStatementsInStock": 5350,
+    "neverallowConflictChecks": 16,
+    "conflictingCandidateAllows": 8,
+    "assemblyEligible": false,
     "uncoveredDonorContextTypes": 0,
     "runtimeValidated": false,
     "installedInRom": false,
@@ -217,6 +227,21 @@
     "readyToPackage": false,
     "deviceBootTested": false
   },
+  "vintfParser": {
+    "status": "original-donor-rejects-vayu-aidl-and-main-xml",
+    "run": "47923272873",
+    "donorDependencyFilesVerified": 22,
+    "xmlFixturesPerAbi": 60,
+    "controlsPassedBothAbis": true,
+    "stockVendorAidlFragmentsTested": 3,
+    "stockVendorAidlFragmentsAccepted": 0,
+    "stockVendorMainManifestAccepted": false,
+    "stockVendorMatrixAccepted": false,
+    "fullVintfCompatibilityValidated": false,
+    "frameworkHalTested": false,
+    "readyToPackage": false,
+    "deviceBootTested": false
+  },
   "assemblyDecisions": {
     "framework": "raphael Android 10 V12.0.6.0.QFKMIXM",
     "kernelAndDeviceTree": "vayu; ramdisk and fstab adaptation still required",
@@ -231,7 +256,8 @@
     "Unwind and local Binder Parcel pass isolated namespace harness tests on both ABIs; full ROM namespaces, logging protocol and Binder driver IPC remain unvalidated",
     "GraphicBuffer bridge is applied to a vendor image copy; runtime namespaces and device behavior remain untested",
     "Android 10 platform does not contain the vendor-required SELinux mapping/30.0.cil",
-    "SELinux candidate compiles and covers all 55 missing donor context types; common-domain permissions and framework runtime remain unvalidated",
+    "SELinux candidate covers all 55 donor context types but fails 16 neverallow checks across eight added allow rules; it compiled only with neverallow disabled",
+    "Original donor libvintf rejects all three stock vayu AIDL fragments and main vendor manifest/matrix on both ABIs",
     "FCM 5, VINTF and Android 11 AIDL hardware services require a compatible implementation plan",
     "Boot ramdisk, fstab, AVB and dynamic partition allocations have not been implemented",
     "No device boot or hardware test has been performed"

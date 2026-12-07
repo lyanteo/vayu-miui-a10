@@ -22,14 +22,44 @@ menyediakan matrix hingga level 4.
 
 Source AOSP Android 10
 [`HalFormat.h`](https://android.googlesource.com/platform/system/libvintf/+/android-10.0.0_r1/include/vintf/HalFormat.h)
-hanya mendefinisikan format `hidl` dan `native`. Dukungan parser pada binary
-MIUI donor yang sebenarnya belum diuji; jangan menganggap penambahan deklarasi
-`aidl` ke XML dapat menyediakan dukungan parser atau klien framework tersebut.
+hanya mendefinisikan format `hidl` dan `native`. Binary MIUI donor yang
+sebenarnya kini telah diuji pada run berikut; penambahan deklarasi `aidl` tidak
+menyediakan implementasi parser atau klien framework.
+
+## Eksekusi parser asli donor
+
+Run awal `47922051085` berhenti saat linking harness karena header NDK terbaru
+memakai namespace ABI `std::__ndk1`, sedangkan library platform donor memakai
+`std::__1`. Run [`47923272873`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47923272873)
+memakai header libc++ Android 10 pada revisi
+`ac104f5121944a74aa012b04a3c3085e5ecc8bbf`. Simbol static API
+`VintfObject::CheckCompatibility` dicocokkan antara import executable dan export
+library asli. Sebanyak 22 file dependensi donor diperiksa checksum/ABI/SONAME.
+
+Pada masing-masing ABI, 60 XML diuji dengan linker/libc donor melalui QEMU.
+Kontrol HIDL dan keempat kombinasi root/type diterima; XML rusak dan format
+tidak valid ditolak. Sebanyak 52 fixture diterima dan delapan ditolak:
+dua kontrol negatif, probe AIDL versi metadata 1.0, tiga fragmen AIDL asli
+vayu, serta manifest dan compatibility matrix utama vayu (keduanya metadata 2.0).
+Seluruh XML donor asli diterima. Kedua ABI memberikan hasil yang sama.
+
+API diberi dokumen kedua dengan root/type yang sama sehingga berhenti pada
+`ALREADY_EXISTS` (-17) setelah parser menerima XML, atau `BAD_VALUE` (-22) jika
+parser menolaknya. Semua kontrol tersebut telah dieksekusi, dan jalur berhenti
+sebelum pembacaan konfigurasi sistem. Nilai itu bukan hasil kompatibilitas VINTF
+atau uji layanan. XML vendor tidak diubah dan tidak ada nomor versi diturunkan.
+
+SHA-256 `libvintf.so` asli: ARM32
+`c26113ba94cf1ed7b34ca585fc1b8356d43925cfc27cc265c010cf0eebc7785f`,
+ARM64 `45cb63d4c84fd48224b9f224d400c82703578563db2f1153f839533bd31298b8`.
+Laporan `vintf-parser.json` dan log fixture tersimpan dalam laporan kecil lokal
+`vayu-reports-47923272873/`. Backport parser tetap harus disertai implementasi
+klien HAL/adaptor dan pemeriksaan matrix penuh.
 
 ## Pekerjaan implementasi yang tersisa
 
-1. Uji parser `libvintf` donor yang sebenarnya terhadap input kontrol donor dan
-   fragmen vendor AIDL di runner. Catat versi/source dan dependensi library;
+1. Pertahankan hasil parser asli donor sebagai kontrol saat menyiapkan backport.
+   Metadata 2.0 dan AIDL perlu ditangani oleh implementasi yang sesungguhnya;
    hasil parser tetap dipisahkan dari uji layanan.
 2. Pilih implementasi: backport klien AIDL dan dukungan VINTF yang diperlukan
    ke framework Android 10, atau implementasikan adapter HIDL yang benar-benar

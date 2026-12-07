@@ -48,6 +48,9 @@ async function main() {
     await fixture(`control-empty-${root}-${type}.xml`, `<${root} version="1.0" type="${type}"></${root}>`, 'synthetic duplicate-document control', 'accepted');
   }
   await fixture('probe-aidl-v1.xml', '<manifest version="1.0" type="device"><hal format="aidl"><name>android.hardware.light</name><version>1</version><interface><name>ILights</name><instance>default</instance></interface></hal></manifest>', 'synthetic AIDL format probe; not a vendor declaration change');
+  for (const root of ['manifest', 'compatibility-matrix']) {
+    await fixture(`probe-meta-v2-${root}.xml`, `<${root} version="2.0" type="device"></${root}>`, 'synthetic metadata version probe; not a vendor declaration change');
+  }
   for (const role of ['donor-system', 'donor-vendor', 'base-vendor']) {
     const root = path.join(config, role, 'etc/vintf');
     for (const filename of files(root).filter(item => item.endsWith('.xml'))) {
