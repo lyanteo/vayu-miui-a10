@@ -1,0 +1,51 @@
+name: Build candidate GraphicBuffer lock compatibility bridge
+
+on:
+  workflow_dispatch:
+    inputs:
+      native_run:
+        description: Corrected native inventory run containing donor libui exports
+        type: string
+        required: true
+        default: '47853570265'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-native-reports
+          path: native-input/
+          run-id: ${{ inputs.native_run }}
+          github-token: ${{ github.token }}
+      - name: Test bridge forwarding and build both Android ABIs
+        env:
+          NATIVE_RUN_ID: ${{ inputs.native_run }}
+        run: node scripts/build-graphicbuffer-shim.mjs
+      - name: Publish bridge summary
+        if: always()
+        run: |
+          if [ -f shim-reports/summary.md ]; then
+            cat shim-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-shim-candidates
+          path: shim-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9
