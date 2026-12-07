@@ -22,6 +22,7 @@ assembly-input/
 rom-output/
 policy-input/
 policy-candidate-reports/
+native-runtime-reports/
 .rom-cache/
 *.img
 *.zip

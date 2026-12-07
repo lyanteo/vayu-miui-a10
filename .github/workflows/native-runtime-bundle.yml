@@ -1,0 +1,52 @@
+name: Prepare small native userspace diagnostics for vayu
+
+on:
+  workflow_dispatch:
+    inputs:
+      unwind_run:
+        description: Completed unwind run to diagnose on ARM hardware; QEMU failure is allowed
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Identify selected source caches
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - uses: actions/cache/restore@v4
+        with:
+          path: .compat-input/
+          key: ${{ runner.os }}-miui-runtime-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-runtime-inputs.mjs') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-unwind-candidates
+          path: unwind-input/
+          run-id: ${{ inputs.unwind_run }}
+          github-token: ${{ github.token }}
+      - name: Verify and package only userspace test files
+        env:
+          UNWIND_RUN_ID: ${{ inputs.unwind_run }}
+        run: node scripts/build-native-runtime-bundle.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-native-runtime-diagnostics
+          path: native-runtime-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 0

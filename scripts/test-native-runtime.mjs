@@ -1,0 +1,87 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { fileHash } from './cache.mjs';
+
+const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+async function main() {
+  if (!process.argv[2]) throw new Error('Supply an extracted native-runtime diagnostic directory');
+  const root = fs.realpathSync(process.argv[2]);
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')));
+  const roms = JSON.parse(fs.readFileSync(path.join(project, 'roms.json')));
+  if (manifest.schema !== 1 || manifest.files?.length !== 18 || manifest.tests?.length !== 2) {
+    throw new Error('Exactly two ABI diagnostic sets are required');
+  }
+  for (const rom of roms) {
+    if (manifest.source?.[rom.role]?.md5 !== rom.md5 || manifest.source[rom.role].version !== rom.version) {
+      throw new Error('Diagnostic source differs from the selected ROM pair');
+    }
+  }
+  const property = key => {
+    const run = spawnSync('/system/bin/getprop', [key], { encoding: 'utf8' });
+    if (run.status !== 0) throw new Error('Android properties unavailable');
+    return run.stdout.trim();
+  };
+  if (property('ro.product.device') !== 'vayu') throw new Error('Native diagnostics require the selected vayu device');
+  const supported = property('ro.product.cpu.abilist').split(',');
+  const expected = ['control', 'unwind-test', 'libvayu_throw_test.so', 'libvayu_unwind_compat.so',
+    'libc++.so', 'libc.so', 'libdl.so', 'libm.so'];
+  const names = new Set();
+  for (const entry of manifest.files) {
+    const parts = entry.path.split('/');
+    const [directory, name] = parts;
+    const wide = directory === 'lib64';
+    if (parts.length !== 2 || !['lib', 'lib64'].includes(directory)
+      || ![...expected, wide ? 'linker64' : 'linker'].includes(name) || names.has(entry.path)) {
+      throw new Error('Unexpected or duplicate diagnostic path');
+    }
+    names.add(entry.path);
+    const filename = path.join(root, entry.path);
+    if (!fs.lstatSync(filename).isFile() || fs.realpathSync(filename) !== filename
+      || fs.statSync(filename).size !== entry.bytes || await fileHash(filename) !== entry.sha256) {
+      throw new Error(`Diagnostic checksum or file type mismatch: ${entry.path}`);
+    }
+    const header = fs.readFileSync(filename).subarray(0, 20);
+    if (header.length !== 20 || header.subarray(0, 4).toString('hex') !== '7f454c46'
+      || header[4] !== (wide ? 2 : 1) || header[5] !== 1 || header.readUInt16LE(18) !== (wide ? 183 : 40)
+      || entry.abi !== (wide ? 'ELF64-machine183' : 'ELF32-machine40')) throw new Error('Diagnostic ELF ABI mismatch');
+    fs.chmodSync(filename, [wide ? 'linker64' : 'linker', 'control', 'unwind-test'].includes(name) ? 0o755 : 0o644);
+  }
+  const results = [];
+  for (const [directory, abi, androidAbi, linker] of [
+    ['lib', 'ELF32-machine40', 'armeabi-v7a', 'linker'],
+    ['lib64', 'ELF64-machine183', 'arm64-v8a', 'linker64'],
+  ]) {
+    if (!supported.includes(androidAbi)) throw new Error(`Phone cannot execute ${androidAbi}`);
+    const env = { ...process.env, LD_LIBRARY_PATH: path.join(root, directory) };
+    delete env.LD_PRELOAD;
+    delete env.LD_DEBUG;
+    for (const [name, marker] of [['control', 'Android 10 linker/libc control passed'],
+      ['unwind-test', '100 stack destructors and backtrace passed']]) {
+      const run = spawnSync(path.join(root, directory, linker), [path.join(root, directory, name)],
+        { cwd: root, env, encoding: 'utf8', timeout: 15000, maxBuffer: 1024 * 1024 });
+      const log = `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? `\n${run.error.message}\n` : ''}`;
+      const passed = run.status === 0 && log.includes(marker);
+      const filename = `${directory}-${name}.txt`;
+      fs.writeFileSync(path.join(root, filename), log);
+      results.push({ abi, test: name, passed, exit: run.status, signal: run.signal, log: filename });
+      console.log(`${abi} ${name}: ${passed ? 'passed' : 'failed'}\n${log}`);
+      if (!passed && name === 'unwind-test') {
+        const trace = spawnSync(path.join(root, directory, linker), [path.join(root, directory, name)],
+          { cwd: root, env: { ...env, LIBUNWIND_PRINT_UNWINDING: '1' }, encoding: 'utf8', timeout: 15000, maxBuffer: 1024 * 1024 });
+        fs.writeFileSync(path.join(root, `${directory}-unwind-trace.txt`), `${trace.stdout ?? ''}${trace.stderr ?? ''}`);
+      }
+    }
+  }
+  const result = { schema: 1, source: manifest.source, unwindRun: manifest.unwindRun,
+    device: 'vayu', androidRelease: property('ro.build.version.release'), androidSdk: property('ro.build.version.sdk'),
+    supportedAbis: supported, runtime: 'Original Android 10 donor linker/libc with vayu VNDK 30 libc++',
+    nativeTestsPassed: results.every(item => item.passed), results,
+    phonePartitionsWritten: false, installedInRom: false, deviceBootTested: false };
+  fs.writeFileSync(path.join(root, 'native-execution.json'), JSON.stringify(result, null, 2));
+  if (!result.nativeTestsPassed) process.exitCode = 1;
+}
+
+main().catch(error => { console.error(error.stack); process.exitCode = 1; });
