@@ -38,13 +38,33 @@ try {
   if (compile.error) throw compile.error;
   const compiled = compile.status === 0;
   fs.writeFileSync(path.join(reports, 'compile.txt'), `${compile.stdout ?? ''}${compile.stderr ?? ''}`.split(project).join('<project>'));
+  const neverallowChecks = [];
+  for (const [name, inputs] of [
+    ['stock', report.selectedStockInputs.map(name => path.join(source, name))],
+    ['candidate', [...report.selectedStockInputs.map(name => path.join(source, name)), filename]],
+  ]) {
+    const strict = spawnSync('secilc', ['-m', '-M', 'true', '-G', '-c', '30',
+      '-o', path.join(reports, `${name}-neverallow-policy`), '-f', '/dev/null', ...inputs],
+    { encoding: 'utf8', timeout: 120000, maxBuffer: 4 * 1024 * 1024 });
+    if (strict.error) throw strict.error;
+    fs.writeFileSync(path.join(reports, `${name}-neverallow-compile.txt`), `${strict.stdout ?? ''}${strict.stderr ?? ''}`.split(project).join('<project>'));
+    neverallowChecks.push({ name, compiled: strict.status === 0, exit: strict.status, signal: strict.signal });
+    const binary = path.join(reports, `${name}-neverallow-policy`);
+    if (fs.existsSync(binary)) fs.unlinkSync(binary);
+  }
+  const countNeverallows = forms => forms.reduce((count, form) => count + (Array.isArray(form)
+    ? (form[0] === 'neverallow' ? 1 : 0) + countNeverallows(form.filter(Array.isArray)) : 0), 0);
+  const neverallowStatementsInStock = countNeverallows(stockTexts.flatMap(parseCil));
+  const neverallowStatementsAdded = countNeverallows(parseCil(candidate.cil));
   const result = { schema: 1, source: report.source, stockPolicyRun: process.env.POLICY_RUN_ID,
     addedTypes: candidate.addedTypes, renamedAttributes: candidate.renamedAttributes,
     selectedForms: candidate.selectedForms, uncoveredContextTypes, compiled,
+    neverallowChecks, neverallowStatementsInStock, neverallowStatementsAdded,
     devicePolicyLoaded: false, runtimeValidated: false, installedInRom: false, readyToPackage: false };
   fs.writeFileSync(path.join(reports, 'policy-candidate.json'), JSON.stringify(result, null, 2));
   const summary = '# Donor-only policy candidate\n\n'
     + `Added donor-only types: ${candidate.addedTypes.length}; selected source statements: ${candidate.selectedForms}. Compile: ${compiled ? 'passed' : 'failed'}. Uncovered donor context types: ${uncoveredContextTypes.length}.\n\n`
+    + `Compilation without -N: ${neverallowChecks.map(item => `${item.name} ${item.compiled ? 'passed' : 'failed'}`).join('; ')}. Neverallow statements present: ${neverallowStatementsInStock} stock, ${neverallowStatementsAdded} added. These observations do not establish coverage of source neverallows omitted from release CIL.\n\n`
     + 'Only rules directly involving added donor types are copied. Generated attributes are renamed to prevent collisions; common vayu domains keep their stock rules. This is an unvalidated policy candidate, not a finished policy backport. No phone policy was loaded.\n';
   fs.writeFileSync(path.join(reports, 'summary.md'), summary);
   console.log(summary);

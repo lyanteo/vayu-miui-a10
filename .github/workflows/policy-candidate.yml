@@ -35,7 +35,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends secilc
-      - name: Generate donor-only type candidate and compile it with stock vayu policy
+      - name: Generate candidate and compile stock/candidate with and without neverallow checks
         env:
           POLICY_RUN_ID: ${{ inputs.policy_run }}
         run: node scripts/build-policy-candidate.mjs

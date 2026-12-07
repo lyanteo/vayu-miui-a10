@@ -25,6 +25,11 @@ async function main() {
     .find(directory => fs.existsSync(path.join(directory, 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang++')));
   if (!ndk) throw new Error('Android NDK not found');
   const compiler = path.join(ndk, 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang++');
+  const cxxRepository = 'https://android.googlesource.com/platform/external/libcxx';
+  const cxxRevision = 'ac104f5121944a74aa012b04a3c3085e5ecc8bbf';
+  const cxxHeaders = path.join(project, '.vintf-cxx-source');
+  execFileSync('git', ['clone', '--quiet', '--depth', '1', '--branch', 'android-10.0.0_r1', cxxRepository, cxxHeaders], { timeout: 120000 });
+  if (execFileSync('git', ['-C', cxxHeaders, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() !== cxxRevision) throw new Error('Android 10 libc++ header revision differs');
   fs.mkdirSync(output, { recursive: true });
   const fixtureRoot = path.join(output, 'fixtures');
   fs.mkdirSync(fixtureRoot);
@@ -61,7 +66,7 @@ async function main() {
     const api = metadata.exports.filter(name => name.includes('VintfObject18CheckCompatibility') && name.includes('CheckFlags4Type'));
     if (api.length !== 1 || !api[0].includes('St3__1')) throw new Error('Expected Android 10 VINTF static API and platform libc++ ABI absent');
     const executable = path.join(output, `${directory}-vintf-parser`);
-    execFileSync(compiler, ['-target', target, '-std=c++17', '-D_LIBCPP_ABI_NAMESPACE=__1', '-nostdlib++', '-unwindlib=none',
+    execFileSync(compiler, ['-target', target, '-std=c++17', '-nostdinc++', `-I${path.join(cxxHeaders, 'include')}`, '-nostdlib++', '-unwindlib=none',
       '-fno-exceptions', '-fno-rtti', path.join(project, 'tests/vintf-parser.cpp'), `-L${libraries}`,
       '-Wl,--no-as-needed', '-l:libvintf.so', '-l:libc++.so', '-Wl,--allow-shlib-undefined', '-Wl,-z,now', '-o', executable]);
     const harness = parseReadelf(execFileSync('readelf', ['--wide', '--dyn-syms', executable], { encoding: 'utf8' }));
@@ -88,6 +93,7 @@ async function main() {
   }));
   const completed = controlsPassed && results.every(item => item.observations.every(entry => entry.executionPassed));
   const report = { schema: 1, source: runtime.source, nativeRun: process.env.NATIVE_RUN_ID, donorDependencies: vintf.files,
+    cxxHeaderSource: { repository: cxxRepository, revision: cxxRevision },
     fixtures, results, controlsPassed, completed, parserOnly: true, fullVintfCompatibilityValidated: false,
     frameworkHalTested: false, readyToPackage: false, deviceBootTested: false };
   fs.writeFileSync(path.join(output, 'vintf-parser.json'), JSON.stringify(report, null, 2));

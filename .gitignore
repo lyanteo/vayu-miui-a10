@@ -15,6 +15,7 @@ unwind-reports/
 .compat-input/
 .framework-input/
 .vintf-input/
+.vintf-cxx-source/
 vintf-parser-reports/
 namespace-reports/
 media-overlay-reports/
