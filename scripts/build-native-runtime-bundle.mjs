@@ -13,6 +13,9 @@ async function main() {
   const source = await verifiedRuntimeInputs();
   const input = path.join(project, 'unwind-input');
   const report = JSON.parse(fs.readFileSync(path.join(input, 'unwind-build.json')));
+  const includeBinder = process.env.INCLUDE_BINDER === 'true';
+  const binderRoot = path.join(project, 'binder-reports');
+  const binderReport = includeBinder ? JSON.parse(fs.readFileSync(path.join(binderRoot, 'binder-execution.json'))) : null;
   if (report.schema !== 1 || report.results?.length !== 2) throw new Error('Both unwind ABI reports are required');
   for (const role of ['base', 'donor']) {
     if (report.source?.[role]?.md5 !== source.source[role].md5
@@ -25,6 +28,11 @@ async function main() {
   const tests = [];
   async function copy(filename, destination, abi, executable = false) {
     if (!fs.lstatSync(filename).isFile()) throw new Error('Regular runtime files required');
+    const existing = entries.find(item => item.path === destination);
+    if (existing) {
+      if (existing.sha256 !== await fileHash(filename)) throw new Error(`Conflicting native runtime provider: ${destination}`);
+      return;
+    }
     const header = fs.readFileSync(filename).subarray(0, 20);
     const wide = abi === 'ELF64-machine183';
     if (header.length !== 20 || header.subarray(0, 4).toString('hex') !== '7f454c46'
@@ -59,13 +67,35 @@ async function main() {
       await copy(path.join(runtimeRoot, 'donor', directory, name), `${directory}/${name}`, abi);
     }
     await copy(path.join(runtimeRoot, 'donor/bin', linker), `${directory}/${linker}`, abi, true);
+    if (includeBinder) {
+      const binder = binderReport.results.filter(item => item.abi === abi);
+      if (binder.length !== 1 || binderReport.builtOnly !== true || binder[0].executionStage !== 'built-only'
+        || binderReport.unwindRun !== process.env.UNWIND_RUN_ID) throw new Error('Fresh native Binder build required');
+      for (const role of ['base', 'donor']) {
+        if (binderReport.source[role].md5 !== source.source[role].md5) throw new Error('Binder ROM sources differ');
+      }
+      const executable = path.join(binderRoot, directory, 'binder-test');
+      if (await fileHash(executable) !== binder[0].executableSha256) throw new Error('Binder executable checksum differs');
+      await copy(executable, `${directory}/binder-test`, abi, true);
+      const dependencies = source.binderDependencies?.find(item => item.abi === abi)?.libraries;
+      if (!dependencies?.length) throw new Error('Verified transitive Binder sources required');
+      for (const dependency of dependencies) {
+        // ld-android.so is provided by the running donor linker itself.
+        if (dependency.name === 'ld-android.so') continue;
+        const filename = path.resolve(runtimeRoot, dependency.path);
+        if (!filename.startsWith(`${runtimeRoot}/`) || await fileHash(filename) !== dependency.sha256) {
+          throw new Error(`Binder dependency checksum differs: ${dependency.name}`);
+        }
+        await copy(filename, `${directory}/${dependency.name}`, abi);
+      }
+    }
     tests.push({ abi, directory, linker: `${directory}/${linker}`, control: `${directory}/control`,
       executable: `${directory}/unwind-test`, qemuControlPassed: result.controlPassed,
       qemuExceptionPassed: result.emulationPassed });
   }
   const manifest = { schema: 1, purpose: 'Native userspace exception diagnostics; no partition access',
     source: source.source, unwindRun: process.env.UNWIND_RUN_ID, files: entries, tests,
-    qemuTestsPassed: report.emulatorTestsPassed, nativeTestsPassed: false,
+    qemuTestsPassed: report.emulatorTestsPassed, binderTestsIncluded: includeBinder, nativeTestsPassed: false,
     installedInRom: false, deviceBootTested: false };
   fs.writeFileSync(path.join(staging, 'manifest.json'), JSON.stringify(manifest, null, 2));
   const bundle = path.join(output, 'native-runtime.tar.gz');
@@ -76,7 +106,7 @@ async function main() {
     sha256: await fileHash(bundle), filename: path.basename(bundle), unwindRun: manifest.unwindRun }, null, 2));
   fs.writeFileSync(path.join(output, 'summary.md'), '# Native userspace diagnostic bundle\n\n'
     + `Prepared ${entries.length} ABI-checked files (${bytes} compressed bytes) from unwind run ${manifest.unwindRun}.\n\n`
-    + 'Includes the original Android 10 donor linker/libc and vayu libc++, controls and candidate exception tests for both ABIs. No native test or device boot has yet been performed.\n');
+    + `Includes the original Android 10 donor linker/libc and vayu libc++, controls and candidate exception tests for both ABIs.${includeBinder ? ' Also includes local Binder/Parcel tests and their verified dependencies; no service is registered or contacted.' : ''} No native test of this bundle or device boot has yet been performed.\n`);
   fs.rmSync(staging, { recursive: true, force: true });
 }
 

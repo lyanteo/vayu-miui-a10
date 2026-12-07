@@ -31,9 +31,15 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   Laporan dan log sudah dibaca. Tes sedang diperluas ke Parcel lokal, status
   transaksi gagal dan lifetime weak reference; itu tetap bukan IPC driver.
 - Tes Parcel dan library yang dimuat berjalan pada run `47909947487`, dari
-  commit `7d5507088c980d09cb80e33b8d9b7a16b36c916b`. Tunggu laporan run ini;
-  jangan dispatch ulang jika masih berjalan. Ringkasan Binder tersimpan di
-  `docs/binder-runtime.md`.
+  commit `7d5507088c980d09cb80e33b8d9b7a16b36c916b`: kedua ABI abort saat membuka
+  `/dev/vndbinder`, yang tidak tersedia pada runner. Daftar objek termuat
+  mengonfirmasi bionic donor dan library terpilih; file `ld-android.so` kandidat
+  tidak dimuat. Ini hambatan lingkungan pengujian, bukan bukti Parcel kompatibel.
+- Inspeksi tanpa mutasi pada HP menemukan `/dev/binder`, `/dev/vndbinder` dan
+  `/dev/hwbinder` sebagai character device mode 666 dengan akses baca/tulis
+  tersedia. Pengguna sebelumnya mengizinkan tes native. Workflow bundle sedang
+  diperluas dengan opsi `include_binder` untuk menguji transaksi lokal secara
+  native, tanpa mendaftarkan atau menghubungi layanan sistem dan tanpa partisi.
 
 ## Langkah berikutnya
 

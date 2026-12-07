@@ -37,6 +37,7 @@
     "binderDependencyCollectionInitial": "47904755848",
     "binderRuntimePreparation": "47908181371",
     "binderLocalExecution": "47909060809",
+    "binderParcelEmulator": "47909947487",
     "unwindCompileFlagsReview": "47896608619",
     "unwindResumeInitial": "47900846418"
   },
@@ -146,6 +147,8 @@
     "status": "both-abis-local-lifecycle-tests-passed",
     "localObjectTestsPassedBothAbis": true,
     "vintfStabilityFunctionExecuted": true,
+    "parcelEmulatorStatus": "blocked-missing-runner-vndbinder",
+    "parcelNativeTestsPassed": false,
     "binderDriverIpcTested": false,
     "frameworkHalTested": false,
     "namespaceValidated": false,

@@ -8,6 +8,7 @@ import { parseReadelf } from './native-audit.mjs';
 import { executableLinkerCopy } from './runtime-linker.mjs';
 
 async function main() {
+  const buildOnly = process.env.BINDER_BUILD_ONLY === 'true';
   const source = await verifiedRuntimeInputs();
   const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const unwind = path.join(project, 'unwind-input');
@@ -65,7 +66,7 @@ async function main() {
       '-Wl,--no-as-needed', '-lvayu_unwind_compat', '-l:libbinder_ndk.so', '-Wl,-z,now', '-o', executable]);
     const search = [output, shim, vayu, vndk, path.join(runtimeRoot, 'donor', directory)].join(':');
     const stockLinker = await executableLinkerCopy(path.join(runtimeRoot, 'donor/bin', linker));
-    const run = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${search}`, stockLinker, executable],
+    const run = buildOnly ? { status: null, signal: null, stdout: '', stderr: '' } : spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${search}`, stockLinker, executable],
       { encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024 });
     const log = `${run.stdout ?? ''}${run.stderr ?? ''}`;
     const loadedRuntimePaths = [...log.matchAll(/^Loaded runtime: (.+)$/gm)].map(match => match[1]);
@@ -76,22 +77,23 @@ async function main() {
     results.push({ abi, binderSourceSha256: await fileHash(path.join(vayu, 'libbinder_ndk.so')),
       unwindLibrarySha256: result[0].librarySha256,
       dependencies: source.binderDependencies.find(item => item.abi === abi)?.libraries,
-      executionStage, loadedRuntimePaths, dependencyGraphIsLookupModel: true,
+      executableSha256: await fileHash(executable), executionStage: buildOnly ? 'built-only' : executionStage,
+      loadedRuntimePaths, dependencyGraphIsLookupModel: true,
       parcelRoundTripsPassed: parcelPassed, weakLifetimePassed: parcelPassed,
       emulationPassed: passed, exit: run.status, signal: run.signal });
-    console.log(`${abi}: ${passed ? 'passed' : 'failed'}\n${log}`);
+    console.log(`${abi}: ${buildOnly ? 'built for native execution; not executed' : passed ? 'passed' : 'failed'}\n${log}`);
   }
   const passed = results.every(item => item.emulationPassed);
   fs.writeFileSync(path.join(reports, 'binder-execution.json'), JSON.stringify({ schema: 1, source: source.source,
     unwindRun: process.env.UNWIND_RUN_ID,
     donorRuntime: 'Android 10 linker/libc with selected vayu VNDK 30, liblog and libbinder_ndk',
-    localBinderTestsPassed: passed, binderDriverIpcTested: false, frameworkHalTested: false,
+    builtOnly: buildOnly, localBinderTestsPassed: buildOnly ? null : passed, binderDriverIpcTested: false, frameworkHalTested: false,
     installedInRom: false, deviceBootTested: false, results }, null, 2));
   const summary = '# Stock vayu Binder NDK on Android 10\n\n'
-    + results.map(item => `- ${item.abi}: ${item.executionStage === 'dynamic-linker' ? 'dynamic linking failed before the test could start' : `local construction, VINTF stability marking and destruction ${item.emulationPassed ? 'passed' : 'failed'}`}.`).join('\n')
+    + results.map(item => `- ${item.abi}: ${item.executionStage === 'built-only' ? 'built for native execution; not executed' : item.executionStage === 'dynamic-linker' ? 'dynamic linking failed before the test could start' : `extended local Binder test ${item.emulationPassed ? 'passed' : 'did not complete'}`}.`).join('\n')
     + '\n\nThe extended test also checks 16 local Parcel round trips, 64-bit values, booleans, malformed/unknown transactions and weak-reference lifetime. This executes original Binder code using QEMU and the Android 10 donor linker/libc. Binder-driver IPC, cross-process framework compatibility, HAL operation, namespaces and phone boot remain untested.\n';
   fs.writeFileSync(path.join(reports, 'summary.md'), summary);
-  if (!passed) process.exitCode = 1;
+  if (!passed && !buildOnly) process.exitCode = 1;
 }
 
 main().catch(error => {

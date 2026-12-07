@@ -7,6 +7,10 @@ on:
         description: Completed unwind run to diagnose on ARM hardware; QEMU failure is allowed
         type: string
         required: true
+      include_binder:
+        description: Include local Binder and Parcel diagnostics for native execution
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,9 +42,16 @@ jobs:
           path: unwind-input/
           run-id: ${{ inputs.unwind_run }}
           github-token: ${{ github.token }}
+      - name: Build local Binder diagnostics without requiring a runner Binder driver
+        if: inputs.include_binder
+        env:
+          UNWIND_RUN_ID: ${{ inputs.unwind_run }}
+          BINDER_BUILD_ONLY: 'true'
+        run: node scripts/test-binder-runtime.mjs
       - name: Verify and package only userspace test files
         env:
           UNWIND_RUN_ID: ${{ inputs.unwind_run }}
+          INCLUDE_BINDER: ${{ inputs.include_binder }}
         run: node scripts/build-native-runtime-bundle.mjs
       - uses: actions/upload-artifact@v4
         if: always()

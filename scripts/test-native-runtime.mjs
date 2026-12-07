@@ -12,7 +12,10 @@ async function main() {
   const root = fs.realpathSync(process.argv[2]);
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')));
   const roms = JSON.parse(fs.readFileSync(path.join(project, 'roms.json')));
-  if (manifest.schema !== 1 || manifest.files?.length !== 18 || manifest.tests?.length !== 2) {
+  const includeBinder = manifest.binderTestsIncluded === true;
+  if (manifest.schema !== 1 || (!includeBinder && manifest.files?.length !== 18)
+    || (includeBinder && (!Array.isArray(manifest.files) || manifest.files.length < 20 || manifest.files.length > 50))
+    || manifest.tests?.length !== 2) {
     throw new Error('Exactly two ABI diagnostic sets are required');
   }
   for (const rom of roms) {
@@ -29,6 +32,9 @@ async function main() {
   const supported = property('ro.product.cpu.abilist').split(',');
   const expected = ['control', 'unwind-test', 'libvayu_throw_test.so', 'libvayu_unwind_compat.so',
     'libc++.so', 'libc.so', 'libdl.so', 'libm.so'];
+  if (includeBinder) expected.push('binder-test', 'libbinder_ndk.so', 'libandroid_runtime_lazy.so', 'libbase.so',
+    'libbinder.so', 'libutils.so', 'liblog.so', 'libcutils.so', 'libprocessgroup.so', 'libvndksupport.so',
+    'libcgrouprc.so', 'libdl_android.so');
   const names = new Set();
   for (const entry of manifest.files) {
     const parts = entry.path.split('/');
@@ -48,7 +54,7 @@ async function main() {
     if (header.length !== 20 || header.subarray(0, 4).toString('hex') !== '7f454c46'
       || header[4] !== (wide ? 2 : 1) || header[5] !== 1 || header.readUInt16LE(18) !== (wide ? 183 : 40)
       || entry.abi !== (wide ? 'ELF64-machine183' : 'ELF32-machine40')) throw new Error('Diagnostic ELF ABI mismatch');
-    fs.chmodSync(filename, [wide ? 'linker64' : 'linker', 'control', 'unwind-test'].includes(name) ? 0o755 : 0o644);
+    fs.chmodSync(filename, [wide ? 'linker64' : 'linker', 'control', 'unwind-test', 'binder-test'].includes(name) ? 0o755 : 0o644);
   }
   const results = [];
   for (const [directory, abi, androidAbi, linker] of [
@@ -59,8 +65,10 @@ async function main() {
     const env = { ...process.env, LD_LIBRARY_PATH: path.join(root, directory) };
     delete env.LD_PRELOAD;
     delete env.LD_DEBUG;
-    for (const [name, marker] of [['control', 'Android 10 linker/libc control passed'],
-      ['unwind-test', '100 stack destructors and backtrace passed']]) {
+    const diagnostics = [['control', 'Android 10 linker/libc control passed'],
+      ['unwind-test', '100 stack destructors and backtrace passed']];
+    if (includeBinder) diagnostics.push(['binder-test', '16 local Parcel round trips, malformed/unknown transactions and weak lifetime passed']);
+    for (const [name, marker] of diagnostics) {
       const run = spawnSync(path.join(root, directory, linker), [path.join(root, directory, name)],
         { cwd: root, env, encoding: 'utf8', timeout: 15000, maxBuffer: 1024 * 1024 });
       const log = `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? `\n${run.error.message}\n` : ''}`;
@@ -82,6 +90,7 @@ async function main() {
     kernelReleaseFromProc: fs.readFileSync('/proc/sys/kernel/osrelease', 'utf8').trim(),
     supportedAbis: supported, runtime: 'Original Android 10 donor linker/libc with vayu VNDK 30 libc++',
     nativeTestsPassed: results.every(item => item.passed), results,
+    binderTestsIncluded: includeBinder, binderDriverIpcTested: false,
     phonePartitionsWritten: false, installedInRom: false, deviceBootTested: false };
   fs.writeFileSync(path.join(root, 'native-execution.json'), JSON.stringify(result, null, 2));
   if (!result.nativeTestsPassed) process.exitCode = 1;

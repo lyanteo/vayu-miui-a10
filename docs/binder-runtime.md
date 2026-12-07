@@ -13,7 +13,7 @@ VNDK 30. Laporan `binder-execution.json` dan kedua log emulasi telah dibaca.
 | Eksekusi `AIBinder_markVintfStability` | Lolos | Lolos |
 | User data, referensi kuat dan destructor | Lolos | Lolos |
 | Exit program | 0 | 0 |
-| Transaksi Parcel lokal yang diperluas | Pengujian berikutnya | Pengujian berikutnya |
+| Transaksi Parcel lokal di QEMU | Terhalang driver runner | Terhalang driver runner |
 | IPC Binder melalui driver kernel | Belum diuji | Belum diuji |
 
 SHA-256 library Binder NDK asli:
@@ -34,7 +34,12 @@ Input tambahan meliputi library Binder/logging vayu, VNDK 30,
 `libdl_android.so` bootstrap. Daftar ini adalah model lookup input; library
 khusus yang disediakan linker sendiri, misalnya `ld-android.so`, tidak boleh
 dianggap dimuat dari file kandidat hanya karena tercantum dalam model tersebut.
-Tes berikutnya mencatat objek yang benar-benar dimuat melalui `dl_iterate_phdr`.
+[Run 47909947487](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47909947487)
+mencatat objek yang benar-benar dimuat melalui `dl_iterate_phdr`: bionic donor,
+bridge unwind dan library terpilih termuat pada kedua ABI; file `ld-android.so`
+kandidat tidak terlihat sebagai objek yang dimuat. Program lalu abort saat
+mencoba membuka `/dev/vndbinder`, yang tidak tersedia pada runner. Ini belum
+merupakan hasil kompatibilitas transaksi Parcel.
 
 Cache sumber tidak diubah. Linker donor disalin ke direktori sementara,
 dibandingkan checksum-nya dan diberi izin eksekusi pada salinannya. Cara ini
@@ -46,6 +51,12 @@ Tes diperluas untuk memeriksa 16 transaksi Parcel dalam satu proses dengan
 nilai integer 32/64 bit dan boolean, penanganan input kurang lengkap serta
 kode transaksi tidak dikenal, dan masa hidup weak reference. Tes tersebut
 tetap dipisahkan dari IPC melalui driver dan layanan antarproses.
+
+Inspeksi HP saat ini menemukan character device `/dev/binder`, `/dev/vndbinder`
+dan `/dev/hwbinder` dengan akses baca/tulis tersedia. Opsi workflow
+`include_binder` menyiapkan bundle native kecil untuk tes lokal tanpa
+mendaftarkan atau menghubungi layanan sistem. Ketersediaan node perangkat
+belum membuktikan izin ioctl atau keberhasilan tes; hasil native perlu dibaca.
 
 Namespace vendor lengkap, layanan AIDL/HAL, VINTF, SELinux, boot dan hardware
 masih perlu diuji. Library belum dipasang pada image ROM atau partisi HP.
