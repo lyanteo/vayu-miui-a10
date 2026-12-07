@@ -8,6 +8,7 @@ const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 async function main() {
   if (!process.argv[2]) throw new Error('Supply an extracted native-runtime diagnostic directory');
+  if (process.env.LD_PRELOAD) throw new Error('Start with LD_PRELOAD= node scripts/test-native-runtime.mjs <directory> so Termux exec hooks cannot rewrite the ARM32 environment');
   const root = fs.realpathSync(process.argv[2]);
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')));
   const roms = JSON.parse(fs.readFileSync(path.join(project, 'roms.json')));
@@ -77,6 +78,7 @@ async function main() {
   }
   const result = { schema: 1, source: manifest.source, unwindRun: manifest.unwindRun,
     device: 'vayu', androidRelease: property('ro.build.version.release'), androidSdk: property('ro.build.version.sdk'),
+    kernelReleaseFromProc: fs.readFileSync('/proc/sys/kernel/osrelease', 'utf8').trim(),
     supportedAbis: supported, runtime: 'Original Android 10 donor linker/libc with vayu VNDK 30 libc++',
     nativeTestsPassed: results.every(item => item.passed), results,
     phonePartitionsWritten: false, installedInRom: false, deviceBootTested: false };

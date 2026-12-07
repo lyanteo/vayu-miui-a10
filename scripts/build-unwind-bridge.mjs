@@ -53,7 +53,7 @@ for (const [abi, target, directory, qemu, linker] of [
       execFileSync(cpp ? compiler : path.join(path.dirname(compiler), 'clang'), [
         '-target', `${target}29`, '-O2', '-fPIC', '-funwind-tables', '-D_LIBUNWIND_USE_DLADDR=0',
         `-I${path.join(androidSource, 'include')}`, `-I${path.join(androidSource, 'src')}`,
-        ...(cpp ? ['-std=c++14', '-fno-exceptions', '-fno-rtti'] : []), '-c', path.join(androidSource, 'src', name), '-o', object]);
+        ...(cpp ? ['-std=c++14', '-fexceptions', '-fno-rtti'] : []), '-c', path.join(androidSource, 'src', name), '-o', object]);
       compiled.push(object);
     }
     archive = path.join(output, 'libunwind-android.a');
@@ -132,7 +132,7 @@ for (const [abi, target, directory, qemu, linker] of [
   fs.writeFileSync(path.join(output, 'throw-elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--unwind', throwing]));
   fs.writeFileSync(path.join(output, 'stock-cxx-elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--unwind', cxx], { maxBuffer: 8 * 1024 * 1024 }));
   fs.writeFileSync(path.join(output, 'emulation.txt'), log);
-  fs.writeFileSync(path.join(output, 'elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--version-info', shim]));
+  fs.writeFileSync(path.join(output, 'elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--version-info', '--unwind', shim]));
   const result = { abi, target: `${target}29`, archiveSource,
     archiveSha256: createHash('sha256').update(fs.readFileSync(archive)).digest('hex'), promoted,
     library: `${directory}/libvayu_unwind_compat.so`,
