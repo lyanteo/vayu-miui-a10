@@ -54,6 +54,14 @@ Laporan membantu memilih perubahan vendor, tetapi belum memeriksa framework comp
 
 Setelah inspeksi, barulah ditentukan adaptasi VNDK, HAL, VINTF, SELinux, dan boot yang dibutuhkan. Mengubah properti versi Android atau menyalin vendor raphael utuh belum membuktikan kompatibilitas. Uji boot serta log dari vayu tetap diperlukan. Unduhan ROM hasil port ke HP nantinya tetap membutuhkan kuota, umumnya beberapa GB.
 
+## Pemeriksaan native dan framework donor
+
+Workflow **Inspect native vendor dependencies against Android 10** melanjutkan inspeksi awal memakai dua image vendor dan ZIP donor dari cache yang sudah terisi. Jika cache bahan sudah hilang, jalankan workflow vendor terlebih dahulu. Workflow native tidak mengunduh ROM dari Xiaomi.
+
+System donor direkonstruksi langsung dari stream Brotli ke image, tanpa menyimpan DAT tambahan. Image dibaca melalui mount ext4 read-only; library tidak dieksekusi. Workflow menginventarisasi ELF vendor, library system dan payload APEX Android 10, lalu menyalin VINTF framework donor ke laporan kecil. Hasil inspeksi juga dicache agar pengulangan dengan skrip yang sama melewati proses berat. Image system besar tidak dicache untuk menjaga pemakaian ruang.
+
+`dependency-screening.json` menggolongkan calon penyedia library berdasarkan ABI dan nama, serta mencatat import simbol kuat yang tidak terlihat dalam kumpulan export vendor vayu dan system donor. Ini penyaringan awal, belum simulasi linker Android: namespace, urutan pencarian, versi simbol, pewarisan antarmuka HAL, SELinux, dan antarmuka kernel belum divalidasi. Hasil yang ditandai harus dianalisis sebelum menentukan patch.
+
 ## Validasi skrip tanpa mengunduh ROM
 
 ```sh
