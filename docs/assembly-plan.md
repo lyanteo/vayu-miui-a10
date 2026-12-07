@@ -1,0 +1,42 @@
+# Rancangan paket MIUI Android 10 untuk vayu
+
+Status: **adaptasi source diperlukan; belum ada ZIP ROM siap flash**. Rencana terstruktur beserta sumber laporan disimpan di [`port-plan.json`](../port-plan.json).
+
+## Hasil yang sudah diverifikasi
+
+| Pemeriksaan | Hasil | Sumber |
+| --- | --- | --- |
+| Penyedia library | 40/40 pasangan ABI/nama ditemukan di vayu | [provider](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47853569989) |
+| Dependensi donor + kandidat tambahan | 120 kebutuhan simbol berdasarkan ABI/nama/versi belum terpenuhi dalam penyaringan optimistis | [review](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47858948335) |
+| Skenario VNDK 30 untuk vendor | 54 kebutuhan simbol masih perlu ditangani; belum ada file disalin | [review](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47858948335) |
+| Boot donor | Header v1, tanpa ramdisk pada boot.img | [layout](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47853590041) |
+| Boot vayu | Header v2, ramdisk gzip dengan init dan fstab.qcom | [layout](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47853590041) |
+| Kebijakan SELinux asli donor | Berhasil dikompilasi dengan mapping 29.0 | [policy](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47869958870) |
+| Kebijakan vendor vayu + platform donor | Mapping 30.0 yang diwajibkan vendor tidak tersedia | [policy](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47869958870) |
+| Kandidat bridge GraphicBuffer | ARM32/ARM64 API 29 berhasil dibangun; tes argumen dan status pada host lolos | [build](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47874152734) |
+
+Angka kebutuhan simbol adalah hasil analisis inventaris, bukan jumlah kegagalan boot yang telah diuji. Pemeriksa memasukkan seluruh alternatif library dalam rantai `DT_NEEDED`; namespace dan urutan pemuatan belum disimulasikan. Versi pembaca yang baru juga menangani ARM IFUNC dan pencarian simbol global tanpa versi pada linker Android. Laporan awal sebelum perbaikan itu tidak boleh dipakai sebagai daftar patch.
+
+## Susunan partisi
+
+Pembacaan perangkat hanya mengambil properti hardware dan ukuran partisi. Perangkat melaporkan `vayu`, `msmnile`, partisi dinamis dan slot suffix kosong. Ukuran `super` adalah 9.126.805.504 byte; `boot` 128 MiB; `dtbo` 32 MiB; `vbmeta` dan `vbmeta_system` masing-masing 128 KiB. Ukuran ini cocok dengan susunan OTA vayu dan referensi device tree.
+
+OTA vayu menggunakan group `qti_dynamic_partitions` untuk system, vendor, product, odm dan system_ext. Donor hanya menyediakan system dan vendor melalui updater untuk partisi fisik. Paket port perlu menghitung alokasi baru dari ukuran image akhir; rencana menyisihkan 4 MiB dari super untuk metadata. Ukuran transfer yang tertulis di OTA bukan bukti bahwa image akhir hasil modifikasi akan muat.
+
+Kernel dan device tree harus berasal dari vayu. Ramdisk vayu memakai first-stage mount, partisi logical dan AVB. Donor tidak menyediakan ramdisk pada boot.img. Fstab juga mencantumkan enkripsi data dan metadata khusus vayu; kecocokannya dengan vold Android 10 belum dibuktikan. Belum ada ramdisk yang dimodifikasi.
+
+Firmware, modem, bootloader dan keymaster raphael tidak termasuk rencana port. Kedua updater stock memuat perintah menulis firmware; script pemasangan port perlu disusun tersendiri untuk layout vayu. Belum ada script stock yang dijalankan pada perangkat.
+
+## Adaptasi vendor yang masih diperlukan
+
+VNDK 30 menyediakan library grafis dan audio yang tidak ada pada donor, tetapi membawa kebutuhan tambahan, terutama unwind `LIBC_R`, logging `LIBLOG_R`, dan binder NDK 30. Menyalin VNDK lengkap belum memenuhi kebutuhan tersebut. Penggantian library inti harus dibatasi pada namespace yang sesuai dan diperiksa terhadap ABI, perilaku binder serta framework Android 10.
+
+`compat/graphicbuffer-lock.cpp` adalah kandidat bridge untuk pemanggilan lama `GraphicBuffer::lock(unsigned int, void**)`, yang digunakan `libalRnBRT_GL_GBWRAPPER.so` pada ARM32 dan ARM64. Bridge meneruskan argumen ke overload Android 10 dengan dua output opsional bernilai null. Workflow build memeriksa keberadaan overload pada inventory donor, menguji penerusan argumen dan status dengan mock host, serta membangun kedua ABI untuk API 29. Kandidat ini belum dihubungkan ke library vendor atau diuji pada hardware.
+
+Vendor vayu meminta kebijakan SELinux 30.0; donor menyediakan platform dan mapping 29.0. Mengubah nomor versi di vendor tidak membentuk mapping atau aturan yang hilang. Adaptasi perlu menyediakan kebijakan yang cocok dengan platform Android 10 beserta domain dan label hardware vayu. Kompilasi kontrol memakai kebijakan asli donor dan berhasil; perbandingan vayu berhenti pada input wajib yang tidak tersedia. Uji ini tidak memuat kebijakan ke kernel HP.
+
+Manifest vayu memakai target FCM 5 dan beberapa layanan AIDL Android 11. Framework donor mendeklarasikan VNDK 29 dan matrix hingga FCM 4. Memilih vendor hybrid atau backport layanan harus disertai penyesuaian implementasi HAL dan pemeriksaan VINTF; mengganti deklarasi versi saja belum cukup.
+
+## Batas hasil saat ini
+
+Image port dan installer belum dibuat karena susunan vendor, kebijakan SELinux dan jalur boot belum selesai. Hasil yang tersedia adalah laporan terverifikasi, rencana assembly dan kandidat bridge grafis. Keberhasilan boot, kamera, audio, jaringan, sensor serta enkripsi data memerlukan pengujian pada perangkat setelah image percobaan layak dibuat. Tidak ada partisi HP yang diflash selama pekerjaan ini.

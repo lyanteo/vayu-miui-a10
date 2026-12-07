@@ -56,7 +56,11 @@ Inventaris lanjutan dengan versi simbol dan konfigurasi asli telah dibuat melalu
 2. Tentukan komponen Android 10 dan vayu yang bisa dipadukan, serta shim atau perubahan source yang memang diperlukan. Cocokkan HAL, VINTF, SELinux, dan namespace linker sebelum mengemas image.
 3. Siapkan image eksperimen setelah dependensi awal terpetakan. Kernel/DTBO, konfigurasi hardware, dan firmware harus sesuai vayu. Uji boot pada perangkat dengan jalur pemulihan tersedia, lalu gunakan log boot dan log layanan untuk memperbaiki kegagalan nyata.
 
-Belum ada patch vendor yang dipilih atau ZIP port yang siap diflash. Cache yang sudah terisi memungkinkan analisis berikutnya memakai bahan di GitHub tanpa pengguna mengunduh kedua ROM ke HP.
+Review lanjutan yang memakai pembaca ARM IFUNC yang diperbaiki tersedia pada [run 47858948335](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47858948335). Dalam penyaringan optimistis, 120 kebutuhan simbol menurut ABI/nama/versi belum terpenuhi; dua kebutuhan tanpa penyedia sumber vayu adalah overload GraphicBuffer lama pada ARM32/ARM64. Skenario VNDK 30 masih menyisakan 54 kebutuhan. Kandidat bridge overload grafis disiapkan secara terpisah, belum diterapkan ke vendor.
+
+[Pemeriksaan SELinux 47869958870](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47869958870) berhasil mengompilasi pasangan donor asli. Vendor vayu mewajibkan mapping 30.0 yang tidak tersedia pada platform donor. Ini hambatan assembly kebijakan yang perlu ditangani sebelum image percobaan. Rincian boot, partisi dan keputusan paket ada pada [rancangan assembly](assembly-plan.md).
+
+Belum ada susunan vendor akhir atau ZIP port yang siap diflash. Cache yang sudah terisi memungkinkan analisis berikutnya memakai bahan di GitHub tanpa pengguna mengunduh kedua ROM ke HP.
 
 ## Catatan unduhan
 

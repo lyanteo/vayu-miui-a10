@@ -2,7 +2,7 @@
 
 Workflow ini mengunduh dan memeriksa vendor di server GitHub. Pengguna cukup membuka ringkasan atau mengunduh laporan teks/XML. ROM mentah tidak perlu diunduh ke HP.
 
-**Status: alat inspeksi awal. Belum membuat ROM port atau ZIP yang dapat diflash.**
+**Status: inspeksi kompatibilitas dan kandidat bridge grafis. Adaptasi vendor, SELinux dan boot masih diperlukan; belum ada ROM port atau ZIP siap flash.** [Rancangan assembly dan hambatan terverifikasi](docs/assembly-plan.md).
 
 ## Bahan yang dipilih
 
@@ -75,6 +75,10 @@ Workflow native dan provider sekarang menyimpan `linker-inventory.json.gz`, beri
 Workflow **Review Android 10 compatibility dependency closure** menerima `native_run` dan `provider_run` yang berhasil dengan format inventaris lengkap. Workflow ini hanya mengunduh artifact antarjob GitHub, tanpa mengambil ROM dari Xiaomi. Ia menelusuri `DT_NEEDED` sesuai ABI, memeriksa versi simbol, serta mencatat kebutuhan penggantian library dan library inti yang perlu ditelaah. Semua alternatif penyedia dimasukkan untuk penyaringan optimistis; urutan dan keterlihatan namespace belum disimulasikan.
 
 Artifact `vayu-a10-compatibility-reports` memuat ringkasan, `candidate-copy-plan.json`, dan laporan detail terkompresi. Daftar kandidat belum merupakan patch yang diterapkan. Validasi namespace, VINTF, SELinux, kernel, susunan partisi, dan pengujian perangkat tetap diperlukan sebelum paket dinyatakan siap flash.
+
+Workflow **Inspect cached OTA partition and boot layouts** membaca header boot, ramdisk CPIO dan updater stock dari dua ZIP cache. Workflow **Inspect Android 10 platform and vendor SELinux policy** memeriksa kebijakan asli donor sebagai kontrol dan mapping yang diperlukan vendor vayu. Hasil kecil tersedia sebagai artifact layout dan policy; tidak ada proses yang memuat policy atau menulis partisi HP.
+
+Workflow **Build candidate GraphicBuffer lock compatibility bridge** membangun kandidat shim ARM32/ARM64 untuk overload grafis lama, menguji penerusan argumen pada host dan memeriksa ekspor target dari inventaris asli donor. Artifact `vayu-a10-shim-candidates` berisi library kandidat dan metadata, bukan paket ROM. Pemakaian dalam vendor dan pengujian perangkat belum dilakukan.
 
 ## Validasi skrip tanpa mengunduh ROM
 

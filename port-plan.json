@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "target": "vayu",
+  "platform": "msmnile",
+  "status": "source-adaptation-required",
+  "readyToPackage": false,
+  "deviceBootTested": false,
+  "partitionLayout": {
+    "dynamic": true,
+    "slotSuffixObserved": "",
+    "superBytes": 9126805504,
+    "group": "qti_dynamic_partitions",
+    "proposedGroupLimitBytes": 9122611200,
+    "metadataReserveBytes": 4194304,
+    "bootBytes": 134217728,
+    "dtboBytes": 33554432,
+    "vbmetaBytes": 131072,
+    "vbmetaSystemBytes": 131072,
+    "bootHeaderVersion": 2
+  },
+  "sourceRuns": {
+    "vendor": "47796766442",
+    "native": "47853570265",
+    "providers": "47853569989",
+    "dependencies": "47858948335",
+    "layout": "47853590041",
+    "policy": "47869958870",
+    "graphicBufferShim": "47874152734"
+  },
+  "graphicBufferShim": {
+    "status": "candidate-built",
+    "abis": ["armeabi-v7a", "arm64-v8a"],
+    "api": 29,
+    "hostForwardingTest": "passed",
+    "donorTargetSymbolVerified": true,
+    "installedInRom": false,
+    "deviceTested": false
+  },
+  "assemblyDecisions": {
+    "framework": "raphael Android 10 V12.0.6.0.QFKMIXM",
+    "kernelAndDeviceTree": "vayu; ramdisk and fstab adaptation still required",
+    "vendor": "not selected; stock vayu and isolated VNDK 30 scenarios need source adaptation",
+    "productAndSystemExt": "must match the selected Android 10 framework; stock Android 11 contents cannot be assumed compatible",
+    "firmware": "retain vayu hardware firmware; donor firmware and bootloader images are excluded from the port plan",
+    "installer": "new vayu dynamic-partition installer required; neither stock updater script can be reused unchanged"
+  },
+  "unresolved": [
+    "120 ABI/name/version symbol requirements in the optimistic donor-system dependency review",
+    "54 ABI/name/version requirements remain when preferring vayu VNDK 30",
+    "Android 11 libc unwind, liblog and libbinder_ndk interfaces need ABI-aware adaptation",
+    "Legacy GraphicBuffer lock bridge is a separate candidate; it is not installed in a ROM",
+    "Android 10 platform does not contain the vendor-required SELinux mapping/30.0.cil",
+    "FCM 5, VINTF and Android 11 AIDL hardware services require a compatible implementation plan",
+    "Boot ramdisk, fstab, AVB and dynamic partition allocations have not been implemented",
+    "No device boot or hardware test has been performed"
+  ]
+}
