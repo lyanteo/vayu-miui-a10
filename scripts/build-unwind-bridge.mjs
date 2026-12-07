@@ -71,6 +71,21 @@ for (const [abi, target, directory, qemu, linker] of [
   const executable = path.join(output, 'unwind-test');
   execFileSync(compiler, [...common, path.join(project, 'tests/unwind-runtime.cpp'), '-lvayu_throw_test', '-o', executable]);
   const search = [output, path.dirname(cxx), path.join(runtimeRoot, 'donor', directory)].join(':');
+  const stockLinker = path.join(runtimeRoot, 'donor/bin', linker);
+  fs.chmodSync(stockLinker, 0o755);
+  const controlSource = path.join(output, 'control.c');
+  const control = path.join(output, 'control');
+  fs.writeFileSync(controlSource, '#include <stdio.h>\nint main(void) { puts("Android 10 linker/libc control passed"); return 0; }\n');
+  execFileSync(compiler, ['-target', `${target}29`, '-nostdlib++', '-unwindlib=none', controlSource, '-o', control]);
+  const controlRun = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${search}`, stockLinker, control],
+    { encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024 });
+  const controlLog = `${controlRun.stdout ?? ''}${controlRun.stderr ?? ''}`;
+  fs.writeFileSync(path.join(output, 'control.txt'), controlLog);
+  if (controlRun.status !== 0) {
+    const trace = spawnSync(qemu, ['-strace', '-E', `LD_LIBRARY_PATH=${search}`, stockLinker, control],
+      { encoding: 'utf8', timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+    fs.writeFileSync(path.join(output, 'control-trace.txt'), `${trace.stdout ?? ''}${trace.stderr ?? ''}`);
+  }
   const run = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${search}`, path.join(runtimeRoot, 'donor/bin', linker), executable],
     { encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024 });
   const log = `${run.stdout ?? ''}${run.stderr ?? ''}`;
@@ -81,11 +96,12 @@ for (const [abi, target, directory, qemu, linker] of [
     library: `${directory}/libvayu_unwind_compat.so`,
     librarySha256: createHash('sha256').update(fs.readFileSync(shim)).digest('hex'), exports: metadata.versionedExports,
     requiredByStockVndkCxx: needed, emulationExit: run.status, emulationSignal: run.signal,
+    controlPassed: controlRun.status === 0 && controlLog.includes('Android 10 linker/libc control passed'),
     emulationPassed: run.status === 0 && log.includes('100 stack destructors and backtrace passed') };
   results.push(result);
   fs.rmSync(objects, { recursive: true, force: true });
   fs.unlinkSync(exportedArchive);
-  console.log(`${abi}: emulation ${result.emulationPassed ? 'passed' : 'failed'}\n${log}`);
+  console.log(`${abi}: control ${result.controlPassed ? 'passed' : 'failed'}, emulation ${result.emulationPassed ? 'passed' : 'failed'}\n${controlLog}${log}`);
 }
 const passed = results.every(item => item.emulationPassed);
 fs.writeFileSync(path.join(reports, 'unwind-build.json'), JSON.stringify({ schema: 1, source: source.source,

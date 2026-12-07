@@ -47,6 +47,19 @@ test('MIME pointers are read from normal and Android packed relative relocations
   }
 });
 
+test('MIME extraction accepts Android RELR address and bitmap encodings', () => {
+  for (const bitmap of [false, true]) {
+    const bytes = fixture();
+    const section = 52 + 4 * 40;
+    bytes.writeUInt32LE(0x6fffff00, section + 4);
+    bytes.writeUInt32LE(bitmap ? 8 : 4, section + 20);
+    bytes.writeUInt32LE(4, section + 36);
+    bytes.writeUInt32LE(bitmap ? 0x0ffc : 0x1000, 380);
+    if (bitmap) bytes.writeUInt32LE(3, 384);
+    assert.equal(mediaConstants(bytes, ['mime_symbol'])[0].value, 'audio/x-test');
+  }
+});
+
 test('MIME extraction rejects nonrelative pointers, wrong object sizes, missing symbols and truncated relocations', () => {
   const wrongRel = fixture();
   wrongRel.writeUInt32LE(2, 384);

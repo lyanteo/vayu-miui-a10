@@ -39,6 +39,7 @@ async function main() {
       path.join(project, 'tests/binder-runtime.cpp'), `-L${vayu}`, `-L${vndk}`, `-L${shim}`,
       '-Wl,--no-as-needed', '-lvayu_unwind_compat', '-l:libbinder_ndk.so', '-Wl,-z,now', '-o', executable]);
     const search = [output, shim, vayu, vndk, path.join(runtimeRoot, 'donor', directory)].join(':');
+    fs.chmodSync(path.join(runtimeRoot, 'donor/bin', linker), 0o755);
     const run = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${search}`, path.join(runtimeRoot, 'donor/bin', linker), executable],
       { encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024 });
     const log = `${run.stdout ?? ''}${run.stderr ?? ''}`;

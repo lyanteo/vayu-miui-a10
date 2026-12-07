@@ -36,6 +36,24 @@ export function mediaConstants(bytes, names) {
       if (section.entrySize !== 8 || section.size % 8) throw new Error('Malformed ARM REL section');
       const data = range(section.offset, section.size);
       for (let i = 0; i < data.length; i += 8) relocation(data.readUInt32LE(i), data.readUInt32LE(i + 4));
+    } else if ([19, 0x6fffff00].includes(section.type)) {
+      if (section.entrySize !== 4 || section.size % 4) throw new Error('Malformed ARM RELR section');
+      const data = range(section.offset, section.size);
+      let next = null;
+      for (let i = 0; i < data.length; i += 4) {
+        const word = data.readUInt32LE(i);
+        if (!(word & 1)) {
+          relocation(word, 23);
+          next = word + 4;
+        } else {
+          if (next === null) throw new Error('RELR bitmap without base address');
+          for (let bit = 1; bit < 32; ++bit) if ((word >>> bit) & 1) {
+            if (next + (bit - 1) * 4 > 0xffffffff) throw new Error('RELR offset exceeds ARM32 address space');
+            relocation(next + (bit - 1) * 4, 23);
+          }
+          next += 31 * 4;
+        }
+      }
     } else if (section.type === 0x60000001) {
       const data = range(section.offset, section.size);
       if (data.subarray(0, 4).toString() !== 'APS2') throw new Error('Unsupported packed Android REL format');
@@ -103,7 +121,9 @@ export function mediaConstants(bytes, names) {
         throw new Error(`Expected a defined global pointer object: ${name}`);
       }
       const fixup = relocations.get(address);
-      if (fixup?.type !== 23 || fixup.symbol !== 0) throw new Error(`Expected R_ARM_RELATIVE pointer: ${name}`);
+      if (fixup?.type !== 23 || fixup.symbol !== 0) {
+        throw new Error(`Expected R_ARM_RELATIVE pointer: ${name}, address=${address}, relocation=${JSON.stringify(fixup)}`);
+      }
       const pointer = virtualRange(address, 4).readUInt32LE(0);
       let text = '';
       for (let index = 0; index < 256; ++index) {
