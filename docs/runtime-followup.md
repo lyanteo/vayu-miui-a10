@@ -44,6 +44,15 @@ tetap merupakan hasil skenario lama dan belum dihitung ulang dengan bridge ini.
 
 ## Urutan kelanjutan
 
+Tes QEMU pada run 47895009180 dan [pengujian userspace native](native-runtime-test.md)
+sama-sama menemukan kegagalan cleanup/resume ARM32, meskipun catch exception
+langsung dan kontrol Android 10 lolos. ARM64 lolos exception, 100 destructor dan
+backtrace pada kedua lingkungan. [Run 47896608619](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47896608619)
+menyamakan opsi `-fexceptions` dengan build source Android, tetapi ARM32 masih
+abort pada tahap yang sama. Perbedaan opsi tersebut tidak menjelaskan seluruh
+kegagalan; jalur resume EHABI dan trampoline cleanup libc++ perlu ditelusuri
+sebelum kandidat dipakai untuk tes Binder atau dipasang ke image.
+
 1. Pilih penyedia unwinder dari source yang dapat dibangun untuk Android 10;
    periksa pengikatan versi simbol dan perilaku exception pada kedua ABI.
 2. Tentukan backport Binder atau implementasi HAL yang kompatibel. Mengganti

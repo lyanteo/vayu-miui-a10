@@ -31,7 +31,9 @@
     "mediaBridge": "47885726755",
     "completePlatformPolicy": "47886464839",
     "policyCandidate": "47894276525",
-    "unwindBridge": "47894275433"
+    "unwindBridge": "47895009180",
+    "nativeRuntimeBundle": "47895696867",
+    "unwindCompileFlagsReview": "47896608619"
   },
   "graphicBufferShim": {
     "status": "candidate-built",
@@ -104,10 +106,28 @@
   },
   "unwindBridge": {
     "status": "arm32-execution-failed-arm64-passed",
+    "androidArmSourceExceptionsEnabled": true,
+    "compileFlagsReviewResolvedArm32": false,
     "android10ControlPassed": true,
     "arm32ExceptionTestPassed": false,
     "arm64ExceptionTestPassed": true,
     "emulatorTestsPassed": false,
+    "installedInRom": false,
+    "deviceBootTested": false
+  },
+  "nativeRuntime": {
+    "status": "arm32-control-passed-cleanup-aborted-arm64-passed",
+    "androidRelease": "16",
+    "androidSdk": 36,
+    "kernelReleaseFromProc": "4.19.404R",
+    "unwindRun": "47895009180",
+    "bundleRun": "47895696867",
+    "android10ControlPassedBothAbis": true,
+    "directExceptionCatchPassedBothAbis": true,
+    "arm32ExceptionCleanupPassed": false,
+    "arm64ExceptionTestPassed": true,
+    "namespaceValidated": false,
+    "phonePartitionsWritten": false,
     "installedInRom": false,
     "deviceBootTested": false
   },
