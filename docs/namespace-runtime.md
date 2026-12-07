@@ -30,6 +30,23 @@ string `LD_CONFIG_FILE`. Source bionic Android 10 membatasi override itu pada
 build debugging/testing melalui `USE_LD_CONFIG_FILE`; environment tersebut
 belum merupakan cara terverifikasi untuk mengganti konfigurasi linker stock.
 
+## Kontrol yang telah menemukan pencampuran runtime
+
+Run harness awal
+[`47916723726`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47916723726)
+gagal sebelum membuat namespace. Saat liblog donor dimuat dari path terpisah,
+dependensi `libc++.so` tetap dipilih dari VNDK 30 di `LD_LIBRARY_PATH` umum.
+ARM32 gagal pada `_Unwind_Resume`; ARM64 pada `_Unwind_RaiseException`.
+Ini menunjukkan bahwa pemisahan path liblog saja belum mempertahankan runtime
+framework.
+
+Perbaikan mengumpulkan seluruh dependensi `DT_NEEDED` logging dari image donor
+yang dibuka read-only setelah checksum ROM cocok. File tersebut memakai cache
+terpisah `.framework-input/` dan subdirektori `framework/` dalam bundle.
+Namespace vendor mendapat salinan libc++/liblog vayu, sementara libc/libdl/libm
+donor hanya dihubungkan melalui allowlist. Ulangi kontrol sebelum menyatakan
+harness lolos; hasil ini tidak mengubah `namespaceValidated` ROM lengkap.
+
 ## Jalur pengujian berikutnya
 
 1. Pertahankan runtime framework Android 10 dan buat harness yang memakai API

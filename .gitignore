@@ -13,6 +13,11 @@ overlay-input/
 runtime-reports/
 unwind-reports/
 .compat-input/
+.framework-input/
+namespace-reports/
+media-overlay-reports/
+media-overlay-input/
+media-input/
 media-reports/
 binder-reports/
 runtime-input/

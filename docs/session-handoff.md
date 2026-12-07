@@ -88,6 +88,11 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   `.framework-input/`, serta menyediakan subdirektori `framework/` dalam bundle.
   Isolated namespace tetap mendapat libc++/liblog vayu dan hanya menghubungkan
   bionic donor. Ini perbaikan pemisahan input, belum hasil isolasi yang lolos.
+- Perbaikan tersebut sudah dikirim pada commit
+  `faf3508ce502197f77d30aee2ca5bfc30825a3fa`, lalu workflow
+  `native-runtime-bundle.yml` didispatch dengan `unwind_run=47902098330`,
+  `include_binder=true`, `include_namespace=true`. Watcher latar sudah aktif.
+  Jangan dispatch ulang; temukan run untuk commit itu dan baca hasilnya.
 
 ## Langkah berikutnya
 
