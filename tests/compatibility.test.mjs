@@ -41,3 +41,13 @@ test('compatibility review rejects mismatched ROM inputs', () => {
   assert.throws(() => reviewCompatibility({ schema: 1, source: { base: 'a', donor: 'b' } },
     { schema: 1, source: { base: { version: 'c' }, donor: { version: 'b' } } }, {}), /same ROM/);
 });
+
+test('a hypothetical vendor override takes precedence without merging older exports', () => {
+  const root = elf('/vendor/bin/service', ['libdep.so'], ['old_api']);
+  const donor = elf('/system/lib64/libdep.so', [], [], ['old_api']);
+  const override = elf('/vayu/system/apex/com.android.vndk.current.apex!/lib64/libdep.so', [], [], ['new_api']);
+  const native = { baseVendor: [root], donorSystem: [donor] };
+  assert.equal(createReviewer(native, [override])(root).failures.length, 0);
+  const result = createReviewer(native, [override], [override])(root);
+  assert.equal(result.failures[0].imports[0].name, 'old_api');
+});

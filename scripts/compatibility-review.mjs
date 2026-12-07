@@ -27,9 +27,10 @@ export function providesSymbol(definition, request) {
     ? !definition.version || definition.version === request.version : definition.default === true || !definition.version);
 }
 
-export function createReviewer(native, vayu) {
+export function createReviewer(native, vayu, overrides = []) {
   const baseline = indexLibraries([...native.baseVendor, ...native.donorSystem]);
   const candidates = indexLibraries(vayu);
+  const preferred = indexLibraries(overrides);
   const symbolCandidates = new Map();
   const all = [...native.baseVendor, ...native.donorSystem, ...vayu];
   for (const item of all) {
@@ -56,7 +57,7 @@ export function createReviewer(native, vayu) {
       for (const name of item.needed) {
         const id = key(item.abi, name);
         const providers = item.abi === root.abi && [root.soname, path.basename(root.path)].includes(name)
-          ? [root] : baseline.get(id) ?? candidates.get(id) ?? [];
+          ? [root] : preferred.get(id) ?? baseline.get(id) ?? candidates.get(id) ?? [];
         if (!providers.length) missingDependencies.push({ requester: item.path, name });
         if (providers.length > 1) ambiguousDependencies.push({ requester: item.path, name,
           providers: providers.map(provider => provider.path) });
@@ -90,6 +91,27 @@ export function createReviewer(native, vayu) {
         && item.path !== root.path).map(item => item.path),
       missingDependencies, ambiguousDependencies, failures };
   };
+}
+
+export function compareVndkScenario(native, provider) {
+  const overrides = provider.vayuSystem.filter(item =>
+    /\/apex\/com\.android\.vndk\.current\.apex!\/lib(?:64)?\/[^/]+\.so$/.test(item.path));
+  if (!overrides.length) throw new Error('Vayu VNDK APEX inventory missing');
+  const review = createReviewer(native, provider.vayuSystem, overrides);
+  const results = native.baseVendor.filter(item => ANDROID_ABIS.has(item.abi)).map(review);
+  const gaps = new Map();
+  for (const result of results) for (const failure of result.failures) for (const item of failure.imports) {
+    const id = `${result.abi}:${item.name}@${item.version ?? ''}`;
+    if (!gaps.has(id)) gaps.set(id, { abi: result.abi, ...item, requesters: new Set() });
+    gaps.get(id).requesters.add(failure.path);
+  }
+  return { name: 'Vayu VNDK 30 preferred for vendor dependency lookup',
+    hypothetical: true, filesCopied: false, readyToPackage: false,
+    overridePaths: overrides.map(item => item.path), roots: results.length,
+    rootsWithMissingDependencies: results.filter(item => item.missingDependencies.length).length,
+    rootsWithSymbolGaps: results.filter(item => item.failures.length).length,
+    symbolGaps: [...gaps.values()].map(item => ({ ...item, requesters: [...item.requesters] })),
+    note: 'Framework continues to use Android 10. This is a hypothetical isolated vendor lookup, not a validated linker configuration. LL-NDK, binder behavior, HAL interfaces, SELinux and boot remain unchecked.' };
 }
 
 export function reviewCompatibility(native, provider, map) {
@@ -130,6 +152,7 @@ function main() {
   const provider = JSON.parse(gunzipSync(fs.readFileSync(path.join(project, 'provider-input/linker-inventory.json.gz'))));
   const map = JSON.parse(fs.readFileSync(path.join(project, 'provider-input/provider-map.json')));
   const result = reviewCompatibility(native, provider, map);
+  const scenario = compareVndkScenario(native, provider);
   const root = path.join(project, 'compatibility-reports');
   fs.mkdirSync(root, { recursive: true });
   for (const kind of ['native', 'provider']) {
@@ -150,9 +173,11 @@ function main() {
       'SELinux platform/vendor compatibility', 'kernel, boot image and partition layout', 'device boot and hardware tests'],
     note: 'No files were copied or patched. Paths are candidates requiring ABI and namespace review.' };
   fs.writeFileSync(path.join(root, 'candidate-copy-plan.json'), JSON.stringify(plan, null, 2));
+  fs.writeFileSync(path.join(root, 'vndk30-scenario.json'), JSON.stringify(scenario, null, 2));
   const summary = '# Android 10 / vayu dependency review\n\n'
     + `Reviewed ELF roots: ${result.results.length}. Roots with unseen dependency names: ${missingLibraries.length}. Roots with strong symbol gaps in the optimistic dependency closure: ${missingSymbols.length}.\n\n`
     + `Distinct ABI/name/version symbol gaps: ${result.symbolGaps.length}. Gaps without a matching vayu source export: ${absent.length}. Runtime-core override candidates: ${core.length}.\n\n`
+    + `Hypothetical isolated VNDK 30: ${scenario.rootsWithSymbolGaps}/${scenario.roots} vendor roots retain symbol gaps (${scenario.symbolGaps.length} distinct ABI/name/version requirements). No files were copied; see vndk30-scenario.json.\n\n`
     + 'This review includes all matching dependency alternatives and checks symbol versions. It can identify necessary missing pieces; passing it does not establish namespace visibility, load order, ABI layout, VINTF, SELinux, kernel or runtime compatibility. Imports from unrelated libraries cannot satisfy a dependency closure.\n\n'
     + 'The copy plan is a review artifact. No ROM image or flashable package has been created. See candidate-copy-plan.json and compatibility-review.json.gz.\n';
   fs.writeFileSync(path.join(root, 'summary.md'), summary);
