@@ -30,6 +30,18 @@ ke pemeriksaan. Dua puluh kebutuhan `LIBLOG_R` tidak muncul lagi dalam skenario
 ini. Ini belum membuktikan namespace, protokol logging atau ABI privat cocok.
 File liblog dan VNDK 30 belum disalin ke image.
 
+## Eksekusi bridge media
+
+[Run 47885726755](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47885726755)
+membaca sepuluh konstanta MIME dari `libstagefright.so` ARM32 asli vayu.
+Ukuran simbol, relokasi relatif dan nilai string diperiksa sebelum bridge data
+dibangun. Eksekusi dengan linker/libc Android 10 berhasil, termasuk pemeriksaan
+pointer setelah relokasi. SHA-256 bridge adalah
+`f331872b62ae8cdeb4d5c7bf96638dd2e46ca52f53cd9df851d8c0d4ba036d10`.
+Bridge belum ditautkan ke `libstagefright_omx.so` vendor atau dipasang ke ROM;
+perilaku codec dan hardware belum diuji. Angka 32 pada review inventaris di atas
+tetap merupakan hasil skenario lama dan belum dihitung ulang dengan bridge ini.
+
 ## Urutan kelanjutan
 
 1. Pilih penyedia unwinder dari source yang dapat dibangun untuk Android 10;
@@ -37,8 +49,8 @@ File liblog dan VNDK 30 belum disalin ke image.
 2. Tentukan backport Binder atau implementasi HAL yang kompatibel. Mengganti
    `AIBinder_markVintfStability` dengan fungsi kosong belum membuktikan perilaku
    layanan benar.
-3. Verifikasi nilai dan tata letak ekspor konstanta MIME dari ELF sumber sebelum
-   menyiapkan bridge data.
+3. Terapkan bridge MIME yang sudah lolos eksekusi pada salinan library vendor,
+   lalu periksa dependensi dan namespace media yang sebenarnya.
 4. Susun dan periksa namespace vendor untuk runtime yang dipilih; framework tetap
    memakai runtime Android 10. Terapkan kandidat hanya setelah dependensinya
    dipastikan dalam namespace tersebut.

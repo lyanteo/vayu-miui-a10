@@ -123,11 +123,14 @@ for (const [abi, target, directory, qemu, linker] of [
     { encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024 });
   const log = `${run.stdout ?? ''}${run.stderr ?? ''}`;
   if (run.status !== 0) {
-    const trace = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${search}`, '-E', 'LD_DEBUG=3', stockLinker, executable],
+    const trace = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${search}`,
+      '-E', 'LIBUNWIND_PRINT_UNWINDING=1', stockLinker, executable],
       { encoding: 'utf8', timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
-    fs.writeFileSync(path.join(output, 'exception-linker-trace.txt'), `${trace.stdout ?? ''}${trace.stderr ?? ''}`);
+    fs.writeFileSync(path.join(output, 'exception-unwind-trace.txt'), `${trace.stdout ?? ''}${trace.stderr ?? ''}`);
   }
   fs.writeFileSync(path.join(output, 'test-elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--unwind', executable]));
+  fs.writeFileSync(path.join(output, 'throw-elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--unwind', throwing]));
+  fs.writeFileSync(path.join(output, 'stock-cxx-elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--unwind', cxx], { maxBuffer: 8 * 1024 * 1024 }));
   fs.writeFileSync(path.join(output, 'emulation.txt'), log);
   fs.writeFileSync(path.join(output, 'elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--version-info', shim]));
   const result = { abi, target: `${target}29`, archiveSource,
@@ -144,7 +147,7 @@ for (const [abi, target, directory, qemu, linker] of [
   if (androidSource) fs.rmSync(androidSource, { recursive: true, force: true });
   console.log(`${abi}: control ${result.controlPassed ? 'passed' : 'failed'}, emulation ${result.emulationPassed ? 'passed' : 'failed'}\n${controlLog}${log}`);
 }
-const passed = results.every(item => item.emulationPassed);
+const passed = results.every(item => item.controlPassed && item.emulationPassed);
 fs.writeFileSync(path.join(reports, 'unwind-build.json'), JSON.stringify({ schema: 1, source: source.source,
   ndk: fs.readFileSync(path.join(ndk, 'source.properties'), 'utf8').trim(),
   donorRuntime: 'Android 10 stock linker/libc; vayu VNDK 30 libc++',

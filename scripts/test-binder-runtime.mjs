@@ -4,13 +4,16 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { runtimeRoot, verifiedRuntimeInputs } from './prepare-runtime-inputs.mjs';
 import { fileHash } from './cache.mjs';
+import { parseReadelf } from './native-audit.mjs';
 
 async function main() {
   const source = await verifiedRuntimeInputs();
   const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const unwind = path.join(project, 'unwind-input');
   const metadata = JSON.parse(fs.readFileSync(path.join(unwind, 'unwind-build.json')));
-  if (metadata.emulatorTestsPassed !== true) throw new Error('Successful Android 10 unwind execution tests required');
+  if (metadata.schema !== 1 || metadata.emulatorTestsPassed !== true || metadata.results?.length !== 2) {
+    throw new Error('Successful Android 10 unwind execution tests for both ABIs required');
+  }
   for (const role of ['base', 'donor']) {
     if (metadata.source[role]?.md5 !== source.source[role].md5) throw new Error('Unwind and Binder runtime sources differ');
   }
@@ -34,6 +37,26 @@ async function main() {
     const vayu = path.join(runtimeRoot, 'vayu', directory);
     const vndk = path.join(runtimeRoot, 'vndk30', directory);
     const shim = path.join(unwind, directory);
+    const result = metadata.results.filter(item => item.abi === abi);
+    const library = path.join(shim, 'libvayu_unwind_compat.so');
+    if (result.length !== 1 || result[0].library !== `${directory}/libvayu_unwind_compat.so`
+      || result[0].controlPassed !== true || result[0].emulationPassed !== true
+      || !/^[a-f0-9]{64}$/.test(result[0].librarySha256 ?? '')
+      || !fs.lstatSync(library).isFile() || await fileHash(library) !== result[0].librarySha256) {
+      throw new Error(`Unwind candidate does not match the tested ${abi} build`);
+    }
+    const header = fs.readFileSync(library).subarray(0, 20);
+    const expectedClass = directory === 'lib' ? 1 : 2;
+    const expectedMachine = directory === 'lib' ? 40 : 183;
+    if (header.length !== 20 || header.subarray(0, 4).toString('hex') !== '7f454c46'
+      || header[4] !== expectedClass || header[5] !== 1 || header.readUInt16LE(18) !== expectedMachine) {
+      throw new Error(`Unwind candidate ELF header differs for ${abi}`);
+    }
+    const elf = parseReadelf(execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', library], { encoding: 'utf8' }));
+    if (!result[0].requiredByStockVndkCxx?.length
+      || result[0].requiredByStockVndkCxx.some(name => !elf.versionedExports.some(item => item.name === name && item.version === 'LIBC_R'))) {
+      throw new Error(`Unwind candidate ABI or required exports differ for ${abi}`);
+    }
     const executable = path.join(output, 'binder-test');
     execFileSync(compiler, ['-target', target, '-nostdlib++', '-unwindlib=none', '-fno-exceptions', '-fno-rtti',
       path.join(project, 'tests/binder-runtime.cpp'), `-L${vayu}`, `-L${vndk}`, `-L${shim}`,
@@ -46,11 +69,13 @@ async function main() {
     fs.writeFileSync(path.join(output, 'emulation.txt'), log);
     const passed = run.status === 0 && log.includes('VINTF stability marking and destruction passed');
     results.push({ abi, binderSourceSha256: await fileHash(path.join(vayu, 'libbinder_ndk.so')),
+      unwindLibrarySha256: result[0].librarySha256,
       emulationPassed: passed, exit: run.status, signal: run.signal });
     console.log(`${abi}: ${passed ? 'passed' : 'failed'}\n${log}`);
   }
   const passed = results.every(item => item.emulationPassed);
   fs.writeFileSync(path.join(reports, 'binder-execution.json'), JSON.stringify({ schema: 1, source: source.source,
+    unwindRun: process.env.UNWIND_RUN_ID,
     donorRuntime: 'Android 10 linker/libc with selected vayu VNDK 30, liblog and libbinder_ndk',
     localBinderTestsPassed: passed, binderDriverIpcTested: false, frameworkHalTested: false,
     installedInRom: false, deviceBootTested: false, results }, null, 2));

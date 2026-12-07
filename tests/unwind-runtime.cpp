@@ -16,6 +16,10 @@ static _Unwind_Reason_Code frame(struct _Unwind_Context*, void* count) {
 }
 
 int main() {
+  try { vayu_throw_value(); return 5; }
+  catch (int value) { if (value != 42) return 6; }
+  catch (...) { return 7; }
+  fputs("Direct cross-library catch passed; starting cleanup/resume test\n", stderr);
   for (int iteration = 0; iteration < 100; ++iteration) {
     try { cross_library_throw(); return 1; }
     catch (int value) { if (value != 42 || destroyed != iteration + 1) return 2; }

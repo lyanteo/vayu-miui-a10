@@ -27,7 +27,11 @@
     "policy": "47869958870",
     "graphicBufferShim": "47874152734",
     "graphicsVendorOverlay": "47877393918",
-    "runtimeReview": "47881486224"
+    "runtimeReview": "47881486224",
+    "mediaBridge": "47885726755",
+    "completePlatformPolicy": "47886464839",
+    "policyCandidate": "47894276525",
+    "unwindBridge": "47894275433"
   },
   "graphicBufferShim": {
     "status": "candidate-built",
@@ -66,6 +70,47 @@
     "namespaceValidated": false,
     "readyToPackage": false
   },
+  "mediaBridge": {
+    "status": "candidate-executed-on-android10-runtime",
+    "abi": "armeabi-v7a",
+    "constants": 10,
+    "sourceRelocationsVerified": true,
+    "emulatorTestPassed": true,
+    "librarySha256": "f331872b62ae8cdeb4d5c7bf96638dd2e46ca52f53cd9df851d8c0d4ba036d10",
+    "attachedToVendorLibrary": false,
+    "installedInRom": false,
+    "deviceBootTested": false
+  },
+  "completePlatformPolicy": {
+    "status": "stock-vayu-control-compiled",
+    "vendorMappingVersion": "30.0",
+    "stockVayuCompiled": true,
+    "missingDonorContextTypes": 55,
+    "frameworkPolicyAdapted": false,
+    "devicePolicyLoaded": false,
+    "readyToPackage": false
+  },
+  "policyCandidate": {
+    "status": "candidate-compiled-with-stock-vayu-policy",
+    "addedTypes": 76,
+    "selectedStatements": 702,
+    "renamedAttributes": 6,
+    "compiled": true,
+    "uncoveredDonorContextTypes": 0,
+    "runtimeValidated": false,
+    "installedInRom": false,
+    "devicePolicyLoaded": false,
+    "readyToPackage": false
+  },
+  "unwindBridge": {
+    "status": "arm32-execution-failed-arm64-passed",
+    "android10ControlPassed": true,
+    "arm32ExceptionTestPassed": false,
+    "arm64ExceptionTestPassed": true,
+    "emulatorTestsPassed": false,
+    "installedInRom": false,
+    "deviceBootTested": false
+  },
   "assemblyDecisions": {
     "framework": "raphael Android 10 V12.0.6.0.QFKMIXM",
     "kernelAndDeviceTree": "vayu; ramdisk and fstab adaptation still required",
@@ -80,6 +125,7 @@
     "Android 11 libc unwind, liblog and libbinder_ndk interfaces need ABI-aware adaptation",
     "GraphicBuffer bridge is applied to a vendor image copy; runtime namespaces and device behavior remain untested",
     "Android 10 platform does not contain the vendor-required SELinux mapping/30.0.cil",
+    "SELinux candidate compiles and covers all 55 missing donor context types; common-domain permissions and framework runtime remain unvalidated",
     "FCM 5, VINTF and Android 11 AIDL hardware services require a compatible implementation plan",
     "Boot ramdisk, fstab, AVB and dynamic partition allocations have not been implemented",
     "No device boot or hardware test has been performed"

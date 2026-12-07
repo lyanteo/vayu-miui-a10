@@ -59,6 +59,8 @@ jobs:
         run: node scripts/build-media-bridge.mjs
       - name: Execute stock Binder NDK local object and stability functions
         if: always() && !cancelled() && inputs.unwind_run != ''
+        env:
+          UNWIND_RUN_ID: ${{ inputs.unwind_run }}
         run: node scripts/test-binder-runtime.mjs
       - name: Publish execution summaries
         if: always()
