@@ -1,0 +1,75 @@
+name: Review patched vendor and isolated runtime candidates
+
+on:
+  workflow_dispatch:
+    inputs:
+      native_run:
+        description: Corrected native inventory for the selected ROM pair
+        type: string
+        required: true
+        default: '47853570265'
+      provider_run:
+        description: Corrected vayu system inventory for the selected ROM pair
+        type: string
+        required: true
+        default: '47853569989'
+      overlay_run:
+        description: Successful graphics overlay applied to a vendor image copy
+        type: string
+        required: true
+        default: '47877393918'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-native-reports
+          path: native-input/
+          run-id: ${{ inputs.native_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-provider-reports
+          path: provider-input/
+          run-id: ${{ inputs.provider_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-vendor-graphics-overlay
+          path: overlay-input/
+          run-id: ${{ inputs.overlay_run }}
+          github-token: ${{ github.token }}
+      - name: Verify real overlay ELF files and compare runtime candidates
+        env:
+          NATIVE_RUN_ID: ${{ inputs.native_run }}
+          PROVIDER_RUN_ID: ${{ inputs.provider_run }}
+          OVERLAY_RUN_ID: ${{ inputs.overlay_run }}
+        run: node --max-old-space-size=6144 scripts/runtime-review.mjs
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f runtime-reports/summary.md ]; then
+            cat runtime-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-runtime-reports
+          path: runtime-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9

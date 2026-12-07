@@ -14,6 +14,7 @@ Status: **adaptasi source diperlukan; belum ada ZIP ROM siap flash**. Rencana te
 | Kebijakan SELinux asli donor | Berhasil dikompilasi dengan mapping 29.0 | [policy](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47869958870) |
 | Kebijakan vendor vayu + platform donor | Mapping 30.0 yang diwajibkan vendor tidak tersedia | [policy](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47869958870) |
 | Kandidat bridge GraphicBuffer | ARM32/ARM64 API 29 berhasil dibangun; tes argumen dan status pada host lolos | [build](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47874152734) |
+| Overlay grafis pada salinan vendor | Empat file dipatch/disalin untuk ARM32/ARM64; metadata file dipertahankan, `e2fsck` lolos, hash cache asli tetap sama | [overlay](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47877393918) |
 
 Angka kebutuhan simbol adalah hasil analisis inventaris, bukan jumlah kegagalan boot yang telah diuji. Pemeriksa memasukkan seluruh alternatif library dalam rantai `DT_NEEDED`; namespace dan urutan pemuatan belum disimulasikan. Versi pembaca yang baru juga menangani ARM IFUNC dan pencarian simbol global tanpa versi pada linker Android. Laporan awal sebelum perbaikan itu tidak boleh dipakai sebagai daftar patch.
 
@@ -31,7 +32,9 @@ Firmware, modem, bootloader dan keymaster raphael tidak termasuk rencana port. K
 
 VNDK 30 menyediakan library grafis dan audio yang tidak ada pada donor, tetapi membawa kebutuhan tambahan, terutama unwind `LIBC_R`, logging `LIBLOG_R`, dan binder NDK 30. Menyalin VNDK lengkap belum memenuhi kebutuhan tersebut. Penggantian library inti harus dibatasi pada namespace yang sesuai dan diperiksa terhadap ABI, perilaku binder serta framework Android 10.
 
-`compat/graphicbuffer-lock.cpp` adalah kandidat bridge untuk pemanggilan lama `GraphicBuffer::lock(unsigned int, void**)`, yang digunakan `libalRnBRT_GL_GBWRAPPER.so` pada ARM32 dan ARM64. Bridge meneruskan argumen ke overload Android 10 dengan dua output opsional bernilai null. Workflow build memeriksa keberadaan overload pada inventory donor, menguji penerusan argumen dan status dengan mock host, serta membangun kedua ABI untuk API 29. Kandidat ini belum dihubungkan ke library vendor atau diuji pada hardware.
+`compat/graphicbuffer-lock.cpp` adalah kandidat bridge untuk pemanggilan lama `GraphicBuffer::lock(unsigned int, void**)`, yang digunakan `libalRnBRT_GL_GBWRAPPER.so` pada ARM32 dan ARM64. Bridge meneruskan argumen ke overload Android 10 dengan dua output opsional bernilai null. Workflow build memeriksa keberadaan overload pada inventory donor, menguji penerusan argumen dan status dengan mock host, serta membangun kedua ABI untuk API 29.
+
+Run overlay berhasil menambahkan dependensi shim ke kedua wrapper pada salinan image vendor. Image ext4 stock memakai `shared_blocks`; salinannya diproses dengan `e2fsck -E unshare_blocks` sebelum dimount untuk ditulis. Wrapper mempertahankan simbol import/export dan urutan dependensi lama. Owner, izin dan label SELinux keempat file dipertahankan; image hasil patch lolos `e2fsck` dan cache stock tidak berubah. Artifact berisi bundle overlay 27.875 byte dengan SHA-256 `fc8822ebc3c4a7c259d2a5233781c8032fbbf5db53a79ff85a065098be856f55`. Image percobaan tidak disimpan sebagai ROM; namespace dan operasi grafis pada hardware belum diuji.
 
 Vendor vayu meminta kebijakan SELinux 30.0; donor menyediakan platform dan mapping 29.0. Mengubah nomor versi di vendor tidak membentuk mapping atau aturan yang hilang. Adaptasi perlu menyediakan kebijakan yang cocok dengan platform Android 10 beserta domain dan label hardware vayu. Kompilasi kontrol memakai kebijakan asli donor dan berhasil; perbandingan vayu berhenti pada input wajib yang tidak tersedia. Uji ini tidak memuat kebijakan ke kernel HP.
 
@@ -39,4 +42,4 @@ Manifest vayu memakai target FCM 5 dan beberapa layanan AIDL Android 11. Framewo
 
 ## Batas hasil saat ini
 
-Image port dan installer belum dibuat karena susunan vendor, kebijakan SELinux dan jalur boot belum selesai. Hasil yang tersedia adalah laporan terverifikasi, rencana assembly dan kandidat bridge grafis. Keberhasilan boot, kamera, audio, jaringan, sensor serta enkripsi data memerlukan pengujian pada perangkat setelah image percobaan layak dibuat. Tidak ada partisi HP yang diflash selama pekerjaan ini.
+Image port dan installer belum dibuat karena susunan vendor, kebijakan SELinux dan jalur boot belum selesai. Hasil yang tersedia adalah laporan terverifikasi, rencana assembly, bridge grafis dan overlay yang sudah diperiksa pada salinan vendor. Keberhasilan boot, kamera, audio, jaringan, sensor serta enkripsi data memerlukan pengujian pada perangkat setelah image percobaan layak dibuat. Tidak ada partisi HP yang diflash selama pekerjaan ini.

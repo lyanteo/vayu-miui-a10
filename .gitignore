@@ -9,6 +9,8 @@ policy-reports/
 shim-reports/
 shim-input/
 vendor-overlay-reports/
+overlay-input/
+runtime-reports/
 .rom-cache/
 *.img
 *.zip

@@ -2,7 +2,7 @@
 
 Workflow ini mengunduh dan memeriksa vendor di server GitHub. Pengguna cukup membuka ringkasan atau mengunduh laporan teks/XML. ROM mentah tidak perlu diunduh ke HP.
 
-**Status: inspeksi kompatibilitas dan kandidat bridge grafis. Adaptasi vendor, SELinux dan boot masih diperlukan; belum ada ROM port atau ZIP siap flash.** [Rancangan assembly dan hambatan terverifikasi](docs/assembly-plan.md).
+**Status: overlay grafis ARM32/ARM64 berhasil diperiksa pada salinan vendor. Adaptasi runtime vendor, SELinux dan boot masih diperlukan; belum ada ROM port atau ZIP siap flash.** [Rancangan assembly dan hambatan terverifikasi](docs/assembly-plan.md).
 
 ## Bahan yang dipilih
 
@@ -78,7 +78,11 @@ Artifact `vayu-a10-compatibility-reports` memuat ringkasan, `candidate-copy-plan
 
 Workflow **Inspect cached OTA partition and boot layouts** membaca header boot, ramdisk CPIO dan updater stock dari dua ZIP cache. Workflow **Inspect Android 10 platform and vendor SELinux policy** memeriksa kebijakan asli donor sebagai kontrol dan mapping yang diperlukan vendor vayu. Hasil kecil tersedia sebagai artifact layout dan policy; tidak ada proses yang memuat policy atau menulis partisi HP.
 
-Workflow **Build candidate GraphicBuffer lock compatibility bridge** membangun kandidat shim ARM32/ARM64 untuk overload grafis lama, menguji penerusan argumen pada host dan memeriksa ekspor target dari inventaris asli donor. Artifact `vayu-a10-shim-candidates` berisi library kandidat dan metadata, bukan paket ROM. Pemakaian dalam vendor dan pengujian perangkat belum dilakukan.
+Workflow **Build candidate GraphicBuffer lock compatibility bridge** membangun kandidat shim ARM32/ARM64 untuk overload grafis lama, menguji penerusan argumen pada host dan memeriksa ekspor target dari inventaris asli donor. Artifact `vayu-a10-shim-candidates` berisi library kandidat dan metadata. Kandidat sudah diterapkan pada salinan vendor melalui workflow overlay; pengujian perangkat belum dilakukan.
+
+Workflow **Apply graphics bridge to an experimental vayu vendor copy** melanjutkan kandidat itu dengan menambahkan dependensi shim pada dua wrapper vendor asli. Workflow memodifikasi salinan image di runner, memeriksa ABI dan dependensi ELF, mempertahankan owner/izin/label SELinux file, lalu menjalankan `e2fsck` dan memverifikasi cache asli tidak berubah. Artifact `vayu-a10-vendor-graphics-overlay` menyimpan empat file hasil patch dalam `vendor-graphics-overlay.tar.gz`, manifest checksum, serta laporan pemeriksaan. Bundle ini merupakan input perakitan image; belum berupa ZIP recovery dan belum menyelesaikan adaptasi runtime atau kebijakan SELinux.
+
+Workflow **Review patched vendor and isolated runtime candidates** memeriksa checksum bundle dan empat file ELF overlay asli, versi ROM, serta simbol wrapper sebelum memasukkannya ke inventaris dependensi. Tiga skenario membandingkan vendor stock dengan VNDK 30, overlay grafis dengan VNDK 30, serta overlay dengan VNDK 30 dan kandidat `liblog.so` asli vayu. Dependensi tambahan kandidat logging ikut diperiksa. Artifact `vayu-a10-runtime-reports` berisi `runtime-scenarios.json` dan ringkasan; pemilihan runtime masih simulasi inventaris dan belum merupakan konfigurasi namespace atau pemasangan library ke image.
 
 ## Validasi skrip tanpa mengunduh ROM
 

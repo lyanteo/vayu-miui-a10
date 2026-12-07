@@ -25,7 +25,8 @@
     "dependencies": "47858948335",
     "layout": "47853590041",
     "policy": "47869958870",
-    "graphicBufferShim": "47874152734"
+    "graphicBufferShim": "47874152734",
+    "graphicsVendorOverlay": "47877393918"
   },
   "graphicBufferShim": {
     "status": "candidate-built",
@@ -35,6 +36,18 @@
     "donorTargetSymbolVerified": true,
     "installedInRom": false,
     "deviceTested": false
+  },
+  "graphicsVendorOverlay": {
+    "status": "graphics-overlay-tested-on-image-copy",
+    "files": 4,
+    "filesystemCheck": "passed",
+    "originalCacheUnchanged": true,
+    "stockSharedBlocks": true,
+    "bundle": "vendor-graphics-overlay.tar.gz",
+    "bundleSha256": "fc8822ebc3c4a7c259d2a5233781c8032fbbf5db53a79ff85a065098be856f55",
+    "bundleBytes": 27875,
+    "readyToFlash": false,
+    "deviceBootTested": false
   },
   "assemblyDecisions": {
     "framework": "raphael Android 10 V12.0.6.0.QFKMIXM",
@@ -48,7 +61,7 @@
     "120 ABI/name/version symbol requirements in the optimistic donor-system dependency review",
     "54 ABI/name/version requirements remain when preferring vayu VNDK 30",
     "Android 11 libc unwind, liblog and libbinder_ndk interfaces need ABI-aware adaptation",
-    "Legacy GraphicBuffer lock bridge is a separate candidate; it is not installed in a ROM",
+    "GraphicBuffer bridge is applied to a vendor image copy; runtime namespaces and device behavior remain untested",
     "Android 10 platform does not contain the vendor-required SELinux mapping/30.0.cil",
     "FCM 5, VINTF and Android 11 AIDL hardware services require a compatible implementation plan",
     "Boot ramdisk, fstab, AVB and dynamic partition allocations have not been implemented",
