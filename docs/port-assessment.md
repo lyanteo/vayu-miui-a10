@@ -22,12 +22,31 @@ Sumber: `build.prop`, `default.prop`, serta manifest vendor utama dan fragmennya
 
 Platform yang sama membuat raphael masuk akal sebagai donor kandidat. Perbedaan VNDK, FCM, audio, grafis, dan keymaster menunjukkan bahwa memasangkan system donor dengan vendor vayu tanpa adaptasi belum dapat dinyatakan kompatibel. Properti versi dan manifest tidak mengubah ABI library atau implementasi layanan hardware.
 
+## Hasil pemeriksaan native dan framework
+
+[Run 47820846419](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47820846419) berhasil memeriksa 1.911 ELF vendor vayu dan 2.257 library ELF system/APEX donor. Semuanya dibaca dari cache terverifikasi.
+
+Angka keseluruhan 750 berkas ditandai, 43 dependensi berdasarkan pasangan ABI/nama, dan 949 nama simbol mencakup DSP Hexagon. Setelah fokus pada ARM/ARM64 Android, tersisa 1.887 ELF, 734 berkas ditandai, 40 dependensi berdasarkan pasangan ABI/nama tidak terlihat dalam inventory gabungan, dan 911 nama simbol kuat belum terlihat dalam export pool. Ini kandidat investigasi, bukan jumlah bug boot yang telah dibuktikan.
+
+Temuan yang perlu ditangani sebelum memilih patch:
+
+- Manifest framework donor mendeklarasikan vendor-ndk 29. Matrix framework yang tersimpan mencakup FCM legacy dan 1–4; vendor vayu menyatakan target FCM 5. Pemeriksaan VINTF penuh belum dijalankan.
+- `hwcomposer.msmnile.so` dan service composer vayu bergantung pada `android.hardware.graphics.composer@2.4.so`; donor tidak menyediakan library tersebut dalam inventory. Mapper 4.0 dan `libgralloctypes.so` juga perlu penyedia yang sesuai.
+- Implementasi audio vayu memakai `android.hardware.audio@6.0.so` dan `android.hardware.audio.common@6.0.so`. Donor memakai audio 5.0.
+- Service power, lights, dan vibrator vayu memakai interface AIDL NDK Android 11. Di antara simbol yang belum terlihat adalah `AIBinder_markVintfStability`.
+- Ada import tambahan `libutils`/`libhidlbase`, misalnya `android::sp_report_stack_pointer()` dan `return_status::onValueRetrieval()`. Menyediakan satu file HAL baru belum menyelesaikan rantai ini.
+
+## Susunan vendor yang sedang dievaluasi
+
+Salah satu jalur adalah **vendor hybrid**: memakai vendor donor Android 10 sebagai dasar lalu mengadaptasi komponen hardware vayu beserta seluruh dependensinya. Kandidat komponen vayu meliputi kamera/sensor, fingerprint, audio routing, display/touch, radio, dan konfigurasi init. Asal setiap komponen harus diputuskan berdasarkan dependensi, antarmuka kernel, firmware, dan hasil uji perangkat.
+
+Jalur lain mempertahankan lebih banyak vendor vayu sambil menyediakan library kompatibilitas yang diperlukan. Library Android 11 tersebut tidak otomatis dapat berjalan pada framework Android 10; pemeriksaan namespace, Bionic/LL-NDK, VINTF, dan SELinux masih diperlukan. Belum dipilih salah satu susunan akhir dan belum ada library yang ditimpa.
+
 ## Pekerjaan berikutnya
 
-1. Periksa dependensi ELF library dan layanan vendor vayu, khususnya grafis, audio, kamera, fingerprint, radio, serta keymaster, terhadap library yang tersedia pada Android 10.
-2. Periksa VINTF dan library di **system donor**. Laporan awal ini hanya memeriksa vendor; pemeriksaan kecocokan framework belum dilakukan.
-3. Berdasarkan hasil tersebut, tentukan komponen vayu yang dipertahankan, komponen Android 10 yang bisa diadaptasi, dan shim atau perubahan source yang memang diperlukan. Kernel/DTBO, konfigurasi hardware, dan firmware harus sesuai vayu.
-4. Siapkan image eksperimen setelah dependensi awal terpetakan. Uji boot pada perangkat dengan jalur pemulihan tersedia, lalu gunakan log boot dan log layanan untuk memperbaiki kegagalan nyata.
+1. Cari penyedia library dan simbol yang ditandai di system/VNDK milik vayu untuk mengetahui kelompok dependensi yang diperlukan, kemudian periksa dependensi balik library kandidat itu terhadap Android 10.
+2. Tentukan komponen Android 10 dan vayu yang bisa dipadukan, serta shim atau perubahan source yang memang diperlukan. Cocokkan HAL, VINTF, SELinux, dan namespace linker sebelum mengemas image.
+3. Siapkan image eksperimen setelah dependensi awal terpetakan. Kernel/DTBO, konfigurasi hardware, dan firmware harus sesuai vayu. Uji boot pada perangkat dengan jalur pemulihan tersedia, lalu gunakan log boot dan log layanan untuk memperbaiki kegagalan nyata.
 
 Belum ada patch vendor yang dipilih atau ZIP port yang siap diflash. Cache yang sudah terisi memungkinkan analisis berikutnya memakai bahan di GitHub tanpa pengguna mengunduh kedua ROM ke HP.
 

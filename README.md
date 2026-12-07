@@ -50,7 +50,7 @@ Extractor mendukung `vendor.new.dat.br` atau `vendor.new.dat` dengan transfer li
 
 ## Pekerjaan port yang masih diperlukan
 
-Laporan membantu memilih perubahan vendor, tetapi belum memeriksa framework compatibility matrix dari system donor, dependensi ELF seluruh HAL, maupun kecocokan antarmuka kernel. Kernel/DTBO dan komponen hardware harus sesuai vayu. Source kernel resmi `vayu-r-oss` adalah referensi Android 11, bukan bukti dukungan Android 10.
+Laporan vendor membantu memilih perubahan awal. Workflow native melanjutkannya dengan inventarisasi dependensi ELF dan VINTF framework donor. Pemeriksaan linker/VINTF penuh serta kecocokan antarmuka kernel masih diperlukan. Kernel/DTBO dan komponen hardware harus sesuai vayu. Source kernel resmi `vayu-r-oss` adalah referensi Android 11, bukan bukti dukungan Android 10. Temuan terverifikasi serta jalur vendor hybrid yang sedang dievaluasi ada di [docs/port-assessment.md](docs/port-assessment.md).
 
 Setelah inspeksi, barulah ditentukan adaptasi VNDK, HAL, VINTF, SELinux, dan boot yang dibutuhkan. Mengubah properti versi Android atau menyalin vendor raphael utuh belum membuktikan kompatibilitas. Uji boot serta log dari vayu tetap diperlukan. Unduhan ROM hasil port ke HP nantinya tetap membutuhkan kuota, umumnya beberapa GB.
 
