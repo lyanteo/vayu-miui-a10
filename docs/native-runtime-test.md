@@ -54,6 +54,12 @@ hasil kandidat yang diperbaiki ini. Peringatan pemuatan library system Android
 
 ## Menjalankan kembali bundle yang sama
 
+Pengulangan dengan [bundle Binder 47912100987](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47912100987)
+juga meloloskan kontrol/unwind kedua ABI serta 16 transaksi Parcel lokal per ABI,
+status input rusak/tidak dikenal dan weak reference. Sebanyak 42 file dan SHA-256
+bundle `bc68f41913602a3f6f663285aca9a7b8d6c5985e4e897435087a94a5343ce3a7`
+(3.726.014 byte) telah diverifikasi sebelum eksekusi. [Rincian Binder](binder-runtime.md).
+
 Setelah bundle dan seluruh file cocok dengan checksum serta versi ROM:
 
 ```sh

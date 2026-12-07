@@ -61,9 +61,11 @@ Tes native kandidat terbaru memakai bundle run 47902387116 juga lolos pada
 kedua ABI; [rincian hasil native](native-runtime-test.md). Binder awal pada run
 47902387744 belum masuk program karena `libandroid_runtime_lazy.so` tidak ada
 dalam input uji. Setelah dependensi transitif dan salinan linker dilengkapi,
-run 47909060809 lolos tes objek Binder lokal pada kedua ABI. Tes Parcel lokal
-dan objek yang benar-benar dimuat dilanjutkan; IPC driver dan kecocokan
-framework/HAL tetap belum diuji. [Rincian Binder](binder-runtime.md).
+run 47909060809 lolos tes objek Binder lokal pada kedua ABI. Bundle native
+47912100987 kemudian lolos 16 transaksi Parcel lokal per ABI, input rusak,
+transaksi tidak dikenal dan weak reference. Fallback pemuatan library sistem HP
+masih terlihat; namespace, IPC driver dan kecocokan framework/HAL tetap belum
+diuji. [Rincian Binder](binder-runtime.md).
 Kelulusan ini belum mengubah jumlah gap inventaris atau memasang file ke image.
 
 1. Pertahankan kandidat unwind yang telah lolos kedua ABI beserta checksum dan

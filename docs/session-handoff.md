@@ -37,19 +37,31 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   tidak dimuat. Ini hambatan lingkungan pengujian, bukan bukti Parcel kompatibel.
 - Inspeksi tanpa mutasi pada HP menemukan `/dev/binder`, `/dev/vndbinder` dan
   `/dev/hwbinder` sebagai character device mode 666 dengan akses baca/tulis
-  tersedia. Pengguna sebelumnya mengizinkan tes native. Workflow bundle sedang
-  diperluas dengan opsi `include_binder` untuk menguji transaksi lokal secara
-  native, tanpa mendaftarkan atau menghubungi layanan sistem dan tanpa partisi.
+  tersedia. Pengguna sebelumnya mengizinkan tes native.
+- Sesi lanjutan menemukan workflow yang sudah dikirim, tanpa dispatch ulang:
+  `47912100987` dari commit `99befde2b169e557d0008631a342e3b8934d4c45`.
+  Bundle 42 file, 3.726.014 byte, SHA-256
+  `bc68f41913602a3f6f663285aca9a7b8d6c5985e4e897435087a94a5343ce3a7`
+  telah diperiksa beserta setiap file dan path arsip sebelum ekstraksi.
+- Eksekusi native bundle tersebut **lolos keenam tes**: kontrol, unwind dan
+  Binder pada ARM32/ARM64. Binder lolos 16 Parcel round trip per ABI, integer
+  32/64 bit, boolean, input rusak, kode tidak dikenal dan weak reference.
+  Laporan/log telah dibaca di temporary directory OpenCode:
+  `vayu-native-47912100987/native-runtime/native-execution.json`.
+- Linker masih mencoba memuat `libnetd_client.so` dari Android 16 pada HP;
+  library itu tidak terlihat dalam daftar objek awal Binder. Source bionic
+  Android 10 mengonfirmasi pemuatan opsional dari libc. Binary linker donor
+  tidak memiliki string `LD_CONFIG_FILE`, sehingga override namespace lewat
+  environment itu belum tersedia. Isolasi namespace tetap belum tervalidasi.
 
 ## Langkah berikutnya
 
 1. Baca `AGENTS.md`, `port-plan.json` dan `docs/assembly-plan.md`.
-2. Ambil laporan kecil run Binder yang sudah dimulai. Jangan mendispatch ulang
-   run yang masih berjalan. Jika ekstraksi/transitive lookup gagal, perbaiki
-   berdasarkan laporan dan lanjutkan pengujian di runner.
-3. Hasil native unwind dan lifecycle Binder sudah tersinkron ke rencana
-   assembly. Catat hasil Parcel setelah laporannya dibaca. Jangan menurunkan
-   gap inventaris sebelum audit ulang.
+2. Periksa pekerjaan GitHub yang masih aktif sebelum dispatch baru. Run
+   `47912100987` sudah selesai sukses dan tes native sudah dijalankan.
+3. Lanjutkan pemasangan bridge media pada salinan vendor di GitHub Actions,
+   kemudian audit ulang inventaris dan namespace kandidat. Jangan menurunkan
+   gap inventaris sebelum audit ulang dengan ELF yang sebenarnya.
 4. Lanjutkan investigasi Binder, namespace, VINTF/SELinux dan boot berdasarkan
    bukti; jangan menganggap penggantian deklarasi versi sebagai implementasi.
 

@@ -14,6 +14,9 @@ VNDK 30. Laporan `binder-execution.json` dan kedua log emulasi telah dibaca.
 | User data, referensi kuat dan destructor | Lolos | Lolos |
 | Exit program | 0 | 0 |
 | Transaksi Parcel lokal di QEMU | Terhalang driver runner | Terhalang driver runner |
+| Transaksi Parcel lokal native, 16 per ABI | Lolos | Lolos |
+| Input rusak dan transaksi tidak dikenal, native | Lolos | Lolos |
+| Lifetime weak reference, native | Lolos | Lolos |
 | IPC Binder melalui driver kernel | Belum diuji | Belum diuji |
 
 SHA-256 library Binder NDK asli:
@@ -45,18 +48,37 @@ Cache sumber tidak diubah. Linker donor disalin ke direktori sementara,
 dibandingkan checksum-nya dan diberi izin eksekusi pada salinannya. Cara ini
 mengatasi kegagalan `chmod` pada file cache milik root di run sebelumnya.
 
+## Hasil Parcel native
+
+[Bundle run 47912100987](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47912100987)
+dari commit `99befde2b169e557d0008631a342e3b8934d4c45` memuat 42 file.
+Ukuran arsip 3.726.014 byte; SHA-256
+`bc68f41913602a3f6f663285aca9a7b8d6c5985e4e897435087a94a5343ce3a7`.
+Checksum bundle dan seluruh file, jenis/path anggota arsip serta ABI diperiksa
+sebelum eksekusi. ROM dan image besar tetap di runner.
+
+Pada HP Android 16/API 36, kernel `4.19.404R`, kedua ABI exit 0 untuk kontrol,
+unwind dan Binder. Binder memeriksa 16 transaksi lokal dengan integer 32/64 bit
+dan boolean, input kurang lengkap, kode tidak dikenal dan masa hidup weak
+reference. `native-execution.json` serta kedua log telah dibaca. Hasil lokal
+tersimpan di temporary directory OpenCode pada
+`vayu-native-47912100987/native-runtime/`.
+
+Tes Parcel mencapai jalur yang sebelumnya abort ketika runner tidak memiliki
+`/dev/vndbinder`. Ini belum memvalidasi transaksi driver antarproses. Tidak ada
+layanan sistem yang didaftarkan atau dihubungi oleh program uji.
+
+Daftar `dl_iterate_phdr` mencatat bionic donor dan library bundle pada kedua ABI.
+Linker donor mengeluarkan peringatan saat libc mencoba `dlopen` terhadap
+`/system/lib[64]/libnetd_client.so` Android 16. Library tersebut tidak terlihat
+dalam daftar objek termuat pada awal program; percobaan pemuatannya tetap
+menunjukkan fallback ke sistem HP. Source bionic Android 10
+[`NetdClient.cpp`](https://android.googlesource.com/platform/bionic/+/android-10.0.0_r1/libc/bionic/NetdClient.cpp)
+memang melakukan pemuatan opsional ini. Binary linker donor tidak memuat
+`LD_CONFIG_FILE`; konfigurasi namespace tidak dapat diasumsikan terganti hanya
+dengan environment tersebut. Tes ini belum merupakan runtime yang terisolasi.
+
 ## Pengujian berikutnya
-
-Tes diperluas untuk memeriksa 16 transaksi Parcel dalam satu proses dengan
-nilai integer 32/64 bit dan boolean, penanganan input kurang lengkap serta
-kode transaksi tidak dikenal, dan masa hidup weak reference. Tes tersebut
-tetap dipisahkan dari IPC melalui driver dan layanan antarproses.
-
-Inspeksi HP saat ini menemukan character device `/dev/binder`, `/dev/vndbinder`
-dan `/dev/hwbinder` dengan akses baca/tulis tersedia. Opsi workflow
-`include_binder` menyiapkan bundle native kecil untuk tes lokal tanpa
-mendaftarkan atau menghubungi layanan sistem. Ketersediaan node perangkat
-belum membuktikan izin ioctl atau keberhasilan tes; hasil native perlu dibaca.
 
 Namespace vendor lengkap, layanan AIDL/HAL, VINTF, SELinux, boot dan hardware
 masih perlu diuji. Library belum dipasang pada image ROM atau partisi HP.
