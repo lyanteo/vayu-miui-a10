@@ -35,16 +35,79 @@ jobs:
       - name: Check image conversion
         run: node --test tests/*.test.mjs
 
+      - name: Identify exact ROM and extractor caches
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+
+      - name: Restore donor vendor image
+        id: donor_vendor
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.donor_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ runner.os }}-miui-vendor-v1-${{ steps.keys.outputs.donor_md5 }}-${{ steps.keys.outputs.extractor }}
+
+      - name: Restore base vendor image
+        id: base_vendor
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.base_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ runner.os }}-miui-vendor-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.extractor }}
+
+      - name: Restore donor ROM ZIP when extraction is needed
+        id: donor_rom
+        if: steps.donor_vendor.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.donor_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.donor_md5 }}
+
+      - name: Restore base ROM ZIP when extraction is needed
+        id: base_rom
+        if: steps.base_vendor.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.base_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.base_md5 }}
+
       - name: Install inspection tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends unzip e2fsprogs
 
       - name: Download and inspect on GitHub
+        id: inspect
         env:
           DONOR_URL: ${{ inputs.donor_url }}
           BASE_URL: ${{ inputs.base_url }}
         run: node scripts/audit.mjs
+
+      - name: Save verified donor ZIP even if a later inspection fails
+        if: ${{ always() && !cancelled() && steps.donor_rom.outputs.cache-hit != 'true' && steps.inspect.outputs.donor_rom_ready == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.donor_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.donor_md5 }}
+
+      - name: Save verified base ZIP even if a later inspection fails
+        if: ${{ always() && !cancelled() && steps.base_rom.outputs.cache-hit != 'true' && steps.inspect.outputs.base_rom_ready == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.base_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.base_md5 }}
+
+      - name: Save extracted donor vendor image
+        if: ${{ always() && !cancelled() && steps.donor_vendor.outputs.cache-hit != 'true' && steps.inspect.outputs.donor_vendor_ready == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.donor_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ steps.donor_vendor.outputs.cache-primary-key }}
+
+      - name: Save extracted base vendor image
+        if: ${{ always() && !cancelled() && steps.base_vendor.outputs.cache-hit != 'true' && steps.inspect.outputs.base_vendor_ready == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.base_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ steps.base_vendor.outputs.cache-primary-key }}
 
       - name: Publish small summary
         if: always()

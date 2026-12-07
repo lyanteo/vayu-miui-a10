@@ -1,11 +1,13 @@
 import { spawn, execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { createBrotliDecompress } from 'node:zlib';
+import { checkChecksum, copyMetadata, extractorKey, getRomArchive, readVendorCache,
+  saveVendorCache, vendorCacheDirectory, workflowOutput } from './cache.mjs';
+export { checkChecksum } from './cache.mjs';
 
 const BLOCK = 4096;
 const MAX_BLOCKS = 1024 * 1024; // This inspector handles vendor images up to 4 GiB.
@@ -88,18 +90,6 @@ export function convertDat(transferText, datPath, imagePath) {
   }
 }
 
-export async function checkChecksum(filename, expected) {
-  const md5 = createHash('md5');
-  const sha256 = createHash('sha256');
-  for await (const chunk of fs.createReadStream(filename)) {
-    md5.update(chunk);
-    sha256.update(chunk);
-  }
-  const actual = md5.digest('hex');
-  if (actual !== expected) throw new Error(`Checksum mismatch: expected ${expected}, got ${actual}`);
-  return { md5: actual, sha256: sha256.digest('hex') };
-}
-
 async function download(rom, destination) {
   const override = process.env[`${rom.role.toUpperCase()}_URL`]?.trim();
   const urls = override ? [override] : [
@@ -158,7 +148,7 @@ function inspectImage(image, directory) {
   }
   if (!properties.length) throw new Error('Unable to read vendor properties; image format needs inspection');
   const vintf = path.join(directory, 'vintf');
-  fs.mkdirSync(vintf);
+  fs.mkdirSync(vintf, { recursive: true });
   if (/["\\\n\r]/.test(vintf)) throw new Error('Unsupported report directory name');
   read(`rdump /etc/vintf "${vintf}"`);
   for (const name of ['/manifest.xml', '/compatibility_matrix.xml']) {
@@ -177,13 +167,23 @@ function inspectImage(image, directory) {
   return selected;
 }
 
-async function inspectRom(rom, reportRoot) {
+async function inspectRom(rom, reportRoot, cacheRoot, key) {
   const directory = path.join(reportRoot, `${rom.role}-${rom.device}`);
   fs.mkdirSync(directory, { recursive: true });
+  const vendorDirectory = vendorCacheDirectory(cacheRoot, rom, key);
+  const cached = await readVendorCache(vendorDirectory, rom, key);
+  if (cached) {
+    console.log(`Vendor cache hit for ${rom.device}; skipping ROM download and extraction`);
+    copyMetadata(cached.metadata, directory);
+    const properties = inspectImage(cached.image, directory);
+    workflowOutput(`${rom.role}_vendor_ready`, 'true');
+    return { properties, source: 'vendor cache (download and extraction skipped)' };
+  }
   const temporary = fs.mkdtempSync(path.join(tmpdir(), 'vayu-a10-'));
   try {
-    const archive = path.join(temporary, 'rom.zip');
-    const checksum = await download(rom, archive);
+    const { archive, checksum, reused } = await getRomArchive(cacheRoot, rom, destination => download(rom, destination));
+    workflowOutput(`${rom.role}_rom_ready`, 'true');
+    console.log(`${rom.device}: ${reused ? 'verified ZIP cache hit' : 'verified new ZIP saved for caching'}`);
     fs.writeFileSync(path.join(directory, 'source.json'), JSON.stringify({ ...rom, ...checksum }, null, 2));
     const entries = execFileSync('unzip', ['-Z1', archive], {
       encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
@@ -202,11 +202,13 @@ async function inspectRom(rom, reportRoot) {
     fs.writeFileSync(path.join(directory, 'vendor.transfer.list'), transferText);
     const datPath = path.join(temporary, 'vendor.new.dat');
     await extractDat(archive, data, datPath);
-    fs.unlinkSync(archive);
     const image = path.join(temporary, 'vendor.img');
     convertDat(transferText, datPath, image);
     fs.unlinkSync(datPath);
-    return inspectImage(image, directory);
+    const properties = inspectImage(image, directory);
+    await saveVendorCache(vendorDirectory, rom, key, image, directory);
+    workflowOutput(`${rom.role}_vendor_ready`, 'true');
+    return { properties, source: reused ? 'ROM ZIP cache (vendor extracted)' : 'new download (caches prepared)' };
   } finally {
     // This path was created by mkdtemp for this ROM only.
     fs.rmSync(temporary, { recursive: true, force: true });
@@ -215,17 +217,29 @@ async function inspectRom(rom, reportRoot) {
 
 async function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const roms = JSON.parse(fs.readFileSync(path.join(root, 'roms.json'), 'utf8'));
+  const key = extractorKey();
+  if (process.argv[2] === 'cache-keys') {
+    for (const rom of roms) {
+      if (!['donor', 'base'].includes(rom.role) || !/^[a-f0-9]{32}$/.test(rom.md5)) {
+        throw new Error('Invalid cache configuration');
+      }
+      workflowOutput(`${rom.role}_md5`, rom.md5);
+    }
+    workflowOutput('extractor', key);
+    return;
+  }
+  const cacheRoot = process.env.ROM_CACHE_DIR || path.join(root, '.rom-cache');
   const reportRoot = path.join(root, 'reports');
   fs.mkdirSync(reportRoot, { recursive: true });
   const summaryPath = path.join(reportRoot, 'summary.md');
   let summary = '# Vayu / MIUI Android 10 vendor inspection\n\n'
     + 'This report is preparation for a port. It does not establish boot or hardware compatibility.\n\n';
   let failed = false;
-  const roms = JSON.parse(fs.readFileSync(path.join(root, 'roms.json'), 'utf8'));
   for (const rom of roms) {
     try {
-      const properties = await inspectRom(rom, reportRoot);
-      summary += `## ${rom.role}: ${rom.device} ${rom.version}\n\n\`\`\`text\n${properties.join('\n')}\n\`\`\`\n\n`;
+      const { properties, source } = await inspectRom(rom, reportRoot, cacheRoot, key);
+      summary += `## ${rom.role}: ${rom.device} ${rom.version}\n\nSource: ${source}.\n\n\`\`\`text\n${properties.join('\n')}\n\`\`\`\n\n`;
     } catch (error) {
       failed = true;
       fs.writeFileSync(path.join(reportRoot, `${rom.role}-error.txt`), error.stack ?? error.message);

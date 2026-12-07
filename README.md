@@ -16,12 +16,25 @@ Versi, nama ZIP, checksum, dan sumber ada di `roms.json`. Paket yang dibutuhkan 
 ## Pemakaian lewat browser HP
 
 1. Buat atau gunakan repositori GitHub milikmu.
-2. Tambahkan `roms.json`, `scripts/audit.mjs`, `tests/audit.test.mjs`, dan `.github/workflows/vendor-audit.yml` dengan struktur yang sama. Gunakan **Add file → Create new file** untuk menulis path `.github/workflows/vendor-audit.yml` lewat browser.
+2. Tambahkan `roms.json`, folder `scripts/`, folder `tests/`, dan `.github/workflows/vendor-audit.yml` dengan struktur yang sama. Gunakan **Add file → Create new file** untuk menulis path `.github/workflows/vendor-audit.yml` lewat browser.
 3. Buka tab **Actions → Inspect vayu and MIUI Android 10 vendors → Run workflow**. Jalankan dari branch default tempat workflow disimpan.
 4. Biarkan `donor_url` dan `base_url` kosong untuk mencoba server Xiaomi. Jika 403, isi dengan tautan HTTPS langsung ke mirror ZIP **yang sama**. Tautan halaman unduhan bukan tautan ZIP.
 5. Baca ringkasan job, lalu unduh hanya artifact `vayu-a10-vendor-reports` jika diperlukan. Retensinya 7 hari; simpan laporan jika ingin dibahas lagi setelah itu.
 
 Workflow berjalan manual, memproses kedua ROM bergantian untuk menghemat disk, dan tidak memerlukan token pribadi. Runner standar Linux gratis untuk repositori publik menurut dokumentasi GitHub. Repositori privat memakai kuota menit dan penyimpanan akun; periksa paket akunmu.
+
+## Cache agar tidak mengulang unduhan dan ekstraksi
+
+Workflow memakai dua lapis cache yang terpisah untuk setiap ROM:
+
+- **ZIP ROM asli:** kunci berdasarkan checksum ROM. Perubahan skrip tidak memaksa pengunduhan ulang dari Xiaomi.
+- **Image vendor dan metadata:** kunci berdasarkan checksum ROM serta hash skrip ekstraktor. Jika cocok, proses langsung memeriksa image yang tersimpan, tanpa mengambil ZIP atau melakukan konversi ulang.
+
+Cache ZIP diperiksa dengan MD5 versi yang dipilih. Image vendor diperiksa dengan SHA-256 dan penanda ekstraksi selesai. Berkas unduhan parsial tidak dimasukkan ke cache. ZIP yang sudah terverifikasi tetap disimpan meskipun tahap inspeksi berikutnya gagal. Semua berkas besar berada di `.rom-cache/` pada runner dan di Actions Cache; berkas itu tidak masuk ke Git atau artifact laporan.
+
+Run pertama versi workflow ini perlu mengisi cache. Run yang sudah berjalan dengan workflow lama tidak mendapatkan cache baru secara otomatis. Restore cache tetap memindahkan data dari penyimpanan GitHub ke runner, tetapi menghindari unduhan ulang dari server ROM dan, pada cache vendor, ekstraksi ulang.
+
+Cache bukan penyimpanan permanen: GitHub dapat menghapus cache setelah lebih dari 7 hari tidak diakses atau saat batas penyimpanan tercapai. Batas bawaan repo adalah 10 GB; workflow ini tidak menaikkan batas atau mengaktifkan penyimpanan berbayar. Jika cache hilang, skrip mengunduh atau mengekstrak ulang bagian yang diperlukan. Daftar cache ada di **Actions → Caches**. Lihat [dokumentasi cache GitHub](https://docs.github.com/en/actions/reference/dependency-caching-reference#usage-limits-and-eviction-policy).
 
 ## Isi laporan
 
