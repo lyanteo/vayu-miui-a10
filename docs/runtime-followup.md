@@ -60,10 +60,11 @@ dan rethrow. [Rincian source patch dan hash kandidat](unwind-bridge.md).
 Tes native kandidat terbaru memakai bundle run 47902387116 juga lolos pada
 kedua ABI; [rincian hasil native](native-runtime-test.md). Binder awal pada run
 47902387744 belum masuk program karena `libandroid_runtime_lazy.so` tidak ada
-dalam input uji. Pengumpulan dependensi transitif selanjutnya berhenti pada
-lokasi `libdl_android.so` (run 47904755848); pencarian bootstrap/APEX sedang
-diuji. Kelulusan unwind belum mengubah jumlah gap inventaris atau memasang file
-ke image.
+dalam input uji. Setelah dependensi transitif dan salinan linker dilengkapi,
+run 47909060809 lolos tes objek Binder lokal pada kedua ABI. Tes Parcel lokal
+dan objek yang benar-benar dimuat dilanjutkan; IPC driver dan kecocokan
+framework/HAL tetap belum diuji. [Rincian Binder](binder-runtime.md).
+Kelulusan ini belum mengubah jumlah gap inventaris atau memasang file ke image.
 
 1. Pertahankan kandidat unwind yang telah lolos kedua ABI beserta checksum dan
    pengikatan versi simbolnya; uji pemakaian dalam namespace yang sebenarnya.
