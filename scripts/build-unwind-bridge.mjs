@@ -53,7 +53,7 @@ for (const [abi, target, directory, qemu, linker] of [
       execFileSync(cpp ? compiler : path.join(path.dirname(compiler), 'clang'), [
         '-target', `${target}29`, '-fPIC', '-D_LIBUNWIND_USE_DLADDR=0',
         `-I${path.join(androidSource, 'include')}`, `-I${path.join(androidSource, 'src')}`,
-        ...(cpp ? ['-std=c++14', '-fexceptions'] : []), '-c', path.join(androidSource, 'src', name), '-o', object]);
+        ...(cpp ? ['-std=c++14', '-fno-exceptions', '-fno-rtti'] : []), '-c', path.join(androidSource, 'src', name), '-o', object]);
       compiled.push(object);
     }
     archive = path.join(output, 'libunwind-android.a');
