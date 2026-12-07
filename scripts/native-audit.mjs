@@ -4,30 +4,57 @@ import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
-import { createBrotliDecompress } from 'node:zlib';
+import { createBrotliDecompress, gzipSync } from 'node:zlib';
 import { checkChecksum, extractorKey, readVendorCache, vendorCacheDirectory } from './cache.mjs';
 import { planFullOta, reconstructStream } from './stream-ota.mjs';
 
 export { files, scan, extractMember };
+
+export function copyConfiguration(root, destination) {
+  const etc = path.join(root, 'etc');
+  for (const filename of files(etc)) {
+    const relative = path.relative(etc, filename);
+    const name = path.basename(filename);
+    if (!(relative.startsWith(`vintf${path.sep}`) && name.endsWith('.xml'))
+      && !/^(ld\.config.*\.txt|linker\.config\.json|(?:llndk|vndksp|public)\.libraries.*\.txt|fstab.*|plat_sepolicy_vers\.txt)$/.test(name)) continue;
+    const target = path.join(destination, 'etc', relative);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, fs.readFileSync(filename), { mode: 0o644 });
+  }
+  for (const name of ['build.prop', 'default.prop']) {
+    const filename = path.join(root, name);
+    if (fs.existsSync(filename) && fs.lstatSync(filename).isFile()) {
+      fs.mkdirSync(destination, { recursive: true });
+      fs.writeFileSync(path.join(destination, name), fs.readFileSync(filename), { mode: 0o644 });
+    }
+  }
+}
 
 export function parseReadelf(text) {
   const needed = [...text.matchAll(/\(NEEDED\)\s+Shared library: \[([^\]]+)\]/g)].map(match => match[1]);
   const soname = text.match(/\(SONAME\)\s+Library soname: \[([^\]]+)\]/)?.[1];
   const imports = new Set();
   const exports = new Set();
+  const versionedImports = [];
+  const versionedExports = [];
   for (const line of text.split('\n')) {
     const fields = line.trim().split(/\s+/);
     if (!/^\d+:$/.test(fields[0]) || fields.length < 8) continue;
     const [, , , , bind, visibility, index, rawName] = fields;
     if (!['GLOBAL', 'WEAK', 'UNIQUE'].includes(bind)) continue;
     const name = rawName.split('@')[0];
+    const version = rawName.includes('@') ? rawName.replace(/^[^@]*@@?/, '') : null;
     if (index === 'UND') {
-      if (bind === 'GLOBAL') imports.add(name);
+      if (bind === 'GLOBAL') {
+        imports.add(name);
+        versionedImports.push({ name, version });
+      }
     } else if (['DEFAULT', 'PROTECTED'].includes(visibility)) {
       exports.add(name);
+      versionedExports.push({ name, version, default: !version || rawName.includes('@@') });
     }
   }
-  return { needed, soname, imports: [...imports], exports: [...exports] };
+  return { needed, soname, imports: [...imports], exports: [...exports], versionedImports, versionedExports };
 }
 
 export function screenDependencies(base, system, donor) {
@@ -163,6 +190,8 @@ async function main() {
     const donorMount = mount(vendors.donor.image, 'donor-vendor');
     const baseInventory = scan(baseMount, '/vendor', ['lib', 'lib64', 'bin']);
     const donorInventory = scan(donorMount, '/donor-vendor', ['lib', 'lib64', 'bin']);
+    copyConfiguration(baseMount, path.join(reports, 'configuration/base-vendor'));
+    copyConfiguration(donorMount, path.join(reports, 'configuration/donor-vendor'));
     unmount(baseMount);
     unmount(donorMount);
     const transfer = execFileSync('unzip', ['-p', archive, 'system.transfer.list'], {
@@ -175,6 +204,7 @@ async function main() {
     const systemRoot = fs.existsSync(path.join(systemMount, 'system/build.prop'))
       ? path.join(systemMount, 'system') : systemMount;
     if (!fs.existsSync(path.join(systemRoot, 'build.prop'))) throw new Error('Unable to locate donor system root');
+    copyConfiguration(systemRoot, path.join(reports, 'configuration/donor-system'));
     const propertyReport = path.join(reports, 'donor-system-build.prop');
     fs.writeFileSync(propertyReport, fs.readFileSync(path.join(systemRoot, 'build.prop')), { mode: 0o644 });
     const vintf = path.join(systemRoot, 'etc/vintf');
@@ -220,8 +250,13 @@ async function main() {
     const unresolved = screening.filter(item => item.unmatchedStrongImports.length
       || item.dependencies.some(dependency => ['not-seen', 'donor-vendor-only'].includes(dependency.candidate)));
     const inventory = items => items.map(({ imports, exports, ...item }) => ({
-      ...item, strongImportCount: imports.length, exportedSymbolCount: exports.length,
+      path: item.path, abi: item.abi, soname: item.soname, needed: item.needed,
+      strongImportCount: imports.length, exportedSymbolCount: exports.length,
     }));
+    fs.writeFileSync(path.join(reports, 'linker-inventory.json.gz'), gzipSync(JSON.stringify({
+      schema: 1, source: { donor: donor.version, base: roms.find(rom => rom.role === 'base').version },
+      baseVendor: baseInventory, donorVendor: donorInventory, donorSystem: systemInventory,
+    }), { level: 9 }));
     fs.writeFileSync(path.join(reports, 'inventory.json'), JSON.stringify({
       source: { donor: donor.version, base: roms.find(rom => rom.role === 'base').version },
       apexes, baseVendor: inventory(baseInventory), donorVendor: inventory(donorInventory),

@@ -3,8 +3,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { checkChecksum } from './cache.mjs';
-import { files, scan, extractMember } from './native-audit.mjs';
+import { files, scan, extractMember, copyConfiguration } from './native-audit.mjs';
 
 const ANDROID_ABIS = new Set(['ELF32-machine40', 'ELF64-machine183']);
 const RUNTIME_LIBRARIES = new Set(['libc.so', 'libdl.so', 'libm.so', 'libbinder.so',
@@ -129,6 +130,7 @@ async function main() {
       const partitionMount = mount(image, partition);
       const root = partition === 'system' && fs.existsSync(path.join(partitionMount, 'system/build.prop'))
         ? path.join(partitionMount, 'system') : partitionMount;
+      copyConfiguration(root, path.join(reports, 'configuration', partition));
       const libraries = scan(root, `/vayu/${partition}`, ['lib', 'lib64']);
       inventory.push(...libraries);
       inspected.push({ partition, libraries: libraries.length });
@@ -155,6 +157,9 @@ async function main() {
     const libraryMatches = result.libraryProviders.filter(request => request.providers.length).length;
     const symbolMatches = result.symbolProviders.filter(request => request.providers.length).length;
     const source = { nativeRun: process.env.NATIVE_RUN_ID, base, donor, inspected, apexes };
+    fs.writeFileSync(path.join(reports, 'linker-inventory.json.gz'), gzipSync(JSON.stringify({
+      schema: 1, source, vayuSystem: inventory,
+    }), { level: 9 }));
     fs.writeFileSync(path.join(reports, 'provider-map.json'), JSON.stringify({ source,
       androidFiles: requests.androidFiles, otherArchitectureFiles: requests.otherArchitectureFiles, ...result }));
     const missingLibraries = result.libraryProviders.filter(request => !request.providers.length);

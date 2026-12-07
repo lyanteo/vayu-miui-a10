@@ -40,6 +40,8 @@ test('readelf screening distinguishes required imports from optional weak symbol
   assert.equal(parsed.soname, 'libfixture.so');
   assert.deepEqual(parsed.imports, ['required_symbol']);
   assert.deepEqual(parsed.exports, ['exported_symbol']);
+  assert.deepEqual(parsed.versionedImports, [{ name: 'required_symbol', version: 'LIBC' }]);
+  assert.deepEqual(parsed.versionedExports, [{ name: 'exported_symbol', version: 'LIBC', default: true }]);
 });
 
 test('library screening separates ABI matches and donor-only candidates', () => {
