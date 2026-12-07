@@ -173,18 +173,33 @@ async function main() {
     const systemRoot = fs.existsSync(path.join(systemMount, 'system/build.prop'))
       ? path.join(systemMount, 'system') : systemMount;
     if (!fs.existsSync(path.join(systemRoot, 'build.prop'))) throw new Error('Unable to locate donor system root');
-    fs.copyFileSync(path.join(systemRoot, 'build.prop'), path.join(reports, 'donor-system-build.prop'));
+    const propertyReport = path.join(reports, 'donor-system-build.prop');
+    fs.writeFileSync(propertyReport, fs.readFileSync(path.join(systemRoot, 'build.prop')), { mode: 0o644 });
     const vintf = path.join(systemRoot, 'etc/vintf');
     for (const filename of files(vintf).filter(name => name.endsWith('.xml'))) {
       const destination = path.join(reports, 'donor-system-vintf', path.relative(vintf, filename));
       fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.copyFileSync(filename, destination);
+      fs.writeFileSync(destination, fs.readFileSync(filename), { mode: 0o644 });
     }
     const systemInventory = scan(systemRoot, '/system', [
       'lib', 'lib64', 'product/lib', 'product/lib64', 'system_ext/lib', 'system_ext/lib64',
     ]);
+    const apexRoot = path.join(systemRoot, 'apex');
     const apexes = [];
-    for (const filename of files(path.join(systemRoot, 'apex'))) {
+    const flattened = scan(apexRoot, '/system/apex', ['.']);
+    systemInventory.push(...flattened);
+    if (flattened.length) apexes.push({ package: 'flattened-apex-directories', libraries: flattened.length });
+    const layout = { systemRootEntries: fs.readdirSync(systemRoot), apexEntries: [] };
+    if (fs.existsSync(apexRoot)) {
+      layout.apexEntries = fs.readdirSync(apexRoot).map(name => {
+        const filename = path.join(apexRoot, name);
+        const stat = fs.lstatSync(filename);
+        return { name, directory: stat.isDirectory(), symlink: stat.isSymbolicLink(),
+          target: stat.isSymbolicLink() ? fs.readlinkSync(filename) : undefined };
+      });
+    }
+    fs.writeFileSync(path.join(reports, 'system-layout.json'), JSON.stringify(layout, null, 2));
+    for (const filename of files(apexRoot)) {
       if (!filename.endsWith('.apex')) continue;
       const name = path.basename(filename);
       const payload = path.join(work, 'apex-payload.img');
@@ -195,6 +210,9 @@ async function main() {
       apexes.push({ package: name, libraries: libraries.length });
       unmount(apexMount);
       fs.unlinkSync(payload);
+    }
+    if (!apexes.some(apex => apex.libraries > 0)) {
+      throw new Error('No donor APEX libraries were inspected; see system-layout.json before interpreting dependencies');
     }
     const screening = screenDependencies(baseInventory, systemInventory, donorInventory);
     const unresolved = screening.filter(item => item.unmatchedStrongImports.length
