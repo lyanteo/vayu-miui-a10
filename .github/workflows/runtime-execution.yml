@@ -1,0 +1,85 @@
+name: Execute media and Binder candidates on Android 10
+
+on:
+  workflow_dispatch:
+    inputs:
+      unwind_run:
+        description: Successful unwind candidate build and execution run
+        type: string
+        required: true
+      runtime_run:
+        description: Runtime review with the ten ARM32 MIME gaps
+        type: string
+        required: true
+        default: '47881486224'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  execute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Identify selected source caches
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - name: Restore verified stock runtime inputs
+        uses: actions/cache/restore@v4
+        with:
+          path: .compat-input/
+          key: ${{ runner.os }}-miui-runtime-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-runtime-inputs.mjs') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-unwind-candidates
+          path: unwind-input/
+          run-id: ${{ inputs.unwind_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-runtime-reports
+          path: runtime-input/
+          run-id: ${{ inputs.runtime_run }}
+          github-token: ${{ github.token }}
+      - name: Install CPU emulators
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user binutils
+      - name: Build media data bridge and verify Android 10 pointer relocations
+        run: node scripts/build-media-bridge.mjs
+      - name: Execute stock Binder NDK local object and stability functions
+        if: always() && !cancelled()
+        run: node scripts/test-binder-runtime.mjs
+      - name: Publish execution summaries
+        if: always()
+        run: |
+          for report in media-reports binder-reports; do
+            if [ -f "$report/summary.md" ]; then
+              cat "$report/summary.md" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-media-candidates
+          path: media-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-binder-execution
+          path: binder-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9

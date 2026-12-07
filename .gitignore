@@ -13,6 +13,10 @@ overlay-input/
 runtime-reports/
 unwind-reports/
 .compat-input/
+media-reports/
+binder-reports/
+runtime-input/
+unwind-input/
 .rom-cache/
 *.img
 *.zip

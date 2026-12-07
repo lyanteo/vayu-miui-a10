@@ -5,9 +5,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { runtimeRoot, verifiedRuntimeInputs } from './prepare-runtime-inputs.mjs';
 import { parseReadelf } from './native-audit.mjs';
+import { exposeUnwindSymbols } from './unwind-exports.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const reports = path.join(project, 'unwind-reports');
+async function main() {
 const source = await verifiedRuntimeInputs();
 const sdk = process.env.ANDROID_HOME ?? '/usr/local/lib/android/sdk';
 const ndkRoot = path.join(sdk, 'ndk');
@@ -30,13 +32,30 @@ for (const [abi, target, directory, qemu, linker] of [
   const needed = readElf(cxx).versionedImports.filter(item => item.version === 'LIBC_R').map(item => item.name);
   const archive = execFileSync(compiler, ['-target', `${target}29`, '--print-file-name=libunwind.a'], { encoding: 'utf8' }).trim();
   if (!path.isAbsolute(archive) || !fs.existsSync(archive)) throw new Error('Android NDK libunwind archive not found');
+  const ar = path.join(path.dirname(compiler), 'llvm-ar');
+  const objects = path.join(output, 'objects');
+  fs.mkdirSync(objects);
+  const members = execFileSync(ar, ['t', archive], { encoding: 'utf8' }).trim().split('\n');
+  if (new Set(members).size !== members.length || members.some(name => !/^[A-Za-z0-9_.-]+\.o$/.test(name))) {
+    throw new Error('Unexpected unwind archive object names');
+  }
+  execFileSync(ar, ['x', archive], { cwd: objects });
+  const promoted = [];
+  for (const member of members) {
+    const filename = path.join(objects, member);
+    const rewritten = exposeUnwindSymbols(fs.readFileSync(filename));
+    fs.writeFileSync(filename, rewritten.bytes);
+    promoted.push(...rewritten.exports);
+  }
+  const exportedArchive = path.join(output, 'libunwind-exported.a');
+  execFileSync(ar, ['rcs', exportedArchive, ...members.map(name => path.join(objects, name))]);
   const map = path.join(output, 'unwind.map');
   fs.writeFileSync(map, 'LIBC_R { global: _Unwind_*; __gnu_unwind_frame; __aeabi_unwind_cpp_pr*; local: *; };\n');
   const empty = path.join(output, 'empty.cpp');
   fs.writeFileSync(empty, '// Unwinder implementation comes from the Android NDK libunwind archive.\n');
   const shim = path.join(output, 'libvayu_unwind_compat.so');
   execFileSync(compiler, ['-target', `${target}29`, '-shared', '-fPIC', '-nostdlib++', '-unwindlib=none',
-    '-Wl,--whole-archive', archive, '-Wl,--no-whole-archive', empty, '-ldl',
+    '-Wl,--whole-archive', exportedArchive, '-Wl,--no-whole-archive', empty, '-ldl',
     `-Wl,--version-script=${map}`, '-Wl,-soname,libvayu_unwind_compat.so', '-Wl,--no-undefined',
     '-Wl,-z,relro', '-Wl,-z,now', '-o', shim]);
   const metadata = readElf(shim);
@@ -57,11 +76,13 @@ for (const [abi, target, directory, qemu, linker] of [
   fs.writeFileSync(path.join(output, 'emulation.txt'), log);
   fs.writeFileSync(path.join(output, 'elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--version-info', shim]));
   const result = { abi, target: `${target}29`, archive: path.relative(ndk, archive),
-    archiveSha256: createHash('sha256').update(fs.readFileSync(archive)).digest('hex'),
+    archiveSha256: createHash('sha256').update(fs.readFileSync(archive)).digest('hex'), promoted,
     library: `${directory}/libvayu_unwind_compat.so`, exports: metadata.versionedExports,
     requiredByStockVndkCxx: needed, emulationExit: run.status, emulationSignal: run.signal,
     emulationPassed: run.status === 0 && log.includes('100 stack destructors and backtrace passed') };
   results.push(result);
+  fs.rmSync(objects, { recursive: true, force: true });
+  fs.unlinkSync(exportedArchive);
   console.log(`${abi}: emulation ${result.emulationPassed ? 'passed' : 'failed'}\n${log}`);
 }
 const passed = results.every(item => item.emulationPassed);
@@ -74,3 +95,11 @@ const summary = '# Android 10 unwind bridge execution check\n\n'
   + '\n\nQEMU tests CPU execution and dynamic linking on the host; it does not validate phone hardware or a complete vendor namespace. No phone partition was accessed.\n';
 fs.writeFileSync(path.join(reports, 'summary.md'), summary);
 if (!passed) process.exitCode = 1;
+}
+
+main().catch(error => {
+  fs.mkdirSync(reports, { recursive: true });
+  fs.writeFileSync(path.join(reports, 'error.txt'), error.stack ?? error.message);
+  console.error(error.stack);
+  process.exitCode = 1;
+});
