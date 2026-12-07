@@ -80,6 +80,14 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   QEMU memeriksa linking/isolation/unwind lebih dahulu; bundle hanya diterbitkan
   setelah kontrol tersebut lolos. Hasil harness belum tersedia dan tidak akan
   mengubah status namespace ROM lengkap menjadi tervalidasi.
+- Run namespace awal `47916723726`, commit
+  `d301f8dce017f89acf6126e1f2f3354bfac62a4d`, gagal sebelum namespace dibuat:
+  liblog donor memilih libc++ VNDK 30 dari jalur umum, lalu gagal pada unwind.
+  Laporan kedua ABI telah dibaca. Perbaikan mengumpulkan dependensi transitif
+  logging donor dari ROM donor checksum-verified ke cache terpisah
+  `.framework-input/`, serta menyediakan subdirektori `framework/` dalam bundle.
+  Isolated namespace tetap mendapat libc++/liblog vayu dan hanya menghubungkan
+  bionic donor. Ini perbaikan pemisahan input, belum hasil isolasi yang lolos.
 
 ## Langkah berikutnya
 

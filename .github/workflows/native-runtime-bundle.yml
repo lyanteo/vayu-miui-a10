@@ -23,7 +23,7 @@ permissions:
 jobs:
   prepare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,7 +56,27 @@ jobs:
         if: inputs.include_namespace
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-user binutils
+          sudo apt-get install -y --no-install-recommends qemu-user binutils e2fsprogs unzip
+      - uses: actions/cache/restore@v4
+        id: framework
+        if: inputs.include_namespace
+        with:
+          path: .framework-input/
+          key: ${{ runner.os }}-miui-framework-log-v1-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-framework-inputs.mjs') }}
+      - uses: actions/cache/restore@v4
+        if: inputs.include_namespace && steps.framework.outputs.cache-hit != 'true'
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.donor_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.donor_md5 }}
+          fail-on-cache-miss: true
+      - name: Verify original donor logging dependencies for the framework control
+        if: inputs.include_namespace
+        run: sudo env "PATH=$PATH" node scripts/prepare-framework-inputs.mjs
+      - uses: actions/cache/save@v4
+        if: inputs.include_namespace && steps.framework.outputs.cache-hit != 'true'
+        with:
+          path: .framework-input/
+          key: ${{ steps.framework.outputs.cache-primary-key }}
       - name: Verify and package only userspace test files
         env:
           UNWIND_RUN_ID: ${{ inputs.unwind_run }}

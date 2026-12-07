@@ -7,6 +7,7 @@ import { fileHash } from './cache.mjs';
 import { parseReadelf } from './native-audit.mjs';
 import { buildNamespaceDiagnostics } from './build-namespace-diagnostics.mjs';
 import { prepareNamespaceDirectory } from './namespace-layout.mjs';
+import { frameworkRoot, verifiedFrameworkInputs } from './prepare-framework-inputs.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = path.join(project, 'native-runtime-reports');
@@ -31,6 +32,8 @@ async function main() {
   const entries = [];
   const tests = [];
   const namespaceBuild = includeNamespace ? await buildNamespaceDiagnostics() : null;
+  if (namespaceBuild) fs.copyFileSync(path.join(namespaceBuild.root, 'namespace-build.json'), path.join(output, 'namespace-build.json'));
+  const framework = includeNamespace ? await verifiedFrameworkInputs() : null;
   const namespaceResults = [];
   async function copy(filename, destination, abi, executable = false) {
     if (!fs.lstatSync(filename).isFile()) throw new Error('Regular runtime files required');
@@ -102,13 +105,17 @@ async function main() {
         if (await fileHash(filename) !== entry.sha256) throw new Error('Namespace diagnostic checksum differs');
         await copy(filename, entry.path, abi, entry.path.endsWith('/namespace-test'));
       }
-      await copy(path.join(runtimeRoot, 'donor', directory, 'liblog.so'), `${directory}/framework-liblog.so`, abi);
+      const frameworkFiles = framework.files.filter(item => item.abi === abi);
+      for (const entry of frameworkFiles) {
+        await copy(path.join(frameworkRoot, entry.path), `${directory}/framework/${path.basename(entry.path)}`, abi);
+      }
       const abiRoot = path.join(staging, directory);
-      const isolated = await prepareNamespaceDirectory(abiRoot, entries.filter(item => item.abi === abi).map(item => path.basename(item.path)));
+      const isolated = await prepareNamespaceDirectory(abiRoot, entries.filter(item => item.abi === abi && item.path.split('/').length === 2)
+        .map(item => path.basename(item.path)));
       try {
         const run = spawnSync(directory === 'lib' ? 'qemu-arm' : 'qemu-aarch64',
-          ['-E', `LD_LIBRARY_PATH=${abiRoot}`, path.join(abiRoot, linker), path.join(abiRoot, 'namespace-test'),
-            isolated, path.join(abiRoot, 'framework-liblog.so'), 'link-only'],
+          ['-E', `LD_LIBRARY_PATH=${path.join(abiRoot, 'framework')}:${abiRoot}`, path.join(abiRoot, linker), path.join(abiRoot, 'namespace-test'),
+            isolated, path.join(abiRoot, 'framework/liblog.so'), 'link-only'],
           { encoding: 'utf8', timeout: 60000, maxBuffer: 2 * 1024 * 1024 });
         const log = `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? `\n${run.error.message}` : ''}`;
         fs.writeFileSync(path.join(output, `${directory}-namespace-qemu.txt`), log);
@@ -125,6 +132,7 @@ async function main() {
     source: source.source, unwindRun: process.env.UNWIND_RUN_ID, files: entries, tests,
     qemuTestsPassed: report.emulatorTestsPassed, binderTestsIncluded: includeBinder,
     namespaceTestsIncluded: includeNamespace, namespaceQemuResults: namespaceResults, nativeTestsPassed: false,
+    frameworkDependencies: framework?.files,
     installedInRom: false, deviceBootTested: false };
   fs.writeFileSync(path.join(staging, 'manifest.json'), JSON.stringify(manifest, null, 2));
   if (includeNamespace) {

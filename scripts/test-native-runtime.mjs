@@ -17,7 +17,7 @@ async function main() {
   const includeNamespace = manifest.namespaceTestsIncluded === true;
   if (includeNamespace && !includeBinder) throw new Error('Namespace diagnostics require Binder files');
   if (manifest.schema !== 1 || (!includeBinder && manifest.files?.length !== 18)
-    || (includeBinder && (!Array.isArray(manifest.files) || manifest.files.length < 20 || manifest.files.length > 50))
+    || (includeBinder && (!Array.isArray(manifest.files) || manifest.files.length < 20 || manifest.files.length > 80))
     || manifest.tests?.length !== 2) {
     throw new Error('Exactly two ABI diagnostic sets are required');
   }
@@ -38,14 +38,27 @@ async function main() {
   if (includeBinder) expected.push('binder-test', 'libbinder_ndk.so', 'libandroid_runtime_lazy.so', 'libbase.so',
     'libbinder.so', 'libutils.so', 'liblog.so', 'libcutils.so', 'libprocessgroup.so', 'libvndksupport.so',
     'libcgrouprc.so', 'libdl_android.so');
-  if (includeNamespace) expected.push('namespace-test', 'libvayu_namespace_binder.so', 'libvayu_namespace_unwind.so', 'framework-liblog.so');
+  if (includeNamespace) expected.push('namespace-test', 'libvayu_namespace_binder.so', 'libvayu_namespace_unwind.so');
+  const frameworkPaths = new Map();
+  if (includeNamespace) {
+    if (!manifest.frameworkDependencies?.length) throw new Error('Original donor framework dependencies required');
+    for (const entry of manifest.frameworkDependencies) {
+      if (!/^(lib|lib64)\/[A-Za-z0-9+_.-]+\.so$/.test(entry.path)) throw new Error('Invalid framework dependency path');
+      const [directory, name] = entry.path.split('/');
+      const filename = `${directory}/framework/${name}`;
+      if (frameworkPaths.has(filename)) throw new Error('Duplicate framework dependency');
+      frameworkPaths.set(filename, entry);
+    }
+  }
   const names = new Set();
   for (const entry of manifest.files) {
     const parts = entry.path.split('/');
     const [directory, name] = parts;
     const wide = directory === 'lib64';
-    if (parts.length !== 2 || !['lib', 'lib64'].includes(directory)
-      || ![...expected, wide ? 'linker64' : 'linker'].includes(name) || names.has(entry.path)) {
+    const frameworkEntry = frameworkPaths.get(entry.path);
+    if (!['lib', 'lib64'].includes(directory) || names.has(entry.path)
+      || (frameworkEntry ? frameworkEntry.sha256 !== entry.sha256 || frameworkEntry.bytes !== entry.bytes
+        : parts.length !== 2 || ![...expected, wide ? 'linker64' : 'linker'].includes(name))) {
       throw new Error('Unexpected or duplicate diagnostic path');
     }
     names.add(entry.path);
@@ -91,11 +104,12 @@ async function main() {
     if (includeNamespace) {
       const abiRoot = path.join(root, directory);
       const isolated = await prepareNamespaceDirectory(abiRoot,
-        manifest.files.filter(item => item.path.startsWith(`${directory}/`)).map(item => path.basename(item.path)));
+        manifest.files.filter(item => item.path.startsWith(`${directory}/`) && item.path.split('/').length === 2).map(item => path.basename(item.path)));
       try {
         const run = spawnSync(path.join(abiRoot, linker), [path.join(abiRoot, 'namespace-test'),
-          isolated, path.join(abiRoot, 'framework-liblog.so'), 'binder'],
-          { cwd: root, env, encoding: 'utf8', timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
+          isolated, path.join(abiRoot, 'framework/liblog.so'), 'binder'],
+          { cwd: root, env: { ...env, LD_LIBRARY_PATH: `${path.join(abiRoot, 'framework')}:${abiRoot}` },
+            encoding: 'utf8', timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
         const log = `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? `\n${run.error.message}` : ''}`;
         const filename = `${directory}-namespace-test.txt`;
         fs.writeFileSync(path.join(root, filename), log);

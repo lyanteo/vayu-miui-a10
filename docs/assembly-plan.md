@@ -62,7 +62,7 @@ Vendor vayu meminta kebijakan SELinux 30.0; donor menyediakan platform dan mappi
 
 Pemeriksaan berikutnya menggabungkan kebijakan lengkap asli vayu sebagai kontrol dan berhasil mengompilasinya dengan `secilc -m -M true -G -N -c 30`. Perbandingan terhadap berkas konteks Android 10 menemukan 55 tipe donor yang tidak dideklarasikan dalam gabungan tersebut. Run kandidat 47894276525 berhasil mengompilasi penambahan 76 tipe dan 702 pernyataan donor bersama gabungan vayu. Enam atribut donor diberi nama terpisah agar tidak bertabrakan; seluruh 55 tipe label konteks kini tercakup. Hanya aturan yang langsung melibatkan tipe tambahan disalin, sementara domain bersama memakai aturan vayu. Opsi `-N` menonaktifkan pemeriksaan neverallow, sama seperti kompilasi kontrol sebelumnya. Keberadaan tipe dan keberhasilan kompilasi belum membuktikan kecocokan izin domain bersama, label runtime atau perilaku framework; kandidat belum dipasang atau dimuat pada perangkat.
 
-Manifest vayu memakai target FCM 5 dan beberapa layanan AIDL Android 11. Framework donor mendeklarasikan VNDK 29 dan matrix hingga FCM 4. Memilih vendor hybrid atau backport layanan harus disertai penyesuaian implementasi HAL dan pemeriksaan VINTF; mengganti deklarasi versi saja belum cukup.
+Manifest vayu memakai target FCM 5 dan beberapa layanan AIDL Android 11. Framework donor mendeklarasikan VNDK 29 dan matrix hingga FCM 4. Memilih vendor hybrid atau backport layanan harus disertai penyesuaian implementasi HAL dan pemeriksaan VINTF; mengganti deklarasi versi saja belum cukup. [Perbedaan power/lights/vibrator yang telah dibaca dari konfigurasi asli](vintf-hal-followup.md) dan [temuan namespace donor](namespace-runtime.md) merinci pekerjaan yang tersisa.
 
 ## Batas hasil saat ini
 
