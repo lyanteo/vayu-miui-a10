@@ -70,7 +70,7 @@ jobs:
 
       - name: Inspect libraries and donor framework
         if: steps.results.outputs.cache-hit != 'true'
-        run: node scripts/native-audit.mjs
+        run: sudo env "PATH=$PATH" node scripts/native-audit.mjs
 
       - name: Save small native inspection results
         if: success() && steps.results.outputs.cache-hit != 'true'
