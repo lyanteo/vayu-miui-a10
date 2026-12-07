@@ -1,0 +1,69 @@
+name: Apply graphics bridge to an experimental vayu vendor copy
+
+on:
+  workflow_dispatch:
+    inputs:
+      shim_run:
+        description: Successful GraphicBuffer bridge build for the selected ROM pair
+        type: string
+        required: true
+        default: '47874152734'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: vendor-overlay-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Identify stock vendor cache
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - name: Restore stock vayu vendor
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.base_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ runner.os }}-miui-vendor-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.extractor }}
+          fail-on-cache-miss: true
+      - name: Download verified bridge build inside GitHub
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-shim-candidates
+          path: shim-input/
+          run-id: ${{ inputs.shim_run }}
+          github-token: ${{ github.token }}
+      - name: Install image and ELF patch tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends e2fsprogs binutils patchelf attr
+      - name: Apply bridge to independent image and check filesystem
+        env:
+          SHIM_RUN_ID: ${{ inputs.shim_run }}
+        run: sudo env "PATH=$PATH" "SHIM_RUN_ID=$SHIM_RUN_ID" node scripts/vendor-overlay.mjs
+      - name: Publish patch summary
+        if: always()
+        run: |
+          if [ -f vendor-overlay-reports/summary.md ]; then
+            cat vendor-overlay-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-vendor-graphics-overlay
+          path: vendor-overlay-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9
