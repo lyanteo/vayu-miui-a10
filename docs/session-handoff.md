@@ -30,6 +30,10 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   asli, `AIBinder_markVintfStability` dan destructor dengan linker/libc donor.
   Laporan dan log sudah dibaca. Tes sedang diperluas ke Parcel lokal, status
   transaksi gagal dan lifetime weak reference; itu tetap bukan IPC driver.
+- Tes Parcel dan library yang dimuat berjalan pada run `47909947487`, dari
+  commit `7d5507088c980d09cb80e33b8d9b7a16b36c916b`. Tunggu laporan run ini;
+  jangan dispatch ulang jika masih berjalan. Ringkasan Binder tersimpan di
+  `docs/binder-runtime.md`.
 
 ## Langkah berikutnya
 
@@ -37,8 +41,9 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
 2. Ambil laporan kecil run Binder yang sudah dimulai. Jangan mendispatch ulang
    run yang masih berjalan. Jika ekstraksi/transitive lookup gagal, perbaiki
    berdasarkan laporan dan lanjutkan pengujian di runner.
-3. Sinkronkan hasil native terbaru ke rencana assembly dan hasil Binder setelah
-   laporannya dibaca. Jangan menurunkan gap inventaris sebelum audit ulang.
+3. Hasil native unwind dan lifecycle Binder sudah tersinkron ke rencana
+   assembly. Catat hasil Parcel setelah laporannya dibaca. Jangan menurunkan
+   gap inventaris sebelum audit ulang.
 4. Lanjutkan investigasi Binder, namespace, VINTF/SELinux dan boot berdasarkan
    bukti; jangan menganggap penggantian deklarasi versi sebagai implementasi.
 
