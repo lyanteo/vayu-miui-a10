@@ -1,0 +1,36 @@
+# Project continuity
+
+The user is building a MIUI Android 10 port for POCO X3 Pro (`vayu`). Start with
+`port-plan.json` and `docs/assembly-plan.md` for verified results and source runs.
+`docs/port-assessment.md` contains earlier investigation; its historical counts
+and statements are superseded by the assembly plan.
+
+## User constraints
+
+- Continue preparing and checking the port in the existing GitHub repository,
+  `lyanteo/vayu-miui-a10`, using GitHub Actions for large ROM inputs.
+- Do not flash, format, erase, or otherwise write phone partitions. The user
+  explicitly allowed inspection of the phone and explicitly prohibited flashing
+  its system.
+- Keep large ROM archives, partition images, and full native inventories on
+  GitHub runners. Download only small reports needed for review to the phone.
+- Do not describe an inventory check, successful ELF build, or clean filesystem
+  as proof of boot or functioning hardware. No device boot test has happened.
+
+## Workflow
+
+- Selected sources are fixed in `roms.json`: raphael Android 10
+  `V12.0.6.0.QFKMIXM` and vayu Android 11 `V12.0.6.0.RJUMIXM`.
+- Preserve checksum verification, existing ROM caches, file metadata, and the
+  distinction between hypothetical runtime choices and files actually patched.
+- Use corrected inventories (`symbolParser: 2`). Keep ELF ABIs and symbol
+  versions separate; track transitive dependencies of any proposed provider.
+- Run `node --test tests/*.test.mjs` after script changes. Large image and actual
+  ELF checks run in the corresponding GitHub workflow.
+- Record completed run IDs and conclusions in the assembly plan. An Actions job
+  can succeed while reporting an incompatible scenario; read its report.
+- Keep `readyToPackage` and device-test status false until supported by results.
+  Do not bypass missing SELinux mapping, Binder, VINTF, or boot requirements by
+  editing version declarations alone.
+- Local orchestration state and credentials are outside this source directory.
+  Never print, commit, upload, or place credentials in workflow files.

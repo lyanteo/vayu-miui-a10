@@ -1,5 +1,7 @@
 # Hasil awal port MIUI Android 10 ke vayu
 
+Catatan ini merekam investigasi awal. Status terbaru, hasil overlay grafis yang sudah diterapkan pada salinan vendor, serta sumber laporan terkini ada di [rancangan assembly](assembly-plan.md).
+
 Inspeksi [run 47796766442](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47796766442) berhasil membaca vendor kedua ROM dan menyimpan empat cache: dua ZIP ROM serta dua image vendor. Hasil ini mendukung analisis lanjutan; belum membuktikan ROM bisa boot di vayu.
 
 ## Temuan dari berkas asli
