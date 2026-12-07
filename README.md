@@ -62,6 +62,12 @@ System donor direkonstruksi langsung dari stream Brotli ke image, tanpa menyimpa
 
 `dependency-screening.json` menggolongkan calon penyedia library berdasarkan ABI dan nama, serta mencatat import simbol kuat yang tidak terlihat dalam kumpulan export vendor vayu dan system donor. Ini penyaringan awal, belum simulasi linker Android: namespace, urutan pencarian, versi simbol, pewarisan antarmuka HAL, SELinux, dan antarmuka kernel belum divalidasi. Hasil yang ditandai harus dianalisis sebelum menentukan patch.
 
+## Pemetaan penyedia library dari vayu
+
+Workflow **Find vayu providers for Android 10 compatibility review** memakai artifact native yang berhasil sebagai daftar kebutuhan dan ZIP vayu yang sudah dicache sebagai sumber. `native_run` memilih run native dengan versi ROM yang sama; nilainya dapat diganti setelah artifact lama kedaluwarsa. Tidak ada unduhan ROM dari Xiaomi pada workflow ini.
+
+Partisi system, system_ext, product, dan APEX dibaca bergantian untuk mencari penyedia library serta simbol ARM/ARM64. Dependensi DSP Hexagon tidak dicampur ke daftar Android. Hasil `provider-map.json` mencatat calon penyedia dan lokasi dependensi langsung, termasuk library inti yang perlu ditelaah khusus. Hasil kecil dicache dan diunggah sebagai artifact `vayu-a10-provider-reports`. Belum ada file yang disalin ke ROM port: kecocokan nama/simbol belum membuktikan kompatibilitas ABI, namespace, atau perilaku HAL.
+
 ## Validasi skrip tanpa mengunduh ROM
 
 ```sh

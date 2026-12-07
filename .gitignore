@@ -1,5 +1,7 @@
 reports/
 native-reports/
+native-input/
+provider-reports/
 .rom-cache/
 *.img
 *.zip
