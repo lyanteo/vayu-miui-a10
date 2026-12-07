@@ -27,6 +27,7 @@ async function main() {
   const compiler = path.join(ndk, 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang++');
   const reports = path.join(project, 'binder-reports');
   fs.mkdirSync(reports, { recursive: true });
+  if (source.binderDependencies?.length !== 2) throw new Error('Verified transitive Binder inputs required');
   const results = [];
   for (const [abi, target, directory, qemu, linker] of [
     ['ELF32-machine40', 'armv7a-linux-androideabi29', 'lib', 'qemu-arm', 'linker'],
@@ -68,9 +69,11 @@ async function main() {
     const log = `${run.stdout ?? ''}${run.stderr ?? ''}`;
     fs.writeFileSync(path.join(output, 'emulation.txt'), log);
     const passed = run.status === 0 && log.includes('VINTF stability marking and destruction passed');
+    const executionStage = passed ? 'completed' : /CANNOT LINK EXECUTABLE/.test(log) ? 'dynamic-linker' : 'program';
     results.push({ abi, binderSourceSha256: await fileHash(path.join(vayu, 'libbinder_ndk.so')),
       unwindLibrarySha256: result[0].librarySha256,
-      emulationPassed: passed, exit: run.status, signal: run.signal });
+      dependencies: source.binderDependencies.find(item => item.abi === abi)?.libraries,
+      executionStage, emulationPassed: passed, exit: run.status, signal: run.signal });
     console.log(`${abi}: ${passed ? 'passed' : 'failed'}\n${log}`);
   }
   const passed = results.every(item => item.emulationPassed);
@@ -80,7 +83,7 @@ async function main() {
     localBinderTestsPassed: passed, binderDriverIpcTested: false, frameworkHalTested: false,
     installedInRom: false, deviceBootTested: false, results }, null, 2));
   const summary = '# Stock vayu Binder NDK on Android 10\n\n'
-    + results.map(item => `- ${item.abi}: local construction, VINTF stability marking and destruction ${item.emulationPassed ? 'passed' : 'failed'}.`).join('\n')
+    + results.map(item => `- ${item.abi}: ${item.executionStage === 'dynamic-linker' ? 'dynamic linking failed before the test could start' : `local construction, VINTF stability marking and destruction ${item.emulationPassed ? 'passed' : 'failed'}`}.`).join('\n')
     + '\n\nThis executes original Binder code using QEMU and the Android 10 donor linker/libc. Binder-driver IPC, cross-process framework compatibility, HAL operation, namespaces and phone boot remain untested.\n';
   fs.writeFileSync(path.join(reports, 'summary.md'), summary);
   if (!passed) process.exitCode = 1;

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { checkChecksum, fileHash } from './cache.mjs';
-import { extractMember } from './native-audit.mjs';
+import { extractMember, parseReadelf } from './native-audit.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const runtimeRoot = path.join(project, '.compat-input');
@@ -37,6 +37,7 @@ async function main() {
   const work = fs.mkdtempSync(path.join(tmpdir(), 'vayu-runtime-source-'));
   const mounts = [];
   const files = [];
+  const binderDependencies = [];
   function mount(image, name) {
     const directory = path.join(work, name);
     fs.mkdirSync(directory);
@@ -101,6 +102,39 @@ async function main() {
               await copy(source, `vndk30/${directory}/${name}`, `/vayu/system/${apex}!/${directory}/${name}`);
             }
           }
+          // Follow the same lookup order as the isolated Binder executable.
+          // Keep donor bionic; supplement only missing stock vayu dependencies.
+          const queue = ['libbinder_ndk.so', 'liblog.so'];
+          const selected = new Map();
+          while (queue.length) {
+            const name = queue.shift();
+            if (selected.has(name)) continue;
+            if (!/^[A-Za-z0-9+_.-]+\.so$/.test(name)) throw new Error(`Unexpected DT_NEEDED: ${name}`);
+            const bionic = ['libc.so', 'libdl.so', 'libm.so'].includes(name);
+            let member = (bionic ? ['donor'] : ['vayu', 'vndk30', 'donor']).map(role => `${role}/${directory}/${name}`)
+              .find(member => fs.existsSync(path.join(runtimeRoot, member)));
+            if (!member) {
+              if (bionic) throw new Error(`Original Android 10 bionic missing: ${name}`);
+              const source = firstFile(root, [`${directory}/${name}`]);
+              member = `vayu/${directory}/${name}`;
+              await copy(path.join(root, source), member, `/vayu/system/${source}`);
+            }
+            const filename = path.join(runtimeRoot, member);
+            const header = fs.readFileSync(filename).subarray(0, 20);
+            if (header.length !== 20 || header.subarray(0, 4).toString('hex') !== '7f454c46'
+              || header[4] !== (directory === 'lib' ? 1 : 2) || header[5] !== 1
+              || header.readUInt16LE(18) !== (directory === 'lib' ? 40 : 183)) {
+              throw new Error(`Binder dependency ABI differs: ${member}`);
+            }
+            const { needed, soname } = parseReadelf(execFileSync('readelf', ['--wide', '--dynamic', filename], { encoding: 'utf8' }));
+            if (soname && soname !== name) throw new Error(`Binder dependency SONAME differs: ${member}`);
+            const original = files.find(item => item.path === member);
+            if (!original) throw new Error(`Binder dependency has no verified source: ${member}`);
+            selected.set(name, { name, ...original, needed });
+            queue.push(...needed);
+          }
+          binderDependencies.push({ abi: directory === 'lib' ? 'ELF32-machine40' : 'ELF64-machine183',
+            libraries: [...selected.values()] });
         }
         unmount(vndk);
         fs.unlinkSync(payload);
@@ -108,7 +142,7 @@ async function main() {
       unmount(mounted);
       fs.unlinkSync(image);
     }
-    const manifest = { schema: 1, source: Object.fromEntries(roms.map(rom => [rom.role, rom])), files };
+    const manifest = { schema: 1, source: Object.fromEntries(roms.map(rom => [rom.role, rom])), files, binderDependencies };
     fs.writeFileSync(path.join(runtimeRoot, 'manifest.json'), JSON.stringify(manifest, null, 2));
     await verifiedRuntimeInputs();
     console.log(`Prepared and verified ${files.length} runtime source files from cached stock ROMs.`);
