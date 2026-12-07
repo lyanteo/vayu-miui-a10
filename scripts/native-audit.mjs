@@ -38,10 +38,11 @@ export function parseReadelf(text) {
   const versionedImports = [];
   const versionedExports = [];
   for (const line of text.split('\n')) {
-    const fields = line.trim().split(/\s+/);
-    if (!/^\d+:$/.test(fields[0]) || fields.length < 8) continue;
-    const [, , , , bind, visibility, index, rawName] = fields;
-    if (!['GLOBAL', 'WEAK', 'UNIQUE'].includes(bind)) continue;
+    // GNU readelf prints ARM IFUNC types as "<OS specific>: 10" on
+    // some hosts. Whitespace columns then shift; match the binding instead.
+    const fields = line.match(/^\s*\d+:\s+[0-9a-fA-F]+\s+\S+\s+.+?\s+(GLOBAL|WEAK|UNIQUE)\s+(DEFAULT|PROTECTED|HIDDEN|INTERNAL)\s+(\S+)\s+(\S+)/);
+    if (!fields) continue;
+    const [, bind, visibility, index, rawName] = fields;
     const name = rawName.split('@')[0];
     const version = rawName.includes('@') ? rawName.replace(/^[^@]*@@?/, '') : null;
     if (index === 'UND') {
@@ -254,7 +255,7 @@ async function main() {
       strongImportCount: imports.length, exportedSymbolCount: exports.length,
     }));
     fs.writeFileSync(path.join(reports, 'linker-inventory.json.gz'), gzipSync(JSON.stringify({
-      schema: 1, source: { donor: donor.version, base: roms.find(rom => rom.role === 'base').version },
+      schema: 1, symbolParser: 2, source: { donor: donor.version, base: roms.find(rom => rom.role === 'base').version },
       baseVendor: baseInventory, donorVendor: donorInventory, donorSystem: systemInventory,
     }), { level: 9 }));
     fs.writeFileSync(path.join(reports, 'inventory.json'), JSON.stringify({

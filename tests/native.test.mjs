@@ -56,3 +56,13 @@ test('library screening separates ABI matches and donor-only candidates', () => 
   assert.deepEqual(result.dependencies.map(item => item.candidate), ['donor-system', 'donor-vendor-only', 'not-seen']);
   assert.deepEqual(result.unmatchedStrongImports, ['missing']);
 });
+
+test('ARM IFUNC exports survive readelf type descriptions containing whitespace', () => {
+  const parsed = parseReadelf(`
+  12: 00010201 48 <OS specific>: 10 GLOBAL DEFAULT 12 memcpy@@LIBC
+  13: 00010401 32 <OS specific>: 10 GLOBAL DEFAULT 12 __memset_chk@@LIBC
+  14: 00010501 24 IFUNC GLOBAL DEFAULT 12 strlen@@LIBC
+  `);
+  assert.deepEqual(parsed.exports, ['memcpy', '__memset_chk', 'strlen']);
+  assert.equal(parsed.versionedExports.every(item => item.version === 'LIBC'), true);
+});

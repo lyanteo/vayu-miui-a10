@@ -13,6 +13,7 @@ test('versioned imports require the matching version and unversioned imports nee
   assert.equal(providesSymbol({ name: 'api', version: 'LIBC_Q', default: true }, { name: 'api', version: 'LIBC_R' }), false);
   assert.equal(providesSymbol({ name: 'api', version: 'LIBC_R', default: false }, { name: 'api', version: null }), false);
   assert.equal(providesSymbol({ name: 'api', version: 'LIBC_R', default: false }, { name: 'api', version: 'LIBC_R' }), true);
+  assert.equal(providesSymbol({ name: 'api', version: null, default: true }, { name: 'api', version: 'LIBC_R' }), true);
 });
 
 test('unrelated exports and the wrong ABI cannot satisfy a declared dependency closure', () => {

@@ -21,8 +21,10 @@ function indexLibraries(inventory) {
 }
 
 export function providesSymbol(definition, request) {
+  // Android's linker accepts a global unversioned definition for a requested
+  // version absent from the defining DSO. Keep this screening optimistic.
   return definition.name === request.name && (request.version
-    ? definition.version === request.version : definition.default === true || !definition.version);
+    ? !definition.version || definition.version === request.version : definition.default === true || !definition.version);
 }
 
 export function createReviewer(native, vayu) {
@@ -96,6 +98,9 @@ export function reviewCompatibility(native, provider, map) {
     || native.source.donor !== provider.source.donor.version) {
     throw new Error('Native and provider inventories must describe the same ROM versions');
   }
+  if (native.symbolParser !== 2 || provider.symbolParser !== 2) {
+    throw new Error('Inventories must include ARM IFUNC definitions; rerun both inspections');
+  }
   const requestedPaths = new Set([
     ...map.candidateLibraries.map(item => item.path),
     ...[...map.libraryProviders, ...map.symbolProviders].flatMap(item => item.requesters),
@@ -127,6 +132,10 @@ function main() {
   const result = reviewCompatibility(native, provider, map);
   const root = path.join(project, 'compatibility-reports');
   fs.mkdirSync(root, { recursive: true });
+  for (const kind of ['native', 'provider']) {
+    const source = path.join(project, `${kind}-input/configuration`);
+    if (fs.existsSync(source)) fs.cpSync(source, path.join(root, 'configuration', kind), { recursive: true });
+  }
   fs.writeFileSync(path.join(root, 'compatibility-review.json.gz'), gzipSync(JSON.stringify(result), { level: 9 }));
   const missingLibraries = result.results.filter(item => item.missingDependencies.length);
   const missingSymbols = result.results.filter(item => item.failures.length);

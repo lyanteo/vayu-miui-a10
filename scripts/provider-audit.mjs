@@ -158,7 +158,7 @@ async function main() {
     const symbolMatches = result.symbolProviders.filter(request => request.providers.length).length;
     const source = { nativeRun: process.env.NATIVE_RUN_ID, base, donor, inspected, apexes };
     fs.writeFileSync(path.join(reports, 'linker-inventory.json.gz'), gzipSync(JSON.stringify({
-      schema: 1, source, vayuSystem: inventory,
+      schema: 1, symbolParser: 2, source, vayuSystem: inventory,
     }), { level: 9 }));
     fs.writeFileSync(path.join(reports, 'provider-map.json'), JSON.stringify({ source,
       androidFiles: requests.androidFiles, otherArchitectureFiles: requests.otherArchitectureFiles, ...result }));
