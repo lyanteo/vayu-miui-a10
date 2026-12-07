@@ -8,6 +8,8 @@ import { createBrotliDecompress } from 'node:zlib';
 import { checkChecksum, extractorKey, readVendorCache, vendorCacheDirectory } from './cache.mjs';
 import { planFullOta, reconstructStream } from './stream-ota.mjs';
 
+export { files, scan, extractMember };
+
 export function parseReadelf(text) {
   const needed = [...text.matchAll(/\(NEEDED\)\s+Shared library: \[([^\]]+)\]/g)].map(match => match[1]);
   const soname = text.match(/\(SONAME\)\s+Library soname: \[([^\]]+)\]/)?.[1];
