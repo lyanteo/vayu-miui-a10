@@ -26,7 +26,8 @@
     "layout": "47853590041",
     "policy": "47869958870",
     "graphicBufferShim": "47874152734",
-    "graphicsVendorOverlay": "47877393918"
+    "graphicsVendorOverlay": "47877393918",
+    "runtimeReview": "47881486224"
   },
   "graphicBufferShim": {
     "status": "candidate-built",
@@ -49,6 +50,22 @@
     "readyToFlash": false,
     "deviceBootTested": false
   },
+  "runtimeReview": {
+    "status": "inventory-scenarios-reviewed",
+    "graphicsOverlayVerifiedFromBundle": true,
+    "stockVendorVndk30SymbolGaps": 54,
+    "graphicsOverlayVndk30SymbolGaps": 52,
+    "graphicsOverlayVndk30VayuLiblogSymbolGaps": 32,
+    "remainingGroups": {
+      "LIBC_R": 20,
+      "LIBBINDER_NDK30": 2,
+      "mediaMimeConstants": 10
+    },
+    "runtimeOverridesHypothetical": true,
+    "runtimeFilesCopied": false,
+    "namespaceValidated": false,
+    "readyToPackage": false
+  },
   "assemblyDecisions": {
     "framework": "raphael Android 10 V12.0.6.0.QFKMIXM",
     "kernelAndDeviceTree": "vayu; ramdisk and fstab adaptation still required",
@@ -59,7 +76,7 @@
   },
   "unresolved": [
     "120 ABI/name/version symbol requirements in the optimistic donor-system dependency review",
-    "54 ABI/name/version requirements remain when preferring vayu VNDK 30",
+    "32 ABI/name/version requirements remain with real graphics overlay inventory and hypothetical VNDK 30 plus vayu liblog lookup",
     "Android 11 libc unwind, liblog and libbinder_ndk interfaces need ABI-aware adaptation",
     "GraphicBuffer bridge is applied to a vendor image copy; runtime namespaces and device behavior remain untested",
     "Android 10 platform does not contain the vendor-required SELinux mapping/30.0.cil",

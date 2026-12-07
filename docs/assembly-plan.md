@@ -15,6 +15,7 @@ Status: **adaptasi source diperlukan; belum ada ZIP ROM siap flash**. Rencana te
 | Kebijakan vendor vayu + platform donor | Mapping 30.0 yang diwajibkan vendor tidak tersedia | [policy](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47869958870) |
 | Kandidat bridge GraphicBuffer | ARM32/ARM64 API 29 berhasil dibangun; tes argumen dan status pada host lolos | [build](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47874152734) |
 | Overlay grafis pada salinan vendor | Empat file dipatch/disalin untuk ARM32/ARM64; metadata file dipertahankan, `e2fsck` lolos, hash cache asli tetap sama | [overlay](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47877393918) |
+| Review runtime setelah overlay | 52 kebutuhan simbol dengan VNDK 30; 32 dengan kandidat tambahan liblog vayu; pilihan runtime masih simulasi | [runtime](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47881486224) |
 
 Angka kebutuhan simbol adalah hasil analisis inventaris, bukan jumlah kegagalan boot yang telah diuji. Pemeriksa memasukkan seluruh alternatif library dalam rantai `DT_NEEDED`; namespace dan urutan pemuatan belum disimulasikan. Versi pembaca yang baru juga menangani ARM IFUNC dan pencarian simbol global tanpa versi pada linker Android. Laporan awal sebelum perbaikan itu tidak boleh dipakai sebagai daftar patch.
 
@@ -31,6 +32,8 @@ Firmware, modem, bootloader dan keymaster raphael tidak termasuk rencana port. K
 ## Adaptasi vendor yang masih diperlukan
 
 VNDK 30 menyediakan library grafis dan audio yang tidak ada pada donor, tetapi membawa kebutuhan tambahan, terutama unwind `LIBC_R`, logging `LIBLOG_R`, dan binder NDK 30. Menyalin VNDK lengkap belum memenuhi kebutuhan tersebut. Penggantian library inti harus dibatasi pada namespace yang sesuai dan diperiksa terhadap ABI, perilaku binder serta framework Android 10.
+
+Review lanjutan memakai empat ELF overlay asli setelah checksum bundle/file, versi ROM, dan simbol wrapper diverifikasi. Skenario stock VNDK 30 menghasilkan kembali 54 kebutuhan, overlay grafis menyisakan 52, dan penambahan kandidat liblog vayu dalam lookup menyisakan 32. Dari 32 itu, 20 berkaitan dengan unwind `LIBC_R`, dua dengan `AIBinder_markVintfStability` pada ARM32/ARM64, dan sepuluh dengan konstanta MIME pada library media ARM32. Library VNDK 30 dan liblog belum dipasang ke image; konfigurasi namespace dan perilaku runtime belum diuji. [Rincian hasil dan langkah adaptasi](runtime-followup.md).
 
 `compat/graphicbuffer-lock.cpp` adalah kandidat bridge untuk pemanggilan lama `GraphicBuffer::lock(unsigned int, void**)`, yang digunakan `libalRnBRT_GL_GBWRAPPER.so` pada ARM32 dan ARM64. Bridge meneruskan argumen ke overload Android 10 dengan dua output opsional bernilai null. Workflow build memeriksa keberadaan overload pada inventory donor, menguji penerusan argumen dan status dengan mock host, serta membangun kedua ABI untuk API 29.
 
