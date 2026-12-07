@@ -50,7 +50,8 @@ SHA-256 patch ARM32 adalah
 `930569f24d591559e32fbae5ef6853585380df5b4b6c77458bb320e63b30acfc`;
 library ARM32 `a0221d67143787208956b6dc99384ae4a0165536d9cb4b642222d473398a89f5`
 dan ARM64 `f89b0b87da8a5d473cadce852f4c91f2ddfff17628a7d873b454d50ea8ff0338`.
-Pengujian native kandidat baru dilanjutkan dengan bundle terpisah.
+Pengujian native kandidat yang sama memakai bundle run 47902387116 juga lolos
+seluruh skenario pada ARM32/ARM64. [Hasil dan batas pengujian native](native-runtime-test.md).
 
 Hasil pengujian dicatat dalam rencana assembly setelah laporan runner dibaca.
 Keberhasilan tes ini belum memvalidasi namespace vendor lengkap, Binder IPC,
