@@ -40,6 +40,7 @@
     "binderParcelEmulator": "47909947487",
     "binderParcelNativeBundle": "47912100987",
     "mediaVendorOverlay": "47914015130",
+    "graphicsMediaRuntimeReview": "47914885796",
     "unwindCompileFlagsReview": "47896608619",
     "unwindResumeInitial": "47900846418"
   },
@@ -70,10 +71,18 @@
     "stockVendorVndk30SymbolGaps": 54,
     "graphicsOverlayVndk30SymbolGaps": 52,
     "graphicsOverlayVndk30VayuLiblogSymbolGaps": 32,
+    "graphicsMediaOverlaysVndk30VayuLiblogSymbolGaps": 22,
+    "mediaOverlayVerifiedFromBundle": true,
+    "graphicsMediaReviewRoots": 1890,
+    "graphicsMediaReviewMissingDependencyEdges": 0,
     "remainingGroups": {
       "LIBC_R": 20,
       "LIBBINDER_NDK30": 2,
       "mediaMimeConstants": 10
+    },
+    "remainingGroupsAfterMediaOverlay": {
+      "LIBC_R": 20,
+      "LIBBINDER_NDK30": 2
     },
     "runtimeOverridesHypothetical": true,
     "runtimeFilesCopied": false,
@@ -193,7 +202,7 @@
   },
   "unresolved": [
     "120 ABI/name/version symbol requirements in the optimistic donor-system dependency review",
-    "32 ABI/name/version requirements remain with real graphics overlay inventory and hypothetical VNDK 30 plus vayu liblog lookup",
+    "22 ABI/name/version requirements remain with verified graphics/media overlay inventories and hypothetical VNDK 30 plus vayu liblog lookup",
     "Unwind candidates pass QEMU and native userspace tests on both ABIs; liblog behavior, Binder IPC and namespace integration remain unvalidated",
     "GraphicBuffer bridge is applied to a vendor image copy; runtime namespaces and device behavior remain untested",
     "Android 10 platform does not contain the vendor-required SELinux mapping/30.0.cil",

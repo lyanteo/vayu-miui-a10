@@ -65,7 +65,11 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   Codec, namespace dan boot belum diuji.
 - `runtime-review.yml` diperluas dengan `media_overlay_run` dan
   `media_source_run`, untuk mengaudit ELF grafis/media yang benar-benar dipatch
-  bersama inventaris `symbolParser: 2`. Audit gabungan belum selesai. Builder
+  bersama inventaris `symbolParser: 2`. Run `47914885796` dari commit
+  `af32b5e23c96723a846252bd547eeccc70cef2b6` selesai sukses dan telah dibaca:
+  skenario grafis/media + VNDK 30/liblog menyisakan 22 kebutuhan (20 `LIBC_R`,
+  dua `LIBBINDER_NDK30`), nol dependensi bernama tanpa provider, 1.890 akar.
+  Builder
   media kini memilih skenario sebelum overlay berdasarkan nama, agar tambahan
   skenario baru tidak mengubah input sepuluh gap yang diperlukan untuk build.
 
@@ -74,10 +78,10 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
 1. Baca `AGENTS.md`, `port-plan.json` dan `docs/assembly-plan.md`.
 2. Periksa pekerjaan GitHub yang masih aktif sebelum dispatch baru. Run
    `47912100987` sudah selesai sukses dan tes native sudah dijalankan.
-3. Selesaikan audit `runtime-review.yml` dengan native `47853570265`, provider
-   `47853569989`, graphics overlay `47877393918`, media overlay `47914015130`
-   dan media source `47885726755`. Periksa dispatch yang sudah ada sebelum
-   memulai ulang. Jangan menurunkan gap inventaris sebelum membaca laporannya.
+3. Audit gabungan sudah selesai pada run `47914885796`; tidak perlu diulang
+   tanpa perubahan baru. Lanjutkan namespace memakai temuan pada
+   `docs/namespace-runtime.md`. Jangan memasukkan kandidat unwind ke model tanpa
+   jalur `DT_NEEDED`/visibilitas namespace yang nyata.
 4. Lanjutkan investigasi Binder, namespace, VINTF/SELinux dan boot berdasarkan
    bukti; jangan menganggap penggantian deklarasi versi sebagai implementasi.
 

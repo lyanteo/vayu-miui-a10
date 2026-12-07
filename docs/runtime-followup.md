@@ -10,6 +10,7 @@ file/bundle, ABI, versi ROM dan simbol wrapper stock sebelum digunakan.
 | Vendor stock + VNDK 30 | 1887 | 54 | 0 |
 | Overlay grafis + VNDK 30 | 1889 | 52 | 0 |
 | Overlay grafis + VNDK 30 + liblog vayu | 1889 | 32 | 0 |
+| Overlay grafis + media + VNDK 30 + liblog vayu | 1890 | 22 | 0 |
 
 Dua akar tambahan adalah bridge grafis ARM32/ARM64. Keberhasilan job berarti
 pemeriksaan selesai; setiap skenario masih memiliki kebutuhan yang belum
@@ -46,8 +47,14 @@ versi simbol dan urutan dependensi lama tetap sama; pointer/string bridge cocok
 dengan source terverifikasi. Owner, mode dan label SELinux terjaga, `e2fsck`
 lolos dan hash cache stock tidak berubah. Bundle dua file berukuran 84.520 byte,
 SHA-256 `3585f2b9e7e31cd4d4fdb340e8f15b87c775d97bb4e29e07fbb896b7c35907fa`.
-Belum ada image ROM lengkap, uji codec atau namespace media. Angka 32 di atas
-tetap merupakan hasil skenario lama sampai audit gabungan selesai dibaca.
+Belum ada image ROM lengkap, uji codec atau namespace media. Audit gabungan
+[`47914885796`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47914885796)
+telah dibaca: kedua bundle grafis/media lolos pemeriksaan checksum, versi ROM
+dan simbol/versioning. Sepuluh gap MIME hilang dalam model; tersisa 22 kebutuhan
+(20 `LIBC_R`, dua `LIBBINDER_NDK30`) dan nol dependensi bernama tanpa provider.
+Kandidat unwind/Binder belum ditambahkan sebagai patch inventaris atau namespace
+aktual pada audit itu. Angka 32 dipertahankan sebagai kontrol sebelum overlay
+media. [Temuan konfigurasi namespace donor](namespace-runtime.md).
 
 ## Urutan kelanjutan
 
