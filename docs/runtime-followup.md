@@ -53,6 +53,13 @@ abort pada tahap yang sama. Perbedaan opsi tersebut tidak menjelaskan seluruh
 kegagalan; jalur resume EHABI dan trampoline cleanup libc++ perlu ditelusuri
 sebelum kandidat dipakai untuk tes Binder atau dipasang ke image.
 
+[Run 47902098330](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47902098330)
+kemudian lolos pada kedua ABI setelah jalur resume dan perhitungan ulang flag
+metadata ARM32 diperbaiki. Tes diperluas ke cleanup bertingkat, nested exception
+dan rethrow. [Rincian source patch dan hash kandidat](unwind-bridge.md).
+Tes native kandidat terbaru dan pemeriksaan Binder dilanjutkan terpisah;
+kelulusan ini belum mengubah jumlah gap inventaris atau memasang file ke image.
+
 1. Pilih penyedia unwinder dari source yang dapat dibangun untuk Android 10;
    periksa pengikatan versi simbol dan perilaku exception pada kedua ABI.
 2. Tentukan backport Binder atau implementasi HAL yang kompatibel. Mengganti

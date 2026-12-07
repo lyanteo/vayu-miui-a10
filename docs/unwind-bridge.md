@@ -34,7 +34,7 @@ hilang.
 Run 47900846418 menguji bagian pertama patch. Trace sudah berhasil melewati
 trampoline dan kembali ke frame cleanup, tetapi gagal pada langkah berikutnya
 karena penanda metadata hilang masih tersimpan. Penambahan perhitungan ulang
-penanda itu diuji pada kandidat berikutnya.
+penanda itu berhasil diuji pada [run 47902098330](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47902098330).
 
 ## Pengujian kandidat
 
@@ -43,6 +43,14 @@ kedalaman nol hingga delapan, exception baru yang ditangkap di destructor saat
 exception lain sedang dipropagasikan, rethrow, serta backtrace minimal dua
 frame. Exit nol dan penanda seluruh skenario wajib ada agar build dianggap
 lolos. Eksekusi kontrol linker/libc harus lolos pada kedua ABI.
+
+Run 47902098330 lolos kontrol Android 10 dan seluruh skenario exception pada
+ARM32/ARM64. Backtrace menghasilkan tiga frame pada ARM32 dan dua pada ARM64.
+SHA-256 patch ARM32 adalah
+`930569f24d591559e32fbae5ef6853585380df5b4b6c77458bb320e63b30acfc`;
+library ARM32 `a0221d67143787208956b6dc99384ae4a0165536d9cb4b642222d473398a89f5`
+dan ARM64 `f89b0b87da8a5d473cadce852f4c91f2ddfff17628a7d873b454d50ea8ff0338`.
+Pengujian native kandidat baru dilanjutkan dengan bundle terpisah.
 
 Hasil pengujian dicatat dalam rencana assembly setelah laporan runner dibaca.
 Keberhasilan tes ini belum memvalidasi namespace vendor lengkap, Binder IPC,

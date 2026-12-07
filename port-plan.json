@@ -31,9 +31,10 @@
     "mediaBridge": "47885726755",
     "completePlatformPolicy": "47886464839",
     "policyCandidate": "47894276525",
-    "unwindBridge": "47895009180",
+    "unwindBridge": "47902098330",
     "nativeRuntimeBundle": "47895696867",
-    "unwindCompileFlagsReview": "47896608619"
+    "unwindCompileFlagsReview": "47896608619",
+    "unwindResumeInitial": "47900846418"
   },
   "graphicBufferShim": {
     "status": "candidate-built",
@@ -105,13 +106,18 @@
     "readyToPackage": false
   },
   "unwindBridge": {
-    "status": "arm32-execution-failed-arm64-passed",
+    "status": "both-abis-emulator-tests-passed",
     "androidArmSourceExceptionsEnabled": true,
     "compileFlagsReviewResolvedArm32": false,
+    "initialResumePatchResolvedArm32": false,
     "android10ControlPassed": true,
-    "arm32ExceptionTestPassed": false,
+    "arm32ExceptionTestPassed": true,
     "arm64ExceptionTestPassed": true,
-    "emulatorTestsPassed": false,
+    "emulatorTestsPassed": true,
+    "extendedCleanupTestsPassedBothAbis": true,
+    "arm32ResumePatchSha256": "930569f24d591559e32fbae5ef6853585380df5b4b6c77458bb320e63b30acfc",
+    "arm32LibrarySha256": "a0221d67143787208956b6dc99384ae4a0165536d9cb4b642222d473398a89f5",
+    "arm64LibrarySha256": "f89b0b87da8a5d473cadce852f4c91f2ddfff17628a7d873b454d50ea8ff0338",
     "installedInRom": false,
     "deviceBootTested": false
   },
@@ -142,7 +148,7 @@
   "unresolved": [
     "120 ABI/name/version symbol requirements in the optimistic donor-system dependency review",
     "32 ABI/name/version requirements remain with real graphics overlay inventory and hypothetical VNDK 30 plus vayu liblog lookup",
-    "Android 11 libc unwind, liblog and libbinder_ndk interfaces need ABI-aware adaptation",
+    "Unwind candidates pass QEMU on both ABIs; patched ARM32 native execution, liblog behavior, Binder IPC and namespace integration remain unvalidated",
     "GraphicBuffer bridge is applied to a vendor image copy; runtime namespaces and device behavior remain untested",
     "Android 10 platform does not contain the vendor-required SELinux mapping/30.0.cil",
     "SELinux candidate compiles and covers all 55 missing donor context types; common-domain permissions and framework runtime remain unvalidated",

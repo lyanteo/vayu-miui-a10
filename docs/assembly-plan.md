@@ -22,6 +22,8 @@ Status: **adaptasi source diperlukan; belum ada ZIP ROM siap flash**. Rencana te
 | Eksekusi bridge unwind | Kontrol linker/libc Android 10 lolos pada kedua ABI; exception/destructor/backtrace ARM64 lolos, ARM32 masih abort setelah catch langsung lolos | [unwind](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47895009180) |
 | Tes native pada HP | Android 16 dengan kernel `/proc` 4.19.404R: kontrol kedua ABI lolos, exception/destructor/backtrace ARM64 lolos; ARM32 juga abort pada cleanup/resume | [hasil native dan sumber bundle](native-runtime-test.md) |
 | Penyamaan opsi kompilasi unwinder Android | `-fexceptions` sesuai build source asli; ARM32 tetap abort pada cleanup/resume dan ARM64 tetap lolos | [review opsi](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47896608619) |
+| Kandidat awal resume ARM32 | Trace berhasil melewati trampoline cleanup lalu gagal pada flag metadata yang masih tersimpan; ARM64 lolos tes bertingkat dan rethrow | [resume awal](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47900846418) |
+| Perbaikan lengkap resume ARM32 | Kontrol dan tes exception lolos kedua ABI: 100 destructor, cleanup bertingkat, exception dalam destructor, rethrow dan backtrace | [resume diperbaiki](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47902098330) |
 
 Angka kebutuhan simbol adalah hasil analisis inventaris, bukan jumlah kegagalan boot yang telah diuji. Pemeriksa memasukkan seluruh alternatif library dalam rantai `DT_NEEDED`; namespace dan urutan pemuatan belum disimulasikan. Versi pembaca yang baru juga menangani ARM IFUNC dan pencarian simbol global tanpa versi pada linker Android. Laporan awal sebelum perbaikan itu tidak boleh dipakai sebagai daftar patch.
 
