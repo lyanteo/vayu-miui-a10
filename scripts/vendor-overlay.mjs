@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { extractorKey, readVendorCache, vendorCacheDirectory, fileHash } from './cache.mjs';
 import { parseReadelf } from './native-audit.mjs';
@@ -101,8 +101,24 @@ async function main() {
       throw new Error('Not enough space for an independent experimental vendor image');
     }
     fs.copyFileSync(cached.image, image, fs.constants.COPYFILE_FICLONE);
+    const filesystemHeader = execFileSync('dumpe2fs', ['-h', image],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    fs.writeFileSync(path.join(reports, 'filesystem-source.txt'), filesystemHeader);
+    const sharedBlocks = /^Filesystem features:.*\bshared_blocks\b/m.test(filesystemHeader);
+    if (sharedBlocks) {
+      // Android OTA images can deduplicate ext4 data blocks. Linux cannot
+      // mount those images writable until the private copy is unshared.
+      const preparation = spawnSync('e2fsck', ['-f', '-y', '-E', 'unshare_blocks', image],
+        { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024, timeout: 300000 });
+      fs.writeFileSync(path.join(reports, 'filesystem-preparation.txt'),
+        `${preparation.stdout ?? ''}${preparation.stderr ?? ''}`);
+      if (preparation.error) throw preparation.error;
+      if (![0, 1].includes(preparation.status)) {
+        throw new Error(`Unable to unshare the private vendor copy: e2fsck exit ${preparation.status}`);
+      }
+    }
     fs.mkdirSync(mount);
-    execFileSync('mount', ['-t', 'ext4', '-o', 'rw,noload,loop', image, mount]);
+    execFileSync('mount', ['-t', 'ext4', '-o', 'rw,loop', image, mount]);
     mounted = true;
     for (const [abi, directory] of [['ELF32-machine40', 'lib'], ['ELF64-machine183', 'lib64']]) {
       const build = metadata.builds.find(item => item.abi === abi);
@@ -147,7 +163,7 @@ async function main() {
       stockVendorSha256: sourceHash, shimRun: process.env.SHIM_RUN_ID },
       status: 'graphics-overlay-tested-on-image-copy', readyToFlash: false, deviceBootTested: false,
       fullDependenciesResolved: false, selinuxPolicyAdapted: false, originalCacheUnchanged: originalUnchanged,
-      filesystemCheck: 'passed', changes,
+      filesystemCheck: 'passed', stockSharedBlocks: sharedBlocks, changes,
       bundle: { name: path.basename(bundle), sha256: await fileHash(bundle), bytes: fs.statSync(bundle).size } };
     fs.writeFileSync(path.join(reports, 'overlay-manifest.json'), JSON.stringify(manifest, null, 2));
     const summary = '# Vayu experimental graphics vendor overlay\n\n'
