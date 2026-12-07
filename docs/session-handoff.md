@@ -69,8 +69,7 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   `af32b5e23c96723a846252bd547eeccc70cef2b6` selesai sukses dan telah dibaca:
   skenario grafis/media + VNDK 30/liblog menyisakan 22 kebutuhan (20 `LIBC_R`,
   dua `LIBBINDER_NDK30`), nol dependensi bernama tanpa provider, 1.890 akar.
-  Builder
-  media kini memilih skenario sebelum overlay berdasarkan nama, agar tambahan
+  Builder media kini memilih skenario sebelum overlay berdasarkan nama, agar tambahan
   skenario baru tidak mengubah input sepuluh gap yang diperlukan untuk build.
 - Harness namespace sedang disiapkan melalui opsi `include_namespace=true`
   pada `native-runtime-bundle.yml` (juga memerlukan `include_binder=true`).
