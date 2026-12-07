@@ -28,6 +28,7 @@ Status: **adaptasi source diperlukan; belum ada ZIP ROM siap flash**. Rencana te
 | Tes Binder awal | Kedua ABI berhenti pada dynamic linker sebelum masuk program: `libandroid_runtime_lazy.so` belum tersedia dalam input uji | [Binder awal](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47902387744) |
 | Pengumpulan dependensi Binder | Belum mencapai tes: input transitif memerlukan `libdl_android.so` dari lokasi bootstrap/APEX, bukan direktori library biasa | [dependency collection](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47904755848) |
 | Input Binder lengkap | Sebanyak 597 file runtime terverifikasi; eksekusi belum dimulai karena izin `chmod` pada linker cache milik root ditolak | [runtime preparation](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47908181371) |
+| Objek Binder NDK lokal | ARM32/ARM64 lolos pembuatan objek, penandaan stabilitas VINTF dan destructor memakai linker/libc Android 10; IPC driver belum diuji | [Binder local execution](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47909060809) |
 
 Angka kebutuhan simbol adalah hasil analisis inventaris, bukan jumlah kegagalan boot yang telah diuji. Pemeriksa memasukkan seluruh alternatif library dalam rantai `DT_NEEDED`; namespace dan urutan pemuatan belum disimulasikan. Versi pembaca yang baru juga menangani ARM IFUNC dan pencarian simbol global tanpa versi pada linker Android. Laporan awal sebelum perbaikan itu tidak boleh dipakai sebagai daftar patch.
 

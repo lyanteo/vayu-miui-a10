@@ -36,6 +36,7 @@
     "binderInitialExecution": "47902387744",
     "binderDependencyCollectionInitial": "47904755848",
     "binderRuntimePreparation": "47908181371",
+    "binderLocalExecution": "47909060809",
     "unwindCompileFlagsReview": "47896608619",
     "unwindResumeInitial": "47900846418"
   },
@@ -138,6 +139,16 @@
     "extendedCleanupTestsPassedBothAbis": true,
     "namespaceValidated": false,
     "phonePartitionsWritten": false,
+    "installedInRom": false,
+    "deviceBootTested": false
+  },
+  "binderRuntime": {
+    "status": "both-abis-local-lifecycle-tests-passed",
+    "localObjectTestsPassedBothAbis": true,
+    "vintfStabilityFunctionExecuted": true,
+    "binderDriverIpcTested": false,
+    "frameworkHalTested": false,
+    "namespaceValidated": false,
     "installedInRom": false,
     "deviceBootTested": false
   },

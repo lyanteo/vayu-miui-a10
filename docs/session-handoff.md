@@ -26,6 +26,10 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   runtime selesai, tetapi tes terhenti sebelum eksekusi karena `chmod` linker
   cache yang dimiliki root ditolak. Eksekusi diperbaiki untuk memakai salinan
   linker sementara dengan checksum yang sama, tanpa mengubah cache sumber.
+- Run `47909060809` kemudian **lolos** pada kedua ABI: pembuatan objek Binder
+  asli, `AIBinder_markVintfStability` dan destructor dengan linker/libc donor.
+  Laporan dan log sudah dibaca. Tes sedang diperluas ke Parcel lokal, status
+  transaksi gagal dan lifetime weak reference; itu tetap bukan IPC driver.
 
 ## Langkah berikutnya
 
