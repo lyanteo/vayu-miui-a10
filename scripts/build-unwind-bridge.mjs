@@ -50,7 +50,8 @@ for (const [abi, target, directory, qemu, linker] of [
   const exportedArchive = path.join(output, 'libunwind-exported.a');
   execFileSync(ar, ['rcs', exportedArchive, ...members.map(name => path.join(objects, name))]);
   const map = path.join(output, 'unwind.map');
-  fs.writeFileSync(map, 'LIBC_R { global: _Unwind_*; __gnu_unwind_frame; __aeabi_unwind_cpp_pr*; local: *; };\n');
+  if (!promoted.length) throw new Error('No unwind ABI definitions found in the NDK archive');
+  fs.writeFileSync(map, `LIBC_R { global: ${[...new Set(promoted)].map(name => `${name};`).join(' ')} local: *; };\n`);
   const empty = path.join(output, 'empty.cpp');
   fs.writeFileSync(empty, '// Unwinder implementation comes from the Android NDK libunwind archive.\n');
   const shim = path.join(output, 'libvayu_unwind_compat.so');
@@ -70,14 +71,15 @@ for (const [abi, target, directory, qemu, linker] of [
   const executable = path.join(output, 'unwind-test');
   execFileSync(compiler, [...common, path.join(project, 'tests/unwind-runtime.cpp'), '-lvayu_throw_test', '-o', executable]);
   const search = [output, path.dirname(cxx), path.join(runtimeRoot, 'donor', directory)].join(':');
-  const run = spawnSync(qemu, [path.join(runtimeRoot, 'donor/bin', linker), '--library-path', search, executable],
+  const run = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${search}`, path.join(runtimeRoot, 'donor/bin', linker), executable],
     { encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024 });
   const log = `${run.stdout ?? ''}${run.stderr ?? ''}`;
   fs.writeFileSync(path.join(output, 'emulation.txt'), log);
   fs.writeFileSync(path.join(output, 'elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--version-info', shim]));
   const result = { abi, target: `${target}29`, archive: path.relative(ndk, archive),
     archiveSha256: createHash('sha256').update(fs.readFileSync(archive)).digest('hex'), promoted,
-    library: `${directory}/libvayu_unwind_compat.so`, exports: metadata.versionedExports,
+    library: `${directory}/libvayu_unwind_compat.so`,
+    librarySha256: createHash('sha256').update(fs.readFileSync(shim)).digest('hex'), exports: metadata.versionedExports,
     requiredByStockVndkCxx: needed, emulationExit: run.status, emulationSignal: run.signal,
     emulationPassed: run.status === 0 && log.includes('100 stack destructors and backtrace passed') };
   results.push(result);

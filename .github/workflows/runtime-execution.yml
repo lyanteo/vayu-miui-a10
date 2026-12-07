@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       unwind_run:
-        description: Successful unwind candidate build and execution run
+        description: Successful unwind execution run; leave empty to test only media
         type: string
-        required: true
+        required: false
       runtime_run:
         description: Runtime review with the ten ARM32 MIME gaps
         type: string
@@ -39,6 +39,7 @@ jobs:
           key: ${{ runner.os }}-miui-runtime-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-runtime-inputs.mjs') }}
           fail-on-cache-miss: true
       - uses: actions/download-artifact@v4
+        if: inputs.unwind_run != ''
         with:
           name: vayu-a10-unwind-candidates
           path: unwind-input/
@@ -57,7 +58,7 @@ jobs:
       - name: Build media data bridge and verify Android 10 pointer relocations
         run: node scripts/build-media-bridge.mjs
       - name: Execute stock Binder NDK local object and stability functions
-        if: always() && !cancelled()
+        if: always() && !cancelled() && inputs.unwind_run != ''
         run: node scripts/test-binder-runtime.mjs
       - name: Publish execution summaries
         if: always()
@@ -76,7 +77,7 @@ jobs:
           retention-days: 7
           compression-level: 9
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && inputs.unwind_run != ''
         with:
           name: vayu-a10-binder-execution
           path: binder-reports/
