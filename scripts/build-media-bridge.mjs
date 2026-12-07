@@ -15,7 +15,9 @@ async function main() {
   for (const role of ['base', 'donor']) {
     if (report.source[role] !== source.source[role].version) throw new Error('Media report ROM versions differ from runtime source');
   }
-  const names = report.scenarios.at(-1).symbolGaps
+  const scenario = report.scenarios.find(item => item.name === 'graphics-overlay-vndk30-vayu-liblog');
+  if (!scenario) throw new Error('Original pre-media runtime scenario required');
+  const names = scenario.symbolGaps
     .filter(item => item.abi === 'ELF32-machine40' && item.name.includes('MEDIA_MIMETYPE') && !item.version)
     .map(item => item.name);
   if (names.length !== 10 || new Set(names).size !== names.length) throw new Error('Expected ten distinct ARM32 MIME gaps');

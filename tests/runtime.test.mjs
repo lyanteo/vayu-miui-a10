@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyGraphicsInventory, reviewRuntimeScenario } from '../scripts/runtime-review.mjs';
+import { applyGraphicsInventory, applyMediaInventory, reviewRuntimeScenario } from '../scripts/runtime-review.mjs';
 
 const legacy = '_ZN7android13GraphicBuffer4lockEjPPv';
 const modern = '_ZN7android13GraphicBuffer4lockEjPPvPiS3_';
@@ -53,4 +53,27 @@ test('liblog override exposes its transitive runtime gaps instead of treating ma
   assert.deepEqual(result.symbolGaps.map(item => item.name), ['new_bionic']);
   assert.deepEqual(result.symbolGaps[0].requesters, [newLog.path]);
   assert.equal(result.readyToPackage, false);
+});
+
+test('media inventory uses the actual two-file patch and adds its dependency closure without mutating the original', () => {
+  const abi = 'ELF32-machine40';
+  const constants = Array.from({ length: 10 }, (_, i) => ({ name: `_ZN7android24MEDIA_MIMETYPE_AUDIO_TEST${i}E`,
+    value: `audio/test${i}`, pointerBytes: 4 }));
+  const roms = [{ role: 'base', version: 'R', md5: 'r' }, { role: 'donor', version: 'Q', md5: 'q' }];
+  const before = elf('/vendor/lib/vndk/libstagefright_omx.so', abi, [], constants.map(item => item.name), ['entry']);
+  const bridge = { ...elf('/vendor/lib/vndk/libvayu_media_compat.so', abi, [], [], constants.map(item => item.name)), sha256: 'a'.repeat(64) };
+  const after = { ...before, needed: [bridge.soname], sha256: 'b'.repeat(64) };
+  const native = { schema: 1, symbolParser: 2, source: { base: 'R', donor: 'Q' }, baseVendor: [before], donorSystem: [] };
+  const provider = { schema: 1, symbolParser: 2, source: Object.fromEntries(roms.map(item => [item.role, item])), vayuSystem: [] };
+  const manifest = { schema: 1, source: provider.source, status: 'media-overlay-tested-on-image-copy',
+    filesystemCheck: 'passed', originalCacheUnchanged: true, bridgeValuesVerified: true, dependencyPatchValidated: true,
+    sourceLibrarySha256: 'c'.repeat(64), constants,
+    changes: [after, bridge].map(item => ({ path: item.path.slice('/vendor/'.length), abi, sha256: item.sha256 })) };
+  assert.equal(reviewRuntimeScenario(native, provider, [], 'before').symbolGaps.length, 10);
+  const patched = applyMediaInventory(native, manifest, [after, bridge], roms);
+  assert.equal(reviewRuntimeScenario(patched, provider, [], 'after').symbolGaps.length, 0);
+  assert.deepEqual(native.baseVendor[0].needed, []);
+  assert.throws(() => applyMediaInventory(native, { ...manifest, filesystemCheck: 'failed' }, [after, bridge], roms), /successful media/);
+  assert.throws(() => applyMediaInventory(native, manifest, [{ ...after, sha256: 'd'.repeat(64) }, bridge], roms), /checksum or ABI/);
+  assert.throws(() => applyMediaInventory(native, manifest, [after, bridge], [{ ...roms[0], version: 'other' }, roms[1]]), /source differs/);
 });

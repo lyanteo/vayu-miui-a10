@@ -58,18 +58,26 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   `/vendor/lib/vndk/libstagefright_omx.so`, dengan bridge di direktori yang sama.
   Pemeriksaan mencakup checksum source/bridge, nilai pointer, simbol berversi,
   urutan dependensi, metadata dan `e2fsck`; cache stock tidak boleh berubah.
-  Seluruh 34 tes skrip lolos. Eksekusi workflow dan pembacaan hasilnya masih perlu
-  diselesaikan; ini belum merupakan hasil patch image.
+  Run `47914015130` dari commit `5f06b99697e6ab17d3664fa63ac8e0aff2410fcb`
+  **lolos**. Laporan telah dibaca: dua file terpasang, `e2fsck` lolos, cache asli
+  tetap sama. Bundle 84.520 byte, SHA-256
+  `3585f2b9e7e31cd4d4fdb340e8f15b87c775d97bb4e29e07fbb896b7c35907fa`.
+  Codec, namespace dan boot belum diuji.
+- `runtime-review.yml` diperluas dengan `media_overlay_run` dan
+  `media_source_run`, untuk mengaudit ELF grafis/media yang benar-benar dipatch
+  bersama inventaris `symbolParser: 2`. Audit gabungan belum selesai. Builder
+  media kini memilih skenario sebelum overlay berdasarkan nama, agar tambahan
+  skenario baru tidak mengubah input sepuluh gap yang diperlukan untuk build.
 
 ## Langkah berikutnya
 
 1. Baca `AGENTS.md`, `port-plan.json` dan `docs/assembly-plan.md`.
 2. Periksa pekerjaan GitHub yang masih aktif sebelum dispatch baru. Run
    `47912100987` sudah selesai sukses dan tes native sudah dijalankan.
-3. Lanjutkan pemasangan bridge media pada salinan vendor di GitHub Actions,
-   memakai input media run `47885726755`; periksa run yang sudah didispatch
-   sebelum memulai ulang. Kemudian audit ulang inventaris dan namespace kandidat. Jangan menurunkan
-   gap inventaris sebelum audit ulang dengan ELF yang sebenarnya.
+3. Selesaikan audit `runtime-review.yml` dengan native `47853570265`, provider
+   `47853569989`, graphics overlay `47877393918`, media overlay `47914015130`
+   dan media source `47885726755`. Periksa dispatch yang sudah ada sebelum
+   memulai ulang. Jangan menurunkan gap inventaris sebelum membaca laporannya.
 4. Lanjutkan investigasi Binder, namespace, VINTF/SELinux dan boot berdasarkan
    bukti; jangan menganggap penggantian deklarasi versi sebagai implementasi.
 

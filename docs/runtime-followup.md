@@ -38,9 +38,16 @@ Ukuran simbol, relokasi relatif dan nilai string diperiksa sebelum bridge data
 dibangun. Eksekusi dengan linker/libc Android 10 berhasil, termasuk pemeriksaan
 pointer setelah relokasi. SHA-256 bridge adalah
 `f331872b62ae8cdeb4d5c7bf96638dd2e46ca52f53cd9df851d8c0d4ba036d10`.
-Bridge belum ditautkan ke `libstagefright_omx.so` vendor atau dipasang ke ROM;
-perilaku codec dan hardware belum diuji. Angka 32 pada review inventaris di atas
-tetap merupakan hasil skenario lama dan belum dihitung ulang dengan bridge ini.
+Pada run tersebut bridge belum ditautkan ke library vendor. Run
+[`47914015130`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47914015130)
+kemudian memasang bridge dan satu `DT_NEEDED` tambahan pada
+`/vendor/lib/vndk/libstagefright_omx.so` di salinan image. Impor/ekspor beserta
+versi simbol dan urutan dependensi lama tetap sama; pointer/string bridge cocok
+dengan source terverifikasi. Owner, mode dan label SELinux terjaga, `e2fsck`
+lolos dan hash cache stock tidak berubah. Bundle dua file berukuran 84.520 byte,
+SHA-256 `3585f2b9e7e31cd4d4fdb340e8f15b87c775d97bb4e29e07fbb896b7c35907fa`.
+Belum ada image ROM lengkap, uji codec atau namespace media. Angka 32 di atas
+tetap merupakan hasil skenario lama sampai audit gabungan selesai dibaca.
 
 ## Urutan kelanjutan
 
@@ -73,8 +80,9 @@ Kelulusan ini belum mengubah jumlah gap inventaris atau memasang file ke image.
 2. Tentukan backport Binder atau implementasi HAL yang kompatibel. Mengganti
    `AIBinder_markVintfStability` dengan fungsi kosong belum membuktikan perilaku
    layanan benar.
-3. Terapkan bridge MIME yang sudah lolos eksekusi pada salinan library vendor,
-   lalu periksa dependensi dan namespace media yang sebenarnya.
+3. Bridge MIME sudah dipasang pada salinan library vendor. Audit gabungan perlu
+   menghitung kembali dependensi dengan ELF hasil patch, lalu periksa namespace
+   media yang sebenarnya.
 4. Susun dan periksa namespace vendor untuk runtime yang dipilih; framework tetap
    memakai runtime Android 10. Terapkan kandidat hanya setelah dependensinya
    dipastikan dalam namespace tersebut.

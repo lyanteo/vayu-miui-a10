@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createReviewer } from './compatibility-review.mjs';
 import { parseReadelf } from './native-audit.mjs';
 import { validateElfPatch } from './vendor-overlay.mjs';
+import { validateMediaSource, validateMediaElfPatch } from './media-overlay.mjs';
 
 const ABIS = ['ELF32-machine40', 'ELF64-machine183'];
 const SHIM = 'libvayu_graphicbuffer_compat.so';
@@ -87,27 +88,60 @@ export function reviewRuntimeScenario(native, provider, overrides, name) {
     symbolGaps: [...gaps.values()].map(item => ({ ...item, requesters: [...item.requesters] })) };
 }
 
-function readOverlay(root, manifest) {
-  const bundle = path.join(root, 'vendor-graphics-overlay.tar.gz');
+export function applyMediaInventory(native, manifest, libraries, roms) {
+  if (manifest.schema !== 1 || manifest.status !== 'media-overlay-tested-on-image-copy'
+    || manifest.filesystemCheck !== 'passed' || manifest.originalCacheUnchanged !== true
+    || manifest.bridgeValuesVerified !== true || manifest.dependencyPatchValidated !== true) {
+    throw new Error('A successful media image overlay report is required');
+  }
+  validateMediaSource({ schema: 1, emulatorTestPassed: true, source: manifest.source,
+    sourcePath: '/vayu/system/lib/libstagefright.so', sourceSha256: manifest.sourceLibrarySha256,
+    librarySha256: manifest.changes?.find(item => item.path === 'lib/vndk/libvayu_media_compat.so')?.sha256,
+    constants: manifest.constants }, roms);
+  for (const role of ['base', 'donor']) {
+    if (native.source?.[role] !== manifest.source[role].version) throw new Error('Media overlay inventory ROM version differs');
+  }
+  const target = '/vendor/lib/vndk/libstagefright_omx.so';
+  const bridge = '/vendor/lib/vndk/libvayu_media_compat.so';
+  const expected = [target, bridge];
+  if (libraries.length !== 2 || manifest.changes?.length !== 2
+    || new Set(libraries.map(item => item.path)).size !== 2
+    || new Set(manifest.changes.map(item => item.path)).size !== 2
+    || expected.some(filename => !libraries.some(item => item.path === filename))
+    || native.baseVendor.some(item => item.path === bridge)) throw new Error('Exactly the two expected media files are required');
+  const originals = native.baseVendor.filter(item => item.path === target);
+  if (originals.length !== 1) throw new Error('Exactly one original ARM32 media target required');
+  const replacement = libraries.find(item => item.path === target);
+  const shim = libraries.find(item => item.path === bridge);
+  validateMediaElfPatch(originals[0], replacement, shim, manifest.constants);
+  for (const item of libraries) {
+    const change = manifest.changes.find(entry => `/vendor/${entry.path}` === item.path);
+    if (!change || change.abi !== item.abi || change.sha256 !== item.sha256) throw new Error('Media overlay ELF checksum or ABI differs');
+  }
+  return { ...native, baseVendor: [...native.baseVendor.map(item => item.path === target ? replacement : item), shim] };
+}
+
+function readOverlay(root, manifest, bundleName = 'vendor-graphics-overlay.tar.gz',
+  members = ['lib', 'lib64'].flatMap(folder => [WRAPPER, SHIM].map(name => `${folder}/${name}`))) {
+  const bundle = path.join(root, bundleName);
   const bytes = fs.readFileSync(bundle);
   if (manifest.bundle?.name !== path.basename(bundle) || manifest.bundle.bytes !== bytes.length
-    || manifest.bundle.sha256 !== sha256(bytes)) throw new Error('Graphics overlay bundle checksum mismatch');
+    || manifest.bundle.sha256 !== sha256(bytes)) throw new Error('Overlay bundle checksum mismatch');
   // Stream individual allowlisted archive members; never restore archive paths,
   // ownership or xattrs on the review runner.
   const directory = fs.mkdtempSync(path.join(root, 'elf-review-'));
   try {
-    return ['lib', 'lib64'].flatMap(folder => [WRAPPER, SHIM].map(name => {
-      const member = `${folder}/${name}`;
+    return members.map(member => {
       const data = execFileSync('tar', ['-xOzf', bundle, '--', member], { maxBuffer: 8 * 1024 * 1024 });
       if (data.length < 20 || !data.subarray(0, 4).equals(Buffer.from([127, 69, 76, 70]))
         || data[5] !== 1 || ![1, 2].includes(data[4])) throw new Error(`Unsupported overlay ELF: ${member}`);
-      const filename = path.join(directory, `${folder}-${name}`);
+      const filename = path.join(directory, member.replaceAll('/', '-'));
       fs.writeFileSync(filename, data);
       const text = execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', filename],
         { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
       return { path: `/vendor/${member}`, sha256: sha256(data),
         abi: `${data[4] === 2 ? 'ELF64' : 'ELF32'}-machine${data.readUInt16LE(18)}`, ...parseReadelf(text) };
-    }));
+    });
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 }
 
@@ -133,9 +167,22 @@ function main() {
     reviewRuntimeScenario(patched, provider, vndk, 'graphics-overlay-vndk30'),
     reviewRuntimeScenario(patched, provider, [...vndk, ...logs], 'graphics-overlay-vndk30-vayu-liblog'),
   ];
+  let mediaManifest;
+  if (process.env.MEDIA_OVERLAY_RUN_ID) {
+    const mediaRoot = path.join(project, 'media-overlay-input');
+    mediaManifest = JSON.parse(fs.readFileSync(path.join(mediaRoot, 'media-overlay-manifest.json')));
+    const roms = JSON.parse(fs.readFileSync(path.join(project, 'roms.json')));
+    if (mediaManifest.source.mediaRun !== process.env.MEDIA_SOURCE_RUN_ID) throw new Error('Media candidate provenance differs');
+    const mediaLibraries = readOverlay(mediaRoot, mediaManifest, 'vendor-media-overlay.tar.gz',
+      ['lib/vndk/libstagefright_omx.so', 'lib/vndk/libvayu_media_compat.so']);
+    const mediaPatched = applyMediaInventory(patched, mediaManifest, mediaLibraries, roms);
+    scenarios.push(reviewRuntimeScenario(mediaPatched, provider, [...vndk, ...logs], 'graphics-media-overlays-vndk30-vayu-liblog'));
+  }
   const report = { schema: 1, source: { ...native.source, nativeRun: process.env.NATIVE_RUN_ID,
-    providerRun: process.env.PROVIDER_RUN_ID, overlayRun: process.env.OVERLAY_RUN_ID },
+    providerRun: process.env.PROVIDER_RUN_ID, overlayRun: process.env.OVERLAY_RUN_ID,
+    mediaOverlayRun: process.env.MEDIA_OVERLAY_RUN_ID, mediaSourceRun: process.env.MEDIA_SOURCE_RUN_ID },
     graphicsOverlayVerifiedFromBundle: true, overlayBundleSha256: manifest.bundle.sha256,
+    mediaOverlayVerifiedFromBundle: Boolean(mediaManifest), mediaOverlayBundleSha256: mediaManifest?.bundle.sha256,
     method: 'Optimistic union of DT_NEEDED alternatives with versioned symbols; no namespace or load-order simulation',
     readyToPackage: false, scenarios };
   const output = path.join(project, 'runtime-reports');
@@ -143,6 +190,7 @@ function main() {
   fs.writeFileSync(path.join(output, 'runtime-scenarios.json'), JSON.stringify(report, null, 2));
   const summary = '# Vendor runtime follow-up\n\n'
     + 'The four real graphics overlay ELF files were checked against their bundle and file checksums, selected ROM versions, and original wrapper symbols.\n\n'
+    + (mediaManifest ? 'The two media overlay ELF files were also checked against the successful image-patch report, bundle/file checksums, original ABI symbols, source ROM pair and tested MIME constants.\n\n' : '')
     + '| Scenario | Roots | Roots with symbol gaps | Distinct ABI/name/version gaps | Missing dependency edges |\n'
     + '| --- | ---: | ---: | ---: | ---: |\n'
     + scenarios.map(item => `| ${item.name} | ${item.roots} | ${item.rootsWithSymbolGaps} | ${item.symbolGaps.length} | ${item.missingDependencies.length} |`).join('\n')

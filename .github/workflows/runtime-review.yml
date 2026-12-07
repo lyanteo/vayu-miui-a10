@@ -18,6 +18,15 @@ on:
         type: string
         required: true
         default: '47877393918'
+      media_overlay_run:
+        description: Optional successful MIME overlay image check
+        type: string
+        required: false
+      media_source_run:
+        description: Media candidate used by the optional overlay
+        type: string
+        required: false
+        default: '47885726755'
 
 permissions:
   contents: read
@@ -53,11 +62,20 @@ jobs:
           path: overlay-input/
           run-id: ${{ inputs.overlay_run }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: inputs.media_overlay_run != ''
+        with:
+          name: vayu-a10-vendor-media-overlay
+          path: media-overlay-input/
+          run-id: ${{ inputs.media_overlay_run }}
+          github-token: ${{ github.token }}
       - name: Verify real overlay ELF files and compare runtime candidates
         env:
           NATIVE_RUN_ID: ${{ inputs.native_run }}
           PROVIDER_RUN_ID: ${{ inputs.provider_run }}
           OVERLAY_RUN_ID: ${{ inputs.overlay_run }}
+          MEDIA_OVERLAY_RUN_ID: ${{ inputs.media_overlay_run }}
+          MEDIA_SOURCE_RUN_ID: ${{ inputs.media_source_run }}
         run: node --max-old-space-size=6144 scripts/runtime-review.mjs
       - name: Publish summary
         if: always()
