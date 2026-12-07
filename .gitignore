@@ -18,6 +18,8 @@ binder-reports/
 runtime-input/
 unwind-input/
 platform-policy-reports/
+assembly-input/
+rom-output/
 .rom-cache/
 *.img
 *.zip

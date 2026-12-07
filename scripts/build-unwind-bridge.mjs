@@ -34,24 +34,35 @@ for (const [abi, target, directory, qemu, linker] of [
   if (!path.isAbsolute(archive) || !fs.existsSync(archive)) throw new Error('Android NDK libunwind archive not found');
   let archiveSource = `Android NDK ${path.relative(ndk, archive)}`;
   let downloadedArchive = false;
+  let androidSource;
   if (abi === 'ELF32-machine40') {
-    const base = 'https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9/+/refs/tags/android-11.0.0_r48/';
-    const inputs = [
-      ['lib/gcc/arm-linux-androideabi/4.9.x/armv7-a/libgcc.a', '35d6f3a4292de305d02709e96b622cf901a5b06a', 'source-libgcc.a'],
-      ['COPYING3', '94a9ed024d3859793618152ea559a168bbcbb5e2', 'COPYING3.txt'],
-      ['COPYING.RUNTIME', 'e1b3c69c179dfaff5744ea4bf853e6b0d90c9ef9', 'COPYING.RUNTIME.txt'],
-    ];
-    const downloads = await Promise.allSettled(inputs.map(async ([member, expected, name]) => {
-      const response = await fetch(`${base}${member}?format=TEXT`, { signal: AbortSignal.timeout(60000) });
-      if (!response.ok) throw new Error(`GNU unwind source HTTP ${response.status}`);
-      const data = Buffer.from(await response.text(), 'base64');
-      const blob = createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
-      if (blob !== expected) throw new Error(`GNU unwind source Git blob differs: ${member}`);
-      fs.writeFileSync(path.join(output, name), data);
-    }));
-    for (const result of downloads) if (result.status === 'rejected') throw result.reason;
-    archive = path.join(output, 'source-libgcc.a');
-    archiveSource = `${base}${inputs[0][0]} (Git blob ${inputs[0][1]})`;
+    // Android 11 bionic uses external/libunwind_llvm specifically for ARM32.
+    // Its EHABI implementation must match the original Android 11 libc++.
+    const repository = 'https://android.googlesource.com/platform/external/libunwind_llvm';
+    const revision = 'b015df41c165ab31a0a63ff1319ef14dd7d52e7a';
+    androidSource = path.join(output, 'android-unwind-source');
+    execFileSync('git', ['clone', '--quiet', '--depth', '1', '--branch', 'android-11.0.0_r48', repository, androidSource], { timeout: 120000 });
+    const head = execFileSync('git', ['-C', androidSource, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    if (head !== revision) throw new Error('Android ARM32 unwind source revision differs');
+    const sources = ['libunwind.cpp', 'Unwind-EHABI.cpp', 'Unwind-sjlj.c', 'UnwindLevel1-gcc-ext.c',
+      'UnwindLevel1.c', 'UnwindRegistersSave.S', 'UnwindRegistersRestore.S'];
+    const compiled = [];
+    for (const name of sources) {
+      const object = path.join(output, `${name.replace(/[^A-Za-z0-9]/g, '_')}.o`);
+      const cpp = name.endsWith('.cpp');
+      execFileSync(cpp ? compiler : path.join(path.dirname(compiler), 'clang'), [
+        '-target', `${target}29`, '-fPIC', '-D_LIBUNWIND_USE_DLADDR=0',
+        `-I${path.join(androidSource, 'include')}`, `-I${path.join(androidSource, 'src')}`,
+        ...(cpp ? ['-std=c++14', '-fexceptions'] : []), '-c', path.join(androidSource, 'src', name), '-o', object]);
+      compiled.push(object);
+    }
+    archive = path.join(output, 'libunwind-android.a');
+    execFileSync(path.join(path.dirname(compiler), 'llvm-ar'), ['rcs', archive, ...compiled]);
+    for (const object of compiled) fs.unlinkSync(object);
+    for (const name of ['LICENSE.TXT', 'NOTICE']) if (fs.existsSync(path.join(androidSource, name))) {
+      fs.copyFileSync(path.join(androidSource, name), path.join(output, `${name}.txt`));
+    }
+    archiveSource = `${repository}/+/${revision}`;
     downloadedArchive = true;
   }
   const ar = path.join(path.dirname(compiler), 'llvm-ar');
@@ -124,6 +135,7 @@ for (const [abi, target, directory, qemu, linker] of [
   fs.rmSync(objects, { recursive: true, force: true });
   fs.unlinkSync(exportedArchive);
   if (downloadedArchive) fs.unlinkSync(archive);
+  if (androidSource) fs.rmSync(androidSource, { recursive: true, force: true });
   console.log(`${abi}: control ${result.controlPassed ? 'passed' : 'failed'}, emulation ${result.emulationPassed ? 'passed' : 'failed'}\n${controlLog}${log}`);
 }
 const passed = results.every(item => item.emulationPassed);
