@@ -1,0 +1,64 @@
+name: Inspect vayu and MIUI Android 10 vendors
+
+on:
+  workflow_dispatch:
+    inputs:
+      donor_url:
+        description: Optional direct ZIP mirror for the pinned raphael ROM
+        type: string
+        required: false
+      base_url:
+        description: Optional direct ZIP mirror for the pinned vayu ROM
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vendor-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check image conversion
+        run: node --test tests/*.test.mjs
+
+      - name: Install inspection tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends unzip e2fsprogs
+
+      - name: Download and inspect on GitHub
+        env:
+          DONOR_URL: ${{ inputs.donor_url }}
+          BASE_URL: ${{ inputs.base_url }}
+        run: node scripts/audit.mjs
+
+      - name: Publish small summary
+        if: always()
+        run: |
+          if [ -f reports/summary.md ]; then
+            cat reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Save vendor reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-vendor-reports
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9

@@ -1,2 +1,55 @@
-# vayu-miui-a10
-Experimental vendor inspection for a MIUI Android 10 port to POCO X3 Pro (vayu). No flashable ROM yet.
+# Persiapan port MIUI Android 10 ke vayu melalui GitHub Actions
+
+Workflow ini mengunduh dan memeriksa vendor di server GitHub. Pengguna cukup membuka ringkasan atau mengunduh laporan teks/XML. ROM mentah tidak perlu diunduh ke HP.
+
+**Status: alat inspeksi awal. Belum membuat ROM port atau ZIP yang dapat diflash.**
+
+## Bahan yang dipilih
+
+| Peran | Perangkat | Versi | Android |
+| --- | --- | --- | --- |
+| Donor | Mi 9T Pro / Redmi K20 Pro, raphael | V12.0.6.0.QFKMIXM Global | 10 |
+| Dasar hardware | POCO X3 Pro, vayu | V12.0.6.0.RJUMIXM Global | 11 |
+
+Versi, nama ZIP, checksum, dan sumber ada di `roms.json`. Paket yang dibutuhkan adalah **full recovery ZIP**. MD5 yang diterbitkan diperiksa untuk memastikan berkas sesuai versi pilihan; SHA-256 hasil unduhan juga dicatat. Pengujian akses header dari lingkungan penyusunan ini mendapat HTTP 403 dari bigota; keberhasilan unduhan di runner belum diuji.
+
+## Pemakaian lewat browser HP
+
+1. Buat atau gunakan repositori GitHub milikmu.
+2. Tambahkan `roms.json`, `scripts/audit.mjs`, `tests/audit.test.mjs`, dan `.github/workflows/vendor-audit.yml` dengan struktur yang sama. Gunakan **Add file → Create new file** untuk menulis path `.github/workflows/vendor-audit.yml` lewat browser.
+3. Buka tab **Actions → Inspect vayu and MIUI Android 10 vendors → Run workflow**. Jalankan dari branch default tempat workflow disimpan.
+4. Biarkan `donor_url` dan `base_url` kosong untuk mencoba server Xiaomi. Jika 403, isi dengan tautan HTTPS langsung ke mirror ZIP **yang sama**. Tautan halaman unduhan bukan tautan ZIP.
+5. Baca ringkasan job, lalu unduh hanya artifact `vayu-a10-vendor-reports` jika diperlukan. Retensinya 7 hari; simpan laporan jika ingin dibahas lagi setelah itu.
+
+Workflow berjalan manual, memproses kedua ROM bergantian untuk menghemat disk, dan tidak memerlukan token pribadi. Runner standar Linux gratis untuk repositori publik menurut dokumentasi GitHub. Repositori privat memakai kuota menit dan penyimpanan akun; periksa paket akunmu.
+
+## Isi laporan
+
+- Properti vendor, termasuk versi VNDK jika tersedia.
+- Manifest dan compatibility matrix VINTF dari vendor, jika tersedia.
+- Daftar library HAL, layanan HAL, berkas init, dan berkas SELinux.
+- Metadata OTA, susunan ZIP, checksum, dan sumber versi.
+- Pesan kegagalan bila format ZIP atau tautan tidak didukung.
+
+Extractor mendukung `vendor.new.dat.br` atau `vendor.new.dat` dengan transfer list full OTA versi 1–4, untuk vendor ext4 hingga 4 GiB. Format `payload.bin`, `super.img`, vendor sparse IMG, dan EROFS memerlukan extractor lain. Workflow menyimpan daftar isi ZIP agar format tersebut bisa ditindaklanjuti, dan menandai job gagal agar hasil parsial tidak disalahartikan sebagai inspeksi lengkap.
+
+## Pekerjaan port yang masih diperlukan
+
+Laporan membantu memilih perubahan vendor, tetapi belum memeriksa framework compatibility matrix dari system donor, dependensi ELF seluruh HAL, maupun kecocokan antarmuka kernel. Kernel/DTBO dan komponen hardware harus sesuai vayu. Source kernel resmi `vayu-r-oss` adalah referensi Android 11, bukan bukti dukungan Android 10.
+
+Setelah inspeksi, barulah ditentukan adaptasi VNDK, HAL, VINTF, SELinux, dan boot yang dibutuhkan. Mengubah properti versi Android atau menyalin vendor raphael utuh belum membuktikan kompatibilitas. Uji boot serta log dari vayu tetap diperlukan. Unduhan ROM hasil port ke HP nantinya tetap membutuhkan kuota, umumnya beberapa GB.
+
+## Validasi skrip tanpa mengunduh ROM
+
+```sh
+node --test tests/*.test.mjs
+```
+
+Tes ini memakai berkas kecil buatan untuk memeriksa rekonstruksi blok OTA dan penolakan checksum yang salah. Unduhan dan pembacaan vendor asli harus diuji oleh workflow GitHub.
+
+## Referensi
+
+- [ROM donor raphael](https://xmfirmwareupdater.com/miui/raphael/stable/V12.0.6.0.QFKMIXM/)
+- [ROM dasar vayu](https://xmfirmwareupdater.com/miui/vayu/stable/V12.0.6.0.RJUMIXM/)
+- [Kernel resmi vayu Android 11](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/tree/vayu-r-oss)
+- [Dokumentasi runner GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
