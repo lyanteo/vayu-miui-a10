@@ -41,6 +41,9 @@
     "binderParcelNativeBundle": "47912100987",
     "mediaVendorOverlay": "47914015130",
     "graphicsMediaRuntimeReview": "47914885796",
+    "namespaceInitialControl": "47916723726",
+    "namespaceDonorControl": "47917530401",
+    "namespaceRuntimeBundle": "47920142659",
     "unwindCompileFlagsReview": "47896608619",
     "unwindResumeInitial": "47900846418"
   },
@@ -192,6 +195,28 @@
     "installedInRom": false,
     "deviceBootTested": false
   },
+  "namespaceRuntime": {
+    "status": "both-abis-isolated-harness-native-tests-passed",
+    "bundleRun": "47920142659",
+    "bundleBytes": 4340424,
+    "bundleSha256": "d2835c82b3f97783440c8fd23adc46b2ddd085053c2af60036b28d14a673abef",
+    "bundleFilesVerified": 52,
+    "qemuIsolationControlsPassedBothAbis": true,
+    "nativeHarnessPassedBothAbis": true,
+    "negativePathControlsPassedBothAbis": true,
+    "separateFrameworkVendorLoggingPassedBothAbis": true,
+    "sharedDonorBionicIdentityPassedBothAbis": true,
+    "exceptionCleanupAndBacktracePassedBothAbis": true,
+    "localParcelRoundTripsPerAbi": 16,
+    "hostNetdClientLoadAttemptObserved": true,
+    "fullRomNamespaceValidated": false,
+    "binderDriverIpcTested": false,
+    "frameworkHalTested": false,
+    "phonePartitionsWritten": false,
+    "installedInRom": false,
+    "readyToPackage": false,
+    "deviceBootTested": false
+  },
   "assemblyDecisions": {
     "framework": "raphael Android 10 V12.0.6.0.QFKMIXM",
     "kernelAndDeviceTree": "vayu; ramdisk and fstab adaptation still required",
@@ -203,7 +228,7 @@
   "unresolved": [
     "120 ABI/name/version symbol requirements in the optimistic donor-system dependency review",
     "22 ABI/name/version requirements remain with verified graphics/media overlay inventories and hypothetical VNDK 30 plus vayu liblog lookup",
-    "Unwind candidates pass QEMU and native userspace tests on both ABIs; liblog behavior, Binder IPC and namespace integration remain unvalidated",
+    "Unwind and local Binder Parcel pass isolated namespace harness tests on both ABIs; full ROM namespaces, logging protocol and Binder driver IPC remain unvalidated",
     "GraphicBuffer bridge is applied to a vendor image copy; runtime namespaces and device behavior remain untested",
     "Android 10 platform does not contain the vendor-required SELinux mapping/30.0.cil",
     "SELinux candidate compiles and covers all 55 missing donor context types; common-domain permissions and framework runtime remain unvalidated",

@@ -47,6 +47,40 @@ Namespace vendor mendapat salinan libc++/liblog vayu, sementara libc/libdl/libm
 donor hanya dihubungkan melalui allowlist. Ulangi kontrol sebelum menyatakan
 harness lolos; hasil ini tidak mengubah `namespaceValidated` ROM lengkap.
 
+## Hasil harness yang sudah diverifikasi
+
+Run [`47917530401`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47917530401)
+sudah memisahkan dependensi framework, tetapi ARM32 berhenti setelah cleanup
+dan ARM64 gagal memuat Binder karena `ld-android.so` tidak masuk allowlist link.
+Harness shared library kemudian memakai `-funwind-tables -fno-inline` seperti
+tes executable yang telah lolos; pesan hasil/backtrace ditambahkan. Link ke
+namespace induk mengizinkan `ld-android.so` milik linker donor, tanpa menyalin
+file kandidat Android 11.
+
+Run [`47920142659`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47920142659)
+dari commit `2deaa256771311eaa7bff2db36e6751357373446` lolos QEMU kedua ABI.
+Bundle 52 file, 4.340.424 byte, SHA-256
+`d2835c82b3f97783440c8fd23adc46b2ddd085053c2af60036b28d14a673abef`
+telah diperiksa beserta checksum tiap file, ABI dan path arsip sebelum eksekusi
+native pada Android 16/API 36, kernel `4.19.404R`.
+
+Delapan tes native exit 0: kontrol, unwind, Binder dan namespace untuk ARM32/ARM64.
+Di namespace terisolasi, library framework di luar search path ditolak dengan
+alasan akses namespace; liblog donor dan vayu memiliki alamat/path berbeda;
+`malloc` tetap berasal dari bionic donor bersama; simbol Binder tidak bocor ke
+lookup framework. Exception, 100 destructor, cleanup bertingkat, nested exception,
+rethrow dan backtrace lolos; 16 transaksi Parcel lokal, status input rusak/kode
+tidak dikenal serta weak-reference lifetime juga lolos per ABI.
+
+Laporan lokal berada di temporary directory OpenCode:
+`vayu-native-47920142659/native-runtime/native-execution.json`, dengan log
+`lib-namespace-test.txt` dan `lib64-namespace-test.txt`. Hasil ini membuktikan
+pemisahan yang diuji pada harness. Proses induk tetap mengeluarkan warning
+percobaan pemuatan `libnetd_client.so` dari sistem HP; isolasi seluruh proses
+dan konfigurasi namespace ROM belum terbukti. Tidak ada IPC antarproses atau
+registrasi layanan yang diuji. `fullRomNamespaceValidated`, `namespaceValidated`
+ROM dan `readyToPackage` tetap false.
+
 ## Jalur pengujian berikutnya
 
 1. Pertahankan runtime framework Android 10 dan buat harness yang memakai API

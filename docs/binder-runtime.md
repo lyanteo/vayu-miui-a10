@@ -80,6 +80,13 @@ dengan environment tersebut. Tes ini belum merupakan runtime yang terisolasi.
 
 ## Pengujian berikutnya
 
+Bundle [`47920142659`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47920142659)
+kemudian meloloskan kontrol/Binder dan 16 Parcel lokal pada kedua ABI di dalam
+namespace terisolasi. Framework tetap memakai liblog/libc++ donor, vendor memakai
+provider vayu/VNDK 30, sementara bionic donor dibagi melalui allowlist. Kontrol
+negatif akses path dan kebocoran simbol lolos. [Bukti dan batas harness](namespace-runtime.md)
+memisahkan hasil tersebut dari namespace ROM lengkap dan IPC driver yang belum diuji.
+
 Namespace vendor lengkap, layanan AIDL/HAL, VINTF, SELinux, boot dan hardware
 masih perlu diuji. Library belum dipasang pada image ROM atau partisi HP.
 Angka gap inventaris lama belum dihitung ulang dengan seluruh kandidat ini.

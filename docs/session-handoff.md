@@ -92,17 +92,42 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   `native-runtime-bundle.yml` didispatch dengan `unwind_run=47902098330`,
   `include_binder=true`, `include_namespace=true`. Watcher latar sudah aktif.
   Jangan dispatch ulang; temukan run untuk commit itu dan baca hasilnya.
+- Workflow tersebut ditemukan sebagai `47917530401` dan gagal. Pemisahan
+  framework sudah benar; kontrol negatif path dan cleanup exception lolos,
+  tetapi ARM32 berhenti sebelum backtrace cukup dan ARM64 gagal pada dependensi
+  `ld-android.so`. Harness shared library kini dibangun dengan
+  `-funwind-tables -fno-inline`, dan allowlist menghubungkan identitas linker
+  donor `ld-android.so` tanpa menyalin kandidat file Android 11.
+- Perbaikan commit `2deaa256771311eaa7bff2db36e6751357373446` diuji pada run
+  `47920142659`: QEMU namespace lolos kedua ABI. Bundle 52 file,
+  4.340.424 byte, SHA-256
+  `d2835c82b3f97783440c8fd23adc46b2ddd085053c2af60036b28d14a673abef`
+  diverifikasi per file/path/ABI, kemudian **seluruh delapan tes native lolos**.
+  Namespace menolak path luar, memisahkan provider logging framework/vendor,
+  membagi bionic donor dan meloloskan exception serta 16 Parcel lokal per ABI.
+  Laporan/log berada di temporary directory OpenCode
+  `vayu-native-47920142659/native-runtime/`. Warning percobaan `libnetd_client.so`
+  sistem HP tetap terlihat pada proses induk. Namespace ROM lengkap dan IPC
+  driver tetap belum tervalidasi.
+- Workflow `vintf-parser.yml` sedang disiapkan untuk mengeksekusi `libvintf.so`
+  asli donor dengan dependensi donor yang terpisah, melalui static API
+  `VintfObject::CheckCompatibility` yang simbol/ABI-nya diperiksa dari ELF.
+  Dokumen duplikat membuat pemeriksaan berhenti setelah parser (`-17` diterima,
+  `-22` ditolak), sebelum pembacaan konfigurasi sistem. Kontrol HIDL, XML rusak,
+  format tidak valid dan semua root/type disertakan. Konfigurasi stock tidak
+  diubah. Ini belum hasil VINTF dan tidak memvalidasi layanan atau boot.
 
 ## Langkah berikutnya
 
 1. Baca `AGENTS.md`, `port-plan.json` dan `docs/assembly-plan.md`.
 2. Periksa pekerjaan GitHub yang masih aktif sebelum dispatch baru. Run
-   `47912100987` sudah selesai sukses dan tes native sudah dijalankan.
+   `47920142659` sudah selesai sukses dan tes native sudah dijalankan.
 3. Audit gabungan sudah selesai pada run `47914885796`; tidak perlu diulang
    tanpa perubahan baru. Lanjutkan namespace memakai temuan pada
    `docs/namespace-runtime.md`. Jangan memasukkan kandidat unwind ke model tanpa
    jalur `DT_NEEDED`/visibilitas namespace yang nyata.
-4. Lanjutkan investigasi Binder, namespace, VINTF/SELinux dan boot berdasarkan
+4. Jalankan/baca workflow `vintf-parser.yml` yang baru setelah memeriksa run
+   yang sudah ada, lalu lanjutkan Binder, namespace, VINTF/SELinux dan boot berdasarkan
    bukti; jangan menganggap penggantian deklarasi versi sebagai implementasi.
 
 ## Orkestrasi lokal
