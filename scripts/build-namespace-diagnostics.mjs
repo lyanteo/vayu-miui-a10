@@ -35,19 +35,24 @@ export async function buildNamespaceDiagnostics() {
       if (!inventory.exports.includes(symbol)) throw new Error(`Namespace API export missing: ${symbol}`);
     }
     const common = ['-target', target, '-fPIC', '-funwind-tables', '-fno-inline', '-nostdlib++', '-unwindlib=none'];
+    const explicitUnwind = process.env.PATCH_CXX_UNWIND === 'true' ? [] : ['-lvayu_unwind_compat'];
     execFileSync(compiler, [...common, '-fno-exceptions', '-fno-rtti', path.join(project, 'tests/namespace-runtime.cpp'),
       '-ldl', '-Wl,-z,now', '-o', path.join(output, 'namespace-test')]);
     execFileSync(compiler, [...common, '-shared', '-fno-exceptions', '-fno-rtti', '-Dmain=vayu_namespace_binder',
       path.join(project, 'tests/binder-runtime.cpp'), `-L${vayu}`, `-L${vndk}`, `-L${unwind}`,
-      '-Wl,--no-as-needed', '-lvayu_unwind_compat', '-l:libbinder_ndk.so',
+      '-Wl,--no-as-needed', ...explicitUnwind, '-l:libbinder_ndk.so',
       '-Wl,-soname,libvayu_namespace_binder.so', '-Wl,-z,now', '-o', path.join(output, 'libvayu_namespace_binder.so')]);
     execFileSync(compiler, [...common, '-shared', '-fexceptions', '-frtti', '-Dmain=vayu_namespace_unwind',
       path.join(project, 'tests/unwind-runtime.cpp'), `-L${unwind}`, `-L${vndk}`,
-      '-Wl,--no-as-needed', '-lvayu_unwind_compat', '-l:libc++.so', '-lvayu_throw_test',
+      '-Wl,--no-as-needed', ...explicitUnwind, '-l:libc++.so', '-lvayu_throw_test',
       '-Wl,-soname,libvayu_namespace_unwind.so', '-Wl,-z,now', '-o', path.join(output, 'libvayu_namespace_unwind.so')]);
     const files = [];
     for (const name of ['namespace-test', 'libvayu_namespace_binder.so', 'libvayu_namespace_unwind.so']) {
       const filename = path.join(output, name);
+      if (name.endsWith('.so') && process.env.PATCH_CXX_UNWIND === 'true') {
+        const elf = parseReadelf(execFileSync('readelf', ['--wide', '--dynamic', filename], { encoding: 'utf8' }));
+        if (elf.needed.includes('libvayu_unwind_compat.so')) throw new Error('Patched C++ runtime test must not directly link unwind bridge');
+      }
       files.push({ path: `${directory}/${name}`, sha256: await fileHash(filename) });
     }
     results.push({ abi, privateApiSource: privateApi, files });

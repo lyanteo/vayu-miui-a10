@@ -8,6 +8,7 @@ import { parseReadelf } from './native-audit.mjs';
 import { buildNamespaceDiagnostics } from './build-namespace-diagnostics.mjs';
 import { prepareNamespaceDirectory } from './namespace-layout.mjs';
 import { frameworkRoot, verifiedFrameworkInputs } from './prepare-framework-inputs.mjs';
+import { patchCxxUnwind } from './runtime-unwind-patch.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = path.join(project, 'native-runtime-reports');
@@ -18,6 +19,8 @@ async function main() {
   const report = JSON.parse(fs.readFileSync(path.join(input, 'unwind-build.json')));
   const includeBinder = process.env.INCLUDE_BINDER === 'true';
   const includeNamespace = process.env.INCLUDE_NAMESPACE === 'true';
+  const patchCxx = process.env.PATCH_CXX_UNWIND === 'true';
+  if (patchCxx && !includeNamespace) throw new Error('Patched C++ runtime requires isolated namespace controls');
   if (includeNamespace && !includeBinder) throw new Error('Namespace diagnostics require Binder runtime inputs');
   const binderRoot = path.join(project, 'binder-reports');
   const binderReport = includeBinder ? JSON.parse(fs.readFileSync(path.join(binderRoot, 'binder-execution.json'))) : null;
@@ -35,6 +38,7 @@ async function main() {
   if (namespaceBuild) fs.copyFileSync(path.join(namespaceBuild.root, 'namespace-build.json'), path.join(output, 'namespace-build.json'));
   const framework = includeNamespace ? await verifiedFrameworkInputs() : null;
   const namespaceResults = [];
+  const cxxPatches = [];
   async function copy(filename, destination, abi, executable = false) {
     if (!fs.lstatSync(filename).isFile()) throw new Error('Regular runtime files required');
     const existing = entries.find(item => item.path === destination);
@@ -71,7 +75,13 @@ async function main() {
     await copy(bridge, `${directory}/libvayu_unwind_compat.so`, abi);
     await copy(path.join(input, directory, 'libvayu_throw_test.so'), `${directory}/libvayu_throw_test.so`, abi);
     for (const name of ['control', 'unwind-test']) await copy(path.join(input, directory, name), `${directory}/${name}`, abi, true);
-    await copy(path.join(runtimeRoot, 'vndk30', directory, 'libc++.so'), `${directory}/libc++.so`, abi);
+    let cxx = path.join(runtimeRoot, 'vndk30', directory, 'libc++.so');
+    if (patchCxx) {
+      const patched = path.join(output, 'cxx-patched', directory, 'libc++.so');
+      cxxPatches.push(await patchCxxUnwind(cxx, bridge, patched, abi));
+      cxx = patched;
+    }
+    await copy(cxx, `${directory}/libc++.so`, abi);
     for (const name of ['libc.so', 'libdl.so', 'libm.so']) {
       await copy(path.join(runtimeRoot, 'donor', directory, name), `${directory}/${name}`, abi);
     }
@@ -91,6 +101,10 @@ async function main() {
       for (const dependency of dependencies) {
         // ld-android.so is provided by the running donor linker itself.
         if (dependency.name === 'ld-android.so') continue;
+        if (patchCxx && dependency.name === 'libc++.so') {
+          if (dependency.sha256 !== cxxPatches.at(-1).originalSha256) throw new Error('Binder C++ source differs from patched runtime source');
+          continue;
+        }
         const filename = path.resolve(runtimeRoot, dependency.path);
         if (!filename.startsWith(`${runtimeRoot}/`) || await fileHash(filename) !== dependency.sha256) {
           throw new Error(`Binder dependency checksum differs: ${dependency.name}`);
@@ -113,14 +127,30 @@ async function main() {
       const isolated = await prepareNamespaceDirectory(abiRoot, entries.filter(item => item.abi === abi && item.path.split('/').length === 2)
         .map(item => path.basename(item.path)));
       try {
+        let cxxNegativeControlPassed = null;
+        if (patchCxx) {
+          const isolatedCxx = path.join(isolated, 'libc++.so');
+          const patchedBytes = fs.readFileSync(isolatedCxx);
+          try {
+            fs.copyFileSync(path.join(runtimeRoot, 'vndk30', directory, 'libc++.so'), isolatedCxx);
+            const negative = spawnSync(directory === 'lib' ? 'qemu-arm' : 'qemu-aarch64',
+              ['-E', `LD_LIBRARY_PATH=${path.join(abiRoot, 'framework')}:${abiRoot}`, path.join(abiRoot, linker), path.join(abiRoot, 'namespace-test'),
+                isolated, path.join(abiRoot, 'framework/liblog.so'), 'negative-cxx'],
+              { encoding: 'utf8', timeout: 60000, maxBuffer: 2 * 1024 * 1024 });
+            const negativeLog = `${negative.stdout ?? ''}${negative.stderr ?? ''}`;
+            fs.writeFileSync(path.join(output, `${directory}-cxx-negative-qemu.txt`), negativeLog);
+            cxxNegativeControlPassed = negative.status === 0 && negativeLog.includes('Unpatched C++ runtime correctly rejected before bridge load');
+          } finally { fs.writeFileSync(isolatedCxx, patchedBytes); }
+        }
         const run = spawnSync(directory === 'lib' ? 'qemu-arm' : 'qemu-aarch64',
           ['-E', `LD_LIBRARY_PATH=${path.join(abiRoot, 'framework')}:${abiRoot}`, path.join(abiRoot, linker), path.join(abiRoot, 'namespace-test'),
-            isolated, path.join(abiRoot, 'framework/liblog.so'), 'link-only'],
+            isolated, path.join(abiRoot, 'framework/liblog.so'), patchCxx ? 'link-only-cxx' : 'link-only'],
           { encoding: 'utf8', timeout: 60000, maxBuffer: 2 * 1024 * 1024 });
         const log = `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? `\n${run.error.message}` : ''}`;
         fs.writeFileSync(path.join(output, `${directory}-namespace-qemu.txt`), log);
-        const passed = run.status === 0 && log.includes('Namespace isolation, negative controls and unwind passed');
-        namespaceResults.push({ abi, passed, exit: run.status, signal: run.signal, binderParcelExecuted: false });
+        const passed = run.status === 0 && log.includes('Namespace isolation, negative controls and unwind passed')
+          && (!patchCxx || cxxNegativeControlPassed && log.includes('C++ runtime transitive unwind dependency loaded before diagnostics'));
+        namespaceResults.push({ abi, passed, exit: run.status, signal: run.signal, binderParcelExecuted: false, cxxNegativeControlPassed });
         console.log(`${abi} namespace: ${passed ? 'passed' : 'failed'}\n${log}`);
       } finally { fs.rmSync(isolated, { recursive: true, force: true }); }
     }
@@ -132,7 +162,7 @@ async function main() {
     source: source.source, unwindRun: process.env.UNWIND_RUN_ID, files: entries, tests,
     qemuTestsPassed: report.emulatorTestsPassed, binderTestsIncluded: includeBinder,
     namespaceTestsIncluded: includeNamespace, namespaceQemuResults: namespaceResults, nativeTestsPassed: false,
-    frameworkDependencies: framework?.files,
+    frameworkDependencies: framework?.files, cxxUnwindDependencyPatched: patchCxx, cxxPatches,
     installedInRom: false, deviceBootTested: false };
   fs.writeFileSync(path.join(staging, 'manifest.json'), JSON.stringify(manifest, null, 2));
   if (includeNamespace) {
@@ -151,11 +181,18 @@ async function main() {
     + `Prepared ${entries.length} ABI-checked files (${bytes} compressed bytes) from unwind run ${manifest.unwindRun}.\n\n`
     + `Includes the original Android 10 donor linker/libc and vayu libc++, controls and candidate exception tests for both ABIs.${includeBinder ? ' Also includes local Binder/Parcel tests and their verified dependencies; no service is registered or contacted.' : ''}${includeNamespace ? ' Isolated namespace load, negative controls and unwind passed QEMU; native namespace Parcel execution is still pending.' : ''} No native test of this bundle or device boot has yet been performed.\n`);
   fs.rmSync(staging, { recursive: true, force: true });
+  if (patchCxx) {
+    fs.writeFileSync(path.join(output, 'cxx-unwind-patches.json'), JSON.stringify({ schema: 1, source: source.source,
+      patches: cxxPatches, namespaceQemuResults: namespaceResults, scope: 'diagnostic-file-copy-only',
+      nativeTestsPassed: false, installedInRom: false, readyToPackage: false }, null, 2));
+    fs.rmSync(path.join(output, 'cxx-patched'), { recursive: true, force: true });
+  }
 }
 
 main().catch(error => {
   fs.mkdirSync(output, { recursive: true });
   fs.rmSync(path.join(output, 'native-runtime'), { recursive: true, force: true });
+  fs.rmSync(path.join(output, 'cxx-patched'), { recursive: true, force: true });
   fs.writeFileSync(path.join(output, 'error.txt'), error.stack ?? error.message);
   console.error(error.stack);
   process.exitCode = 1;

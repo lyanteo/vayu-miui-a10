@@ -15,6 +15,16 @@ async function main() {
   const roms = JSON.parse(fs.readFileSync(path.join(project, 'roms.json')));
   const includeBinder = manifest.binderTestsIncluded === true;
   const includeNamespace = manifest.namespaceTestsIncluded === true;
+  if (manifest.cxxUnwindDependencyPatched === true) {
+    if (!includeNamespace || manifest.cxxPatches?.length !== 2) throw new Error('Patched C++ runtime requires two isolated namespace results');
+    for (const item of manifest.cxxPatches) {
+      const directory = item.abi === 'ELF32-machine40' ? 'lib' : item.abi === 'ELF64-machine183' ? 'lib64' : null;
+      if (!directory || item.originalCacheUnchanged !== true || item.versionedSymbolsPreserved !== true
+        || item.addedDependency !== 'libvayu_unwind_compat.so'
+        || manifest.files.find(entry => entry.path === `${directory}/libc++.so`)?.sha256 !== item.patchedSha256
+        || manifest.files.find(entry => entry.path === `${directory}/libvayu_unwind_compat.so`)?.sha256 !== item.bridgeSha256) throw new Error('Patched C++ runtime provenance differs');
+    }
+  }
   if (includeNamespace && !includeBinder) throw new Error('Namespace diagnostics require Binder files');
   if (manifest.schema !== 1 || (!includeBinder && manifest.files?.length !== 18)
     || (includeBinder && (!Array.isArray(manifest.files) || manifest.files.length < 20 || manifest.files.length > 80))
@@ -107,14 +117,15 @@ async function main() {
         manifest.files.filter(item => item.path.startsWith(`${directory}/`) && item.path.split('/').length === 2).map(item => path.basename(item.path)));
       try {
         const run = spawnSync(path.join(abiRoot, linker), [path.join(abiRoot, 'namespace-test'),
-          isolated, path.join(abiRoot, 'framework/liblog.so'), 'binder'],
+          isolated, path.join(abiRoot, 'framework/liblog.so'), manifest.cxxUnwindDependencyPatched === true ? 'binder-cxx' : 'binder'],
           { cwd: root, env: { ...env, LD_LIBRARY_PATH: `${path.join(abiRoot, 'framework')}:${abiRoot}` },
             encoding: 'utf8', timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
         const log = `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? `\n${run.error.message}` : ''}`;
         const filename = `${directory}-namespace-test.txt`;
         fs.writeFileSync(path.join(root, filename), log);
         const passed = run.status === 0 && log.includes('Namespace isolation, negative controls and unwind passed')
-          && log.includes('Namespace Binder local Parcel passed');
+          && log.includes('Namespace Binder local Parcel passed')
+          && (manifest.cxxUnwindDependencyPatched !== true || log.includes('C++ runtime transitive unwind dependency loaded before diagnostics'));
         results.push({ abi, test: 'namespace-test', passed, exit: run.status, signal: run.signal,
           binderDriverIpcTested: false, fullRomNamespaceValidated: false, log: filename });
         console.log(`${abi} namespace-test: ${passed ? 'passed' : 'failed'}\n${log}`);
@@ -127,6 +138,7 @@ async function main() {
     supportedAbis: supported, runtime: 'Original Android 10 donor linker/libc with vayu VNDK 30 libc++',
     nativeTestsPassed: results.every(item => item.passed), results,
     binderTestsIncluded: includeBinder, namespaceTestsIncluded: includeNamespace,
+    cxxUnwindDependencyPatched: manifest.cxxUnwindDependencyPatched === true,
     namespaceHarnessPassed: includeNamespace ? results.filter(item => item.test === 'namespace-test').every(item => item.passed) : null,
     fullRomNamespaceValidated: false, binderDriverIpcTested: false,
     phonePartitionsWritten: false, installedInRom: false, deviceBootTested: false };

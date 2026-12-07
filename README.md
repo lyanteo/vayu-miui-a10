@@ -2,7 +2,7 @@
 
 Workflow ini mengunduh dan memeriksa vendor di server GitHub. Pengguna cukup membuka ringkasan atau mengunduh laporan teks/XML. ROM mentah tidak perlu diunduh ke HP.
 
-**Status: overlay grafis ARM32/ARM64 berhasil diperiksa pada salinan vendor. Adaptasi runtime vendor, SELinux dan boot masih diperlukan; belum ada ROM port atau ZIP siap flash.** [Rancangan assembly dan hambatan terverifikasi](docs/assembly-plan.md).
+**Status: overlay grafis/media dan harness namespace native lolos pemeriksaan. Parser VINTF donor menolak HAL AIDL vayu, kandidat SELinux gagal neverallow, dan boot belum diadaptasi. Belum ada ROM port atau ZIP siap flash.** [Rancangan assembly dan hambatan terverifikasi](docs/assembly-plan.md).
 
 ## Bahan yang dipilih
 
@@ -85,6 +85,20 @@ Workflow **Apply graphics bridge to an experimental vayu vendor copy** melanjutk
 Workflow **Review patched vendor and isolated runtime candidates** memeriksa checksum bundle dan empat file ELF overlay asli, versi ROM, serta simbol wrapper sebelum memasukkannya ke inventaris dependensi. Tiga skenario membandingkan vendor stock dengan VNDK 30, overlay grafis dengan VNDK 30, serta overlay dengan VNDK 30 dan kandidat `liblog.so` asli vayu. Dependensi tambahan kandidat logging ikut diperiksa. Artifact `vayu-a10-runtime-reports` berisi `runtime-scenarios.json` dan ringkasan; pemilihan runtime masih simulasi inventaris dan belum merupakan konfigurasi namespace atau pemasangan library ke image.
 
 [Run runtime 47881486224](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47881486224) berhasil: kebutuhan simbol dalam tiga skenario berturut-turut 54, 52, dan 32. Kebutuhan yang tersisa mencakup unwind, Binder dan konstanta media; [rincian serta kelanjutan adaptasi](docs/runtime-followup.md).
+
+Audit gabungan grafis/media run 47914885796 memakai ELF yang sudah dipatch dan
+menyisakan 22 kebutuhan simbol. Bundle 47920142659 kemudian lolos kontrol
+namespace QEMU serta delapan tes userspace native kedua ABI, termasuk exception,
+pemisahan provider logging dan 16 Parcel lokal dalam namespace terisolasi.
+[Batas hasil namespace](docs/namespace-runtime.md): konfigurasi ROM penuh,
+IPC driver, HAL dan boot belum tervalidasi.
+
+Workflow **Execute original Android 10 VINTF parser against stock XML** memakai
+libvintf dan dependensi asli donor. Run 47923272873 meloloskan kontrol dan
+menemukan penolakan ketiga fragmen AIDL serta manifest/matrix utama vendor vayu.
+[Rincian VINTF/HAL](docs/vintf-hal-followup.md). Pemeriksaan policy tanpa `-N`
+pada run 47923346501 meloloskan stock vayu, tetapi kandidat gabungan gagal pada
+16 neverallow/delapan allow tambahan. [Rincian konflik SELinux](docs/selinux-neverallow.md).
 
 ## Validasi skrip tanpa mengunduh ROM
 

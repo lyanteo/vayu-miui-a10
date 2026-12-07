@@ -38,6 +38,19 @@ int main(int argc, char** argv) {
   const char* rejection = dlerror();
   if (!rejection || !strstr(rejection, "not accessible")) return failure(9, "negative control must fail on namespace accessibility");
   printf("Outside namespace library correctly rejected: %s\n", rejection);
+  const bool cxxProbe = !strcmp(argv[3], "negative-cxx") || !strcmp(argv[3], "link-only-cxx") || !strcmp(argv[3], "binder-cxx");
+  if (cxxProbe) {
+    void* cxx = android_dlopen_ext("libc++.so", RTLD_NOW | RTLD_LOCAL, &info);
+    if (!strcmp(argv[3], "negative-cxx")) {
+      if (cxx) return failure(18, "unpatched C++ runtime unexpectedly loaded");
+      const char* error = dlerror();
+      if (!error || !strstr(error, "cannot locate symbol") || !strstr(error, "Unwind")) return failure(19, "unpatched C++ runtime must fail on unwind symbol");
+      printf("Unpatched C++ runtime correctly rejected before bridge load: %s\n", error);
+      return 0;
+    }
+    if (!cxx) return failure(20, "load C++ runtime through transitive unwind dependency");
+    puts("C++ runtime transitive unwind dependency loaded before diagnostics");
+  }
   void* unwind = android_dlopen_ext("libvayu_namespace_unwind.so", RTLD_NOW | RTLD_LOCAL, &info);
   if (!unwind) return failure(10, "load isolated unwind diagnostics");
   auto unwindTest = reinterpret_cast<int (*)()>(dlsym(unwind, "vayu_namespace_unwind"));
@@ -60,10 +73,10 @@ int main(int argc, char** argv) {
     || dlsym(RTLD_DEFAULT, "AIBinder_markVintfStability")) return failure(15, "framework symbols after vendor loading");
   dlerror();
   puts("Namespace isolation, negative controls and unwind passed");
-  if (!strcmp(argv[3], "binder")) {
+  if (!strcmp(argv[3], "binder") || !strcmp(argv[3], "binder-cxx")) {
     auto binderTest = reinterpret_cast<int (*)()>(dlsym(binder, "vayu_namespace_binder"));
     if (!binderTest || binderTest() != 0) return failure(16, "isolated local Parcel tests");
     puts("Namespace Binder local Parcel passed");
-  } else if (strcmp(argv[3], "link-only")) return failure(17, "unknown diagnostic mode");
+  } else if (strcmp(argv[3], "link-only") && strcmp(argv[3], "link-only-cxx")) return failure(17, "unknown diagnostic mode");
   return 0;
 }

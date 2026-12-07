@@ -78,8 +78,11 @@ dalam input uji. Setelah dependensi transitif dan salinan linker dilengkapi,
 run 47909060809 lolos tes objek Binder lokal pada kedua ABI. Bundle native
 47912100987 kemudian lolos 16 transaksi Parcel lokal per ABI, input rusak,
 transaksi tidak dikenal dan weak reference. Fallback pemuatan library sistem HP
-masih terlihat; namespace, IPC driver dan kecocokan framework/HAL tetap belum
-diuji. [Rincian Binder](binder-runtime.md).
+  masih terlihat; konfigurasi namespace ROM, IPC driver dan kecocokan framework/HAL tetap belum
+  diuji. Harness namespace run 47920142659 kemudian lolos QEMU/native kedua ABI,
+  termasuk pemisahan provider framework/vendor dan Parcel lokal. Itu belum
+  merupakan konfigurasi ROM lengkap. [Rincian Binder](binder-runtime.md) dan
+  [namespace](namespace-runtime.md).
 Kelulusan ini belum mengubah jumlah gap inventaris atau memasang file ke image.
 
 1. Pertahankan kandidat unwind yang telah lolos kedua ABI beserta checksum dan
