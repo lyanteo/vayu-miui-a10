@@ -20,6 +20,8 @@ unwind-input/
 platform-policy-reports/
 assembly-input/
 rom-output/
+policy-input/
+policy-candidate-reports/
 .rom-cache/
 *.img
 *.zip

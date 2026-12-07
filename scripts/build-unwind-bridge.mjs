@@ -51,7 +51,7 @@ for (const [abi, target, directory, qemu, linker] of [
       const object = path.join(output, `${name.replace(/[^A-Za-z0-9]/g, '_')}.o`);
       const cpp = name.endsWith('.cpp');
       execFileSync(cpp ? compiler : path.join(path.dirname(compiler), 'clang'), [
-        '-target', `${target}29`, '-fPIC', '-D_LIBUNWIND_USE_DLADDR=0',
+        '-target', `${target}29`, '-O2', '-fPIC', '-funwind-tables', '-D_LIBUNWIND_USE_DLADDR=0',
         `-I${path.join(androidSource, 'include')}`, `-I${path.join(androidSource, 'src')}`,
         ...(cpp ? ['-std=c++14', '-fno-exceptions', '-fno-rtti'] : []), '-c', path.join(androidSource, 'src', name), '-o', object]);
       compiled.push(object);
@@ -95,7 +95,7 @@ for (const [abi, target, directory, qemu, linker] of [
   const metadata = readElf(shim);
   const uncovered = needed.filter(name => !metadata.versionedExports.some(item => item.name === name && item.version === 'LIBC_R'));
   if (uncovered.length) throw new Error(`Unwind bridge exports missing: ${uncovered.join(', ')}`);
-  const common = ['-target', `${target}30`, '-fexceptions', '-fno-inline', '-nostdlib++', '-unwindlib=none',
+  const common = ['-target', `${target}30`, '-fexceptions', '-funwind-tables', '-fno-inline', '-nostdlib++', '-unwindlib=none',
     `-L${path.dirname(cxx)}`, `-L${output}`, '-Wl,--no-as-needed', '-lvayu_unwind_compat', '-l:libc++.so',
     '-Wl,--no-undefined', '-Wl,-z,now'];
   const throwing = path.join(output, 'libvayu_throw_test.so');
@@ -122,6 +122,12 @@ for (const [abi, target, directory, qemu, linker] of [
   const run = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${search}`, path.join(runtimeRoot, 'donor/bin', linker), executable],
     { encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024 });
   const log = `${run.stdout ?? ''}${run.stderr ?? ''}`;
+  if (run.status !== 0) {
+    const trace = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${search}`, '-E', 'LD_DEBUG=3', stockLinker, executable],
+      { encoding: 'utf8', timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+    fs.writeFileSync(path.join(output, 'exception-linker-trace.txt'), `${trace.stdout ?? ''}${trace.stderr ?? ''}`);
+  }
+  fs.writeFileSync(path.join(output, 'test-elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--unwind', executable]));
   fs.writeFileSync(path.join(output, 'emulation.txt'), log);
   fs.writeFileSync(path.join(output, 'elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--version-info', shim]));
   const result = { abi, target: `${target}29`, archiveSource,

@@ -1,0 +1,57 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { donorPolicyCandidate, parseCil } from './policy-backport.mjs';
+
+const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const input = path.join(project, 'policy-input');
+const reports = path.join(project, 'policy-candidate-reports');
+fs.mkdirSync(reports, { recursive: true });
+try {
+  const report = JSON.parse(fs.readFileSync(path.join(input, 'platform-policy.json')));
+  const roms = JSON.parse(fs.readFileSync(path.join(project, 'roms.json')));
+  for (const rom of roms) if (!report.source.some(source => source.role === rom.role && source.md5 === rom.md5)) {
+    throw new Error('Policy source ROM pair differs from roms.json');
+  }
+  if (!report.stockVayuCompiled) throw new Error('Stock vayu policy control must pass');
+  const archive = path.join(input, 'policy-text-inputs.tar.gz');
+  const source = path.join(reports, 'inputs');
+  fs.mkdirSync(source);
+  const allowed = [...report.selectedStockInputs, 'donor/platform/plat_sepolicy.cil'];
+  for (const name of allowed) {
+    if (path.isAbsolute(name) || name.split('/').includes('..')) throw new Error('Unexpected policy source path');
+    const target = path.join(source, name);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, execFileSync('tar', ['-xOzf', archive, '--', name], { maxBuffer: 16 * 1024 * 1024 }));
+  }
+  const stockTexts = report.selectedStockInputs.map(name => fs.readFileSync(path.join(source, name), 'utf8'));
+  const candidate = donorPolicyCandidate(fs.readFileSync(path.join(source, 'donor/platform/plat_sepolicy.cil'), 'utf8'), stockTexts);
+  const filename = path.join(reports, 'donor-compat.cil');
+  fs.writeFileSync(filename, candidate.cil);
+  const stockTypes = new Set(stockTexts.flatMap(parseCil).filter(form => ['type', 'typealias'].includes(form[0])).map(form => form[1]));
+  const uncoveredContextTypes = report.missingDonorContextTypes.filter(item => !stockTypes.has(item.type) && !candidate.addedTypes.includes(item.type));
+  const compile = spawnSync('secilc', ['-m', '-M', 'true', '-G', '-N', '-c', '30',
+    '-o', path.join(reports, 'candidate-policy'), '-f', '/dev/null',
+    ...report.selectedStockInputs.map(name => path.join(source, name)), filename],
+  { encoding: 'utf8', timeout: 120000, maxBuffer: 4 * 1024 * 1024 });
+  if (compile.error) throw compile.error;
+  const compiled = compile.status === 0;
+  fs.writeFileSync(path.join(reports, 'compile.txt'), `${compile.stdout ?? ''}${compile.stderr ?? ''}`.split(project).join('<project>'));
+  const result = { schema: 1, source: report.source, stockPolicyRun: process.env.POLICY_RUN_ID,
+    addedTypes: candidate.addedTypes, renamedAttributes: candidate.renamedAttributes,
+    selectedForms: candidate.selectedForms, uncoveredContextTypes, compiled,
+    devicePolicyLoaded: false, runtimeValidated: false, installedInRom: false, readyToPackage: false };
+  fs.writeFileSync(path.join(reports, 'policy-candidate.json'), JSON.stringify(result, null, 2));
+  const summary = '# Donor-only policy candidate\n\n'
+    + `Added donor-only types: ${candidate.addedTypes.length}; selected source statements: ${candidate.selectedForms}. Compile: ${compiled ? 'passed' : 'failed'}. Uncovered donor context types: ${uncoveredContextTypes.length}.\n\n`
+    + 'Only rules directly involving added donor types are copied. Generated attributes are renamed to prevent collisions; common vayu domains keep their stock rules. This is an unvalidated policy candidate, not a finished policy backport. No phone policy was loaded.\n';
+  fs.writeFileSync(path.join(reports, 'summary.md'), summary);
+  console.log(summary);
+  fs.rmSync(source, { recursive: true, force: true });
+  if (!compiled || uncoveredContextTypes.length) process.exitCode = 1;
+} catch (error) {
+  fs.writeFileSync(path.join(reports, 'error.txt'), error.stack ?? error.message);
+  console.error(error.stack);
+  process.exitCode = 1;
+}
