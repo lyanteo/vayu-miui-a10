@@ -1,10 +1,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { runtimeRoot, verifiedRuntimeInputs } from './prepare-runtime-inputs.mjs';
 import { fileHash } from './cache.mjs';
 import { parseReadelf } from './native-audit.mjs';
+import { buildNamespaceDiagnostics } from './build-namespace-diagnostics.mjs';
+import { prepareNamespaceDirectory } from './namespace-layout.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = path.join(project, 'native-runtime-reports');
@@ -14,6 +16,8 @@ async function main() {
   const input = path.join(project, 'unwind-input');
   const report = JSON.parse(fs.readFileSync(path.join(input, 'unwind-build.json')));
   const includeBinder = process.env.INCLUDE_BINDER === 'true';
+  const includeNamespace = process.env.INCLUDE_NAMESPACE === 'true';
+  if (includeNamespace && !includeBinder) throw new Error('Namespace diagnostics require Binder runtime inputs');
   const binderRoot = path.join(project, 'binder-reports');
   const binderReport = includeBinder ? JSON.parse(fs.readFileSync(path.join(binderRoot, 'binder-execution.json'))) : null;
   if (report.schema !== 1 || report.results?.length !== 2) throw new Error('Both unwind ABI reports are required');
@@ -26,6 +30,8 @@ async function main() {
   fs.mkdirSync(staging);
   const entries = [];
   const tests = [];
+  const namespaceBuild = includeNamespace ? await buildNamespaceDiagnostics() : null;
+  const namespaceResults = [];
   async function copy(filename, destination, abi, executable = false) {
     if (!fs.lstatSync(filename).isFile()) throw new Error('Regular runtime files required');
     const existing = entries.find(item => item.path === destination);
@@ -89,15 +95,44 @@ async function main() {
         await copy(filename, `${directory}/${dependency.name}`, abi);
       }
     }
+    if (includeNamespace) {
+      const result = namespaceBuild.results.find(item => item.abi === abi);
+      for (const entry of result.files) {
+        const filename = path.join(namespaceBuild.root, entry.path);
+        if (await fileHash(filename) !== entry.sha256) throw new Error('Namespace diagnostic checksum differs');
+        await copy(filename, entry.path, abi, entry.path.endsWith('/namespace-test'));
+      }
+      await copy(path.join(runtimeRoot, 'donor', directory, 'liblog.so'), `${directory}/framework-liblog.so`, abi);
+      const abiRoot = path.join(staging, directory);
+      const isolated = await prepareNamespaceDirectory(abiRoot, entries.filter(item => item.abi === abi).map(item => path.basename(item.path)));
+      try {
+        const run = spawnSync(directory === 'lib' ? 'qemu-arm' : 'qemu-aarch64',
+          ['-E', `LD_LIBRARY_PATH=${abiRoot}`, path.join(abiRoot, linker), path.join(abiRoot, 'namespace-test'),
+            isolated, path.join(abiRoot, 'framework-liblog.so'), 'link-only'],
+          { encoding: 'utf8', timeout: 60000, maxBuffer: 2 * 1024 * 1024 });
+        const log = `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? `\n${run.error.message}` : ''}`;
+        fs.writeFileSync(path.join(output, `${directory}-namespace-qemu.txt`), log);
+        const passed = run.status === 0 && log.includes('Namespace isolation, negative controls and unwind passed');
+        namespaceResults.push({ abi, passed, exit: run.status, signal: run.signal, binderParcelExecuted: false });
+        console.log(`${abi} namespace: ${passed ? 'passed' : 'failed'}\n${log}`);
+      } finally { fs.rmSync(isolated, { recursive: true, force: true }); }
+    }
     tests.push({ abi, directory, linker: `${directory}/${linker}`, control: `${directory}/control`,
       executable: `${directory}/unwind-test`, qemuControlPassed: result.controlPassed,
       qemuExceptionPassed: result.emulationPassed });
   }
   const manifest = { schema: 1, purpose: 'Native userspace exception diagnostics; no partition access',
     source: source.source, unwindRun: process.env.UNWIND_RUN_ID, files: entries, tests,
-    qemuTestsPassed: report.emulatorTestsPassed, binderTestsIncluded: includeBinder, nativeTestsPassed: false,
+    qemuTestsPassed: report.emulatorTestsPassed, binderTestsIncluded: includeBinder,
+    namespaceTestsIncluded: includeNamespace, namespaceQemuResults: namespaceResults, nativeTestsPassed: false,
     installedInRom: false, deviceBootTested: false };
   fs.writeFileSync(path.join(staging, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  if (includeNamespace) {
+    fs.writeFileSync(path.join(output, 'namespace-execution.json'), JSON.stringify({ schema: 1,
+      results: namespaceResults, qemuIsolationTestsPassed: namespaceResults.every(item => item.passed),
+      binderDriverIpcTested: false, fullRomNamespaceValidated: false, readyToPackage: false }, null, 2));
+    if (!namespaceResults.every(item => item.passed)) throw new Error('Namespace QEMU controls failed; native bundle not published');
+  }
   const bundle = path.join(output, 'native-runtime.tar.gz');
   execFileSync('tar', ['-czf', bundle, '-C', output, 'native-runtime']);
   const bytes = fs.statSync(bundle).size;
@@ -106,12 +141,13 @@ async function main() {
     sha256: await fileHash(bundle), filename: path.basename(bundle), unwindRun: manifest.unwindRun }, null, 2));
   fs.writeFileSync(path.join(output, 'summary.md'), '# Native userspace diagnostic bundle\n\n'
     + `Prepared ${entries.length} ABI-checked files (${bytes} compressed bytes) from unwind run ${manifest.unwindRun}.\n\n`
-    + `Includes the original Android 10 donor linker/libc and vayu libc++, controls and candidate exception tests for both ABIs.${includeBinder ? ' Also includes local Binder/Parcel tests and their verified dependencies; no service is registered or contacted.' : ''} No native test of this bundle or device boot has yet been performed.\n`);
+    + `Includes the original Android 10 donor linker/libc and vayu libc++, controls and candidate exception tests for both ABIs.${includeBinder ? ' Also includes local Binder/Parcel tests and their verified dependencies; no service is registered or contacted.' : ''}${includeNamespace ? ' Isolated namespace load, negative controls and unwind passed QEMU; native namespace Parcel execution is still pending.' : ''} No native test of this bundle or device boot has yet been performed.\n`);
   fs.rmSync(staging, { recursive: true, force: true });
 }
 
 main().catch(error => {
   fs.mkdirSync(output, { recursive: true });
+  fs.rmSync(path.join(output, 'native-runtime'), { recursive: true, force: true });
   fs.writeFileSync(path.join(output, 'error.txt'), error.stack ?? error.message);
   console.error(error.stack);
   process.exitCode = 1;

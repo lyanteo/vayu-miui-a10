@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { fileHash } from './cache.mjs';
+import { prepareNamespaceDirectory } from './namespace-layout.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -13,6 +14,8 @@ async function main() {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')));
   const roms = JSON.parse(fs.readFileSync(path.join(project, 'roms.json')));
   const includeBinder = manifest.binderTestsIncluded === true;
+  const includeNamespace = manifest.namespaceTestsIncluded === true;
+  if (includeNamespace && !includeBinder) throw new Error('Namespace diagnostics require Binder files');
   if (manifest.schema !== 1 || (!includeBinder && manifest.files?.length !== 18)
     || (includeBinder && (!Array.isArray(manifest.files) || manifest.files.length < 20 || manifest.files.length > 50))
     || manifest.tests?.length !== 2) {
@@ -35,6 +38,7 @@ async function main() {
   if (includeBinder) expected.push('binder-test', 'libbinder_ndk.so', 'libandroid_runtime_lazy.so', 'libbase.so',
     'libbinder.so', 'libutils.so', 'liblog.so', 'libcutils.so', 'libprocessgroup.so', 'libvndksupport.so',
     'libcgrouprc.so', 'libdl_android.so');
+  if (includeNamespace) expected.push('namespace-test', 'libvayu_namespace_binder.so', 'libvayu_namespace_unwind.so', 'framework-liblog.so');
   const names = new Set();
   for (const entry of manifest.files) {
     const parts = entry.path.split('/');
@@ -54,7 +58,7 @@ async function main() {
     if (header.length !== 20 || header.subarray(0, 4).toString('hex') !== '7f454c46'
       || header[4] !== (wide ? 2 : 1) || header[5] !== 1 || header.readUInt16LE(18) !== (wide ? 183 : 40)
       || entry.abi !== (wide ? 'ELF64-machine183' : 'ELF32-machine40')) throw new Error('Diagnostic ELF ABI mismatch');
-    fs.chmodSync(filename, [wide ? 'linker64' : 'linker', 'control', 'unwind-test', 'binder-test'].includes(name) ? 0o755 : 0o644);
+    fs.chmodSync(filename, [wide ? 'linker64' : 'linker', 'control', 'unwind-test', 'binder-test', 'namespace-test'].includes(name) ? 0o755 : 0o644);
   }
   const results = [];
   for (const [directory, abi, androidAbi, linker] of [
@@ -84,13 +88,33 @@ async function main() {
         fs.writeFileSync(path.join(root, `${directory}-unwind-trace.txt`), `${trace.stdout ?? ''}${trace.stderr ?? ''}`);
       }
     }
+    if (includeNamespace) {
+      const abiRoot = path.join(root, directory);
+      const isolated = await prepareNamespaceDirectory(abiRoot,
+        manifest.files.filter(item => item.path.startsWith(`${directory}/`)).map(item => path.basename(item.path)));
+      try {
+        const run = spawnSync(path.join(abiRoot, linker), [path.join(abiRoot, 'namespace-test'),
+          isolated, path.join(abiRoot, 'framework-liblog.so'), 'binder'],
+          { cwd: root, env, encoding: 'utf8', timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
+        const log = `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? `\n${run.error.message}` : ''}`;
+        const filename = `${directory}-namespace-test.txt`;
+        fs.writeFileSync(path.join(root, filename), log);
+        const passed = run.status === 0 && log.includes('Namespace isolation, negative controls and unwind passed')
+          && log.includes('Namespace Binder local Parcel passed');
+        results.push({ abi, test: 'namespace-test', passed, exit: run.status, signal: run.signal,
+          binderDriverIpcTested: false, fullRomNamespaceValidated: false, log: filename });
+        console.log(`${abi} namespace-test: ${passed ? 'passed' : 'failed'}\n${log}`);
+      } finally { fs.rmSync(isolated, { recursive: true, force: true }); }
+    }
   }
   const result = { schema: 1, source: manifest.source, unwindRun: manifest.unwindRun,
     device: 'vayu', androidRelease: property('ro.build.version.release'), androidSdk: property('ro.build.version.sdk'),
     kernelReleaseFromProc: fs.readFileSync('/proc/sys/kernel/osrelease', 'utf8').trim(),
     supportedAbis: supported, runtime: 'Original Android 10 donor linker/libc with vayu VNDK 30 libc++',
     nativeTestsPassed: results.every(item => item.passed), results,
-    binderTestsIncluded: includeBinder, binderDriverIpcTested: false,
+    binderTestsIncluded: includeBinder, namespaceTestsIncluded: includeNamespace,
+    namespaceHarnessPassed: includeNamespace ? results.filter(item => item.test === 'namespace-test').every(item => item.passed) : null,
+    fullRomNamespaceValidated: false, binderDriverIpcTested: false,
     phonePartitionsWritten: false, installedInRom: false, deviceBootTested: false };
   fs.writeFileSync(path.join(root, 'native-execution.json'), JSON.stringify(result, null, 2));
   if (!result.nativeTestsPassed) process.exitCode = 1;

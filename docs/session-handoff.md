@@ -72,6 +72,14 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   Builder
   media kini memilih skenario sebelum overlay berdasarkan nama, agar tambahan
   skenario baru tidak mengubah input sepuluh gap yang diperlukan untuk build.
+- Harness namespace sedang disiapkan melalui opsi `include_namespace=true`
+  pada `native-runtime-bundle.yml` (juga memerlukan `include_binder=true`).
+  Ia memakai private API linker yang diverifikasi dari ELF, namespace terisolasi
+  dengan hanya link bionic donor, liblog donor/vayu terpisah, kontrol negatif
+  akses path, exception dalam namespace dan tes Parcel lokal native.
+  QEMU memeriksa linking/isolation/unwind lebih dahulu; bundle hanya diterbitkan
+  setelah kontrol tersebut lolos. Hasil harness belum tersedia dan tidak akan
+  mengubah status namespace ROM lengkap menjadi tervalidasi.
 
 ## Langkah berikutnya
 

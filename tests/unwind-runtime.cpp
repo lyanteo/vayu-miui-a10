@@ -40,7 +40,7 @@ static _Unwind_Reason_Code frame(struct _Unwind_Context*, void* count) {
   return _URC_NO_REASON;
 }
 
-int main() {
+extern "C" int main() {
   try { vayu_throw_value(); return 5; }
   catch (int value) { if (value != 42) return 6; }
   catch (...) { return 7; }

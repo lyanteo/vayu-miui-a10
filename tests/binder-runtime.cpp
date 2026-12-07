@@ -34,7 +34,7 @@ static binder_status_t transaction(AIBinder* binder, transaction_code_t code, co
   return status;
 }
 
-int main() {
+extern "C" int main() {
   dl_iterate_phdr(loaded, nullptr);
   fflush(stdout);
   State state;

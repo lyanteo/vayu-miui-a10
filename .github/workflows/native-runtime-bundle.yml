@@ -11,6 +11,10 @@ on:
         description: Include local Binder and Parcel diagnostics for native execution
         type: boolean
         default: false
+      include_namespace:
+        description: Include isolated linker namespace controls and local runtime tests (requires Binder)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,11 +52,19 @@ jobs:
           UNWIND_RUN_ID: ${{ inputs.unwind_run }}
           BINDER_BUILD_ONLY: 'true'
         run: node scripts/test-binder-runtime.mjs
+      - name: Install emulators for isolated namespace controls
+        if: inputs.include_namespace
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user binutils
       - name: Verify and package only userspace test files
         env:
           UNWIND_RUN_ID: ${{ inputs.unwind_run }}
           INCLUDE_BINDER: ${{ inputs.include_binder }}
-        run: node scripts/build-native-runtime-bundle.mjs
+          INCLUDE_NAMESPACE: ${{ inputs.include_namespace }}
+        run: |
+          ulimit -c 0
+          node scripts/build-native-runtime-bundle.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
