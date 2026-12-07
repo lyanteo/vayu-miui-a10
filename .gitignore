@@ -2,6 +2,8 @@ reports/
 native-reports/
 native-input/
 provider-reports/
+provider-input/
+compatibility-reports/
 .rom-cache/
 *.img
 *.zip

@@ -42,9 +42,17 @@ Salah satu jalur adalah **vendor hybrid**: memakai vendor donor Android 10 sebag
 
 Jalur lain mempertahankan lebih banyak vendor vayu sambil menyediakan library kompatibilitas yang diperlukan. Library Android 11 tersebut tidak otomatis dapat berjalan pada framework Android 10; pemeriksaan namespace, Bionic/LL-NDK, VINTF, dan SELinux masih diperlukan. Belum dipilih salah satu susunan akhir dan belum ada library yang ditimpa.
 
+## Hasil pemetaan penyedia vayu
+
+[Run 47827997941](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47827997941) berhasil memeriksa system, system_ext, product dan APEX dari ZIP vayu yang sudah dicache. Seluruh 40 kebutuhan library berdasarkan pasangan ABI/nama memiliki calon penyedia. Dari 1.283 kebutuhan simbol berdasarkan pasangan ABI/nama, 1.278 memiliki calon penyedia. Ada 102 ELF calon penyedia, termasuk beberapa varian library inti system dan VNDK; semua ini masih kandidat, bukan daftar file yang aman ditimpa.
+
+Lima kebutuhan yang belum terlihat adalah `__memset_chk`, `__strcat_chk`, dan `__strcpy_chk` pada ARM32, serta `android::GraphicBuffer::lock(unsigned int, void**)` pada ARM32 dan ARM64. Temuan ini perlu dibedakan antara keterbatasan inventaris, simbol versi, dan kebutuhan penyesuaian nyata.
+
+Inventaris lanjutan dengan versi simbol dan konfigurasi asli telah dibuat melalui [native run 47828402953](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47828402953) dan [provider run 47828532711](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47828532711). Keduanya berhasil. Indeks lengkap diproses di GitHub agar tidak memerlukan unduhan puluhan MB ke HP.
+
 ## Pekerjaan berikutnya
 
-1. Cari penyedia library dan simbol yang ditandai di system/VNDK milik vayu untuk mengetahui kelompok dependensi yang diperlukan, kemudian periksa dependensi balik library kandidat itu terhadap Android 10.
+1. Periksa rantai dependensi calon penyedia terhadap donor Android 10 memakai inventaris lengkap. Pemeriksa mencatat versi simbol, dependensi lanjutan dan kandidat override; namespace dan urutan pemuatan belum disimulasikan.
 2. Tentukan komponen Android 10 dan vayu yang bisa dipadukan, serta shim atau perubahan source yang memang diperlukan. Cocokkan HAL, VINTF, SELinux, dan namespace linker sebelum mengemas image.
 3. Siapkan image eksperimen setelah dependensi awal terpetakan. Kernel/DTBO, konfigurasi hardware, dan firmware harus sesuai vayu. Uji boot pada perangkat dengan jalur pemulihan tersedia, lalu gunakan log boot dan log layanan untuk memperbaiki kegagalan nyata.
 

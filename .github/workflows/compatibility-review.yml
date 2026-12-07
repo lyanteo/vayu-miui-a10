@@ -1,0 +1,64 @@
+name: Review Android 10 compatibility dependency closure
+
+on:
+  workflow_dispatch:
+    inputs:
+      native_run:
+        description: Successful native audit with the full versioned inventory
+        type: string
+        required: true
+      provider_run:
+        description: Successful provider audit with the full versioned inventory
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test dependency review
+        run: node --test tests/*.test.mjs
+      - name: Download versioned native inventory
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-native-reports
+          path: native-input/
+          run-id: ${{ inputs.native_run }}
+          github-token: ${{ github.token }}
+      - name: Download versioned provider inventory
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-provider-reports
+          path: provider-input/
+          run-id: ${{ inputs.provider_run }}
+          github-token: ${{ github.token }}
+      - name: Review declared dependencies and ELF symbol versions
+        env:
+          NATIVE_RUN_ID: ${{ inputs.native_run }}
+          PROVIDER_RUN_ID: ${{ inputs.provider_run }}
+        run: node --max-old-space-size=6144 scripts/compatibility-review.mjs
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f compatibility-reports/summary.md ]; then
+            cat compatibility-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-compatibility-reports
+          path: compatibility-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9

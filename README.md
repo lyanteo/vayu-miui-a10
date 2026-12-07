@@ -68,6 +68,14 @@ Workflow **Find vayu providers for Android 10 compatibility review** memakai art
 
 Partisi system, system_ext, product, dan APEX dibaca bergantian untuk mencari penyedia library serta simbol ARM/ARM64. Dependensi DSP Hexagon tidak dicampur ke daftar Android. Hasil `provider-map.json` mencatat calon penyedia dan lokasi dependensi langsung, termasuk library inti yang perlu ditelaah khusus. Hasil kecil dicache dan diunggah sebagai artifact `vayu-a10-provider-reports`. Belum ada file yang disalin ke ROM port: kecocokan nama/simbol belum membuktikan kompatibilitas ABI, namespace, atau perilaku HAL.
 
+## Pemeriksaan rantai dependensi dan versi simbol
+
+Workflow native dan provider sekarang menyimpan `linker-inventory.json.gz`, berisi import/export beserta versi simbol, serta folder `configuration/` untuk VINTF, konfigurasi linker dan versi SELinux yang tersedia. Indeks lengkap berukuran puluhan MB dan ditujukan untuk pemrosesan di GitHub; pengguna tidak perlu mengunduhnya ke HP.
+
+Workflow **Review Android 10 compatibility dependency closure** menerima `native_run` dan `provider_run` yang berhasil dengan format inventaris lengkap. Workflow ini hanya mengunduh artifact antarjob GitHub, tanpa mengambil ROM dari Xiaomi. Ia menelusuri `DT_NEEDED` sesuai ABI, memeriksa versi simbol, serta mencatat kebutuhan penggantian library dan library inti yang perlu ditelaah. Semua alternatif penyedia dimasukkan untuk penyaringan optimistis; urutan dan keterlihatan namespace belum disimulasikan.
+
+Artifact `vayu-a10-compatibility-reports` memuat ringkasan, `candidate-copy-plan.json`, dan laporan detail terkompresi. Daftar kandidat belum merupakan patch yang diterapkan. Validasi namespace, VINTF, SELinux, kernel, susunan partisi, dan pengujian perangkat tetap diperlukan sebelum paket dinyatakan siap flash.
+
 ## Validasi skrip tanpa mengunduh ROM
 
 ```sh
