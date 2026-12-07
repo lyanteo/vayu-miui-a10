@@ -1,0 +1,46 @@
+# Kelanjutan pekerjaan antar sesi
+
+Pengguna meminta melanjutkan port MIUI Android 10 untuk vayu hingga akhir dan
+membuat sesi lanjutan otomatis sebelum batas percakapan. Sesi sebelumnya berhenti
+karena penyedia membatasi satu percakapan hingga 100 balasan model.
+
+## Pekerjaan terkini
+
+- Patch unwind ARM32 dan ARM64 dari run `47902098330` lolos QEMU dan tes
+  userspace native pada HP Android 16/kernel 4.19.404R, memakai bundle
+  `47902387116`. Laporan native asli tersimpan di direktori diagnostik lokal
+  `vayu-native-47902098330/native-runtime/native-execution.json` di temporary
+  directory OpenCode. Belum ada uji boot atau HAL.
+- Binder run `47902387744` belum masuk program uji: dynamic linker tidak
+  menemukan `libandroid_runtime_lazy.so` pada kedua ABI.
+- Commit `99a28f28993ab0a3db13b6e90e70229b66e21a94` menambahkan pengumpulan
+  transitif `DT_NEEDED` Binder dari ROM vayu asli dengan lookup yang sama seperti
+  tes. Bionic tetap dari donor Android 10. ABI, SONAME, checksum dan sumber tiap
+  library dicatat. Cache lama dipertahankan; key runtime berubah mengikuti skrip.
+- Run `47904755848` gagal saat pengumpulan: `libdl_android.so` tidak berada pada
+  direktori library biasa. Skrip diperluas untuk bootstrap/APEX dan memakai
+  library private donor jika tersedia. Baca laporan run berikutnya; status
+  Actions saja belum membuktikan kompatibilitas.
+
+## Langkah berikutnya
+
+1. Baca `AGENTS.md`, `port-plan.json` dan `docs/assembly-plan.md`.
+2. Ambil laporan kecil run Binder yang sudah dimulai. Jangan mendispatch ulang
+   run yang masih berjalan. Jika ekstraksi/transitive lookup gagal, perbaiki
+   berdasarkan laporan dan lanjutkan pengujian di runner.
+3. Sinkronkan hasil native terbaru ke rencana assembly dan hasil Binder setelah
+   laporannya dibaca. Jangan menurunkan gap inventaris sebelum audit ulang.
+4. Lanjutkan investigasi Binder, namespace, VINTF/SELinux dan boot berdasarkan
+   bukti; jangan menganggap penggantian deklarasi versi sebagai implementasi.
+
+## Orkestrasi lokal
+
+Skrip sinkronisasi dan pemantauan terdahulu berada di temporary directory
+OpenCode, di luar source proyek. State GitHub dan kredensial juga berada di luar
+source; jangan tampilkan atau unggah kredensial. Plugin kelanjutan sesi lokal
+dibatasi pada proyek ini. Saat serah terima, hentikan pekerjaan sesi lama sebelum
+melanjutkan mutasi pada sesi baru. Hasil shell latar dapat masih tiba pada sesi
+lama; periksa riwayatnya atau status GitHub sebelum mengulang pekerjaan.
+
+Tidak boleh flash, format, erase atau menulis partisi HP. ROM besar dan image
+tetap di GitHub runner. `readyToPackage` dan `deviceBootTested` tetap `false`.

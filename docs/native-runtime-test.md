@@ -30,14 +30,27 @@ sebagai masalah emulasi saja.
 [Run 47896608619](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47896608619)
 kemudian menyamakan opsi kompilasi source ARM32 dengan `-fexceptions` Android.
 Hasil QEMU tetap gagal pada tahap cleanup/resume, sementara ARM64 tetap lolos.
-Bundle yang diuji native pada tabel berasal dari run 47895009180; kandidat build
-berikutnya belum diuji native. Penelusuran selanjutnya perlu memeriksa jalur
+Bundle yang diuji native pada tabel berasal dari run 47895009180. Pada tahap
+tersebut penelusuran dilanjutkan untuk memeriksa jalur
 resume EHABI dan trampoline `__cxa_end_cleanup` libc++.
 
 Percobaan awal yang masih menjalankan Node dengan preload Termux mengubah
 lingkungan eksekusi ARM32 dan gagal mencari library. Percobaan itu tidak dipakai
 sebagai hasil kompatibilitas. Pengujian yang dicatat pada tabel berjalan dari
 Node tanpa preload dan kedua executable kontrol sudah lolos.
+
+## Hasil kandidat perbaikan terbaru
+
+Kandidat dari [run unwind 47902098330](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47902098330)
+telah diuji native memakai [bundle 47902387116](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47902387116).
+Ukuran bundle 2.749.378 byte; SHA-256
+`3bbf5015e6dea03e546c072d8398d0e8c2d9bec4bb1ea9e605452613671df2ae`.
+Laporan `native-execution.json` mencatat exit nol untuk kontrol dan tes unwind
+pada kedua ABI: 100 destructor, cleanup bertingkat, exception dalam destructor,
+rethrow dan backtrace. Backtrace menghasilkan tiga frame ARM32 dan dua ARM64.
+Hasil awal ARM32 di atas dipertahankan sebagai riwayat dan telah digantikan oleh
+hasil kandidat yang diperbaiki ini. Peringatan pemuatan library system Android
+16 tetap menunjukkan bahwa seluruh namespace belum diisolasi.
 
 ## Menjalankan kembali bundle yang sama
 

@@ -73,10 +73,12 @@ async function main() {
       const root = fs.existsSync(path.join(mounted, 'system/build.prop')) ? path.join(mounted, 'system') : mounted;
       if (rom.role === 'donor') {
         for (const [directory, suffix] of [['lib', ''], ['lib64', '64']]) {
-          for (const library of ['libc.so', 'libdl.so', 'libm.so']) {
-            const member = firstFile(root, [`${directory}/bootstrap/${library}`,
+          for (const library of ['libc.so', 'libdl.so', 'libm.so', 'libdl_android.so']) {
+            const candidates = [`${directory}/bootstrap/${library}`,
               `apex/com.android.runtime.release/${directory}/bionic/${library}`,
-              `apex/com.android.runtime/${directory}/bionic/${library}`]);
+              `apex/com.android.runtime/${directory}/bionic/${library}`];
+            if (library === 'libdl_android.so' && !candidates.some(member => fs.existsSync(path.join(root, member)))) continue;
+            const member = firstFile(root, candidates);
             await copy(path.join(root, member), `donor/${directory}/${library}`, `/system/${member}`);
           }
           const linker = firstFile(root, [`apex/com.android.runtime.release/bin/linker${suffix}`,
@@ -111,11 +113,14 @@ async function main() {
             if (selected.has(name)) continue;
             if (!/^[A-Za-z0-9+_.-]+\.so$/.test(name)) throw new Error(`Unexpected DT_NEEDED: ${name}`);
             const bionic = ['libc.so', 'libdl.so', 'libm.so'].includes(name);
-            let member = (bionic ? ['donor'] : ['vayu', 'vndk30', 'donor']).map(role => `${role}/${directory}/${name}`)
+            const donorPrivate = name === 'libdl_android.so' && fs.existsSync(path.join(runtimeRoot, `donor/${directory}/${name}`));
+            let member = (bionic || donorPrivate ? ['donor'] : ['vayu', 'vndk30', 'donor']).map(role => `${role}/${directory}/${name}`)
               .find(member => fs.existsSync(path.join(runtimeRoot, member)));
             if (!member) {
               if (bionic) throw new Error(`Original Android 10 bionic missing: ${name}`);
-              const source = firstFile(root, [`${directory}/${name}`]);
+              const source = firstFile(root, [`${directory}/${name}`, `${directory}/bootstrap/${name}`,
+                `apex/com.android.runtime.release/${directory}/bionic/${name}`,
+                `apex/com.android.runtime/${directory}/bionic/${name}`]);
               member = `vayu/${directory}/${name}`;
               await copy(path.join(root, source), member, `/vayu/system/${source}`);
             }

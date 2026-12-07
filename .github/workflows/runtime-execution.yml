@@ -68,7 +68,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-user binutils e2fsprogs unzip
       - name: Verify runtime inputs and collect transitive stock Binder dependencies
-        run: sudo env "PATH=$PATH" node scripts/prepare-runtime-inputs.mjs
+        id: prepare
+        run: |
+          mkdir -p binder-reports
+          sudo env "PATH=$PATH" node scripts/prepare-runtime-inputs.mjs 2>&1 | tee binder-reports/runtime-preparation.txt
       - uses: actions/cache/save@v4
         if: steps.runtime.outputs.cache-hit != 'true'
         with:
@@ -77,7 +80,7 @@ jobs:
       - name: Build media data bridge and verify Android 10 pointer relocations
         run: node scripts/build-media-bridge.mjs
       - name: Execute stock Binder NDK local object and stability functions
-        if: always() && !cancelled() && inputs.unwind_run != ''
+        if: always() && !cancelled() && steps.prepare.outcome == 'success' && inputs.unwind_run != ''
         env:
           UNWIND_RUN_ID: ${{ inputs.unwind_run }}
         run: node scripts/test-binder-runtime.mjs
