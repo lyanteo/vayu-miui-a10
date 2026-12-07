@@ -56,6 +56,7 @@ export async function getRomArchive(cacheRoot, rom, fetchArchive) {
     return { archive, checksum, reused: false };
   } finally {
     fs.rmSync(partial, { force: true });
+    fs.rmSync(`${partial}.aria2`, { force: true });
   }
 }
 

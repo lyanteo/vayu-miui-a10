@@ -22,7 +22,7 @@ concurrency:
 jobs:
   inspect:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,38 +72,46 @@ jobs:
       - name: Install inspection tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends unzip e2fsprogs
+          sudo apt-get install -y --no-install-recommends unzip e2fsprogs aria2
 
-      - name: Download and inspect on GitHub
-        id: inspect
+      - name: Download and inspect donor on GitHub
+        id: donor_inspect
         env:
           DONOR_URL: ${{ inputs.donor_url }}
-          BASE_URL: ${{ inputs.base_url }}
+          ROM_ROLE: donor
         run: node scripts/audit.mjs
 
       - name: Save verified donor ZIP even if a later inspection fails
-        if: ${{ always() && !cancelled() && steps.donor_rom.outputs.cache-hit != 'true' && steps.inspect.outputs.donor_rom_ready == 'true' }}
+        if: ${{ always() && !cancelled() && steps.donor_rom.outputs.cache-hit != 'true' && steps.donor_inspect.outputs.donor_rom_ready == 'true' }}
         uses: actions/cache/save@v4
         with:
           path: .rom-cache/roms/${{ steps.keys.outputs.donor_md5 }}.zip
           key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.donor_md5 }}
 
-      - name: Save verified base ZIP even if a later inspection fails
-        if: ${{ always() && !cancelled() && steps.base_rom.outputs.cache-hit != 'true' && steps.inspect.outputs.base_rom_ready == 'true' }}
-        uses: actions/cache/save@v4
-        with:
-          path: .rom-cache/roms/${{ steps.keys.outputs.base_md5 }}.zip
-          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.base_md5 }}
-
       - name: Save extracted donor vendor image
-        if: ${{ always() && !cancelled() && steps.donor_vendor.outputs.cache-hit != 'true' && steps.inspect.outputs.donor_vendor_ready == 'true' }}
+        if: ${{ always() && !cancelled() && steps.donor_vendor.outputs.cache-hit != 'true' && steps.donor_inspect.outputs.donor_vendor_ready == 'true' }}
         uses: actions/cache/save@v4
         with:
           path: .rom-cache/vendor/${{ steps.keys.outputs.donor_md5 }}/${{ steps.keys.outputs.extractor }}
           key: ${{ steps.donor_vendor.outputs.cache-primary-key }}
 
+      - name: Download and inspect base on GitHub
+        id: base_inspect
+        if: ${{ !cancelled() && steps.keys.outcome == 'success' }}
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          ROM_ROLE: base
+        run: node scripts/audit.mjs
+
+      - name: Save verified base ZIP even if a later inspection fails
+        if: ${{ always() && !cancelled() && steps.base_rom.outputs.cache-hit != 'true' && steps.base_inspect.outputs.base_rom_ready == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.base_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.base_md5 }}
+
       - name: Save extracted base vendor image
-        if: ${{ always() && !cancelled() && steps.base_vendor.outputs.cache-hit != 'true' && steps.inspect.outputs.base_vendor_ready == 'true' }}
+        if: ${{ always() && !cancelled() && steps.base_vendor.outputs.cache-hit != 'true' && steps.base_inspect.outputs.base_vendor_ready == 'true' }}
         uses: actions/cache/save@v4
         with:
           path: .rom-cache/vendor/${{ steps.keys.outputs.base_md5 }}/${{ steps.keys.outputs.extractor }}

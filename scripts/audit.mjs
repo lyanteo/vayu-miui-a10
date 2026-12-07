@@ -100,12 +100,16 @@ async function download(rom, destination) {
     if (new URL(url).protocol !== 'https:') throw new Error('ROM URL must use HTTPS');
     console.log(`Downloading ${rom.device} on the runner, source ${index + 1}`);
     try {
-      execFileSync('curl', ['--fail', '--location', '--silent', '--show-error',
-        '--proto', '=https', '--proto-redir', '=https', '--connect-timeout', '30',
-        '--max-time', '1800', '--retry', '2', '--output', destination, url], { stdio: 'inherit' });
+      execFileSync('aria2c', ['--continue=true', '--max-connection-per-server=8', '--split=8',
+        '--min-split-size=4M', '--max-tries=3', '--retry-wait=5', '--connect-timeout=20',
+        '--timeout=60', '--lowest-speed-limit=64K', '--stop=1500', '--file-allocation=none',
+        '--auto-file-renaming=false', '--allow-overwrite=true', '--check-integrity=true',
+        `--checksum=md5=${rom.md5}`, '--enable-color=false', '--show-console-readout=false',
+        '--summary-interval=30', '--dir', path.dirname(destination), '--out', path.basename(destination),
+        url], { stdio: 'inherit', timeout: 1530000, killSignal: 'SIGTERM' });
       return await checkChecksum(destination, rom.md5);
     } catch (error) {
-      fs.rmSync(destination, { force: true });
+      // Keep aria2's partial file and piece map so retries or another mirror can resume.
       if (index === urls.length - 1) {
         throw new Error(`Download/checksum failed for ${rom.device}. If Xiaomi returns 403, supply a direct mirror of the SAME ZIP. ${error.message}`);
       }
@@ -236,17 +240,25 @@ async function main() {
   let summary = '# Vayu / MIUI Android 10 vendor inspection\n\n'
     + 'This report is preparation for a port. It does not establish boot or hardware compatibility.\n\n';
   let failed = false;
-  for (const rom of roms) {
+  const role = process.env.ROM_ROLE;
+  if (role && !['donor', 'base'].includes(role)) throw new Error('ROM_ROLE must be donor or base');
+  const selectedRoms = role ? roms.filter(rom => rom.role === role) : roms;
+  for (const rom of selectedRoms) {
+    let section;
     try {
       const { properties, source } = await inspectRom(rom, reportRoot, cacheRoot, key);
-      summary += `## ${rom.role}: ${rom.device} ${rom.version}\n\nSource: ${source}.\n\n\`\`\`text\n${properties.join('\n')}\n\`\`\`\n\n`;
+      section = `## ${rom.role}: ${rom.device} ${rom.version}\n\nSource: ${source}.\n\n\`\`\`text\n${properties.join('\n')}\n\`\`\`\n\n`;
     } catch (error) {
       failed = true;
       fs.writeFileSync(path.join(reportRoot, `${rom.role}-error.txt`), error.stack ?? error.message);
-      summary += `## ${rom.role}: failed\n\nSee ${rom.role}-error.txt in the artifact.\n\n`;
+      section = `## ${rom.role}: failed\n\nSee ${rom.role}-error.txt in the artifact.\n\n`;
       console.error(error.message);
     }
-    fs.writeFileSync(summaryPath, summary);
+    fs.writeFileSync(path.join(reportRoot, `${rom.role}-summary.md`), section);
+  }
+  for (const rom of roms) {
+    const sectionPath = path.join(reportRoot, `${rom.role}-summary.md`);
+    if (fs.existsSync(sectionPath)) summary += fs.readFileSync(sectionPath, 'utf8');
   }
   summary += 'Next: compare VNDK/FCM, VINTF HALs, library dependencies and kernel interfaces before selecting vendor changes. Device boot logs are needed to validate a port.\n';
   fs.writeFileSync(summaryPath, summary);

@@ -11,7 +11,7 @@ Workflow ini mengunduh dan memeriksa vendor di server GitHub. Pengguna cukup mem
 | Donor | Mi 9T Pro / Redmi K20 Pro, raphael | V12.0.6.0.QFKMIXM Global | 10 |
 | Dasar hardware | POCO X3 Pro, vayu | V12.0.6.0.RJUMIXM Global | 11 |
 
-Versi, nama ZIP, checksum, dan sumber ada di `roms.json`. Paket yang dibutuhkan adalah **full recovery ZIP**. MD5 yang diterbitkan diperiksa untuk memastikan berkas sesuai versi pilihan; SHA-256 hasil unduhan juga dicatat. Pengujian akses header dari lingkungan penyusunan ini mendapat HTTP 403 dari bigota; keberhasilan unduhan di runner belum diuji.
+Versi, nama ZIP, checksum, dan sumber ada di `roms.json`. Paket yang dibutuhkan adalah **full recovery ZIP**. MD5 yang diterbitkan diperiksa untuk memastikan berkas sesuai versi pilihan; SHA-256 hasil unduhan juga dicatat. Run pertama berhasil memeriksa donor raphael melalui mirror `bn.d.miui.com`, tetapi unduhan vayu lambat dan job mencapai batas waktu. Server `bigota` membalas HTTP 403.
 
 ## Pemakaian lewat browser HP
 
@@ -31,6 +31,8 @@ Workflow memakai dua lapis cache yang terpisah untuk setiap ROM:
 - **Image vendor dan metadata:** kunci berdasarkan checksum ROM serta hash skrip ekstraktor. Jika cocok, proses langsung memeriksa image yang tersimpan, tanpa mengambil ZIP atau melakukan konversi ulang.
 
 Cache ZIP diperiksa dengan MD5 versi yang dipilih. Image vendor diperiksa dengan SHA-256 dan penanda ekstraksi selesai. Berkas unduhan parsial tidak dimasukkan ke cache. ZIP yang sudah terverifikasi tetap disimpan meskipun tahap inspeksi berikutnya gagal. Semua berkas besar berada di `.rom-cache/` pada runner dan di Actions Cache; berkas itu tidak masuk ke Git atau artifact laporan.
+
+Pengunduh memakai aria2 dengan hingga 8 koneksi dan melanjutkan bagian yang sudah diterima ketika mencoba ulang pada runner yang sama. Setiap sumber dibatasi 25 menit. Cache donor disimpan segera setelah langkah donor selesai, sebelum mengunduh vayu, sehingga unduhan vayu yang gagal tidak menghilangkan cache donor. Berkas parsial tidak dipertahankan antarrun.
 
 Run pertama versi workflow ini perlu mengisi cache. Run yang sudah berjalan dengan workflow lama tidak mendapatkan cache baru secara otomatis. Restore cache tetap memindahkan data dari penyimpanan GitHub ke runner, tetapi menghindari unduhan ulang dari server ROM dan, pada cache vendor, ekstraksi ulang.
 
