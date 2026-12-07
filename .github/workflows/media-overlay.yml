@@ -1,0 +1,72 @@
+name: Apply tested MIME bridge to a private vayu vendor copy
+
+on:
+  workflow_dispatch:
+    inputs:
+      media_run:
+        description: Media candidate run with verified values and passing Android 10 execution
+        type: string
+        required: true
+        default: '47885726755'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: media-overlay-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Identify selected source caches
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.base_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ runner.os }}-miui-vendor-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.extractor }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: .compat-input/
+          key: ${{ runner.os }}-miui-runtime-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-runtime-inputs.mjs') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-media-candidates
+          path: media-input/
+          run-id: ${{ inputs.media_run }}
+          github-token: ${{ github.token }}
+      - name: Install image and ELF patch tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends e2fsprogs binutils patchelf attr
+      - name: Apply MIME dependency patch and verify private filesystem
+        env:
+          MEDIA_RUN_ID: ${{ inputs.media_run }}
+        run: sudo env "PATH=$PATH" "MEDIA_RUN_ID=$MEDIA_RUN_ID" node scripts/media-overlay.mjs
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f media-overlay-reports/summary.md ]; then
+            cat media-overlay-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-vendor-media-overlay
+          path: media-overlay-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9

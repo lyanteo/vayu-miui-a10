@@ -53,6 +53,13 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   Android 10 mengonfirmasi pemuatan opsional dari libc. Binary linker donor
   tidak memiliki string `LD_CONFIG_FILE`, sehingga override namespace lewat
   environment itu belum tersedia. Isolasi namespace tetap belum tervalidasi.
+- Workflow baru `media-overlay.yml` dan `scripts/media-overlay.mjs` menyiapkan
+  pemasangan bridge MIME pada salinan vendor di runner. Target yang benar adalah
+  `/vendor/lib/vndk/libstagefright_omx.so`, dengan bridge di direktori yang sama.
+  Pemeriksaan mencakup checksum source/bridge, nilai pointer, simbol berversi,
+  urutan dependensi, metadata dan `e2fsck`; cache stock tidak boleh berubah.
+  Seluruh 34 tes skrip lolos. Eksekusi workflow dan pembacaan hasilnya masih perlu
+  diselesaikan; ini belum merupakan hasil patch image.
 
 ## Langkah berikutnya
 
@@ -60,7 +67,8 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
 2. Periksa pekerjaan GitHub yang masih aktif sebelum dispatch baru. Run
    `47912100987` sudah selesai sukses dan tes native sudah dijalankan.
 3. Lanjutkan pemasangan bridge media pada salinan vendor di GitHub Actions,
-   kemudian audit ulang inventaris dan namespace kandidat. Jangan menurunkan
+   memakai input media run `47885726755`; periksa run yang sudah didispatch
+   sebelum memulai ulang. Kemudian audit ulang inventaris dan namespace kandidat. Jangan menurunkan
    gap inventaris sebelum audit ulang dengan ELF yang sebenarnya.
 4. Lanjutkan investigasi Binder, namespace, VINTF/SELinux dan boot berdasarkan
    bukti; jangan menganggap penggantian deklarasi versi sebagai implementasi.

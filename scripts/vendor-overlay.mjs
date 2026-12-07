@@ -48,7 +48,7 @@ export function validateElfPatch(before, after, bridge) {
   }
 }
 
-function elf(filename) {
+export function elf(filename) {
   const descriptor = fs.openSync(filename, 'r');
   const header = Buffer.alloc(20);
   try {
@@ -62,7 +62,7 @@ function elf(filename) {
   return { abi, ...parseReadelf(text) };
 }
 
-function fileMetadata(filename) {
+export function fileMetadata(filename) {
   const stat = fs.lstatSync(filename);
   if (!stat.isFile() || stat.nlink !== 1) throw new Error('Expected a regular, unshared vendor file');
   const context = execFileSync('getfattr', ['--only-values', '-n', 'security.selinux', filename],
@@ -71,7 +71,7 @@ function fileMetadata(filename) {
   return { mode: stat.mode & 0o7777, uid: stat.uid, gid: stat.gid, context: context.toString('hex') };
 }
 
-function setMetadata(filename, metadata) {
+export function setMetadata(filename, metadata) {
   fs.chownSync(filename, metadata.uid, metadata.gid);
   fs.chmodSync(filename, metadata.mode);
   execFileSync('setfattr', ['-n', 'security.selinux', '-v', `0x${metadata.context}`, filename]);
