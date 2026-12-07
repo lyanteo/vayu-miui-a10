@@ -34,7 +34,7 @@ export async function buildNamespaceDiagnostics() {
     for (const symbol of ['android_create_namespace', 'android_link_namespaces']) {
       if (!inventory.exports.includes(symbol)) throw new Error(`Namespace API export missing: ${symbol}`);
     }
-    const common = ['-target', target, '-fPIC', '-nostdlib++', '-unwindlib=none'];
+    const common = ['-target', target, '-fPIC', '-funwind-tables', '-fno-inline', '-nostdlib++', '-unwindlib=none'];
     execFileSync(compiler, [...common, '-fno-exceptions', '-fno-rtti', path.join(project, 'tests/namespace-runtime.cpp'),
       '-ldl', '-Wl,-z,now', '-o', path.join(output, 'namespace-test')]);
     execFileSync(compiler, [...common, '-shared', '-fno-exceptions', '-fno-rtti', '-Dmain=vayu_namespace_binder',

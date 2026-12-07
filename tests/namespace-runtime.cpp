@@ -29,7 +29,7 @@ int main(int argc, char** argv) {
   if (!create || !link) return failure(6, "resolve namespace APIs");
   // Android 10 ANDROID_NAMESPACE_TYPE_ISOLATED = 1; no shared-parent flag.
   android_namespace_t* ns = create("vayu-vndk30-diagnostic", nullptr, argv[1], 1, nullptr, nullptr);
-  if (!ns || !link(ns, nullptr, "libc.so:libdl.so:libm.so")) return failure(7, "isolated namespace and donor bionic link");
+  if (!ns || !link(ns, nullptr, "libc.so:libdl.so:libm.so:ld-android.so")) return failure(7, "isolated namespace and donor bionic link");
   android_dlextinfo info = {};
   info.flags = ANDROID_DLEXT_USE_NAMESPACE;
   info.library_namespace = ns;
@@ -41,7 +41,12 @@ int main(int argc, char** argv) {
   void* unwind = android_dlopen_ext("libvayu_namespace_unwind.so", RTLD_NOW | RTLD_LOCAL, &info);
   if (!unwind) return failure(10, "load isolated unwind diagnostics");
   auto unwindTest = reinterpret_cast<int (*)()>(dlsym(unwind, "vayu_namespace_unwind"));
-  if (!unwindTest || unwindTest() != 0) return failure(11, "execute isolated exception scenarios");
+  if (!unwindTest) return failure(11, "resolve isolated exception scenarios");
+  const int unwindResult = unwindTest();
+  if (unwindResult != 0) {
+    fprintf(stderr, "Isolated exception diagnostic returned %d\n", unwindResult);
+    return failure(11, "execute isolated exception scenarios");
+  }
   void* binder = android_dlopen_ext("libvayu_namespace_binder.so", RTLD_NOW | RTLD_LOCAL, &info);
   if (!binder) return failure(12, "load isolated Binder diagnostics");
   void* vendorLog = dlsym(binder, "__android_log_write");

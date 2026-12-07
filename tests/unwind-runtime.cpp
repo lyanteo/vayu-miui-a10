@@ -66,7 +66,10 @@ extern "C" int main() {
   puts("Nested cleanup, nested exceptions and rethrow passed");
   unsigned frames = 0;
   _Unwind_Backtrace(frame, &frames);
-  if (frames < 2) return 4;
+  if (frames < 2) {
+    fprintf(stderr, "Backtrace too short; frames=%u\n", frames);
+    return 4;
+  }
   printf("Cross-library exception, 100 stack destructors and backtrace passed; frames=%u\n", frames);
   return 0;
 }
