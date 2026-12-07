@@ -1,0 +1,69 @@
+name: Build and execute Android 10 unwind bridge candidates
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Identify ROM caches
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - name: Restore runtime source files
+        id: runtime
+        uses: actions/cache/restore@v4
+        with:
+          path: .compat-input/
+          key: ${{ runner.os }}-miui-runtime-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-runtime-inputs.mjs') }}
+      - uses: actions/cache/restore@v4
+        if: steps.runtime.outputs.cache-hit != 'true'
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.donor_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.donor_md5 }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        if: steps.runtime.outputs.cache-hit != 'true'
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.base_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.base_md5 }}
+          fail-on-cache-miss: true
+      - name: Install emulators and read-only extraction tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user e2fsprogs unzip binutils
+      - name: Prepare and verify original runtime source files
+        run: sudo env "PATH=$PATH" node scripts/prepare-runtime-inputs.mjs
+      - name: Cache verified runtime inputs
+        if: steps.runtime.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .compat-input/
+          key: ${{ steps.runtime.outputs.cache-primary-key }}
+      - name: Build bridge and execute real Android linker tests for both ABIs
+        run: node scripts/build-unwind-bridge.mjs
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f unwind-reports/summary.md ]; then
+            cat unwind-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-unwind-candidates
+          path: unwind-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9

@@ -11,6 +11,8 @@ shim-input/
 vendor-overlay-reports/
 overlay-input/
 runtime-reports/
+unwind-reports/
+.compat-input/
 .rom-cache/
 *.img
 *.zip

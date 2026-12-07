@@ -1,0 +1,76 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { runtimeRoot, verifiedRuntimeInputs } from './prepare-runtime-inputs.mjs';
+import { parseReadelf } from './native-audit.mjs';
+
+const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const reports = path.join(project, 'unwind-reports');
+const source = await verifiedRuntimeInputs();
+const sdk = process.env.ANDROID_HOME ?? '/usr/local/lib/android/sdk';
+const ndkRoot = path.join(sdk, 'ndk');
+const ndk = [process.env.ANDROID_NDK_LATEST_HOME, process.env.ANDROID_NDK_HOME,
+  ...(fs.existsSync(ndkRoot) ? fs.readdirSync(ndkRoot).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+    .map(name => path.join(ndkRoot, name)) : [])].filter(Boolean)
+  .find(directory => fs.existsSync(path.join(directory, 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang++')));
+if (!ndk) throw new Error('Android NDK not found');
+const compiler = path.join(ndk, 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang++');
+const results = [];
+fs.mkdirSync(reports, { recursive: true });
+const readElf = filename => parseReadelf(execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', filename], { encoding: 'utf8' }));
+for (const [abi, target, directory, qemu, linker] of [
+  ['ELF32-machine40', 'armv7a-linux-androideabi', 'lib', 'qemu-arm', 'linker'],
+  ['ELF64-machine183', 'aarch64-linux-android', 'lib64', 'qemu-aarch64', 'linker64'],
+]) {
+  const output = path.join(reports, directory);
+  fs.mkdirSync(output, { recursive: true });
+  const cxx = path.join(runtimeRoot, 'vndk30', directory, 'libc++.so');
+  const needed = readElf(cxx).versionedImports.filter(item => item.version === 'LIBC_R').map(item => item.name);
+  const archive = execFileSync(compiler, ['-target', `${target}29`, '--print-file-name=libunwind.a'], { encoding: 'utf8' }).trim();
+  if (!path.isAbsolute(archive) || !fs.existsSync(archive)) throw new Error('Android NDK libunwind archive not found');
+  const map = path.join(output, 'unwind.map');
+  fs.writeFileSync(map, 'LIBC_R { global: _Unwind_*; __gnu_unwind_frame; __aeabi_unwind_cpp_pr*; local: *; };\n');
+  const empty = path.join(output, 'empty.cpp');
+  fs.writeFileSync(empty, '// Unwinder implementation comes from the Android NDK libunwind archive.\n');
+  const shim = path.join(output, 'libvayu_unwind_compat.so');
+  execFileSync(compiler, ['-target', `${target}29`, '-shared', '-fPIC', '-nostdlib++', '-unwindlib=none',
+    '-Wl,--whole-archive', archive, '-Wl,--no-whole-archive', empty, '-ldl',
+    `-Wl,--version-script=${map}`, '-Wl,-soname,libvayu_unwind_compat.so', '-Wl,--no-undefined',
+    '-Wl,-z,relro', '-Wl,-z,now', '-o', shim]);
+  const metadata = readElf(shim);
+  const uncovered = needed.filter(name => !metadata.versionedExports.some(item => item.name === name && item.version === 'LIBC_R'));
+  if (uncovered.length) throw new Error(`Unwind bridge exports missing: ${uncovered.join(', ')}`);
+  const common = ['-target', `${target}30`, '-fexceptions', '-fno-inline', '-nostdlib++', '-unwindlib=none',
+    `-L${path.dirname(cxx)}`, `-L${output}`, '-Wl,--no-as-needed', '-lvayu_unwind_compat', '-l:libc++.so',
+    '-Wl,--no-undefined', '-Wl,-z,now'];
+  const throwing = path.join(output, 'libvayu_throw_test.so');
+  execFileSync(compiler, [...common, '-shared', '-fPIC', path.join(project, 'tests/unwind-throw.cpp'),
+    '-Wl,-soname,libvayu_throw_test.so', '-o', throwing]);
+  const executable = path.join(output, 'unwind-test');
+  execFileSync(compiler, [...common, path.join(project, 'tests/unwind-runtime.cpp'), '-lvayu_throw_test', '-o', executable]);
+  const search = [output, path.dirname(cxx), path.join(runtimeRoot, 'donor', directory)].join(':');
+  const run = spawnSync(qemu, [path.join(runtimeRoot, 'donor/bin', linker), '--library-path', search, executable],
+    { encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024 });
+  const log = `${run.stdout ?? ''}${run.stderr ?? ''}`;
+  fs.writeFileSync(path.join(output, 'emulation.txt'), log);
+  fs.writeFileSync(path.join(output, 'elf.txt'), execFileSync('readelf', ['--wide', '--dynamic', '--dyn-syms', '--version-info', shim]));
+  const result = { abi, target: `${target}29`, archive: path.relative(ndk, archive),
+    archiveSha256: createHash('sha256').update(fs.readFileSync(archive)).digest('hex'),
+    library: `${directory}/libvayu_unwind_compat.so`, exports: metadata.versionedExports,
+    requiredByStockVndkCxx: needed, emulationExit: run.status, emulationSignal: run.signal,
+    emulationPassed: run.status === 0 && log.includes('100 stack destructors and backtrace passed') };
+  results.push(result);
+  console.log(`${abi}: emulation ${result.emulationPassed ? 'passed' : 'failed'}\n${log}`);
+}
+const passed = results.every(item => item.emulationPassed);
+fs.writeFileSync(path.join(reports, 'unwind-build.json'), JSON.stringify({ schema: 1, source: source.source,
+  ndk: fs.readFileSync(path.join(ndk, 'source.properties'), 'utf8').trim(),
+  donorRuntime: 'Android 10 stock linker/libc; vayu VNDK 30 libc++',
+  emulatorTestsPassed: passed, installedInRom: false, deviceBootTested: false, results }, null, 2));
+const summary = '# Android 10 unwind bridge execution check\n\n'
+  + results.map(item => `- ${item.abi}: stock Android 10 linker/libc with vayu libc++; cross-library exception/destructor/backtrace test ${item.emulationPassed ? 'passed' : 'failed'}.`).join('\n')
+  + '\n\nQEMU tests CPU execution and dynamic linking on the host; it does not validate phone hardware or a complete vendor namespace. No phone partition was accessed.\n';
+fs.writeFileSync(path.join(reports, 'summary.md'), summary);
+if (!passed) process.exitCode = 1;
