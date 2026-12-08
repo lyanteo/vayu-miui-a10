@@ -176,16 +176,49 @@ hasil build, mempertahankan marker `+` yang dibentuk source terpilih. Tiga file
 dipublish pada `8e6e926f0a530274be52860f1b2d5db3fdc8ce8b`; snapshot 275 tes,
 274 pass, nol fail dan satu skip AVB. Retry unik
 [48044769525](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48044769525)
-sedang berjalan. Run gagal historis `48037567982` tetap gagal; replay serial
-asli hanya tes parser dan belum menggantikan hasil retry.
+sudah sukses sebagai **Binder IPC guest diagnostik**. Laporan SHA-256
+`3f256b15d7215b7b09ec4fe51917e5ceb2ca5784a73fd34b4c4c0705850514f6` beserta
+serial baru telah dibaca dan verifier memberi hasil konsisten: release build/
+guest cocok, 16 transaksi remote per ABI, FD dua arah, penolakan driver/input
+rusak/kode tak dikenal, lifetime dan death lolos. Run gagal historis
+`48037567982` tetap gagal. Driver stock vayu, servicemanager/framework Q, HAL,
+namespace ROM dan boot tidak diuji oleh guest Android common 5.10 ini.
 
 Builder reserve AVB lima image dipublish pada
 `d85a2020329f762dea4c800ea932ad9ec13849d4`, snapshot 290 tes/288 pass/dua skip
 tool khusus lokal. Run unik
 [48045738217](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48045738217)
-sedang berjalan; belum ada angka reserve aktual yang diterima. Builder hanya
-menyiapkan salinan image utuh dan memakai avbtool pinned untuk sizing; tidak
-menandatangani image atau memvalidasi geometri native liblp.
+sudah sukses; kedua manifest sumber, sebelas input, tail/range dan fsck
+sebelum/sesudah lolos, output image utuh tetap byte-identik. Kontrak berpasangan
+SHA-256 `70cbde0d36c6dca37a775416c70095568272065ca4814442262dd967350bc86b`
+memberi total alokasi 7.488.376.832 byte dan sisa group 1.634.234.368 byte.
+Reserve numerik system/system_ext/product/vendor/ODM masing-masing 35.229.696 /
+1.548.288 / 9.723.904 / 25.497.600 / 106.496 byte. Nilai vendor/ODM memisahkan
+payload filesystem dari tail lama. Tidak ada image ditandatangani atau geometri
+native liblp dibuktikan dalam run alokasi.
+
+Perbaikan namespace empat file dan catatan run dipublish pada
+`825c674c3e5d810229f67c9d80b40584ae2af103`; snapshot 298 tes, 296 pass,
+nol fail/dua skip lokal. Namespace
+[48046733908](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48046733908)
+sudah failure karena SKU aktual tetap unknown, tetapi seluruh 18 observasi
+fixture hipotetis lolos pada linker donor nyata: baseline kedua peran/ABI dan
+kontrol negatif. Report SHA-256
+`a3a1a080eb49ac06e5021ce294eb5c4af860c27eda003dcb1b180c1dbc314359`. Input/cache
+utuh. Ini system sebelum relokasi dan vendor stock; actual selection, layout
+lima image dan ROM penuh tetap belum terbukti.
+[AVB complete 48046912665](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48046912665)
+sudah sukses. Report SHA-256
+`0db861cd54203095a013dbf7a3a6c952a0e4aa386f9589280bd394c508376bd0` mencatat sembilan
+image, lima hashtree logical, 45 kontrol korupsi signature, penolakan payload/tree/
+key, pemulihan byte dan ikatan root–child yang lolos. Seluruh tujuh prefix payload
+dan dua belas input terjaga; key privat sementara dihapus. Total image
+7.656.411.136 byte; artifact `16160678881` tetap di GitHub. Ini **integritas
+offline kandidat**, bukan bukti kepercayaan bootloader atau ROM lengkap.
+Semua gate trust/rollback/AVB-ready tetap false; native liblp, first-stage,
+SELinux, VINTF/framework, HAL dan boot belum diselesaikan. Builder arsip
+[sembilan image diagnostik](integrity-zip.md) menunggu source/report pin ini,
+tanpa installer dan dengan seluruh blocker tertulis.
 
 ## Keputusan system_ext setelah laporan partisi
 

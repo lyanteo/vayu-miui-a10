@@ -1,0 +1,105 @@
+name: Archive nine verified integrity images without an installer - DO NOT FLASH
+
+on:
+  workflow_dispatch:
+    inputs:
+      avb_run:
+        description: Reviewed successful complete AVB run
+        type: string
+        required: true
+      avb_commit:
+        description: Exact source commit of the complete AVB run
+        type: string
+        required: true
+      avb_report_sha256:
+        description: Reviewed SHA-256 shared by the AVB report and image manifest
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: integrity-zip-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      AVB_SOURCE_RUN: ${{ inputs.avb_run }}
+      AVB_SOURCE_COMMIT: ${{ inputs.avb_commit }}
+      AVB_SOURCE_REPORT_SHA256: ${{ inputs.avb_report_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the host archive implementation
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3
+      - name: Test exact source gates and actual tiny ZIP64 byte round trips
+        env:
+          INTEGRITY_ZIP_REQUIRE_ROUNDTRIP: 'true'
+        run: node --test tests/*.test.mjs
+      - name: Verify the exact successful source workflow before reading images
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('node:fs');
+            const id = process.env.AVB_SOURCE_RUN;
+            const commit = process.env.AVB_SOURCE_COMMIT;
+            const pin = process.env.AVB_SOURCE_REPORT_SHA256;
+            if (!/^\d+$/.test(id) || !/^[a-f0-9]{40}$/.test(commit) || !/^[a-f0-9]{64}$/.test(pin)) throw new Error('Exact reviewed source run, commit and report hash required');
+            const { data: run } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: Number(id) });
+            const repository = `${context.repo.owner}/${context.repo.repo}`;
+            if (run.status !== 'completed' || run.conclusion !== 'success' || run.path !== '.github/workflows/avb-candidate.yml'
+                || run.head_sha !== commit || run.head_repository.full_name !== repository) throw new Error('Source workflow provenance differs');
+            fs.mkdirSync('integrity-zip-input');
+            fs.writeFileSync('integrity-zip-input/workflow-provenance.json', JSON.stringify({
+              id: String(run.id), headSha: run.head_sha, conclusion: run.conclusion, path: run.path, repository
+            }, null, 2));
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-avb-candidate-reports
+          run-id: ${{ inputs.avb_run }}
+          path: integrity-zip-input/
+          github-token: ${{ github.token }}
+      - name: Keep all nine source images inside GitHub
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-avb-complete-NOT-FLASHABLE
+          run-id: ${{ inputs.avb_run }}
+          path: integrity-zip-input/
+          github-token: ${{ github.token }}
+      - name: Archive exact images and hash every member after round trip
+        id: build
+        run: node scripts/build-integrity-zip.mjs
+      - name: Publish bounded review reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-nine-image-integrity-zip-reports
+          path: integrity-zip-reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Retain the non-installable ZIP inside GitHub
+        if: success() && steps.build.outputs.zip_built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-nine-image-integrity-zip-NOT-FLASHABLE
+          path: integrity-zip-output/*.zip
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7
+      - name: Record the archive scope
+        if: always()
+        run: |
+          if [ -f integrity-zip-reports/summary.md ]; then
+            cat integrity-zip-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi

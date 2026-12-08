@@ -1,0 +1,59 @@
+name: Gate Q VINTF integration against pinned donor consumer imports
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: vintf-q-integration-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check exact-consumer and closed integration gate controls
+        run: node --test tests/*.test.mjs
+      - name: Install ELF and archive inspection tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends binutils unzip
+      - name: Verify pinned artifacts and compare actual Q consumer imports with full R exports
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: node scripts/vintf-q-integration.mjs
+      - name: Publish integration gaps
+        if: always()
+        run: |
+          if [ -f vintf-q-integration-reports/summary.md ]; then
+            cat vintf-q-integration-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Save small pinned-source and required-import findings
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-vintf-q-integration-reports
+          path: vintf-q-integration-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9
+      - name: Keep detailed consumer evidence on GitHub
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-vintf-q-integration-evidence
+          path: vintf-q-integration-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9

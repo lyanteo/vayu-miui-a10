@@ -1,13 +1,28 @@
 # Runner Binder IPC antarproses
 
-Status: **retry `48037567982` membangun serta mengeksekusi guest kedua ABI,
-tetapi verifier menolak identitas release kernel; hasil run tetap gagal**.
-Perbaikan pemeriksaan release menunggu review/retry parent. Hasil Parcel lokal
+Status: **retry `48044769525` lolos Binder driver IPC pada kedua ABI dalam
+guest diagnostik Android common 5.10; stock vayu dan ROM belum tervalidasi**.
+Run gagal historis `48037567982` tetap gagal. Hasil Parcel lokal
 lama tetap tidak dihitung sebagai IPC. Parent tunggal menerbitkan perubahan,
 menjalankan workflow, membaca laporan, dan memperbarui rencana port setelah
 ada bukti.
 
 ## Retry guest dan identitas release kernel
+
+[Run `48044769525`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48044769525)
+pada commit `8e6e926f0a530274be52860f1b2d5db3fdc8ce8b` sukses sesudah review
+parent dan satu dispatch. Laporan SHA-256
+`3f256b15d7215b7b09ec4fe51917e5ceb2ca5784a73fd34b4c4c0705850514f6` dan serial
+aktual telah dibaca serta direplay dengan verifier yang dipublish. Release
+`5.10.272-binder-ipc-diag+` cocok persis dengan kedua file build. ARM32/ARM64
+masing-masing mencatat 114/117 event, 16 round trip, FD dua arah, kontrol driver
+negatif, input malformed/unknown, lifetime dan death yang lolos; tidak ada
+alasan penolakan tersisa. Hash image kernel tetap
+`a7097603c19944de0f4ec4303fac902c8dfc30c2c32ff7c7b3360b626e5a8a1b`.
+
+`binderDriverIpcTested=true` terbatas pada guest ini: endpoint R memakai bionic Q
+dan broker satu nama diagnostik. Driver stock vayu, servicemanager/framework Q,
+IPC silang ABI, HAL, SELinux, namespace ROM dan boot tetap belum terbukti.
 
 [Run `48037567982`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48037567982)
 attempt 1 pada commit `c63667a329592b33430b3c6e06a4d178f84534c7` selesai dengan
@@ -289,4 +304,4 @@ arsip fixture yang dibuat GNU tar nyata. YAML workflow berhasil diparse memakai
 source `js-yaml` 4.1.1 yang arsipnya diverifikasi dengan integrity SHA-512 registry,
 tanpa memasang paket. Compiler C/C++/NDK tidak tersedia lokal. Build dan eksekusi
 guest dari retry serta batas hasil gagal dijelaskan di atas. Perbaikan verifier
-release masih menunggu review dan retry runner parent.
+release kemudian direview parent dan lolos retry runner yang dicatat di atas.

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "q": {
+    "repository": "platform/system/libvintf",
+    "tag": "android-10.0.0_r1",
+    "revision": "b97e5e203e886abdad78f6589943262a3a4aa94a",
+    "tree": "6fe4e505c9b03965593319125eba9c7d8ac9bb8b",
+    "files": {
+      "VintfObject.cpp": "f2c75b2488f65596c5222683ef311bae9d532ef4529c84e6c9fc94ccaddcc229",
+      "VintfObjectAfterUpdate.h": "5603918627e690e06043d46f065c04c8ba0c99624a2d4b4a90bfdd56e2ff4e25",
+      "include/vintf/VintfObject.h": "d5945f3bb8d1c46b54002fe9a153d051f796c83ea5ca8d925bf58470c27b472c",
+      "include/vintf/HalManifest.h": "bb6f469b8017975ec8d9284aad4cbb6ed186f92ef34ac93f53ee90d813f46521",
+      "include/vintf/HalGroup.h": "9f7647326fca5be3cf713b8a8a73343838760b0f3a7ab072ea78dcb5b132fec8",
+      "include/vintf/MatrixInstance.h": "0ba478cbff470d4eb8df2ff7d6f20cb931cc80b753a572b3ed2369ccf321033c",
+      "include/vintf/KernelInfo.h": "28049de42b4f14513434b8efddec4f8de524666e49bb0dfa535cdade30c33404",
+      "include/vintf/RuntimeInfo.h": "ba7d1b059cc76ac565f5d54f52ecaf0c25cfcbbc9c603192fcb0bf27d3e9d07a",
+      "include/vintf/HalFormat.h": "75716f5d93ebeb3f7233f286b3f2eaeda89d3acccb035879aaeb56db9088299e",
+      "include/vintf/constants.h": "ef206f7e8fdb53fb5987534bdbb3e5c01b1dd4f022d7ee43236847764bf01fba"
+    }
+  },
+  "r": {
+    "repository": "platform/system/libvintf",
+    "tag": "android-11.0.0_r1",
+    "revision": "051c48ed6675fcc009bec5ae1d41108dbb4cf332",
+    "tree": "9b5c25ed92fb6ab85d6beac8deb536d06d61c458",
+    "files": {
+      "VintfObject.cpp": "1338adba710bc9c19b6f50b8746c838d534471c0770c45ace74c8fa66dc3f00a",
+      "include/vintf/VintfObject.h": "ab71378ad4e09483e21e79c5f9800ba1a08cbd501a076ae9cbc6e6a50aa9bc4a",
+      "include/vintf/HalManifest.h": "26b381acd51ecee6e0d8b3f8b41359f2dc14160b843842635cc1e79993468412",
+      "include/vintf/HalGroup.h": "d14dfdd445fcca30b2e3fd608a799b80c8612a1da159bf2bfbcaa126544566ac",
+      "include/vintf/MatrixInstance.h": "2161b79fd79840ac8b506c44adb5067d158329653f5927fbbcbe863997140e75",
+      "include/vintf/KernelInfo.h": "fe4bc39b4e8d66075cfc0fbebc07c797c8fee579fec37c388f742d6361d4f0ce",
+      "include/vintf/RuntimeInfo.h": "c29297310badf20cf3dadbbba674ad6812f682edbc7b3e261458602e2c904a62",
+      "include/vintf/HalFormat.h": "6879f8cb14063b568d2c0d281b4ae18ceed57e62333110020532708cf12de12c",
+      "include/vintf/constants.h": "d716b1c852f87e017db779a5a55742818a944c7077e4bc28980e03b7ad183369",
+      "parse_xml.cpp": "4449393135087528fa2d199e9f9f1f659195a269c2693ce36ee2dbc0fba81fbd"
+    }
+  },
+  "nativeAudit": {
+    "url": "https://raw.githubusercontent.com/lyanteo/vayu-miui-a10/2beabcf23392bce091f8ba493909865d0f47efd0/scripts/native-audit.mjs",
+    "revision": "2beabcf23392bce091f8ba493909865d0f47efd0",
+    "sha256": "272b7b3499629d84038b00a4a260c47394a9346c78fbd1b5258ad67c8933c550"
+  }
+}

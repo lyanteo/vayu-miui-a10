@@ -1,6 +1,7 @@
 # Alokasi numerik AVB untuk lima image diagnostik
 
-Status: **source disiapkan; builder alokasi ini belum dijalankan pada Actions**.
+Status: **run 48045738217 lolos pengukuran reserve numerik AVB dan pelestarian
+lima image; geometri liblp tetap belum terbukti**.
 Input relokasi run `48037592728` sudah sukses; opsi relokasi tetap provisional
 dan `optionSelected=false`. Pekerjaan ini menyusun lima salinan image yang
 byte-identik serta rencana reserve AVB numerik. Tidak ada signing, pembuatan
@@ -10,6 +11,22 @@ Empat file baru: `scripts/logical-avb-allocation.mjs`,
 `tests/logical-avb-allocation.test.mjs`,
 `.github/workflows/logical-avb-allocation.yml`, dan dokumen ini.
 Builder AVB, partisi, relokasi dan plan bersama tidak diubah.
+
+Run [48045738217](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48045738217)
+pada commit `d85a2020329f762dea4c800ea932ad9ec13849d4` memverifikasi kedua
+manifest sumber, sebelas input utuh, tail/range dan `e2fsck` sebelum/sesudah,
+serta kelima output byte-identik. Kontrak pasangan memiliki SHA-256
+`70cbde0d36c6dca37a775416c70095568272065ca4814442262dd967350bc86b`.
+Alokasi total 7.488.376.832 byte, sisa group 1.634.234.368 byte. Tidak ada
+signature, hashtree baru, native liblp atau boot yang diuji oleh run ini.
+
+| Image | Payload byte | Alokasi byte | Reserve numerik byte |
+| --- | ---: | ---: | ---: |
+| system | 4429185024 | 4464414720 | 35229696 |
+| system_ext | 185597952 | 187146240 | 1548288 |
+| product | 1215299584 | 1225023488 | 9723904 |
+| vendor | 1585115136 | 1610612736 | 25497600 |
+| odm | 1073152 | 1179648 | 106496 |
 
 ## Provenance tetap
 

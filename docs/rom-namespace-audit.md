@@ -1,5 +1,16 @@
 # Audit pemilihan konfigurasi linker ROM
 
+Run terbaru [48046733908](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48046733908)
+pada `825c674c3e5d810229f67c9d80b40584ae2af103` selesai **failure karena properti
+boot aktual belum diketahui**. Host prerequisite serta seluruh 18 observasi
+fixture hipotetis kini lolos: baseline framework/vendor pada dua ABI, kontrol
+config/path/section/properti dan libc++ stock. Kedua skenario
+`hypothetical-vndk30` dan `hypothetical-sku-absent` memakai linker donor nyata
+dalam chroot terisolasi; actual file-derived tidak dieksekusi sebagai absence.
+Laporan SHA-256 `a3a1a080eb49ac06e5021ce294eb5c4af860c27eda003dcb1b180c1dbc314359`.
+Input/cache tetap utuh. Bukti ini memakai system sebelum relokasi dan vendor
+stock, sehingga tidak memvalidasi layout provisional lima image atau ROM penuh.
+
 Workflow [`rom-namespace-audit.yml`](../.github/workflows/rom-namespace-audit.yml)
 disiapkan untuk image system run
 [`48008314146`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48008314146),

@@ -969,6 +969,11 @@ jalur SD/dual boot yang telah lulus.
   Snapshot `vayu-reviewed-batch-064l4E.json` lulus 275 total/274 pass/1 skip AVB,
   dipublish pada `8e6e926f0a530274be52860f1b2d5db3fdc8ce8b`. Retry satu kali
   `48044769525` sedang berjalan; watcher tunggal `sh_2554cd526001q4VcE8SK43dc5d`.
+- Binder `48044769525` kemudian sukses. Laporan kecil 57.842 byte dibaca;
+  report SHA-256 `3f256b15d7215b7b09ec4fe51917e5ceb2ca5784a73fd34b4c4c0705850514f6`.
+  Verifier atas report dan kedua serial konsisten: exact release dua file build,
+  16 transaksi/ABI, FD/negative/malformed/unknown/lifetime/death lolos. Hasil
+  hanya guest common5.10, bukan stock vayu/framework/HAL/ROM/boot. Watcher selesai.
 - Owner alokasi `ses_dab19d757ffeijGjDGe3gZ64Qs` menyerahkan empat file BARU
   `logical-avb-allocation`: source `4cf3c1bcfa9c804bdc85012edc85f732d2b7fd9e76e4b93cae7c572bfe1d8923`,
   test `64e0d6c688eaf8aa81ff7722c481e1958ec27f38756911c889eb51414fc8932a`,
@@ -980,6 +985,25 @@ jalur SD/dual boot yang telah lulus.
   catatan dipublish pada `d85a2020329f762dea4c800ea932ad9ec13849d4`, snapshot
   290 tes/288 pass/dua skip. Satu dispatch `48045738217` sedang berjalan;
   watcher tunggal `sh_25552a019001pp2uHzP4BGlQfq` hanya mengambil laporan kecil.
+- Alokasi `48045738217` kemudian sukses; watcher selesai, laporan kecil 12.446
+  byte dibaca. Kontrak SHA-256 `70cbde0d36c6dca37a775416c70095568272065ca4814442262dd967350bc86b`;
+  sebelas input utuh, kelima output byte-identik, actual avbtool sizing dan fsck
+  lolos. Total 7.488.376.832 byte, sisa 1.634.234.368. Native liblp dan pemilihan
+  opsi tetap false. Parent meninjau kontrak dan memberikannya ke owner liblp.
+- Namespace final dan catatan tujuh file dipublish pada
+  `825c674c3e5d810229f67c9d80b40584ae2af103`; snapshot aktual 298/296/0/dua skip.
+  Satu retry namespace `48046733908`, watcher `sh_255576bd2001LHw6AttiagSlaG`.
+  Sesudah membaca kontrak alokasi, parent dispatch **satu** AVB complete
+  `48046912665` pada commit sama, `partition_run=48045738217` dan report hash
+  `70cbde0d36c6dca37a775416c70095568272065ca4814442262dd967350bc86b`;
+  watcher `sh_2555917b0001izvAf2M8Eh889l`. Keduanya masih berjalan; jangan ulang.
+- Namespace `48046733908` kemudian failure secara strict karena actual SKU
+  unknown. Laporan kecil 57.559 byte, SHA-256
+  `a3a1a080eb49ac06e5021ce294eb5c4af860c27eda003dcb1b180c1dbc314359`. Host tool
+  preflight dan 18 observasi dua skenario hipotetis lolos, input/cache utuh.
+  Actual replay/gate ROM tetap false. Owner namespace mengerjakan file BARU
+  `relocated-namespace-audit` untuk lima image provisional dari alokasi konkret;
+  empat file lama dibekukan. Tidak mengulang audit system lama.
 - Init `ses_daac2d2b1ffet76uk7zPX9dV0V` dan SELinux
   `ses_daac2d29cffeHibahhAtmDOZH7` masih mengerjakan review draft; belum final
   READY atau dipublish. Keduanya sudah diberi identitas parent baru. Original
@@ -991,6 +1015,41 @@ jalur SD/dual boot yang telah lulus.
 - Follow-up VINTF Q ABI `ses_daaadeb8fffeEkjJ0GrYviLLZW` hanya file baru
   `vintf-q-integration`, meninjau pemakai donor aktual dan preservasi API/layout.
   Tidak boleh alias API instance R menjadi API static Q tanpa semantik/ABI valid.
+- Owner VINTF Q menyerahkan lima file gate konsumen/ABI baru, source
+  `618d949b21ecf322cb6791ab58f03e578baaad35ebf74ff0c463266d5131496d`.
+  Q/R source membuktikan vector-XML API, virtual interface dan layout berubah;
+  belum ada wrapper aman. Run baru akan mengukur subset import donor yang nyata
+  dari inventaris symbolParser2 dan ELF R pinned. Fokus 12/12, full owner
+  329/325/0/empat skip. Belum publish/dispatch saat handoff diterima.
+- Parent menyiapkan `build-integrity-zip.mjs`, `integrity-zip.yml`, tes dan
+  dokumen BARU untuk arsip sembilan image AVB tanpa installer setelah complete
+  source sukses. Fokus empat pass/satu skip kontrol Python ZIP64 wajib runner;
+  belum ada ZIP baru. Gate package/ROM tetap false, manifest membawa blocker.
+- AVB complete `48046912665` sudah sukses, watcher selesai; report kecil 7.152
+  byte dibaca, SHA-256 `0db861cd54203095a013dbf7a3a6c952a0e4aa386f9589280bd394c508376bd0`.
+  Sembilan image/45 kontrol signature/lima hashtree dan root-child binding lolos,
+  tujuh prefix payload serta 12 input utuh, key privat dihapus. Artifact image
+  `16160678881` (3.428.090.475 byte outer ZIP) tetap di GitHub. Parent validator
+  arsip menerima report aktual; duplicate manifest/image tetap diperiksa runner.
+  Total image 7.656.411.136 byte. Trust/rollback/AVB-ready dan ROM/boot false.
+  Jangan ulang generation run atau memakai hasil sebagai izin flash.
+- Lights owner menyerahkan empat file sourceprovider/CRT audit, lalu diberi
+  follow-up terfokus untuk baseline ARM64 atomics dengan bukti source/compile.
+  Weak memfd_create belum boleh dikecualikan; semua audit strong/weak Q dipertahankan.
+  Belum publish/run lanjutan lights sesudah `48042683461`.
 - Semua gate package/flash/device boot, runtime namespace, SELinux, full VINTF,
   AVB trust/liblp, permissive dan plaintext boot tetap false. Tidak ada driver,
   init ROM, reboot, format, flash atau penulisan partisi HP dilakukan.
+
+## Kelanjutan sesi ses_daa9b4924ffeYeUTSIIA1ElVCN
+
+- Parent lama `ses_daac10debffehd6RnpsER837Ct` sudah idle; sesi ini menjadi
+  satu-satunya publisher/dispatcher. HEAD remote diperiksa dan masih
+  `825c674c3e5d810229f67c9d80b40584ae2af103`; 15 run terbaru semuanya selesai.
+  Tidak ada generation AVB, namespace atau Binder lama yang diulang.
+- Riwayat parent lama dan lima owner aktif dibaca. Draft init, SELinux, lights,
+  liblp dan relocated namespace tetap di luar snapshot publikasi sampai handoff
+  final direview. Handoff VINTF Q lima file sudah frozen.
+- Snapshot `hG0t8x` tidak dipublish karena plan/assembly/handoff telah berubah.
+  Snapshot pengganti akan memasukkan hasil AVB complete aktual, gate VINTF Q
+  dan arsip sembilan image tanpa installer; seluruh gate kesiapan tetap false.
