@@ -529,6 +529,39 @@ Manifest SHA-256 `45fccd26de233870edc4a3f18b5f599c91623997a6253a31f241fb638825dc
 harness `a1a1b289834daaa11768570eccff93f52c7726eef6040ccb990d4cdafe2b75e7`;
 23/23 focused lolos. Build/link/allocator menunggu snapshot terpilih dan Actions.
 
+Snapshot core liblp `Uz6L9d` lulus **499 tes, 493 pass, nol fail, enam skip**
+dan dipublish pada `7de8e56cb3366a6eb15546f8ebfa02771ee55c96`. Retry unik
+[48094778323](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48094778323)
+kini selesai **failure pada native-controls**. Report 17.500 byte SHA-256
+`ec2865661add84d872ad162daffb512ef98558f26ebb54fe37dc2efe63562779` dibaca:
+compile/link berhasil, binary SHA-256
+`0a8a29e1f72ce0321b9b780dc090cb5409947add3df55e4cc897fd5d451dbfd2`, lalu
+kontrol tidak selesai dengan `exit null`. Penyebab timeout/signal/allocator
+belum terbukti; tidak ada hasil allocator atau geometri yang diterima. Source,
+report dan manifest tetap utuh, nol payload logical image dibaca. Worker core
+menyelidiki bukti command kecil aktual, tanpa mengulang dispatch/watcher.
+
+Review independen berikut sudah **approved pada byte frozen**, dengan seluruh
+hash dicocokkan ulang oleh parent penerus:
+
+| Perubahan terpilih | Bukti review lokal | Batas |
+| --- | --- | --- |
+| Namespace netd | Manifest `2c55ac40…98ab1c`, review `6ff58d7a…55b99`, focused 33/33 | Startup opsional memakai namespace pemanggil libc; required closure, miss default dan gap routing langsung tetap terlihat. Belum ada runtime relokasi baru. |
+| Diagnostik VINTF | Manifest `60d94f3d…bd9e5`, review `44566c98…7426`, focused 35/34/0/satu GNU skip | Strict full-key equality, parser/header/version/provider tidak berubah. Empat sample per sisi dan batas 24/64 KiB hanya bukti mismatch; penyebab libdoc_photo belum terbukti. |
+| Baseline Q0 penuh | Manifest owned `435815e2…e9a59`, review `371d008a…f3b4`, focused 15/15 | Seluruh 22 unit Q asli, client/API dan kontrol tetap wajib; finalisasi output fail-closed. Import parser terikat hash `305f253d…763d3d`. Belum ada build/control Android Q0 aktual. |
+
+Snapshot tepat gabungan masih harus diuji sebelum publikasi/dispatch. Draft
+SELinux, DT guard, power, vibrator, init proof dan recovery dikecualikan sampai
+freeze/review masing-masing selesai. Audit stock `48092829879` masih berjalan
+dengan watcher tunggal yang sudah ada. Seluruh gate kesiapan tetap false.
+
+Pengguna kemudian memberikan izin umum baru: **"kamu sudah  boleh menulis
+partisi"**, diteruskan dari sesi sebelumnya ke sole parent
+`ses_da9b218a7ffeV8dDPZoWzth8kT`. Ini menggantikan larangan umum terdahulu;
+belum ada target/image transaksi yang dipilih atau partisi ditulis. Izin bukan
+bukti kesiapan. Format/erase/dekripsi data, reboot dan perubahan SELinux aktif
+tidak tercakup oleh pesan ini; task worker tetap offline.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.

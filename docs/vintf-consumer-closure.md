@@ -1,7 +1,41 @@
 # Actual VINTF consumer closure supplement
 
-Status: **machine/type scope correction prepared; hosted retry pending parent
-review**. Latest run
+Status: **strict export mismatch unresolved; bounded comparison diagnostics
+prepared for parent review**. Latest unique retry
+[48087991382](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48087991382)
+at `2fad4a3b43574a4be7cefc444f327da595786fe2` failed during the independent
+GNU export cross-check for `donorSystem:/system/lib64/libdoc_photo.so`:
+`Binary ELF and corrected readelf exports differ`. The actual ELF is 9430960
+bytes, SHA-256 `bf2bf4773c586843c63508218b9b72d18931837defc008bb22db480a7351f1a0`.
+Its ELF64 little-endian `EM_AARCH64` `ET_DYN` header and binary tables passed
+their parser stages; the GNU comparison rejected the file, so it did not enter
+the accepted ARM inventory. No differing export keys were retained by that
+source, and **the exact comparison cause remains unproved**.
+
+The scope correction was exercised on actual ROM files: seven validated ELF32
+little-endian `EM_HEXAGON` `ET_DYN` files were excluded separately, including
+`libdsp_streamer_qvrcam_receiver.so` (16948 bytes, SHA-256
+`d3b4ab3befd2f5459e33345bc64d0d9cfde65af29bca97416f3633906b07d920`). The
+partial inventory retained 1299 accepted ARM records: four candidate records
+plus donor `bin` 179, `xbin` 8, `lib` 780 and partial `lib64` 328. Donor `sbin`
+was absent; `lib64` failed with one rejected file. All 15 inputs were unchanged,
+mount cleanup passed, and no ROM executable ran. The small report SHA-256 is
+`0c2f55ccc68ff2baea0d2ba620b4d2f66301a88cf9bbdba768214be666f07a1a`.
+This is actual scope/partial-scan evidence, not completed consumer coverage or
+proof of framework compatibility.
+
+Bounded read-only API ranges from evidence artifact `16180143239` obtained only
+the exact header/failure JSON members plus 2048 bytes of the 5321-byte gzip GNU
+member. The 9712-byte filtered evidence SHA-256 is
+`e57077f99359223c0256e81f3d1e5c33a2d582fc3faac1a107b3e9c4c8870816`.
+The JSON members passed ZIP size/CRC and failure identity checks; the strict
+partial GNU prefix has no whole-member gzip/CRC verification. Its selected
+early rows are imports and do not establish the export mismatch. No full ELF,
+readelf output, native inventory, archive or image was downloaded locally.
+The new source therefore adds diagnostics while preserving the strict failure;
+it does not guess a symbol exception or parser fix.
+
+The preceding scope-blocked run
 [48082071939](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48082071939)
 at published commit `343041294dfae8939e2269fcff291c3ce51e4b9b` advanced past
 the reserved-version-index blocker, then failed at
@@ -12,15 +46,14 @@ All 15 tracked inputs remained unchanged and mount cleanup passed. The
 40975-byte small report SHA-256 is
 `6c37d2e31a69c20ec933df9bb3266b7fe5052be45d38acc3edcf91327b35b1d1`.
 The supplied small report and summary contain no machine, class, or file-type
-header for that library. **Its actual machine/type remains unproved.** An rfsa
-path alone does not establish Hexagon, and this correction does not reclassify
-the failed run as successful.
+header for that library. Its machine/type was unproved at that time and was
+later observed as Hexagon DYN by run `48087991382`. An rfsa path alone does not
+establish Hexagon, and the later observation does not reclassify this failed
+run as successful.
 
-The correction below validates the observed header before choosing ARM table
-parsing or an explicit known non-target exclusion. The parent's next source
-retry will retain bounded raw header diagnostics even if the observed machine
-or type differs from the expected firmware case. No actual ELF, ROM/image, or
-full native inventory was downloaded locally for this correction.
+The scope correction below validates the observed header before choosing ARM
+table parsing or an explicit known non-target exclusion. Raw header diagnostics
+remain available for any later rejected machine/type.
 
 The preceding run
 [48071507057](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48071507057)
@@ -294,6 +327,33 @@ sample count and full-evidence filename. These fields are also produced after
 an incomplete scan. The legacy `coverage.actualElfs` count refers only to ARM
 files that passed parsing/cross-checking; firmware exclusions remain separate.
 
+On a strict GNU import/export mismatch, `elfFailure.readelfComparison` now
+records both complete set-difference counts, row/unique-key counts, and up to
+four samples per side. Equality still uses the full exact name/version keys;
+diagnostic previews cannot make unequal names or versions pass. Samples retain
+128-byte name/version previews and full-value SHA-256/length/truncation markers,
+the binary symbol's index/binding/type/size/visibility/section/version metadata,
+and up to 512 bytes of the GNU row at that dynsym index or matching key. Rows
+not represented in the frozen inventory are reported as diagnostic context,
+including intentionally omitted weak undefined or hidden/internal definitions;
+they do not acquire an exception. The structured comparison is capped at
+24 KiB, and `<id>-readelf-comparison.json` at 64 KiB for bounded retrieval.
+Full rejected binary tables are saved only on the runner as
+`<id>-rejected-elf.json.gz`, with `readelfCrossCheckPassed=false` and
+`acceptedIntoArmInventory=false`. The full GNU output remains separate there.
+The original fatal message, rejected-file counts, and closed gates remain.
+
+The header/binary parser, reserved version-index handling, GLOBAL/WEAK provider
+and type/size obligations, and same-ABI candidate logic are unchanged. The
+shared `scripts/native-audit.mjs` core remains read-only with SHA-256
+`272b7b3499629d84038b00a4a260c47394a9346c78fbd1b5258ad67c8933c550`.
+Q0 (`vintf-q-platform-build.mjs`) imports this module's `parseElf` and
+`crossCheckReadelf`; the diagnostic-only source hash must be frozen and reviewed
+for that shared dependency. The successful cross-check return and exact
+name/version-set comparison remain the same. The regression's differing export
+rows are synthetic and do not claim to reproduce `libdoc_photo.so`'s unknown
+root cause.
+
 Local focused tests construct small real ARM ELF table layouts and check
 version-provider chains, malformed/truncated tables, reserved index 0/1
 classification against a base VERDEF index 1, VERNEED indices 10/11 on both
@@ -357,10 +417,24 @@ table parser body after the header gate and all definition/consumer/closure
 provider functions are byte-identical to the pre-correction source. The new
 fixtures cover machine 164, malformed ARM files under rfsa, class/endian/type/
 version/size errors, header/table truncation, failed-tree counts, bounded
-exclusion summaries and cross-ABI candidate rejection. Required GNU decoding
-and actual ROM/header observations still need the parent's hosted retry. The
-historical failed runs and all full-coverage/runtime/readiness gates remain
-unchanged by fixture success.
+exclusion summaries and cross-ABI candidate rejection. Actual GNU/ROM scope
+observations were later recorded by run `48087991382` above. The historical
+failed runs and all full-coverage/runtime/readiness gates remain unchanged by
+fixture success.
+
+Comparison-diagnostic validation on 2026-12-08: `node --check
+scripts/vintf-consumer-closure.mjs` passed. The focused file ran 35 tests:
+34 passed, one GNU test explicitly skipped locally, zero failed. The full
+shared-workspace suite ran 532 tests: 524 passed, eight skipped, zero failed,
+with the same `RELOCATED_NAMESPACE_AUDIT_INPUT` and `LIBLP_AUDIT_SOURCE_REPORTS`
+fixture paths recorded above. Independent drafts are included in that workspace
+result; it does not validate a selected publication snapshot or native build.
+New regressions cover two-sided export differences on both ARM ABIs, full-value
+comparison beyond preview limits, strong import and unsupported-row rejection,
+weak/type/size preservation, bounded comparison output, and retention of rejected
+binary tables without accepted-inventory entries. These are synthetic controls
+for the proven diagnostic gap. Actual GNU/ROM execution of this source remains
+pending, and the `libdoc_photo.so` root cause remains unproved.
 
 The sole parent publishes and dispatches after review. This correction changes
 only `scripts/vintf-consumer-closure.mjs`, its test file, and this document. The

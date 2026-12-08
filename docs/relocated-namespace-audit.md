@@ -24,7 +24,79 @@ accepts this character while retaining the relative-segment, traversal, symlink,
 ancestor and independent-file checks. Invalid path diagnostics now include a
 bounded escaped member. A regression exercises the same stock-control manifest
 validation used by production with HIDL names for both ABIs and unsafe/linked
-inputs. This correction still requires a hosted retry.
+inputs. The next hosted run passed this validation.
+
+Run [48088006545](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48088006545)
+at `2fad4a3b43574a4be7cefc444f327da595786fe2` reached the actual five-image
+projection, checked all 586 provider identities and all seven vendor overlays,
+then stopped both conditional branches at the ARM32 vendor closure. Each had
+one `root-not-reachable` for `libnetd_client.so` requested from executable
+`default`. Framework required-plus-netd closure had zero missing edges. Direct
+framework SP-HAL and VNDK checks each retained 258 unreachable roots out of 293.
+ARM64 analysis and every runtime probe were skipped by the old failure boundary.
+All twelve inputs remained identical, five read-only filesystem checks passed,
+and mount/temporary cleanup passed. The report SHA-256 is
+`844004f68dfa3842760055be3ae9a972faa2862abf296d12d522bba42ebbfaae`.
+That failed run remains failed; there is no relocated runtime result yet.
+
+## Reviewed startup model correction
+
+The netd miss is an incorrect caller context in the analyzer. In the reference
+Q source, libc's constructor calls `netdClientInit()`, which calls
+`dlopen("libnetd_client.so", RTLD_NOW)`. `libdl` forwards the caller's return
+address; the linker selects that library's primary namespace. The vendor probe
+model places donor libc in `system`, whose search paths include `/system/${LIB}`.
+`libnetd_client.so` is not exported to vendor `default` by the pinned config.
+Its absence there is a real restriction, but it does not describe libc's call.
+The libc code explicitly accepts a failed load and keeps its default dispatch
+functions; netd is not an unconditional `DT_NEEDED` root of this probe.
+
+These small reference files were reviewed at AOSP `android-10.0.0_r47`:
+
+| Source | SHA-256 | Relevant behavior |
+| --- | --- | --- |
+| [libc_init_dynamic.cpp](https://android.googlesource.com/platform/bionic/+/android-10.0.0_r47/libc/bionic/libc_init_dynamic.cpp) | `7f0e95500c26b471f812fd560cde64b0adb3aef8fc559fbcdbe99f51d5533447` | Constructor calls `netdClientInit`, lines 92–109. |
+| [NetdClient.cpp](https://android.googlesource.com/platform/bionic/+/android-10.0.0_r47/libc/bionic/NetdClient.cpp) | `f1bafb8473f44cec8110bbc6e7aa4f1309062faf00cf378e008195a2e3fd59f2` | `dlopen` and optional failure, lines 48–53. |
+| [libdl.cpp](https://android.googlesource.com/platform/bionic/+/android-10.0.0_r47/libdl/libdl.cpp) | `c62f34edef603429127e2f6408d23cfe3293172cc4ae573b4f582d425ace39c6` | Caller return address forwarding, lines 82–85. |
+| [linker.cpp](https://android.googlesource.com/platform/bionic/+/android-10.0.0_r47/linker/linker.cpp) | `d08cf923e13a0937d6218c1ba52287d9989df083401f9ba938ee87203d1fbcc5` | Caller primary namespace at 2118–2120 and `do_dlopen` at 2178–2185. |
+
+This reference revision is not established as the donor's build source. The
+pinned historical small report provides separate binary execution evidence:
+all four baseline role/ABI probes in its SKU-absent branch observed donor
+`/system/lib*/libnetd_client.so` loaded and donor APEX libc. The revised audit
+checks both actual libc and linker hashes against those historical identities
+before staging; the installed config hash remains
+`f9d691be00b3b949e608fdc989af16f603a6ffe383d5da819d2219ee6334dda2`.
+
+The correction keeps required probe roots separate from libc's optional startup
+request. It retains the executable-default netd lookup and its misses, computes
+netd's entire dependency closure from the unique modeled libc namespace, and
+stages those files from the authenticated image projection. A missing required
+edge, ambiguous libc caller or incomplete startup closure still blocks a
+representative fixture. Calling the startup load optional does not excuse any
+real `DT_NEEDED` edge. This is a model with a fresh caller namespace; arbitrary
+prior loaded state and relocation/symbol binding are not inferred from it.
+
+The unchanged C++ probe must now report the exact modeled donor libc and netd
+paths as well as its existing libc++/liblog, unwind, property/config and denial
+assertions. No extra `dlopen` is added to manufacture a netd observation. Failure
+handling now completes each role's analysis for both ABIs and attempts the roles
+whose closures are complete; one ABI's build or fixture error remains recorded
+while the next ABI proceeds. Actual property replay remains unknown.
+
+Direct framework SP-HAL/VNDK gaps remain separate blocked findings and appear in
+the summary even if the limited probes pass. The audit also reports when a
+direct name selects a donor substitute instead of the relocated provider.
+These per-root contracts do not identify actual HAL callers or prove which
+subset the framework needs. No provider pool is unioned, config/image is edited,
+or provider relocation proposed as part of this analyzer correction.
+
+The next hosted evidence needed is both-ABI static closure findings and the
+unaltered-linker fixture baselines/negative controls, including observed libc
+and netd paths, on the same pinned five-image inputs. ARM64 direct-routing counts
+for this layout are still unobserved. Any config/provider candidate needs a
+separate explicit image change and comparison. This worker did not dispatch,
+publish, download full inventories or run the linker on the phone.
 
 This workflow checks the linker subset around the provisional five-image
 layout. It uses the exact images from allocation run
@@ -105,11 +177,15 @@ when writing it succeeds.
 These local reporting tests use temporary text files and injected failures; they
 do not execute the ROM linker, inspect images or establish any native result.
 
-Local regression verification passed 27/27 relocated-audit tests with the actual
-pinned small-report fixture, including complete `validateSources()` execution.
-The full suite completed with 450 tests: 443 passed, seven skipped and zero
-failed. These results cover local script behavior; no new image or native audit
-was run.
+Local regressions exercise the production scenario function with temporary ROM
+path projections and synthetic ELF metadata. They reproduce the old netd root
+failure, preserve required netd edges, check startup transitive dependencies and
+caller ambiguity, retain direct routing failures and continue ARM64 after ARM32
+errors. The actual pinned small reports separately exercise `validateSources()`
+and verify historical startup observations. These checks execute no ROM linker
+and establish no new ELF, image or native result. Exact test counts and file
+hashes belong to the frozen worker handoff; a workspace suite does not validate
+the publisher's independently selected snapshot.
 
 This is bounded linker execution evidence. It does not establish complete ROM
 namespace compatibility, ART operation, VINTF, HAL or hardware behavior,

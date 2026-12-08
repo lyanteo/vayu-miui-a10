@@ -1,0 +1,136 @@
+name: Q0 unchanged Android Q full libvintf platform baseline
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: vintf-q-platform-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  baseline:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Enforce exact hosted repository and workspace before checkout or setup
+        id: environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          [[ "$GITHUB_REPOSITORY" == lyanteo/vayu-miui-a10 && "$GITHUB_REPOSITORY_ID" == 1486848241 ]]
+          [[ "$RUNNER_OS" == Linux && "$(uname -m)" == x86_64 ]]
+          [[ "$GITHUB_WORKSPACE" == /home/runner/work/vayu-miui-a10/vayu-miui-a10 ]]
+          [[ "$RUNNER_TEMP" == /home/runner/work/_temp ]]
+          [[ "$(pwd -P)" == "$GITHUB_WORKSPACE" && "$(realpath "$RUNNER_TEMP")" == "$RUNNER_TEMP" ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Enforce the diagnostic script's canonical workspace guard
+        id: guard
+        run: node scripts/vintf-q-platform-build.mjs --guard
+      - name: Verify report gates and script syntax
+        id: tests
+        run: |
+          node --check scripts/vintf-q-platform-build.mjs
+          node --test tests/*.test.mjs
+      - name: Ensure the established exact API29 NDK compiler
+        id: ndk
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk_revision='30.0.16248370'
+          sdk_root="${ANDROID_HOME-${ANDROID_SDK_ROOT-/usr/local/lib/android/sdk}}"
+          [[ "$sdk_root" == /* && -d "$sdk_root" ]]
+          ndk_dir="$sdk_root/ndk/$ndk_revision"
+          compiler="$ndk_dir/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++"
+          if [[ ! -f "$ndk_dir/source.properties" || ! -x "$compiler" ]]; then
+            sdk_manager=''
+            for candidate in "$sdk_root/cmdline-tools/latest/bin/sdkmanager" \
+              "$sdk_root"/cmdline-tools/*/bin/sdkmanager "$sdk_root/tools/bin/sdkmanager"; do
+              if [[ -x "$candidate" ]]; then
+                sdk_manager="$candidate"
+                break
+              fi
+            done
+            [[ -n "$sdk_manager" ]]
+            "$sdk_manager" "--sdk_root=$sdk_root" --install "ndk;$ndk_revision"
+          fi
+          [[ -f "$ndk_dir/source.properties" && -x "$compiler" ]]
+      - name: Install hosted userspace emulators and ELF inspection tools
+        id: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user binutils git
+      - name: Identify the fixed source cache keys
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - name: Restore original runtime inputs without a ROM or image fallback
+        id: runtime
+        uses: actions/cache/restore@v4
+        with:
+          path: .compat-input/
+          key: ${{ runner.os }}-miui-runtime-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-runtime-inputs.mjs') }}
+          fail-on-cache-miss: false
+      - name: Restore the original Q donor libvintf dependencies
+        id: vintf
+        uses: actions/cache/restore@v4
+        with:
+          path: .vintf-input/
+          key: ${{ runner.os }}-miui-vintf-v1-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-vintf-inputs.mjs') }}
+          fail-on-cache-miss: false
+      - name: Build both complete Q ABIs and record controls or prerequisite failures
+        if: always() && steps.guard.outcome == 'success'
+        env:
+          Q0_SETUP_OK: ${{ steps.tests.outcome == 'success' && steps.ndk.outcome == 'success' && steps.tools.outcome == 'success' && steps.keys.outcome == 'success' && steps.runtime.outcome == 'success' && steps.vintf.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          if [[ "$Q0_SETUP_OK" == true ]]; then
+            node scripts/vintf-q-platform-build.mjs
+          else
+            node scripts/vintf-q-platform-build.mjs --setup-failure
+          fi
+      - name: Publish bounded Q0 findings
+        if: always() && steps.guard.outcome == 'success'
+        run: |
+          if [[ -f vintf-q-platform-build-reports/summary.md ]]; then
+            cat vintf-q-platform-build-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Save small Q0 baseline reports
+        uses: actions/upload-artifact@v4
+        if: always() && steps.guard.outcome == 'success'
+        with:
+          name: vayu-a10-vintf-q-platform-build-reports
+          path: vintf-q-platform-build-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9
+      - name: Keep complete export records, layouts and logs on GitHub
+        uses: actions/upload-artifact@v4
+        if: always() && steps.guard.outcome == 'success'
+        with:
+          name: vayu-a10-vintf-q-platform-build-evidence
+          path: vintf-q-platform-build-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9
+      - name: Keep diagnostic native binaries separate on GitHub
+        uses: actions/upload-artifact@v4
+        if: always() && steps.guard.outcome == 'success'
+        with:
+          name: vayu-a10-vintf-q-platform-build-binaries
+          path: vintf-q-platform-build-binaries/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9

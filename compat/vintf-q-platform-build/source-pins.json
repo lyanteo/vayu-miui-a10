@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "semanticAdaptations": [],
+  "sources": [
+    {
+      "id": "vintf-q",
+      "repository": "platform/system/libvintf",
+      "tag": "android-10.0.0_r1",
+      "revision": "b97e5e203e886abdad78f6589943262a3a4aa94a",
+      "tree": "6fe4e505c9b03965593319125eba9c7d8ac9bb8b",
+      "files": {
+        "Android.bp": "947148e56bd7d0f654eab0084f934350184de6d045d2d5d5a09b6b7d25ffeefb",
+        "CompatibilityMatrix.cpp": "4508e6926f10118ceb4f979cda5fda270764f8c2d74b52971a7ad0a1318a941c",
+        "FileSystem.cpp": "09ba74885d20da6576f4b29ce676d0669482c103b803a45e5e7e86042c65c07b",
+        "HalInterface.cpp": "502fbd1d9c764008a6b1f9bf92bc30eb51c8eecbeba234e1ecfe1f1c1ad70f61",
+        "HalManifest.cpp": "10e63f4b263353fba69376a39f4fd637fc66ac2b7a90be947ad2fb7b24b4872e",
+        "KernelConfigParser.cpp": "6005389b3da982edd12c5703a89f5d563c94870a5ce8e033bf3a1549f268be44",
+        "KernelConfigTypedValue.cpp": "e28df84977e61d02cf7e881be70973ba09747e1d3fae59320771ca306c7d89d5",
+        "KernelInfo.cpp": "c9b86755190f2b0f4588800f7207e017c3967ea992e8dc251e4c0dc7bb9233bc",
+        "ManifestHal.cpp": "2d02a3aad12d84c6cb7190d73653cc24cf55b7442456578e5741d6a220e7dac8",
+        "ManifestInstance.cpp": "f46442ca471f3cf5b8c158ec523e7b78c2220873bb0add1e7fbf24f06cc9e618",
+        "MatrixHal.cpp": "e2f8f12b0666c83ca1f9a2c002ace0c8ac0c65094743bbfb2dc49f17c90441d2",
+        "MatrixInstance.cpp": "0ce46850e07d73596bdb3fa42ccec2e42c0ebbdb6428207d933b0982b2e9c09b",
+        "MatrixKernel.cpp": "ea76e69a08eaeacc21740f9e1a7cb2f14a022073b83caa63ae6ea914aeb39605",
+        "PropertyFetcher.cpp": "febf9faea580b85681386061bde1cdad8f7661edf190fd5d12c963e36c4d9234",
+        "Regex.cpp": "e4b33eae5834e3466727e0c92854acd8885a50fe7295e64647fa61a40060ce6e",
+        "RuntimeInfo-target.cpp": "ec48739aedcae379129c195aed0b1b0e168dd9d967fbaaa1f2ad736b8032bb2a",
+        "RuntimeInfo.cpp": "3f043337783c0980316bae94dca2e88922655dcccb6f51fc8225ebe1e00d0d74",
+        "SystemSdk.cpp": "f4e55d77480f2895e51d7e30f087c37d0af59dbdf5e6aea4b946396051cb8661",
+        "TransportArch.cpp": "380f73feeeb5bf56748ec38abe4c4950ef4374e2a95fcc760819ebcc4bab7851",
+        "VintfObject.cpp": "f2c75b2488f65596c5222683ef311bae9d532ef4529c84e6c9fc94ccaddcc229",
+        "VintfObjectAfterUpdate.h": "5603918627e690e06043d46f065c04c8ba0c99624a2d4b4a90bfdd56e2ff4e25",
+        "XmlFile.cpp": "8d8796dc0a720151433682cb562d0c39ce8020955ae22f6f3f6cbb9ca1aeec14",
+        "include/vintf/Arch.h": "0105d3b6c1b2d720e1b8cc97208e9f1266aa0764a66c4fcfc5ffac416e11e458",
+        "include/vintf/CheckFlags.h": "36b7f1f705c25cf6d58882627d6e29c6ba376c6d11ff1042ed27d4d760366bf9",
+        "include/vintf/CompatibilityMatrix.h": "b3bad5b32a27ad2f4d5c418c0e5a1db93e9c198298d4cb21e95b7d9dcf1afdde",
+        "include/vintf/FileSystem.h": "18740a3c4582dfbe5ef08c48a68cd835457c2680d242d1dabb2d524fad17b15c",
+        "include/vintf/HalFormat.h": "75716f5d93ebeb3f7233f286b3f2eaeda89d3acccb035879aaeb56db9088299e",
+        "include/vintf/HalGroup.h": "9f7647326fca5be3cf713b8a8a73343838760b0f3a7ab072ea78dcb5b132fec8",
+        "include/vintf/HalInterface.h": "de0c03fe9850b5b6eb103778aebcafc81c29b9bc8a19152610674065c895e0a8",
+        "include/vintf/HalManifest.h": "bb6f469b8017975ec8d9284aad4cbb6ed186f92ef34ac93f53ee90d813f46521",
+        "include/vintf/KernelConfigParser.h": "bc492067d3e2a8916e35784a33b4ef00d4b800205b332783de3e9d6cb41c739e",
+        "include/vintf/KernelConfigType.h": "7af501ca119a42f94ede77bd0a5c72fc057fd04ae0571c5e1354d963b9e0331d",
+        "include/vintf/KernelConfigTypedValue.h": "17e7971c0f85074a25d689a38f80dbfa88ee9710759094420a32bbdd6ee9246e",
+        "include/vintf/KernelInfo.h": "28049de42b4f14513434b8efddec4f8de524666e49bb0dfa535cdade30c33404",
+        "include/vintf/Level.h": "b9d914600eae26a0b8a8046b2ac79f541935463e4a5e7bee256eed92384d92b6",
+        "include/vintf/ManifestHal.h": "bf2d628250c224f0536b0da1e53fd22ba821b05209558c9fd9d56ecd52c54b8f",
+        "include/vintf/ManifestInstance.h": "5dfa9c8ad231d191365810a6ad63b4a3a545ad728f097c8de2cf4b2b2a6d0cec",
+        "include/vintf/MapValueIterator.h": "9aeab1428098ac5867bf7adf36b3356dc33349a5bc32e35d8d8de4f7a9dee0a2",
+        "include/vintf/MatrixHal.h": "04b35b0ea1230ac3b7ee9591f734d2adf2fc8bd41f91be1987fe2e77f7da158a",
+        "include/vintf/MatrixInstance.h": "0ba478cbff470d4eb8df2ff7d6f20cb931cc80b753a572b3ed2369ccf321033c",
+        "include/vintf/MatrixKernel.h": "249ad1301f25cdc1a0ab8ecc473d19b3d99237760b4019b794363740680ae32c",
+        "include/vintf/Named.h": "c92fbcab5b6d7ddf75baa446582f202ceccbb2dc898c1c06974029080ab6ce02",
+        "include/vintf/ObjectFactory.h": "391c1650179d9d16a552ac7342a15513321f1c4bbbd2dbceb53db136b6b3e8d8",
+        "include/vintf/PropertyFetcher.h": "ca04d1aeb3c3074df7d5615e1e56206b29ad98ce5b3504145e1e29e920e181d1",
+        "include/vintf/Regex.h": "826ec5736d04c8113340d0768167171ed47d260d473c1cee7fdd85695765df05",
+        "include/vintf/RuntimeInfo.h": "ba7d1b059cc76ac565f5d54f52ecaf0c25cfcbbc9c603192fcb0bf27d3e9d07a",
+        "include/vintf/SchemaType.h": "db342b447df03e9ebcf13289cc0e5477039aa9281506be36cb96604a09e7d743",
+        "include/vintf/Sepolicy.h": "72db7df1c7d96dd6d423ec73e933f25cbfcca35021ac80862feefd5f44ec1273",
+        "include/vintf/SerializeFlags.h": "812047161c26e507908b393be1a5d10b4989939a4fbc0cd73ab824d2089c5f4e",
+        "include/vintf/SystemSdk.h": "a066d43fffbc6fd5b12d2b6f9b92e3919fec91d97656f9e921a271ed8588ef91",
+        "include/vintf/Transport.h": "179c6c2d4f40f3bc9a11063ccd7ef90f45764054e67e58a26391ff4e21b01af8",
+        "include/vintf/TransportArch.h": "687bdd95d82bc0b10b5b6003e10de12f6ac1966e0897fe0bda60ceabafeca1d8",
+        "include/vintf/Tristate.h": "592a529b493a2d4d8d908e19edb2a52b6b052fc1167d6437ae51245598a3b460",
+        "include/vintf/VendorNdk.h": "ca6a668922acbddbc0adbf440cf013d22fa2ab81a40f746aeab5089b0d859550",
+        "include/vintf/Version.h": "d5056f399b62c58e2fc9475e574cdf6bdcb16828a8feeb7cac9fa729f182568a",
+        "include/vintf/VersionRange.h": "a8a001e8df53749a5883d88b4e141b562a21d042d2b92f8306f54f122cef19e3",
+        "include/vintf/VintfObject.h": "d5945f3bb8d1c46b54002fe9a153d051f796c83ea5ca8d925bf58470c27b472c",
+        "include/vintf/VintfObjectRecovery.h": "bdcaaf8996c3c6b5b915168c605c2eaed08ba1673bf840524ece3be1a40647ce",
+        "include/vintf/Vndk.h": "9315c5bcfe0eecc3afab1aea2a3e8503ddf66f488a4f51ffe84d6c6c649d2b92",
+        "include/vintf/XmlFile.h": "59ae2c14870bcd82d016f6e2898c8a4a3e740f86d6b19045e5de070ceb51701b",
+        "include/vintf/XmlFileGroup.h": "bd94ac484d27e6e1dd1c46782a6fdf371005d6c8cec3c308460a600e873ad90d",
+        "include/vintf/XmlSchemaFormat.h": "4e270bcccfd9f3288c12623bb7f7b8d6847ea4177abcef9803a7106ec9e8b8b9",
+        "include/vintf/constants.h": "ef206f7e8fdb53fb5987534bdbb3e5c01b1dd4f022d7ee43236847764bf01fba",
+        "include/vintf/parse_string.h": "855e8eeb2538a0c0bc4e8ee1f2ccabf388647f5c1c4cfd602c4518f97291dc0e",
+        "include/vintf/parse_xml.h": "13267967ae209457b75ac40fee0501f82c47b0fd14cd8a5f83e0088b85269cff",
+        "parse_string.cpp": "4eb4724b10abc79f9a4bb33c557028e44803f4fe23f8a6a1be782de9c7194d12",
+        "parse_xml.cpp": "cd08f89c01147df03811c171e1d1f205464cb884d0e04b13a646d06c8dc4463f",
+        "utils.h": "178d317215765a113f47c4ffa9c731e72f7563e2fa41a8bf0152268d653d444e"
+      }
+    },
+    {
+      "id": "core-q",
+      "repository": "platform/system/core",
+      "revision": "5aa0e4241029c80617a8e98b07f7f48ab6b3a3d7",
+      "tree": "4c771c3635f08242bc49ac2b1381ec85eb0806bf",
+      "files": {
+        "base/include/android-base/logging.h": "e336198277b5d1966b8ed93aa9ef43b820abb7415d3ffc2bd6db460d911de199",
+        "libutils/include/utils/Errors.h": "13f8a999d0838df8681813dee08b31f21178f453e397522e93289f47788e669b"
+      }
+    },
+    {
+      "id": "hidl-q",
+      "repository": "platform/system/tools/hidl",
+      "revision": "ddca27c5a2c9d82638f7b228af8cba126992712a",
+      "tree": "52cf8121a5f1ba7701f6bf7cbc827cdb8b51c5e7",
+      "files": {
+        "utils/include/hidl-util/FqInstance.h": "de3df57c08108844d51ec0ab9500267392223924d84e6818966385851458d276",
+        "utils/include/hidl-util/FQName.h": "b22f4299914d75939bab182dec58baed1281b8f1f47d297cb9fb2bbc9aa685e1"
+      }
+    },
+    {
+      "id": "tinyxml2-q",
+      "repository": "platform/external/tinyxml2",
+      "revision": "4eb67394a8dc6169d7af7546ce5880b80c544084",
+      "tree": "dca69ce04ab6e3aade602c286fbb2b360762daf2",
+      "files": { "tinyxml2.h": "cf02086e7036e26b42b4343f5fc3d7404685ca0a4b08f47f3b3ec2fdc075c2d1" }
+    },
+    {
+      "id": "selinux-q",
+      "repository": "platform/external/selinux",
+      "revision": "c4d3d93c335fbcd34b589b008ee27e5a2a590a43",
+      "tree": "2ecfaa19bf4dc146728098ded1660548910f9344",
+      "files": { "libselinux/include/selinux/selinux.h": "48f018f6aaca4ba8450d16f5614328bc841e1597a49ca9ec676bac99ffe51b07" }
+    },
+    {
+      "id": "libcxx-q",
+      "repository": "platform/external/libcxx",
+      "revision": "ac104f5121944a74aa012b04a3c3085e5ecc8bbf",
+      "tree": "58d881cb3fb230b155147b28c9bc5433ddea988d",
+      "files": {
+        "include/__config": "c018596a3ff290c79fd865a57d390c6712506bfab49cf7d21e2b3393d25d0699",
+        "include/support/android/locale_bionic.h": "cb911bbce0d3680fa32b73e9cb421aa31c7d0e9dc365735bb1010a0a668d5975",
+        "include/support/xlocale/__posix_l_fallback.h": "9467cf0a2605bcec2d0db50b0580821ff8f35346fb36c7ec9aed11524192f481"
+      }
+    }
+  ]
+}

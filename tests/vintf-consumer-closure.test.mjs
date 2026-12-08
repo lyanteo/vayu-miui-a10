@@ -355,6 +355,128 @@ test('extended symbol and version metadata stays separate from corrected symbolP
   assert.equal(item.imports.filter(item => item.binding === 'WEAK').length, 3);
 });
 
+test('synthetic export mismatch keeps strict rejection and records both exact set differences on both ARM ABIs', () => {
+  // Run 48087991382 recorded only the generic error, not its differing keys.
+  // This regression reproduces that proven diagnostic gap, not its unknown cause.
+  for (const wide of [false, true]) {
+    const item = parseElf(fixture(wide).bytes), originalText = readelfFixtureText(wide);
+    assert.equal(crossCheckReadelf(item, originalText), true);
+    const output = originalText.replace('converter@@VINTF_Q', 'readelf_only');
+    assert.throws(() => crossCheckReadelf(item, output), error => {
+      assert.equal(error.message, 'Binary ELF and corrected readelf exports differ');
+      const detail = error.readelfComparison;
+      assert.equal(detail.kind, 'exports'); assert.equal(detail.binaryRows, 2); assert.equal(detail.readelfRows, 2);
+      assert.equal(detail.binaryOnlyCount, 1); assert.equal(detail.readelfOnlyCount, 1);
+      const [binary] = detail.binaryOnlySamples, [gnu] = detail.readelfOnlySamples;
+      assert.equal(binary.name.text, 'converter'); assert.equal(binary.version.text, 'VINTF_Q');
+      assert.deepEqual(binary.binarySymbol, { index: 6, binding: 'GLOBAL', type: 'OBJECT', size: wide ? 8 : 4,
+        visibility: 'DEFAULT', sectionIndex: 7, undefined: false, versionIndex: 2, versionSource: 'verdef', versionHidden: false, default: true });
+      assert.match(binary.gnuRowAtBinaryIndex.text, /readelf_only/); assert.equal(binary.gnuRowWithKey, null);
+      assert.equal(gnu.name.text, 'readelf_only'); assert.equal(gnu.version, null);
+      assert.equal(gnu.gnuRowWithKey.index, 6); assert.match(gnu.gnuRowWithKey.line.text, /readelf_only/);
+      assert.equal(detail.fullReadelfSha256, createHash('sha256').update(output).digest('hex'));
+      assert.equal(detail.comparisonPassed, false); assert.equal(detail.actualMismatchCauseEstablished, false);
+      assert.ok(Buffer.byteLength(JSON.stringify(detail)) < detail.maxDiagnosticBytes);
+      return true;
+    });
+  }
+});
+
+test('mismatch previews cannot hide differing long names or versions or produce unbounded failure reports', () => {
+  for (const field of ['name', 'version']) {
+    const parsed = parseElf(fixture(true).bytes), prefix = '\\"'.repeat(2048);
+    const binaryValue = `${prefix}binary`, gnuValue = `${prefix}readelf`;
+    const item = { ...parsed, exports: parsed.exports.map(row => row.name === 'converter' ? { ...row, [field]: binaryValue } : row) };
+    const rawName = field === 'name' ? `${gnuValue}@@VINTF_Q` : `converter@@${gnuValue}`;
+    const output = readelfFixtureText(true).replace('converter@@VINTF_Q', rawName);
+    assert.throws(() => crossCheckReadelf(item, output), error => {
+      assert.match(error.message, /exports differ/);
+      const detail = error.readelfComparison, [binary] = detail.binaryOnlySamples, [gnu] = detail.readelfOnlySamples;
+      assert.equal(detail.binaryOnlyCount, 1); assert.equal(detail.readelfOnlyCount, 1);
+      assert.equal(binary[field].text, gnu[field].text); assert.notEqual(binary[field].sha256, gnu[field].sha256);
+      assert.notEqual(binary.keySha256, gnu.keySha256);
+      assert.equal(binary[field].truncated, true); assert.equal(gnu[field].truncated, true);
+      assert.ok(Buffer.byteLength(binary[field].text) <= 131); assert.ok(Buffer.byteLength(JSON.stringify(detail)) <= 24 * 1024);
+      return true;
+    });
+  }
+  const parsed = parseElf(fixture(true).bytes), item = { ...parsed, exports: Array.from({ length: 100 }, (_, index) =>
+    ({ ...parsed.exports[0], index, name: `binary_${index}` })) };
+  assert.throws(() => crossCheckReadelf(item, readelfFixtureText(true)), error => {
+    const detail = error.readelfComparison;
+    assert.equal(detail.binaryOnlyCount, 100); assert.equal(detail.readelfOnlyCount, 2);
+    assert.equal(detail.binaryOnlySamples.length, 4); assert.equal(detail.sampleLimit, 4);
+    assert.ok(Buffer.byteLength(JSON.stringify(detail)) <= 24 * 1024);
+    return true;
+  });
+});
+
+test('import mismatches and unsupported GNU row representations stay fatal; weak/type/size rows are retained', () => {
+  const parsed = parseElf(fixture(false).bytes), original = readelfFixtureText(false);
+  assert.throws(() => crossCheckReadelf(parsed, original.replace('dl_api@LIBC', 'dl_api@WRONG')), error => {
+    assert.equal(error.message, 'Binary ELF and corrected readelf imports differ');
+    assert.equal(error.readelfComparison.kind, 'imports');
+    assert.equal(error.readelfComparison.binaryOnlySamples[0].version.text, 'LIBC');
+    assert.equal(error.readelfComparison.readelfOnlySamples[0].version.text, 'WRONG');
+    return true;
+  });
+  const output = original.replace('OBJECT GLOBAL DEFAULT 7 converter', 'OBJECT UNKNOWN_BINDING DEFAULT 7 converter');
+  assert.throws(() => crossCheckReadelf(parsed, output), error => {
+    assert.match(error.message, /exports differ/);
+    assert.equal(error.readelfComparison.binaryOnlyCount, 1); assert.equal(error.readelfComparison.readelfOnlyCount, 0);
+    assert.match(error.readelfComparison.binaryOnlySamples[0].gnuRowAtBinaryIndex.text, /UNKNOWN_BINDING/);
+    return true;
+  });
+  // An intentionally omitted WEAK undefined row is described accurately in a
+  // diagnostic and does not acquire a GLOBAL obligation or an exemption.
+  const weakText = `${original} 2: 00000000 0 NOTYPE WEAK DEFAULT UND optional\n`;
+  assert.equal(crossCheckReadelf(parsed, weakText), true);
+  assert.throws(() => crossCheckReadelf(parsed, weakText.replace('converter@@VINTF_Q', 'other')), error => {
+    assert.equal(error.readelfComparison.rowsWithoutFrozenInventoryEntryCount, 1);
+    assert.match(error.readelfComparison.omittedRowMeaning, /intentionally omitted weak undefined/);
+    return true;
+  });
+  assert.equal(parsed.imports.find(item => item.name === 'optional').binding, 'WEAK');
+  assert.equal(parsed.exports.find(item => item.name === 'converter').type, 'OBJECT');
+  assert.equal(parsed.exports.find(item => item.name === 'converter').size, 4);
+});
+
+test('GNU rejection saves bounded comparison and rejected binary tables without entering accepted ARM inventory', () => {
+  for (const wide of [false, true]) {
+    const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-gnu-mismatch-'));
+    try {
+      const output = readelfFixtureText(wide).replace('converter@@VINTF_Q', 'readelf_only');
+      const state = scanState(root, () => output); fs.mkdirSync(path.join(root, 'lib'));
+      fs.writeFileSync(path.join(root, 'lib/synthetic.so'), fixture(wide).bytes);
+      assert.throws(() => scanElfTree(root, 'lib', '/system', 'donorSystem', state), error => {
+        const diagnostic = error.elfDiagnostic;
+        assert.equal(diagnostic.phase, 'gnu-cross-check'); assert.equal(diagnostic.header.machine, wide ? 183 : 40);
+        assert.equal(diagnostic.readelfComparison.binaryOnlyCount, 1);
+        const comparisonBytes = fs.readFileSync(path.join(state.evidence, diagnostic.comparisonEvidence));
+        assert.ok(comparisonBytes.length <= 64 * 1024);
+        const comparison = JSON.parse(comparisonBytes);
+        assert.equal(comparison.path, '/system/lib/synthetic.so');
+        assert.equal(comparison.sha256, diagnostic.sha256);
+        assert.deepEqual(comparison.comparison, diagnostic.readelfComparison);
+        assert.equal(comparison.rejectedParsedEvidence, diagnostic.rejectedParsedEvidence);
+        const rejected = JSON.parse(gunzipSync(fs.readFileSync(path.join(state.evidence, diagnostic.rejectedParsedEvidence))));
+        assert.equal(rejected.readelfCrossCheckPassed, false); assert.equal(rejected.acceptedIntoArmInventory, false);
+        assert.equal(rejected.abi, wide ? arm64 : arm32); assert.equal(rejected.exports.length, 2);
+        assert.equal(rejected.imports.length, 5); assert.equal(rejected.versionNeeds[0].provider, 'libdl.so');
+        assert.equal(rejected.imports.filter(row => row.binding === 'WEAK').length, 3);
+        const savedFailure = JSON.parse(fs.readFileSync(path.join(state.evidence, diagnostic.failureEvidence)));
+        assert.deepEqual(savedFailure, diagnostic);
+        return true;
+      });
+      assert.deepEqual(state.index, []); assert.deepEqual(state.exclusions, []); assert.deepEqual(state.relevant, []);
+      const [tree] = state.trees;
+      assert.deepEqual([tree.status, tree.observedElfFiles, tree.elfFiles, tree.excludedElfFiles, tree.rejectedElfFiles], ['failed', 1, 0, 0, 1]);
+      assert.equal(summarizeElfScope(state.index, state.exclusions).parsedArmElfFiles, 0);
+      for (const value of Object.values(GATES)) assert.equal(value, false);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  }
+});
+
 test('real GNU readelf agrees with ARM table fixtures and the excluded Hexagon machine/type header', t => {
   const reader = ['/usr/bin/readelf', '/system/bin/readelf'].find(filename => {
     try { fs.accessSync(filename, fs.constants.X_OK); return /GNU readelf/.test(spawnSync(filename, ['--version'], { encoding: 'utf8' }).stdout ?? ''); }

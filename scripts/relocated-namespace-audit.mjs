@@ -52,6 +52,14 @@ export const CLOSED_GATES = Object.freeze({ optionSelected: false, namespaceVali
   hardwareValidated: false, binderDriverIpcTested: false, vintfValidated: false, avbReady: false,
   readyToPackage: false, readyToFlash: false, deviceBootTested: false, phonePartitionsWritten: false,
   currentPhoneSelinuxChanged: false });
+export const NETD_STARTUP_REFERENCE = Object.freeze({ revision: 'android-10.0.0_r47', matchesDonorBuildProvenance: false,
+  files: Object.freeze({
+    'libc/bionic/libc_init_dynamic.cpp': '7f0e95500c26b471f812fd560cde64b0adb3aef8fc559fbcdbe99f51d5533447',
+    'libc/bionic/NetdClient.cpp': 'f1bafb8473f44cec8110bbc6e7aa4f1309062faf00cf378e008195a2e3fd59f2',
+    'libdl/libdl.cpp': 'c62f34edef603429127e2f6408d23cfe3293172cc4ae573b4f582d425ace39c6',
+    'linker/linker.cpp': 'd08cf923e13a0937d6218c1ba52287d9989df083401f9ba938ee87203d1fbcc5',
+  }), caller: 'libc.so primary namespace; not the executable default namespace',
+  requiredByLibc: false, requiredForRepresentativeFixture: true });
 export const OVERLAY_HASHES = Object.freeze({
   '/vendor/lib/libalRnBRT_GL_GBWRAPPER.so': 'e831be79a9cf59cd84d533de1a5f23fc1471326e72a8e5b95fcba6b1a3946a8e',
   '/vendor/lib/libvayu_graphicbuffer_compat.so': '91b7c019bd8aaa15a7ab9fa5853525b5701851a50f09bb67c11aa5aedc6d7645',
@@ -72,10 +80,14 @@ export function finalizeRelocatedReport(report, failure) {
 }
 
 function relocatedSummary(report, failure, hostPrerequisitesOnly) {
+  const routing = (report.scenarios ?? []).flatMap(scenario => (scenario.findings ?? [])
+    .filter(item => item.kind === 'framework-direct-routing-gaps')
+    .map(item => `${scenario.id}/${item.abi}/${item.namespace}: ${item.rootsWithGaps}/${item.roots} roots with closure gaps, ${item.providerSelectionMismatches ?? 'unmeasured'} relocated-provider selection mismatches (${item.status ?? 'unresolved'})`));
   return hostPrerequisitesOnly
     ? `# Relocated namespace host prerequisites\n\nHost tools verified=${report.hostPrerequisites?.ready === true}. ${failure ? `Blocked: ${failure.message}. ` : ''}No audit inputs, images, mounts or probes were opened. All ROM gates remain false.\n`
     : '# Conditional relocated namespace subsets\n\n'
       + `Allocation run ${RELOCATED_PINS.allocationRun}; limited relocated subsets completed=${report.limitedRelocatedSubsetDiagnosticsCompleted}. ${failure ? `Blocked: ${failure.message}.` : ''}\n\n`
+      + (routing.length ? `Direct framework routing remains a separate result: ${routing.join('; ')}.\n\n` : 'Direct framework routing coverage is incomplete.\n\n')
       + 'Actual candidate SKU remains unknown. The absent branch and optional vayu value branch are hypothetical fixtures; current Android 16 phone observation cannot establish candidate Q init translation or selection. Historical run 48046733908 remains a failed actual replay with successful original-system hypothetical fixtures; that audit was not repeated.\n\n'
       + 'Five-image read-only source hashes, relocated aliases, direct SP-HAL/VNDK gaps and canonical/search/permitted path differences are separate evidence. No image was patched. ART, HAL, SELinux, first-stage, geometry, AVB trust, hardware and boot remain unvalidated. The relocation option stays unselected; all ROM/package/flash/device gates remain false. Full inventories and traces are in the separate GitHub evidence artifact.\n';
 }
@@ -405,15 +417,122 @@ function closureSummary(closure) {
     missingExamples: closure.missing.slice(0, 12), relocationValidated: false };
 }
 
+// NetdClient.cpp calls dlopen from libc's constructor. Q do_dlopen uses the
+// caller library's primary namespace. Keep this optional startup request and
+// its full dependency closure separate from the probe's required roots. Never
+// pool their providers or reinterpret a missing DT_NEEDED edge as optional.
+export function probeNamespaceClosures({ section, abi, inspect, resolveFile }) {
+  const required = namespaceClosure({ section, abi,
+    roots: ['libc++.so', 'liblog.so', 'libc.so', 'libdl.so', 'libm.so'].map(name => ({ name })), inspect, resolveFile });
+  const callers = required.nodes.filter(item => item.soname === 'libc.so');
+  const executableRequest = namespaceClosure({ section, abi, roots: [{ name: 'libnetd_client.so' }], inspect, resolveFile });
+  const caller = callers.length === 1 ? { path: callers[0].path, namespace: callers[0].namespace } : null;
+  const closure = caller ? namespaceClosure({ section, abi, initialNamespace: caller.namespace,
+    roots: [{ name: 'libnetd_client.so' }], inspect, resolveFile }) : null;
+  return { required, startup: { caller, closure, executableRequest, requiredByLibc: false,
+    requiredForRepresentativeFixture: true, modeledWithFreshCallerNamespace: true,
+    arbitraryLoadedStateModeled: false, callerResolutionBlocker: caller ? null : 'Unique required libc caller not established' } };
+}
+
+// Each ABI and role keeps its own failure boundary. A missing required edge in
+// one role must not hide the other role's or ABI's static and safe probe evidence.
+export async function diagnoseConditionalScenario({ tree, inspect, stagePaths, parsed, scenario, providers,
+  baseline, fullClosures, prepareAndRun }) {
+  scenario.runtimeBlockers = [];
+  scenario.abiDiagnostics = [];
+  const blocked = (abi, role, phase, error) => scenario.runtimeBlockers.push({ abi: abi.abi, role, phase,
+    message: String(error?.message ?? error).slice(0, 300) });
+  for (const abi of abis) {
+    const expectations = {}, coverage = { abi: abi.abi, rolesAnalyzed: [], probeRoles: [], runtimeAttempted: false };
+    scenario.abiDiagnostics.push(coverage);
+    for (const role of ['framework', 'vendor']) {
+      try {
+        const binary = `/${role === 'framework' ? 'system' : 'vendor'}/bin/vayu-rom-namespace-probe`;
+        const selection = selectLdConfig({ binary, arch: abi.arch, vndkVersion: scenario.properties['ro.vndk.version'],
+          vndkLite: ['1', 'true', 'y', 'yes', 'on'].includes(scenario.properties['ro.vndk.lite']) }, name => Boolean(tree.file(name)));
+        const config = parsed.get(selection.path), section = config && selectLdSection(config, binary, name => tree.directory(name));
+        if (!section) throw new Error('No actual config section for diagnostic binary');
+        scenario.selections.push({ abi: abi.abi, role, ...selection, section });
+        const model = canonicalModel(config, section, abi.directory, scenario.properties['ro.vndk.version'], tree);
+        scenario.models.push({ abi: abi.abi, role, model });
+        const resolveFile = name => { const file = tree.file(name); if (file) stagePaths.add(name); return file?.logical ?? null; };
+        const { required: closure, startup } = probeNamespaceClosures({ section: model, abi: abi.abi, inspect, resolveFile });
+        fullClosures.push({ scenario: scenario.id, abi: abi.abi, role, scope: 'required-probe-roots', closure },
+          { scenario: scenario.id, abi: abi.abi, role, scope: 'libc-optional-startup', ...startup });
+        scenario.closures.push({ abi: abi.abi, role, scope: 'required-probe-roots', ...closureSummary(closure) });
+        scenario.findings.push({ kind: 'libc-optional-startup', abi: abi.abi, role, caller: startup.caller,
+          sourceReference: NETD_STARTUP_REFERENCE.revision, requiredByLibc: false, requiredForRepresentativeFixture: true,
+          callerResolutionBlocker: startup.callerResolutionBlocker,
+          callerClosure: startup.closure ? closureSummary(startup.closure) : null,
+          executableDefaultRequest: closureSummary(startup.executableRequest),
+          executableDefaultRequestIsStartupContext: startup.caller?.namespace === 'default',
+          modeledWithFreshCallerNamespace: true, arbitraryLoadedStateModeled: false });
+        // Each direct root gets a fresh closure. A reachable donor substitute is
+        // also reported separately from the relocated provider's identity.
+        if (role === 'framework') for (const name of ['sphal', 'vndk']) {
+          if (!model.namespaces[name]) throw new Error(`Framework namespace missing: ${name}`);
+          let gaps = 0, misses = 0, selected = 0; const examples = [], selectionExamples = [];
+          const roots = providers.filter(item => item.abi === abi.abi);
+          for (const item of roots) {
+            const c = namespaceClosure({ section: model, abi: abi.abi, roots: [{ name: item.soname }], initialNamespace: name, inspect, resolveFile });
+            gaps += c.missing.length; if (c.missing.length) misses++;
+            const actual = c.nodes.find(node => node.soname === item.soname)?.path ?? null;
+            if (actual === relocatedPath(item.path)) selected++;
+            else if (selectionExamples.length < 8) selectionExamples.push({ root: item.path, expected: relocatedPath(item.path), selected: actual });
+            if (c.missing.length && examples.length < 8) examples.push({ root: item.path, missing: c.missing.slice(0, 2) });
+            fullClosures.push({ scenario: scenario.id, abi: abi.abi, role, namespace: name, root: item.path, closure: c });
+          }
+          scenario.findings.push({ kind: 'framework-direct-routing-gaps', abi: abi.abi, namespace: name, roots: roots.length,
+            rootsWithGaps: misses, missingEdges: gaps, examples, rootsSelectingRelocatedProvider: selected,
+            providerSelectionMismatches: roots.length - selected, selectionExamples,
+            status: gaps ? 'blocked-direct-root-closure' : 'direct-root-closure-complete-identity-separate', relocatedPrivateProvidersNotUnioned: true });
+        }
+        scenario.findings.push({ kind: 'canonical-search-vs-literal-permitted', abi: abi.abi, role,
+          namespaces: Object.values(model.namespaces).map(ns => ({ name: ns.name, isolated: ns.isolated, declaredSearch: ns.declaredSearch,
+            canonicalSearch: ns.search, literalPermitted: ns.permitted,
+            legacyCxxAccessible: namespaceAccessible(ns, `/system/${abi.directory}/${privateName}/libc++.so`),
+            canonicalCxxAccessible: namespaceAccessible(ns, `/system_ext/${abi.directory}/${privateName}/libc++.so`) })), artOrHardwareValidated: false });
+        coverage.rolesAnalyzed.push(role);
+        if (closure.missing.length) throw new Error(`Probe transitive closure gaps: ${scenario.id}/${abi.abi}/${role}`);
+        if (!startup.closure || startup.closure.missing.length) throw new Error(`Optional libc startup fixture incomplete: ${scenario.id}/${abi.abi}/${role}`);
+        const provider = name => closure.nodes.find(item => item.soname === name)?.path;
+        const historical = historicalExpectation(baseline, abi.abi, role);
+        expectations[role] = { config: selection.path, cxx: provider('libc++.so'), log: provider('liblog.so'),
+          bridge: provider('libc++.so')?.startsWith('/system_ext/') === true, bionic: startup.caller.path,
+          netd: startup.closure.nodes.find(item => item.soname === 'libnetd_client.so')?.path };
+        if (!expectations[role].netd) throw new Error('Modeled startup provider identity missing');
+        scenario.findings.push({ kind: 'historical-vs-relocated-expectation', abi: abi.abi, role, historical: historical.before,
+          expectedCanonicalFromHistorical: historical.after, actualModeled: expectations[role], sameAfterCanonicalChange:
+            expectations[role].cxx === historical.after.cxx && expectations[role].log === historical.after.log });
+        coverage.probeRoles.push(role);
+      } catch (error) { delete expectations[role]; blocked(abi, role, 'analysis', error); }
+    }
+    if (!coverage.probeRoles.length) continue;
+    try {
+      coverage.runtimeAttempted = true;
+      await prepareAndRun(abi, expectations);
+    } catch (error) { blocked(abi, null, 'fixture', error); }
+  }
+  if (scenario.runtimeBlockers.length) scenario.runtimeBlocker = scenario.runtimeBlockers.map(item => `${item.abi}/${item.role ?? 'fixture'}: ${item.message}`).join('; ');
+  const baselineResults = scenario.runtimeResults.filter(item => item.mode === 'baseline');
+  const controls = scenario.runtimeResults.filter(item => item.mode !== 'baseline');
+  const expectedControls = scenario.selections.filter(item => item.role === 'vendor').reduce((n, item) => n + (item.path === '/system/etc/ld.config.30.txt' ? 5 : 1), 0);
+  scenario.fixtureDiagnosticsPassed = !scenario.runtimeBlockers.length && baselineResults.length === 4 && baselineResults.every(item => item.passed)
+    && controls.length === expectedControls && controls.every(item => item.passed);
+}
+
 export function fixturePassed(run, scenario, expectation, role) {
   const evidence = executionEvidence(run.stdout ?? '', run.stderr ?? '', { properties: run.properties ?? scenario.properties,
     expectedConfig: expectation.config, bootAssumption: scenario.bootAssumption });
   const output = run.stdout ?? '';
   const providerPathsObserved = ['cxx', 'log'].every(label => output.includes(`ROM_NAMESPACE_PROVIDER ${label} ${expectation[label]}\n`));
   const bridgeObserved = !expectation.bridge || output.includes('ROM_NAMESPACE_TRANSITIVE unwind-bridge-already-loaded\n');
-  return { ...evidence, providerPathsObserved, bridgeObserved, passed: run.status === 0 && !run.error && !run.signal && evidence.propertyObserved
+  const donorBionicObserved = Boolean(expectation.bionic) && output.includes(`ROM_NAMESPACE_PROVIDER shared-bionic ${expectation.bionic}\n`);
+  const startupAutoLoadObserved = Boolean(expectation.netd) && output.includes(`ROM_NAMESPACE_LOADED ${expectation.netd}\n`);
+  return { ...evidence, providerPathsObserved, bridgeObserved, donorBionicObserved, startupAutoLoadObserved,
+    passed: run.status === 0 && !run.error && !run.signal && evidence.propertyObserved
     && evidence.selectedConfigRead && evidence.bootFixtureAssertionPassed && !evidence.fallbackWarning
-    && evidence.providerAssertionsPassed && evidence.namespaceDenialObserved && providerPathsObserved && bridgeObserved
+    && evidence.providerAssertionsPassed && evidence.namespaceDenialObserved && providerPathsObserved && bridgeObserved && donorBionicObserved && startupAutoLoadObserved
     && (role !== 'framework' || (run.stdout ?? '').includes('ROM_NAMESPACE_DENIAL private-cxx namespace-accessibility\n')) };
 }
 
@@ -481,10 +600,10 @@ async function stageAndRun({ tree, inspect, stagePaths, configurations, scenario
   const privateCxx = mutationPath(root, `/system_ext/${abi.directory}/${privateName}/libc++.so`);
   const setProperties = properties => { fs.writeFileSync(props, propertyArea(fixtureProperties({ ...scenario, properties }))); fs.chmodSync(props, 0o444); };
   setProperties(scenario.properties);
-  const baseline = ['framework', 'vendor'].map(role => executeFixture(root, abi, role, 'baseline', scenario, expectations[role], host));
+  const baseline = ['framework', 'vendor'].filter(role => expectations[role]).map(role => executeFixture(root, abi, role, 'baseline', scenario, expectations[role], host));
   scenario.runtimeResults.push(...baseline);
   const bytes = fs.readFileSync(config);
-  if (expectations.vendor.config === '/system/etc/ld.config.30.txt' && expectations.vendor.bridge) {
+  if (expectations.vendor?.config === '/system/etc/ld.config.30.txt' && expectations.vendor.bridge) {
     const patched = fs.readFileSync(privateCxx);
     const control = (mode, mutate, restore, properties = scenario.properties) => {
       let result;
@@ -507,7 +626,7 @@ async function stageAndRun({ tree, inspect, stagePaths, configurations, scenario
     if (await fileHash(stockPath) !== stock.sha256) throw new Error('Stock C++ control changed');
     control('stock-cxx', () => fs.copyFileSync(stockPath, privateCxx), () => fs.writeFileSync(privateCxx, patched));
     if (sha(fs.readFileSync(privateCxx)) !== sha(patched)) throw new Error('Private C++ mutation not restored');
-  } else if (expectations.vendor.config !== '/system/etc/ld.config.30.txt') {
+  } else if (expectations.vendor && expectations.vendor.config !== '/system/etc/ld.config.30.txt') {
     let result;
     try { fs.writeFileSync(config, bytes.toString().replaceAll(privateName, 'vayu-unused-runtime')); result = executeFixture(root, abi, 'vendor', 'unused-config30-canary', scenario, expectations.vendor, host); }
     finally { fs.writeFileSync(config, bytes); }
@@ -525,7 +644,7 @@ async function stageAndRun({ tree, inspect, stagePaths, configurations, scenario
 
 export function initialRelocatedReport(env) {
   return { schema: 1, run: env.GITHUB_RUN_ID, commit: env.GITHUB_SHA, ...CLOSED_GATES,
-    pins: RELOCATED_PINS, status: 'started', scenarios: [], limitedRelocatedSubsetDiagnosticsCompleted: false,
+    pins: RELOCATED_PINS, netdStartupReference: NETD_STARTUP_REFERENCE, status: 'started', scenarios: [], limitedRelocatedSubsetDiagnosticsCompleted: false,
     sourceWorkflowProvenance: { allocation: { run: RELOCATED_PINS.allocationRun, commit: RELOCATED_PINS.allocationCommit, conclusion: 'success' },
       relocation: { run: ALLOCATION_PINS.relocation.run, commit: RELOCATED_PINS.relocationCommit, conclusion: 'success' },
       system: { run: '48008314146', commit: RELOCATED_PINS.systemCommit, conclusion: 'success' },
@@ -627,64 +746,24 @@ async function main() {
     const fullClosures = [], builds = new Map();
     for (const scenario of report.scenarios) {
       if (!scenario.diagnosticEligible) { scenario.runtimeBlocker = 'Conditional replay incomplete; no guessed SKU file or provider fallback'; continue; }
-      try {
-        for (const abi of abis) {
-          const expectations = {};
-          for (const role of ['framework', 'vendor']) {
-            const binary = `/${role === 'framework' ? 'system' : 'vendor'}/bin/vayu-rom-namespace-probe`;
-            const selection = selectLdConfig({ binary, arch: abi.arch, vndkVersion: scenario.properties['ro.vndk.version'], vndkLite: ['1', 'true', 'y', 'yes', 'on'].includes(scenario.properties['ro.vndk.lite']) }, name => Boolean(tree.file(name)));
-            const config = parsed.get(selection.path), section = config && selectLdSection(config, binary, name => tree.directory(name));
-            if (!section) throw new Error('No actual config section for diagnostic binary');
-            scenario.selections.push({ abi: abi.abi, role, ...selection, section });
-            const model = canonicalModel(config, section, abi.directory, scenario.properties['ro.vndk.version'], tree);
-            scenario.models.push({ abi: abi.abi, role, model });
-            const resolveFile = name => { const file = tree.file(name); if (file) stagePaths.add(name); return file?.logical ?? null; };
-            const closure = namespaceClosure({ section: model, abi: abi.abi,
-              roots: ['libc++.so', 'liblog.so', 'libc.so', 'libdl.so', 'libm.so', 'libnetd_client.so'].map(name => ({ name })), inspect, resolveFile });
-            fullClosures.push({ scenario: scenario.id, abi: abi.abi, role, closure });
-            scenario.closures.push({ abi: abi.abi, role, ...closureSummary(closure) });
-            if (closure.missing.length) throw new Error(`Probe transitive closure gaps: ${scenario.id}/${abi.abi}/${role}`);
-            const provider = name => closure.nodes.find(item => item.soname === name)?.path;
-            const historical = historicalExpectation(sources.baseline, abi.abi, role);
-            expectations[role] = { config: selection.path, cxx: provider('libc++.so'), log: provider('liblog.so'), bridge: provider('libc++.so')?.startsWith('/system_ext/') === true };
-            scenario.findings.push({ kind: 'historical-vs-relocated-expectation', abi: abi.abi, role, historical: historical.before,
-              expectedCanonicalFromHistorical: historical.after, actualModeled: expectations[role], sameAfterCanonicalChange:
-                expectations[role].cxx === historical.after.cxx && expectations[role].log === historical.after.log });
-            // Keep direct framework SP-HAL/VNDK misses visible. Each root gets a
-            // fresh closure; no union of accessible providers is ever accepted.
-            if (role === 'framework') for (const name of ['sphal', 'vndk']) {
-              if (!model.namespaces[name]) throw new Error(`Framework namespace missing: ${name}`);
-              let gaps = 0, misses = 0; const examples = [];
-              for (const item of providers.filter(item => item.abi === abi.abi)) {
-                const c = namespaceClosure({ section: model, abi: abi.abi, roots: [{ name: item.soname }], initialNamespace: name, inspect, resolveFile });
-                gaps += c.missing.length; if (c.missing.length) misses++;
-                if (c.missing.length && examples.length < 8) examples.push({ root: item.path, missing: c.missing.slice(0, 2) });
-                fullClosures.push({ scenario: scenario.id, abi: abi.abi, role, namespace: name, root: item.path, closure: c });
-              }
-              scenario.findings.push({ kind: 'framework-direct-routing-gaps', abi: abi.abi, namespace: name, roots: 293, rootsWithGaps: misses, missingEdges: gaps, examples, relocatedPrivateProvidersNotUnioned: true });
-            }
-            scenario.findings.push({ kind: 'canonical-search-vs-literal-permitted', abi: abi.abi, role,
-              namespaces: Object.values(model.namespaces).map(ns => ({ name: ns.name, isolated: ns.isolated, declaredSearch: ns.declaredSearch, canonicalSearch: ns.search, literalPermitted: ns.permitted,
-                legacyCxxAccessible: namespaceAccessible(ns, `/system/${abi.directory}/${privateName}/libc++.so`),
-                canonicalCxxAccessible: namespaceAccessible(ns, `/system_ext/${abi.directory}/${privateName}/libc++.so`) })), artOrHardwareValidated: false });
-          }
+      await diagnoseConditionalScenario({ tree, inspect, stagePaths, parsed, scenario, providers, baseline: sources.baseline,
+        fullClosures, prepareAndRun: async (abi, expectations) => {
           // bionic can load libnetd_client at startup without a DT_NEEDED edge.
           for (const name of ['libc.so', 'libdl.so', 'libm.so', 'libnetd_client.so']) {
             const filename = `/system/${abi.directory}/${name}`;
             if (!tree.file(filename)) throw new Error(`Actual donor startup input missing: ${filename}`);
             stagePaths.add(filename);
           }
-          const linkerFile = tree.file(`/system/bin/${abi.linker}`);
-          const prior = sources.baseline.donorRuntimeIdentities.find(item => item.requested === `/system/bin/${abi.linker}`);
-          if (!prior || await fileHash(linkerFile.physical) !== prior.sha256) throw new Error('Real donor linker differs from the pinned successful baseline');
+          for (const filename of [`/system/bin/${abi.linker}`, `/system/${abi.directory}/libc.so`]) {
+            const file = tree.file(filename), prior = sources.baseline.donorRuntimeIdentities.find(item => item.requested === filename);
+            if (!file || !prior || await fileHash(file.physical) !== prior.sha256) throw new Error(`Real donor startup identity differs from the pinned successful baseline: ${filename}`);
+            report.donorRuntimeIdentities ??= [];
+            report.donorRuntimeIdentities.push({ scenario: scenario.id, abi: abi.abi, requested: filename, canonical: file.logical,
+              sha256: prior.sha256, matchesPinnedBaseline: true });
+          }
           const build = builds.get(abi.abi) ?? compileProbe(work, abi, host); builds.set(abi.abi, build);
           await stageAndRun({ tree, inspect, stagePaths, configurations, scenario, abi, host, runtime, work, build, expectations });
-        }
-      } catch (error) { scenario.runtimeBlocker = error.message; }
-      const baseline = scenario.runtimeResults.filter(item => item.mode === 'baseline'), controls = scenario.runtimeResults.filter(item => item.mode !== 'baseline');
-      const expectedControls = scenario.selections.filter(item => item.role === 'vendor').reduce((n, item) => n + (item.path === '/system/etc/ld.config.30.txt' ? 5 : 1), 0);
-      scenario.fixtureDiagnosticsPassed = !scenario.runtimeBlocker && baseline.length === 4 && baseline.every(item => item.passed)
-        && controls.length === expectedControls && controls.every(item => item.passed);
+        } });
       save();
     }
     report.closureEvidence = saveEvidence('bounded-scope-full-closures.json', fullClosures);

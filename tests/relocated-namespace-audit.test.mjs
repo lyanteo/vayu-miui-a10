@@ -5,9 +5,10 @@ import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { ALLOCATION_PINS } from '../scripts/logical-avb-allocation.mjs';
-import { parseLdConfig, namespaceAccessible, RomTree } from '../scripts/rom-namespace-audit.mjs';
+import { parseLdConfig, namespaceAccessible, namespaceClosure, RomTree } from '../scripts/rom-namespace-audit.mjs';
 import { CLOSED_GATES, OVERLAY_HASHES, RELOCATED_PINS, canonicalModel, compareProvider, conditionalScenarios,
-  confinedInput, decodeSourceReports, finalizeRelocatedReport, fixturePassed, historicalExpectation, initialRelocatedReport, inputSpecs, mutationPath,
+  confinedInput, decodeSourceReports, diagnoseConditionalScenario, finalizeRelocatedReport, fixturePassed, historicalExpectation, initialRelocatedReport, inputSpecs, mutationPath,
+  probeNamespaceClosures,
   readOnlyMountEvidence, relocatedPath, requireRelocatedRunner, validateIdenticalManifest, validatePinnedReportBytes,
   validateControlManifestPaths, validateSources, writeFinalRelocatedOutputs } from '../scripts/relocated-namespace-audit.mjs';
 
@@ -194,6 +195,213 @@ test('linker search paths canonicalize through relocated aliases while permitted
   } finally { fs.rmSync(work, { recursive: true, force: true }); }
 });
 
+function namespaceProbeFixture() {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'relocated-startup-'));
+  const projections = Object.fromEntries(['system', 'system_ext', 'vendor', 'product', 'odm', 'apex/com.android.runtime']
+    .map(name => [`/${name}`, path.join(work, name)]));
+  for (const directory of [...Object.values(projections), path.join(work, 'system/bin'), path.join(work, 'vendor/bin')]) fs.mkdirSync(directory, { recursive: true });
+  // These are the relevant declarations of the pinned config: vendor libc is
+  // delegated to system, but libnetd_client is not exported to vendor default.
+  const text = `dir.system = /system/bin/
+dir.vendor = /vendor/bin/
+[system]
+additional.namespaces = sphal,vndk
+namespace.default.isolated = true
+namespace.default.search.paths = /system/\${LIB}
+namespace.default.permitted.paths = /apex/com.android.runtime/\${LIB}/bionic
+namespace.sphal.isolated = true
+namespace.sphal.search.paths = /vendor/\${LIB}
+namespace.sphal.links = default
+namespace.sphal.link.default.shared_libs = libc++.so:liblog.so:libc.so:libdl.so:libm.so
+namespace.vndk.isolated = true
+namespace.vndk.search.paths = /system/\${LIB}/vndk-sp-29
+namespace.vndk.links = default
+namespace.vndk.link.default.shared_libs = libc++.so:liblog.so:libc.so:libdl.so:libm.so
+[vendor]
+additional.namespaces = system,vndk
+namespace.default.isolated = true
+namespace.default.search.paths = /system/\${LIB}/vayu-vendor-runtime:/vendor/\${LIB}
+namespace.default.links = system,vndk
+namespace.default.link.system.shared_libs = libc.so:libdl.so:libm.so:liblog.so
+namespace.default.link.vndk.shared_libs = libc++.so
+namespace.system.isolated = false
+namespace.system.search.paths = /system/\${LIB}/vayu-vendor-runtime:/system/\${LIB}
+namespace.vndk.isolated = false
+namespace.vndk.search.paths = /system/\${LIB}/vayu-vendor-runtime
+namespace.vndk.links = system
+namespace.vndk.link.system.shared_libs = libc.so:libdl.so:libm.so
+`;
+  const tree = new RomTree(projections), files = new Map(), providers = [];
+  const add = (filename, abi, needed = []) => {
+    const physical = path.join(work, filename);
+    fs.mkdirSync(path.dirname(physical), { recursive: true }); fs.writeFileSync(physical, 'text-only ELF metadata fixture');
+    const item = { path: filename, abi, soname: path.posix.basename(filename), needed, runpath: [] };
+    files.set(filename, item); return item;
+  };
+  const historical = [];
+  for (const [directory, abi] of [['lib', 'ELF32-machine40'], ['lib64', 'ELF64-machine183']]) {
+    fs.mkdirSync(path.join(work, `system/${directory}/vndk-sp-29`), { recursive: true });
+    const privatePath = `/system_ext/${directory}/vayu-vendor-runtime`;
+    fs.mkdirSync(path.join(work, privatePath), { recursive: true });
+    fs.symlinkSync(privatePath, path.join(work, `system/${directory}/vayu-vendor-runtime`));
+    for (const name of ['libc.so', 'libdl.so', 'libm.so']) {
+      const target = `/apex/com.android.runtime/${directory}/bionic/${name}`;
+      add(target, abi, name === 'libc.so' ? ['libdl.so'] : []);
+      fs.symlinkSync(target, path.join(work, `system/${directory}/${name}`));
+    }
+    add(`/system/${directory}/libc++.so`, abi, ['libc.so', 'libdl.so', 'libm.so']);
+    add(`/system/${directory}/liblog.so`, abi, ['libc.so']);
+    add(`/system/${directory}/libnetd_client.so`, abi, ['libc.so', 'libnetd_dependency.so']);
+    add(`/system/${directory}/libnetd_dependency.so`, abi, ['libc.so']);
+    for (const [name, needed] of [['libc++.so', ['libc.so', 'libdl.so', 'libm.so', 'libvayu_unwind_compat.so']],
+      ['liblog.so', ['libc.so']], ['libvayu_unwind_compat.so', ['libc.so']], ['libprivate-only.so', ['libc.so']]]) {
+      add(`${privatePath}/${name}`, abi, needed);
+      providers.push({ path: `/system/${directory}/vayu-vendor-runtime/${name}`, soname: name, abi });
+    }
+    for (const role of ['framework', 'vendor']) historical.push({ abi, role, mode: 'baseline', passed: true,
+      expected: { config: '/system/etc/ld.config.30.txt', cxx: `/system/${directory}/${role === 'vendor' ? 'vayu-vendor-runtime/' : ''}libc++.so`,
+        log: `/system/${directory}/${role === 'vendor' ? 'vayu-vendor-runtime/' : ''}liblog.so`, bridge: role === 'vendor' } });
+  }
+  fs.mkdirSync(path.join(work, 'system/etc')); fs.writeFileSync(path.join(work, 'system/etc/ld.config.30.txt'), text);
+  const scenario = { id: 'hypothetical-sku-absent', properties: { 'ro.vndk.version': '30', 'ro.build.version.sdk': '29' },
+    selections: [], models: [], closures: [], findings: [], runtimeResults: [] };
+  const options = { tree, inspect: filename => files.get(filename) ?? null, stagePaths: new Set(),
+    parsed: new Map([['/system/etc/ld.config.30.txt', parseLdConfig(text)]]), scenario, providers,
+    baseline: { scenarios: [{ id: scenario.id, runtimeResults: historical }] }, fullClosures: [] };
+  const remove = filename => { fs.unlinkSync(path.join(work, filename)); files.delete(filename); };
+  return { work, options, files, remove };
+}
+
+test('production scenario uses the libc caller namespace for netd and retains both-ABI direct routing failures', async () => {
+  const fixture = namespaceProbeFixture();
+  try {
+    const calls = [];
+    await diagnoseConditionalScenario({ ...fixture.options, prepareAndRun: async (abi, expectations) => calls.push({ abi, expectations }) });
+    const { scenario, stagePaths, fullClosures } = fixture.options;
+    assert.equal(calls.length, 2);
+    assert.deepEqual(scenario.runtimeBlockers, []);
+    assert.equal(scenario.closures.length, 4);
+    assert.ok(scenario.closures.every(item => item.missingEdges === 0));
+    for (const { abi, expectations } of calls) {
+      assert.deepEqual(Object.keys(expectations), ['framework', 'vendor']);
+      for (const role of ['framework', 'vendor']) {
+        const finding = scenario.findings.find(item => item.kind === 'libc-optional-startup' && item.abi === abi.abi && item.role === role);
+        assert.equal(finding.caller.namespace, role === 'vendor' ? 'system' : 'default');
+        assert.equal(finding.callerClosure.missingEdges, 0);
+        assert.equal(finding.executableDefaultRequest.missingEdges, role === 'vendor' ? 1 : 0);
+        assert.equal(finding.requiredByLibc, false);
+        assert.equal(expectations[role].netd, `/system/${abi.directory}/libnetd_client.so`);
+        assert.equal(expectations[role].bionic, `/apex/com.android.runtime/${abi.directory}/bionic/libc.so`);
+      }
+      assert.ok(stagePaths.has(`/system/${abi.directory}/libnetd_dependency.so`));
+      const evidence = fullClosures.find(item => item.scope === 'libc-optional-startup' && item.abi === abi.abi && item.role === 'vendor');
+      assert.ok(evidence.closure.edges.some(item => item.needed === 'libnetd_dependency.so' && item.to));
+      assert.deepEqual(evidence.executableRequest.missing, [{ root: 'libnetd_client.so', namespace: 'default', reason: 'root-not-reachable' }]);
+    }
+    const direct = scenario.findings.filter(item => item.kind === 'framework-direct-routing-gaps');
+    assert.equal(direct.length, 4);
+    assert.ok(direct.every(item => item.status === 'blocked-direct-root-closure' && item.rootsWithGaps === 2 && item.missingEdges === 2
+      && item.rootsSelectingRelocatedProvider === 0 && item.providerSelectionMismatches === 4 && item.relocatedPrivateProvidersNotUnioned));
+    // The injected boundary ran no linker and returned no observations.
+    assert.equal(scenario.fixtureDiagnosticsPassed, false);
+    const vendor = scenario.models.find(item => item.role === 'vendor').model;
+    const old = namespaceClosure({ section: vendor, abi: 'ELF32-machine40',
+      roots: ['libc++.so', 'liblog.so', 'libc.so', 'libdl.so', 'libm.so', 'libnetd_client.so'].map(name => ({ name })),
+      inspect: fixture.options.inspect, resolveFile: name => fixture.options.tree.file(name)?.logical ?? null });
+    assert.equal(old.missing.length, 1);
+    assert.equal(old.missing[0].root, 'libnetd_client.so');
+  } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
+});
+
+test('a required ARM32 vendor gap keeps framework probing and all ARM64 diagnostics available', async () => {
+  const fixture = namespaceProbeFixture();
+  try {
+    fixture.remove('/system_ext/lib/vayu-vendor-runtime/libvayu_unwind_compat.so');
+    const calls = [];
+    await diagnoseConditionalScenario({ ...fixture.options, prepareAndRun: async (abi, expectations) => calls.push([abi.abi, Object.keys(expectations)]) });
+    const { scenario } = fixture.options;
+    assert.deepEqual(calls, [['ELF32-machine40', ['framework']], ['ELF64-machine183', ['framework', 'vendor']]]);
+    assert.equal(scenario.closures.length, 4);
+    assert.equal(scenario.runtimeBlockers.length, 1);
+    assert.equal(scenario.runtimeBlockers[0].abi, 'ELF32-machine40');
+    assert.equal(scenario.runtimeBlockers[0].role, 'vendor');
+    const missing = scenario.closures.find(item => item.abi === 'ELF32-machine40' && item.role === 'vendor').missingExamples;
+    assert.equal(missing[0].needed, 'libvayu_unwind_compat.so');
+    assert.equal(scenario.findings.filter(item => item.kind === 'framework-direct-routing-gaps').length, 4);
+    assert.equal(scenario.fixtureDiagnosticsPassed, false);
+  } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
+});
+
+test('an ARM32 compile or staged execution error retains its failure and does not suppress ARM64', async () => {
+  const fixture = namespaceProbeFixture();
+  try {
+    const calls = [];
+    await diagnoseConditionalScenario({ ...fixture.options, prepareAndRun: async abi => {
+      calls.push(abi.abi);
+      if (abi.directory === 'lib') throw new Error('injected ARM32 build failure');
+    } });
+    const { scenario } = fixture.options;
+    assert.deepEqual(calls, ['ELF32-machine40', 'ELF64-machine183']);
+    assert.equal(scenario.closures.length, 4);
+    assert.deepEqual(scenario.runtimeBlockers, [{ abi: 'ELF32-machine40', role: null, phase: 'fixture', message: 'injected ARM32 build failure' }]);
+    assert.match(scenario.runtimeBlocker, /injected ARM32 build failure/);
+    assert.equal(scenario.fixtureDiagnosticsPassed, false);
+  } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
+});
+
+test('a real DT_NEEDED netd request stays required even when libc startup can reach its provider', async () => {
+  const fixture = namespaceProbeFixture();
+  try {
+    for (const directory of ['lib', 'lib64']) fixture.files.get(`/system_ext/${directory}/vayu-vendor-runtime/libc++.so`).needed.push('libnetd_client.so');
+    const calls = [];
+    await diagnoseConditionalScenario({ ...fixture.options, prepareAndRun: async (abi, expectations) => calls.push(Object.keys(expectations)) });
+    const { scenario } = fixture.options;
+    assert.deepEqual(calls, [['framework'], ['framework']]);
+    assert.equal(scenario.runtimeBlockers.length, 2);
+    for (const closure of scenario.closures.filter(item => item.role === 'vendor')) {
+      assert.equal(closure.missingEdges, 1);
+      assert.equal(closure.missingExamples[0].needed, 'libnetd_client.so');
+      assert.equal(closure.missingExamples[0].namespace, 'default');
+    }
+    assert.ok(scenario.findings.filter(item => item.kind === 'libc-optional-startup').every(item => item.callerClosure.missingEdges === 0));
+  } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
+});
+
+test('missing startup dependencies and an unresolved libc caller remain explicit and block a representative fixture', async () => {
+  const fixture = namespaceProbeFixture();
+  try {
+    fixture.remove('/system/lib/libnetd_dependency.so');
+    fixture.remove('/system/lib64/libnetd_dependency.so');
+    const calls = [];
+    await diagnoseConditionalScenario({ ...fixture.options, prepareAndRun: async abi => calls.push(abi.abi) });
+    const { scenario } = fixture.options;
+    assert.deepEqual(calls, []);
+    assert.equal(scenario.runtimeBlockers.length, 4);
+    assert.ok(scenario.closures.every(item => item.missingEdges === 0));
+    assert.ok(scenario.findings.filter(item => item.kind === 'libc-optional-startup').every(item => item.callerClosure.missingExamples[0].needed === 'libnetd_dependency.so'));
+    const unresolved = probeNamespaceClosures({ section: scenario.models[0].model, abi: 'ELF32-machine40',
+      inspect: filename => filename.endsWith('/libc.so') ? null : fixture.options.inspect(filename),
+      resolveFile: name => fixture.options.tree.file(name)?.logical ?? null });
+    assert.equal(unresolved.startup.caller, null);
+    assert.equal(unresolved.startup.closure, null);
+    assert.match(unresolved.startup.callerResolutionBlocker, /Unique required libc/);
+    assert.ok(unresolved.required.missing.length > 0);
+    const ns = (name, search, links = []) => ({ name, search: [search], permitted: [], whitelisted: [], links, isolated: false });
+    const ambiguousFiles = new Map([
+      ['/default/libc++.so', ['libc.so']], ['/default/libc.so', []], ['/default/libdl.so', []], ['/default/libm.so', []],
+      ['/other/liblog.so', ['libc.so']], ['/other/libc.so', []],
+    ].map(([filename, needed]) => [filename, { path: filename, abi: 'ELF32-machine40', soname: path.posix.basename(filename), needed }]));
+    const ambiguous = probeNamespaceClosures({ abi: 'ELF32-machine40', section: { namespaces: {
+      default: ns('default', '/default', [{ target: 'other', all: false, shared: ['liblog.so'] }]), other: ns('other', '/other'),
+    } }, inspect: filename => ambiguousFiles.get(filename), resolveFile: filename => ambiguousFiles.has(filename) ? filename : null });
+    assert.equal(ambiguous.required.missing.length, 0);
+    assert.equal(ambiguous.required.nodes.filter(item => item.soname === 'libc.so').length, 2);
+    assert.equal(ambiguous.startup.caller, null);
+    assert.equal(ambiguous.startup.closure, null);
+    assert.equal(scenario.fixtureDiagnosticsPassed, false);
+  } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
+});
+
 test('Q SKU replay keeps actual unknown separate from absent and a value branch reads image files in order', () => {
   const vendorBranch = 'ro.vendor.build.version.sdk=30\n';
   const odmBranch = 'ro.vndk.version=29\n';
@@ -248,6 +456,16 @@ test('actual pinned small reports pass complete validation without opening any i
   const sources = decodeSourceReports(loaded);
   assert.equal(sources.system.changes.length, 586);
   assert.equal(validateSources(sources).length, 586);
+  const historical = sources.baseline.scenarios.find(item => item.id === 'hypothetical-sku-absent').runtimeResults.filter(item => item.mode === 'baseline');
+  assert.equal(historical.length, 4);
+  for (const observation of historical) {
+    const directory = observation.abi === 'ELF32-machine40' ? 'lib' : 'lib64';
+    assert.equal(observation.passed, true);
+    assert.ok(observation.diagnostics.includes(`ROM_NAMESPACE_LOADED /system/${directory}/libnetd_client.so`));
+    const identity = sources.baseline.donorRuntimeIdentities.find(item => item.requested === `/system/${directory}/libc.so`);
+    assert.match(identity.sha256, /^[a-f0-9]{64}$/);
+    assert.ok(observation.diagnostics.includes(`ROM_NAMESPACE_PROVIDER shared-bionic ${identity.resolved}`));
+  }
   for (const mutate of [
     vendor => { vendor.run = '48000000000'; },
     vendor => { vendor.commit = '0'.repeat(40); },
@@ -259,18 +477,20 @@ test('actual pinned small reports pass complete validation without opening any i
   }
 });
 
-test('fixture success requires exact canonical dladdr providers, bridge load, properties, config read and denial controls', () => {
+test('fixture success requires donor libc and startup netd identities as well as canonical providers and controls', () => {
   const scenario = { id: 'hypothetical-sku-value', hypothetical: true,
     properties: { 'ro.vndk.version': '30', 'ro.vndk.lite': 'false', 'ro.build.version.sdk': '29' },
     bootAssumption: { property: sku, state: 'value', value: 'vayu' } };
   const expectation = { config: '/system/etc/ld.config.30.txt', cxx: '/system_ext/lib64/vayu-vendor-runtime/libc++.so',
-    log: '/system_ext/lib64/vayu-vendor-runtime/liblog.so', bridge: true };
+    log: '/system_ext/lib64/vayu-vendor-runtime/liblog.so', bridge: true,
+    bionic: '/apex/com.android.runtime/lib64/bionic/libc.so', netd: '/system/lib64/libnetd_client.so' };
   const stdout = [
     'ROM_NAMESPACE_PROPERTY ro.vndk.version=30', 'ROM_NAMESPACE_PROPERTY_PRESENT ro.vndk.version=1',
     'ROM_NAMESPACE_PROPERTY ro.vndk.lite=false', 'ROM_NAMESPACE_PROPERTY_PRESENT ro.vndk.lite=1',
     'ROM_NAMESPACE_PROPERTY ro.build.version.sdk=29', 'ROM_NAMESPACE_PROPERTY_PRESENT ro.build.version.sdk=1',
     `ROM_NAMESPACE_BOOT_PROPERTY ${sku}=vayu`, `ROM_NAMESPACE_BOOT_PROPERTY_PRESENT ${sku}=1`,
     `ROM_NAMESPACE_PROVIDER cxx ${expectation.cxx}`, `ROM_NAMESPACE_PROVIDER log ${expectation.log}`,
+    `ROM_NAMESPACE_PROVIDER shared-bionic ${expectation.bionic}`, `ROM_NAMESPACE_LOADED ${expectation.netd}`,
     'ROM_NAMESPACE_TRANSITIVE unwind-bridge-already-loaded', 'ROM_NAMESPACE_DENIAL outside-file namespace-accessibility',
     'ROM_NAMESPACE_DENIAL private-cxx namespace-accessibility', 'ROM_NAMESPACE_SUBSET_PASS', '',
   ].join('\n');
@@ -280,9 +500,15 @@ test('fixture success requires exact canonical dladdr providers, bridge load, pr
   assert.equal(success.passed, true);
   assert.equal(success.providerPathsObserved, true);
   assert.equal(success.bridgeObserved, true);
+  assert.equal(success.donorBionicObserved, true);
+  assert.equal(success.startupAutoLoadObserved, true);
   assert.equal(fixturePassed({ ...run, stdout: stdout.replace(expectation.cxx, '/system/lib64/libc++.so') }, scenario, expectation, 'vendor').passed, false);
   assert.equal(fixturePassed({ ...run, stdout: stdout.replace('TRANSITIVE unwind-bridge-already-loaded', 'TRANSITIVE absent') }, scenario, expectation, 'vendor').passed, false);
   assert.equal(fixturePassed({ ...run, stderr: stderr.replace('= 3', '= -1 errno=2') }, scenario, expectation, 'vendor').selectedConfigRead, false);
+  assert.equal(fixturePassed({ ...run, stdout: stdout.replace(expectation.netd, '/system_ext/lib64/libnetd_client.so') }, scenario, expectation, 'vendor').passed, false);
+  assert.equal(fixturePassed({ ...run, stdout: stdout.replace(expectation.bionic, '/system_ext/lib64/libc.so') }, scenario, expectation, 'vendor').passed, false);
+  assert.equal(fixturePassed(run, scenario, { ...expectation, netd: undefined }, 'vendor').passed, false);
+  assert.equal(fixturePassed(run, scenario, { ...expectation, bionic: undefined }, 'vendor').passed, false);
 });
 
 test('historical expectations preserve before paths and convert only private provider paths', () => {
@@ -342,12 +568,15 @@ function assertBlockedOutputSummary(fixture) {
 test('successful final output preserves limited diagnostics with all ROM gates closed', () => {
   const fixture = finalOutputFixture();
   try {
+    fixture.report.scenarios[0].findings = [{ kind: 'framework-direct-routing-gaps', abi: 'ELF32-machine40', namespace: 'sphal',
+      roots: 293, rootsWithGaps: 258, providerSelectionMismatches: 293, status: 'blocked-direct-root-closure' }];
     assert.equal(writeFinalRelocatedOutputs(fixture.report, undefined, fixture), undefined);
     const persisted = JSON.parse(fs.readFileSync(fixture.reportPath, 'utf8'));
     assert.equal(persisted.status, fixture.report.status);
     assert.equal(persisted.limitedRelocatedSubsetDiagnosticsCompleted, true);
     for (const [gate, closed] of Object.entries(CLOSED_GATES)) assert.equal(persisted[gate], closed, gate);
     assert.match(fs.readFileSync(fixture.summaryPath, 'utf8'), /completed=true/);
+    assert.match(fs.readFileSync(fixture.summaryPath, 'utf8'), /258\/293 roots with closure gaps.*293 relocated-provider selection mismatches \(blocked-direct-root-closure\)/);
     assert.equal(persisted.finalOutputFailures, undefined);
   } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
 });

@@ -253,10 +253,60 @@ export function parseElf(bytes) {
     versionNeeds: [...versionNeeds.values()], versionDefinitions: [...versionDefinitions.values()] };
 }
 
+function readelfMismatch(kind, actual, expected, output) {
+  // Diagnostic previews never participate in equality. Full names/versions above
+  // the preview cap still differ, and full rejected table evidence stays remote.
+  const sampleLimit = 4, text = (value, limit = 128) => {
+    const bytes = Buffer.from(value);
+    return { text: bytes.subarray(0, limit).toString('utf8'), bytes: bytes.length, sha256: hash(bytes), truncated: bytes.length > limit };
+  };
+  const binary = new Map(actual.map(item => [symbolKey(item), item])), gnu = new Map(expected.map(item => [symbolKey(item), item]));
+  const binaryOnly = [...binary.keys()].filter(key => !gnu.has(key)), readelfOnly = [...gnu.keys()].filter(key => !binary.has(key));
+  const wantedKeys = new Set([...binaryOnly.slice(0, sampleLimit), ...readelfOnly.slice(0, sampleLimit)]);
+  const wantedIndices = new Set(binaryOnly.slice(0, sampleLimit).map(key => binary.get(key).index));
+  const byKey = new Map(), byIndex = new Map(), unparsedRows = []; let unparsedCount = 0;
+  for (const line of output.split('\n')) {
+    const row = line.match(/^\s*(\d+):\s+[0-9a-fA-F]+\s+\S+\s+/);
+    if (!row) continue;
+    const index = Number(row[1]);
+    if (wantedIndices.has(index) && !byIndex.has(index)) byIndex.set(index, text(line, 512));
+    const parsed = parseReadelf(line), symbols = [...parsed.versionedImports, ...parsed.versionedExports];
+    for (const item of symbols) {
+      const key = symbolKey(item);
+      if (wantedKeys.has(key) && !byKey.has(key)) byKey.set(key, { index, line: text(line, 512) });
+    }
+    if (/\s(?:GLOBAL|WEAK|UNIQUE)\s/.test(line) && !symbols.length) {
+      ++unparsedCount; if (unparsedRows.length < sampleLimit) unparsedRows.push({ index, line: text(line, 512) });
+    }
+  }
+  const sample = (key, side) => {
+    const [name, version] = JSON.parse(key), item = side === 'binary' ? binary.get(key) : null;
+    return { keySha256: hash(key), name: text(name), version: version === null ? null : text(version),
+      ...(item ? { binarySymbol: { index: item.index, binding: item.binding, type: item.type, size: item.size,
+        visibility: item.visibility, sectionIndex: item.sectionIndex, undefined: item.undefined,
+        versionIndex: item.versionIndex, versionSource: item.versionSource, versionHidden: item.versionHidden, default: item.default },
+        gnuRowAtBinaryIndex: byIndex.get(item.index) ?? null } : {}),
+      gnuRowWithKey: byKey.get(key) ?? null };
+  };
+  const comparison = { schema: 1, kind, equality: 'Exact full symbol-name/version sets; GLOBAL imports or all recorded exports',
+    binaryRows: actual.length, readelfRows: expected.length, binaryUniqueKeys: binary.size, readelfUniqueKeys: gnu.size,
+    binaryOnlyCount: binaryOnly.length, readelfOnlyCount: readelfOnly.length,
+    binaryOnlySamples: binaryOnly.slice(0, sampleLimit).map(key => sample(key, 'binary')),
+    readelfOnlySamples: readelfOnly.slice(0, sampleLimit).map(key => sample(key, 'readelf')),
+    rowsWithoutFrozenInventoryEntryCount: unparsedCount, rowsWithoutFrozenInventoryEntrySamples: unparsedRows,
+    omittedRowMeaning: 'May include intentionally omitted weak undefined or hidden/internal definitions; no comparison exemption is added',
+    sampleLimit, nameVersionPreviewBytes: 128, gnuRowPreviewBytes: 512, maxDiagnosticBytes: 24 * 1024,
+    fullReadelfSha256: hash(output), comparisonPassed: false, actualMismatchCauseEstablished: false };
+  if (Buffer.byteLength(JSON.stringify(comparison)) > comparison.maxDiagnosticBytes) throw new Error('Readelf mismatch diagnostic exceeds bound; strict comparison remains rejected');
+  const error = new Error(`Binary ELF and corrected readelf ${kind} differ`);
+  error.readelfComparison = comparison; return error;
+}
+
 export function crossCheckReadelf(elf, output) {
   const parsed = parseReadelf(output);
   for (const [kind, actual] of [['Imports', elf.imports.filter(item => item.binding === 'GLOBAL')], ['Exports', elf.exports]]) {
-    if (!setEqual(new Set(parsed[`versioned${kind}`].map(symbolKey)), new Set(actual.map(symbolKey)))) throw new Error(`Binary ELF and corrected readelf ${kind.toLowerCase()} differ`);
+    const expected = parsed[`versioned${kind}`];
+    if (!setEqual(new Set(expected.map(symbolKey)), new Set(actual.map(symbolKey)))) throw readelfMismatch(kind.toLowerCase(), actual, expected, output);
   }
   if (parsed.soname !== (elf.soname ?? undefined) || JSON.stringify(parsed.needed) !== JSON.stringify(elf.needed)) throw new Error('Binary ELF and readelf dynamic metadata differ');
   return true;
@@ -485,6 +535,19 @@ export function inspectElf(filename, logical, role, evidence, { readelf = readel
   } catch (error) {
     const diagnostic = { ...identity, elfScope: elfScope ?? null, phase, failureEvidence: `${id}-parser-failure.json`,
       message: String(error?.message ?? 'ELF inspection failed').slice(0, 2048) };
+    if (error?.readelfComparison) {
+      diagnostic.readelfComparison = error.readelfComparison;
+      diagnostic.comparisonEvidence = `${id}-readelf-comparison.json`;
+      // A parsed-but-rejected ARM file never enters the accepted inventory. Keep
+      // its full binary tables on the runner so a later review has both sides.
+      diagnostic.rejectedParsedEvidence = `${id}-rejected-elf.json.gz`;
+      fs.writeFileSync(path.join(evidence, diagnostic.rejectedParsedEvidence), gzipSync(JSON.stringify({ ...identity, elfScope, ...parsed,
+        readelfCrossCheckPassed: false, acceptedIntoArmInventory: false })));
+      const detail = JSON.stringify({ role, path: logical, bytes: bytes.length, sha256: identity.sha256,
+        readelfEvidence: readelfName, rejectedParsedEvidence: diagnostic.rejectedParsedEvidence, comparison: error.readelfComparison });
+      if (Buffer.byteLength(detail) > 64 * 1024) throw new Error('Bounded readelf comparison evidence exceeds 64 KiB; strict comparison remains rejected');
+      fs.writeFileSync(path.join(evidence, diagnostic.comparisonEvidence), detail);
+    }
     fs.writeFileSync(path.join(evidence, diagnostic.failureEvidence), JSON.stringify(diagnostic));
     const failure = new Error(`ELF evidence rejected at ${role}:${logical}: ${diagnostic.message}`);
     failure.elfDiagnostic = diagnostic; throw failure;
@@ -769,7 +832,8 @@ export async function run() {
       + (Array.isArray(report.results) ? report.results : []).map(item => `- ${item.abi}: ${item.directConsumers.length} observed direct consumers; ${item.strongNameVersionGapCount} strong name/version gaps; ${item.weakNameVersionGapCount} weak gaps; ${item.typeOrDataSizeObligationCount} separate type/data-size obligations.`).join('\n')
       + '\n\nActual GLOBAL/WEAK undefined and exported type/size/version/provider evidence is retained separately on GitHub. DT_NEEDED and verneed are static obligations; runtime provider selection, weak use, dlsym targets, Q model ownership/inline/vtable layout and semantics remain unproved. No ROM executable is run. Full VINTF, namespace, HAL, package, flash and device gates remain false.\n'
       + (report.error ? `\nBlocked input/audit: ${report.error}\n` : '')
-      + (report.elfFailure ? `\nRejected ELF header observation: class=${report.elfFailure.header.elfClass}, encoding=${report.elfFailure.header.dataEncoding}, machine=${report.elfFailure.header.machine}, type=${report.elfFailure.header.type}; phase=${report.elfFailure.phase}. This is bounded diagnostic evidence, not an accepted ARM file.\n` : '');
+      + (report.elfFailure ? `\nRejected ELF header observation: class=${report.elfFailure.header.elfClass}, encoding=${report.elfFailure.header.dataEncoding}, machine=${report.elfFailure.header.machine}, type=${report.elfFailure.header.type}; phase=${report.elfFailure.phase}. This is bounded diagnostic evidence, not an accepted ARM file.\n` : '')
+      + (report.elfFailure?.readelfComparison ? `\nStrict ${report.elfFailure.readelfComparison.kind} mismatch: ${report.elfFailure.readelfComparison.binaryOnlyCount} binary-only keys and ${report.elfFailure.readelfComparison.readelfOnlyCount} GNU-only keys. Bounded comparison: ${report.elfFailure.comparisonEvidence}; rejected binary tables: ${report.elfFailure.rejectedParsedEvidence}. Detailed files stay on GitHub; the file remains rejected.\n` : '');
     fs.writeFileSync(path.join(reports, 'summary.md'), summary); console.log(summary);
     // Keep failed mounted directories for inspection; never recursively remove
     // a tree that still contains a mounted source image.

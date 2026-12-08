@@ -9,9 +9,14 @@ and statements are superseded by the assembly plan.
 
 - Continue preparing and checking the port in the existing GitHub repository,
   `lyanteo/vayu-miui-a10`, using GitHub Actions for large ROM inputs.
-- Do not flash, format, erase, or otherwise write phone partitions. The user
-  explicitly allowed inspection of the phone and explicitly prohibited flashing
-  its system.
+- Latest user authorization: "kamu sudah  boleh menulis partisi", relayed from
+  session `ses_da9d1d53dffePynGi4k9uhIJS5`. This supersedes the earlier blanket
+  partition-write prohibition. No concrete partition/image transaction has been
+  selected and no partition has been written. Readiness gates remain false;
+  permission alone does not establish compatibility or authorize formatting,
+  erasing/decrypting current data, rebooting, executing ROM init, opening phone
+  drivers, or changing the running phone's SELinux state. Current worker tasks
+  remain offline and have no device-write assignment.
 - Keep large ROM archives, partition images, and full native inventories on
   GitHub runners. Download only small reports needed for review to the phone.
 - Do not describe an inventory check, successful ELF build, or clean filesystem
