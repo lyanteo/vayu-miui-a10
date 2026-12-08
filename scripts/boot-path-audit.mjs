@@ -24,6 +24,72 @@ export function parseFstab(text) {
   return entries;
 }
 
+export function parseDynamicPartitions(text) {
+  const groups = new Map();
+  const partitions = new Map();
+  const operations = [];
+  let removeAllGroups = false;
+  const integer = (value, label) => {
+    if (!/^\d+$/.test(value)) throw new Error(`Invalid ${label} size`);
+    const number = Number(value);
+    if (!Number.isSafeInteger(number) || number <= 0 || number % 4096) throw new Error(`Invalid ${label} size`);
+    return number;
+  };
+  for (const [index, raw] of text.split(/\r?\n/).entries()) {
+    const line = raw.replace(/\s+#.*$/, '').trim();
+    if (!line || line.startsWith('#')) continue;
+    const fields = line.split(/\s+/);
+    const lineNumber = index + 1;
+    if (fields[0] === 'remove_all_groups' && fields.length === 1) {
+      if (removeAllGroups) throw new Error(`Duplicate remove_all_groups at line ${lineNumber}`);
+      removeAllGroups = true;
+      operations.push({ op: fields[0], line: lineNumber });
+    } else if (fields[0] === 'add_group' && fields.length === 3) {
+      if (!/^[A-Za-z0-9_]+$/.test(fields[1]) || groups.has(fields[1])) throw new Error(`Invalid group at line ${lineNumber}`);
+      groups.set(fields[1], { name: fields[1], bytes: integer(fields[2], 'group'), line: lineNumber });
+      operations.push({ op: fields[0], group: fields[1], bytes: groups.get(fields[1]).bytes, line: lineNumber });
+    } else if (fields[0] === 'add' && fields.length === 3) {
+      if (!/^[A-Za-z0-9_]+$/.test(fields[1]) || !groups.has(fields[2]) || partitions.has(fields[1])) {
+        throw new Error(`Invalid partition at line ${lineNumber}`);
+      }
+      partitions.set(fields[1], { name: fields[1], group: fields[2], bytes: 0, line: lineNumber });
+      operations.push({ op: fields[0], partition: fields[1], group: fields[2], line: lineNumber });
+    } else if (fields[0] === 'resize' && fields.length === 3) {
+      if (!partitions.has(fields[1])) throw new Error(`Resize references unknown partition at line ${lineNumber}`);
+      const bytes = integer(fields[2], 'partition');
+      const partition = partitions.get(fields[1]);
+      if (partition.bytes) throw new Error(`Duplicate resize at line ${lineNumber}`);
+      partition.bytes = bytes;
+      operations.push({ op: fields[0], partition: fields[1], bytes, line: lineNumber });
+    } else {
+      throw new Error(`Unsupported dynamic partition operation at line ${lineNumber}`);
+    }
+  }
+  return { removeAllGroups, groups: [...groups.values()], partitions: [...partitions.values()], operations };
+}
+
+export function validateDynamicPartitions(parsed, expected) {
+  const issues = [];
+  const group = parsed.groups.find(item => item.name === expected.group);
+  if (!parsed.removeAllGroups) issues.push('missing-remove-all-groups');
+  if (!group) issues.push('expected-group-missing');
+  else if (group.bytes !== expected.superBytes) issues.push('group-size-differs-from-stock-super');
+  const expectedNames = [...expected.logicalPartitions].sort();
+  const actualNames = parsed.partitions.map(item => item.name).sort();
+  if (JSON.stringify(actualNames) !== JSON.stringify(expectedNames)) issues.push('logical-partition-set-mismatch');
+  for (const item of parsed.partitions) {
+    if (item.group !== expected.group) issues.push(`partition-in-wrong-group:${item.name}`);
+    if (!item.bytes) issues.push(`partition-not-resized:${item.name}`);
+  }
+  const resizedBytes = parsed.partitions.reduce((total, item) => total + item.bytes, 0);
+  const portGroupLimit = expected.proposedGroupLimitBytes ?? expected.superBytes - (expected.metadataReserveBytes ?? 0);
+  return { status: issues.length ? 'stock-layout-mismatch' : 'stock-layout-matches', issues,
+    group: expected.group, declaredGroupBytes: group?.bytes ?? null, stockSuperBytes: expected.superBytes,
+    proposedPortGroupLimitBytes: portGroupLimit, resizedLogicalBytes: resizedBytes,
+    resizedLogicalBytesFitProposedPortGroup: resizedBytes <= portGroupLimit,
+    operationCount: parsed.operations.length, logicalPartitions: parsed.partitions.map(item => ({ ...item })) };
+}
+
 export function reviewFstab(entries) {
   const firstStageMounts = [];
   const logicalMounts = [];
@@ -118,6 +184,7 @@ async function main() {
   const toolPath = path.join(input, 'avbtool.py');
   fs.writeFileSync(toolPath, tool);
   const results = [];
+  const plan = JSON.parse(fs.readFileSync(path.join(root, 'port-plan.json')));
   for (const rom of roms) {
     const archive = path.join(root, '.rom-cache/roms', `${rom.md5}.zip`);
     const checksum = await checkChecksum(archive, rom.md5);
@@ -125,6 +192,19 @@ async function main() {
     const output = path.join(reports, `${rom.role}-${rom.device}`);
     const layout = JSON.parse(fs.readFileSync(path.join(output, 'layout.json')));
     if (layout.source.md5 !== rom.md5 || layout.source.version !== rom.version) throw new Error('Layout source mismatch');
+    let dynamicPartitionAudit = { status: 'no-dynamic-partition-op-list', issues: [], operationCount: 0 };
+    const dynamicFile = path.join(output, 'dynamic-partitions.txt');
+    if (fs.existsSync(dynamicFile)) {
+      const dynamic = parseDynamicPartitions(fs.readFileSync(dynamicFile, 'utf8'));
+      const expected = rom.device === plan.target ? {
+        group: plan.partitionLayout.group, superBytes: plan.partitionLayout.superBytes,
+        proposedGroupLimitBytes: plan.partitionLayout.proposedGroupLimitBytes,
+        metadataReserveBytes: plan.partitionLayout.metadataReserveBytes,
+        logicalPartitions: ['system', 'vendor', 'product', 'odm', 'system_ext'],
+      } : { group: dynamic.groups[0]?.name ?? '', superBytes: dynamic.groups[0]?.bytes ?? 0,
+        logicalPartitions: dynamic.partitions.map(item => item.name) };
+      dynamicPartitionAudit = { ...validateDynamicPartitions(dynamic, expected), source: 'cached dynamic_partitions_op_list' };
+    }
     const fstabReports = [];
     for (const item of layout.ramdisk.filter(item => /(?:^|\/)fstab[^/]*$/.test(item.name))) {
       if (item.name.startsWith('/') || item.name.split('/').includes('..')) throw new Error('Unsafe layout fstab path');
@@ -172,7 +252,7 @@ async function main() {
       const originalCacheUnchanged = await fileHash(archive) === checksum.sha256;
       if (!originalCacheUnchanged) throw new Error('ROM ZIP changed during boot inspection');
       results.push({ source: rom, checksum, originalCacheUnchanged, boot: layout.boot,
-        ramdiskFstabs: fstabReports, images, selectedHashChecks, chainKeyChecks,
+        dynamicPartitionAudit, ramdiskFstabs: fstabReports, images, selectedHashChecks, chainKeyChecks,
         candidateRamdiskBuilt: false, recoveryCompatibilityValidated: false,
         safeBootPathValidated: false, deviceBootTested: false, phonePartitionsWritten: false });
     } finally { fs.rmSync(staging, { recursive: true, force: true }); }

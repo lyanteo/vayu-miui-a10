@@ -1,7 +1,39 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { parseFstab, reviewFstab, parseAvbInfo, verifyAvbHash } from '../scripts/boot-path-audit.mjs';
+import { parseFstab, reviewFstab, parseDynamicPartitions, validateDynamicPartitions,
+  parseAvbInfo, verifyAvbHash } from '../scripts/boot-path-audit.mjs';
+
+test('dynamic partition operations are parsed and compared with stock super and the proposed metadata reserve', () => {
+  const text = `# stock-like list
+remove_all_groups
+add_group qti_dynamic_partitions 9126805504
+add system qti_dynamic_partitions
+add vendor qti_dynamic_partitions
+add product qti_dynamic_partitions
+add odm qti_dynamic_partitions
+add system_ext qti_dynamic_partitions
+resize system 2658725888
+resize vendor 1610612736
+resize product 1457647616
+resize odm 1179648
+resize system_ext 320176128`;
+  const parsed = parseDynamicPartitions(text);
+  const result = validateDynamicPartitions(parsed, { group: 'qti_dynamic_partitions', superBytes: 9126805504,
+    proposedGroupLimitBytes: 9122611200, metadataReserveBytes: 4194304,
+    logicalPartitions: ['system', 'vendor', 'product', 'odm', 'system_ext'] });
+  assert.equal(result.status, 'stock-layout-matches');
+  assert.equal(result.operationCount, 12);
+  assert.equal(result.resizedLogicalBytes, 6048342016);
+  assert.equal(result.resizedLogicalBytesFitProposedPortGroup, true);
+  assert.deepEqual(result.logicalPartitions.map(item => item.name).sort(), ['odm', 'product', 'system', 'system_ext', 'vendor']);
+  assert.throws(() => parseDynamicPartitions('add_group qti_dynamic_partitions 123'), /Invalid group size/);
+  assert.throws(() => parseDynamicPartitions('remove_all_groups\nadd_group a 4096\nresize missing 4096'), /unknown partition/);
+  const mismatch = validateDynamicPartitions(parsed, { group: 'wrong', superBytes: 9126805504,
+    logicalPartitions: ['system'] });
+  assert.equal(mismatch.status, 'stock-layout-mismatch');
+  assert.ok(mismatch.issues.includes('expected-group-missing'));
+});
 
 test('stock fstab review separates first-stage AVB logical mounts from removable storage and mutation risks', () => {
   const text = `# synthetic stock-like fstab
