@@ -198,6 +198,12 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   Perbaikan berikutnya membuat DSO harness unwind menautkan bridge secara
   eksplisit, sementara pemeriksaan `libc++.so` transitive tetap dilakukan oleh
   `namespace-test` sebelum DSO tersebut dibuka.
+- Run `47976240956` **sukses** setelah perubahan tersebut. QEMU kedua ABI
+  lulus dan bundle 52 file berukuran 4.369.484 byte dengan SHA-256
+  `14da7c3c3d62f422e8763940024b08cf1762d650f7959689f40c44f25094feeb`
+  diverifikasi. Tes native tanpa preload pada HP juga lulus 8/8: kontrol,
+  unwind, Binder/Parcel lokal dan namespace ARM32/ARM64. `namespaceValidated`
+  ROM tetap false karena ini harness terisolasi, bukan konfigurasi ROM lengkap.
 
 ## Langkah berikutnya
 
@@ -207,12 +213,9 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
 3. Setelah publish, periksa job aktif dan dispatch `native-runtime-bundle.yml`
    dengan `unwind_run=47902098330`, Binder, namespace dan patch C++ aktif hanya
    jika tidak ada run aktif atau run commit yang sama.
-4. Baca laporan run baru. Jika QEMU kedua ABI lolos, verifikasi bundle lalu
-   jalankan `test-native-runtime.mjs` tanpa preload seperti sebelumnya. Jangan
-   mengubah `namespaceValidated`, `readyToPackage` atau status boot menjadi true.
-5. Jika bundle patched sudah lolos, jalankan audit gabungan dengan input
+4. Bundle patched sudah lolos; jalankan audit gabungan dengan input
    `runtime_bundle_run` serta overlay grafis/media yang sudah terverifikasi.
-6. Audit gabungan `47914885796`, VINTF dan policy tetap merupakan hasil terpisah;
+5. Audit gabungan `47914885796`, VINTF dan policy tetap merupakan hasil terpisah;
    jangan menganggap patch ELF menyelesaikan SELinux, VINTF, HAL, IPC driver atau boot.
 
 ## Orkestrasi lokal

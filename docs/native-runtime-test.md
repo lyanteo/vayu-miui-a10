@@ -66,6 +66,24 @@ status input rusak/tidak dikenal dan weak reference. Sebanyak 42 file dan SHA-25
 bundle `bc68f41913602a3f6f663285aca9a7b8d6c5985e4e897435087a94a5343ce3a7`
 (3.726.014 byte) telah diverifikasi sebelum eksekusi. [Rincian Binder](binder-runtime.md).
 
+## Bundle patched libc++ dan namespace terbaru
+
+Run [`47976240956`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47976240956)
+memverifikasi bundle 52 file, 4.369.484 byte, SHA-256
+`14da7c3c3d62f422e8763940024b08cf1762d650f7959689f40c44f25094feeb`.
+Bundle memuat salinan diagnostik libc++ VNDK 30 dengan `DT_NEEDED`
+`libvayu_unwind_compat.so`; source asli tetap tidak berubah. QEMU menerima
+patched ELF dan seluruh kontrol namespace kedua ABI lulus, termasuk kontrol
+negatif path, provider logging terpisah, exception/cleanup dan Parcel lokal.
+
+Bundle yang sama kemudian dijalankan pada HP tanpa `LD_PRELOAD`: kontrol,
+unwind, Binder/Parcel lokal dan namespace lulus untuk ARM32 serta ARM64 (8/8
+tes). Hasil ini memvalidasi kandidat userspace terisolasi pada harness yang
+diuji, bukan namespace ROM lengkap, Binder driver IPC, HAL atau boot.
+`native-execution.json` mencatat `fullRomNamespaceValidated: false`,
+`binderDriverIpcTested: false`, `installedInRom: false` dan
+`deviceBootTested: false`.
+
 Setelah bundle dan seluruh file cocok dengan checksum serta versi ROM:
 
 ```sh

@@ -111,3 +111,11 @@ ke bridge unwind yang checksum-nya telah diverifikasi, sementara `namespace-test
 tetap memuat `libc++.so` dan memeriksa dependensi bridge secara transitive. Ini
 memisahkan lookup `_Unwind_Resume` milik DSO uji dari scope global tanpa
 menyatakan namespace ROM lengkap tervalidasi.
+
+Run [`47976240956`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47976240956)
+kemudian lulus QEMU pada ARM32/ARM64 setelah DSO harness unwind menautkan
+bridge secara eksplisit. Bundle 52 file diverifikasi checksum sebelum tes
+native. Delapan tes native lulus: kontrol, unwind, Binder/Parcel lokal dan
+namespace pada kedua ABI. Ini membuktikan konfigurasi harness terisolasi yang
+diuji, tetapi tidak membuktikan konfigurasi linker ROM lengkap, IPC antarproses,
+registrasi service, VINTF, SELinux, HAL atau boot.
