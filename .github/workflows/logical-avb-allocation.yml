@@ -1,0 +1,96 @@
+name: Assemble five unchanged diagnostic images and measure numeric AVB reserves
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: logical-avb-allocation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  allocation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install read-only image and AOSP sizing tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3 openssl e2fsprogs unzip curl
+      - name: Prepare the checksum-pinned AOSP source for required host controls
+        run: node scripts/avb-signature-audit.mjs prepare-tool
+      - name: Run all tests with actual pinned sizing and signature controls
+        env:
+          LOGICAL_AVB_TOOL_PATH: ${{ github.workspace }}/.avb-signature-input/avbtool.py
+          LOGICAL_AVB_REQUIRE_TOOL: 'true'
+          AVB_SIGNATURE_TOOL_PATH: ${{ github.workspace }}/.avb-signature-input/avbtool.py
+          AVB_SIGNATURE_REQUIRE_PROBE: 'true'
+        run: node --test tests/*.test.mjs
+      - name: Read fixed parent partition reports
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-partition-assembly-reports
+          run-id: '48017428758'
+          path: logical-avb-allocation-input/partitions/
+          github-token: ${{ github.token }}
+      - name: Read exact successful relocation and integrity reports
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-system-ext-runtime-relocation-reports
+          run-id: '48037592728'
+          path: logical-avb-allocation-input/relocation/
+          github-token: ${{ github.token }}
+      - name: Read relocated system and system_ext with their identical source manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-system-ext-runtime-relocation-components-not-flashable
+          run-id: '48037592728'
+          path: logical-avb-allocation-input/relocation/
+          github-token: ${{ github.token }}
+      - name: Extract only vendor product ODM and parent manifest from the exact source artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/logical-avb-allocation.mjs download-parent-components
+      - name: Verify raw payloads and tails then assemble unchanged images with actual numeric AVB reserves
+        id: allocation
+        run: node scripts/logical-avb-allocation.mjs
+      - name: Show numeric reserve scope and unresolved liblp and compatibility gates
+        if: always()
+        run: |
+          if [ -f logical-avb-allocation-reports/summary.md ]; then
+            cat logical-avb-allocation-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Publish the small compatible partition report contract
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-partition-assembly-reports
+          path: logical-avb-allocation-reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Keep complete sizing invocations tail inventories and fsck logs inside GitHub
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-logical-avb-allocation-evidence
+          path: logical-avb-allocation-evidence/*.gz
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Retain five unchanged diagnostic images and paired manifest for the existing complete AVB workflow
+        if: success() && steps.allocation.outputs.allocation_built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-partition-components-not-flashable
+          path: logical-avb-allocation-output/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7

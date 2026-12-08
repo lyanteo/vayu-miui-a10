@@ -1,8 +1,8 @@
 # Investigasi backport parser VINTF Android 11
 
-Status: **run 48029521627 membangun parser kedua ABI tetapi delapan dependency
-RuntimeInfo per ABI menghentikan fixture; proyeksi source khusus parser sedang
-divalidasi parent dan belum dijalankan pada Actions**.
+Status: **run 48041621348 memverifikasi subset parser pada kedua ABI; integrasi
+framework/ROM penuh tetap belum terbukti**. Seluruh 71 fixture per ABI dan lima
+kontrol pencocokan AIDL lolos, termasuk identitas tiga fragmen AIDL stock vayu.
 Workflow [`vintf-backport.yml`](../.github/workflows/vintf-backport.yml) membangun
 source AOSP R asli untuk API 29 dan menguji pemakaiannya dengan dependency donor
 Android 10. Seluruh pemeriksaan ELF asli dan build dilakukan di GitHub Actions.
@@ -122,10 +122,22 @@ Link kini memakai `--no-undefined` tanpa allowance lama `--allow-shlib-undefined
 Audit dependency transitif tetap wajib dan terpisah dari hasil link. Parser
 **dan** harness harus memiliki inventory import/export lengkap tanpa referensi
 RuntimeInfo sebelum fixture boleh dijalankan. Gate baru memerlukan proyeksi
-source pinned serta kontrol dependency/layout/QEMU kedua ABI. Belum ada ELF
-hasil proyeksi atau fixture baru di Actions, sehingga gate parser tetap false.
-API statis Q yang hilang, 57/44 export donor, VINTF ROM lengkap dan HAL tetap
-menjadi blocker walaupun subset ini nantinya lulus.
+source pinned serta kontrol dependency/layout/QEMU kedua ABI. Run
+[48041621348](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48041621348)
+pada commit `c0e74cb0019bc5a769514e787f1ba769be391eaa` memenuhi syarat tersebut:
+71/71 fixture per ABI sesuai ekspektasi, lima kontrol model AIDL lolos,
+identitas tiga fragmen stock cocok, dan closure library penuh/parser/harness
+tidak memiliki gap. `parserBackportVerified=true` hanya untuk subset ini.
+
+Laporan `vintf-backport.json` memiliki SHA-256
+`50ae29fc732506d008dbf2cbcc1a5cba083bf8f74e3a5c4394023fbdf05ec853`.
+Parser ARM32 SHA-256
+`a9285f20ed0c0dba410f17668fdca8443a6ec54fe9851c0c0e4e0a51e9fea53b`;
+ARM64 `4df3fa8489d3fdecae1eb65a0da9815d65accb2edac636fe8e9ad3d91f0c718a`.
+API statis Q yang hilang dan 57/44 export donor tetap menjadi blocker untuk
+mengganti library framework. Full library dibangun dan audit dependensinya
+lolos, tetapi tidak diuji sebagai pengganti donor atau dipasang ke ROM.
+VINTF ROM lengkap, FCM 5 dan HAL tetap belum tervalidasi.
 
 ## Implementasi yang disiapkan
 

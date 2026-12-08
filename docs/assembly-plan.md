@@ -156,6 +156,29 @@ lima image 7.442.792.448 dari group 9.122.611.200 byte (sisa 1.679.818.752 sebel
 reserve AVB). Ini belum geometry liblp/alokasi final. Inventaris penuh dan kedua
 image tetap di GitHub. Tidak ada framework/placeholder A11 ditambahkan.
 
+## Hasil parser dan runtime terbaru
+
+Batch 14 file VINTF/namespace dipublish pada commit
+`c0e74cb0019bc5a769514e787f1ba769be391eaa`; snapshot 267 tes, 266 pass,
+nol fail dan satu skip AVB. Masing-masing workflow didispatch sekali dan hasil
+aktualnya telah dibaca. Follow-up lights empat file dipublish pada
+`cb74b322fd56482ee5c180d6dddb884d77ef7caa`; snapshot 273 tes, 272 pass,
+nol fail dan satu skip AVB. Tidak ada run yang diulang tanpa perubahan source.
+
+| Run | Hasil terukur | Batas hasil |
+| --- | --- | --- |
+| [VINTF 48041621348](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48041621348) | Subset parser lolos 71 fixture dan lima kontrol pencocokan AIDL per ABI; identitas tiga AIDL stock cocok. Kontrol locale/FqInstance serta closure library penuh, parser dan harness lolos. Proyeksi menghapus tepat formatter RuntimeInfo 712 byte, seluruh byte lain terjaga. | `parserBackportVerified=true` hanya untuk subset diagnostik. Full library masih kehilangan 57/44 export donor dan API static Q. Tidak ada penggantian library framework, pemeriksaan VINTF ROM penuh atau HAL. |
+| [Namespace 48041634171](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48041634171) | 586 provider penempatan diperiksa; replay mempertahankan SKU aktual sebagai unknown. Model/closure hipotetis terpisah dibuat, termasuk branch SKU absent. Input image/cache tetap utuh. | Setiap probe hipotetis exit 127 sebelum linker: `unshare: failed to execute chroot: No such file or directory`. PATH terbatas tidak mencakup lokasi chroot Ubuntu. Properti aktual/replay lengkap, fixture runtime dan namespace ROM tetap belum terbukti. |
+| [Lights 48042683461](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48042683461) | 37 source pin, kontrol core host dan penolakan availability API29 lolos. Core/wrapper/service serta tiga generated AIDL source compile kedua ABI memakai header platform API30; service link dengan bionic Q/CRT API29. | Audit selected provider masih gagal: sepuluh import LIBLOG_R per ABI, provider Q LIBDL_ANDROID tidak terpilih, serta weak memfd_create pada executable ARM64. Belum ada layanan/IPC/hardware dijalankan. Profil API30 ini diagnostik dan tidak membuktikan kompatibilitas Android 10. |
+
+Perbaikan Binder yang direview mengikat `uname` persis ke dua file release
+hasil build, mempertahankan marker `+` yang dibentuk source terpilih. Tiga file
+dipublish pada `8e6e926f0a530274be52860f1b2d5db3fdc8ce8b`; snapshot 275 tes,
+274 pass, nol fail dan satu skip AVB. Retry unik
+[48044769525](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48044769525)
+sedang berjalan. Run gagal historis `48037567982` tetap gagal; replay serial
+asli hanya tes parser dan belum menggantikan hasil retry.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.
