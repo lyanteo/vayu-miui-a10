@@ -11,7 +11,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define MAX_INPUT (16U * 1024U * 1024U)
+#define DT_AUDIT_MAX_INPUT (16U * 1024U * 1024U)
 #define MAX_OUTPUT (48U * 1024U * 1024U)
 static size_t emitted;
 static void fail(const char *message) {
@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
     if (fd < 0) fail("open");
     struct stat before, after;
     if (fstat(fd, &before) || !S_ISREG(before.st_mode) || before.st_nlink != 1 ||
-        before.st_size < 40 || before.st_size > MAX_INPUT) fail("file type or size");
+        before.st_size < 40 || before.st_size > DT_AUDIT_MAX_INPUT) fail("file type or size");
     size_t size = (size_t)before.st_size, at = 0;
     unsigned char *blob = malloc(size);
     if (!blob) fail("allocation");

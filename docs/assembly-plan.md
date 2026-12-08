@@ -612,6 +612,43 @@ belum ada target/image transaksi yang dipilih atau partisi ditulis. Izin bukan
 bukti kesiapan. Format/erase/dekripsi data, reboot dan perubahan SELinux aktif
 tidak tercakup oleh pesan ini; task worker tetap offline.
 
+Snapshot DT/liblp `Ie609b` lulus **539 tes, 533 pass, nol fail, enam skip**;
+248 record dan seluruh 13 hash frozen cocok. Review liblp juga approved,
+record SHA-256 `cdfe7420e808e410db3f4820fb87d654f9ecd7b627c98289dc8814949f26e8d8`.
+14 file dipublish pada `2d2499ed5100a9fc521801f4b3a7241df140d963`; kedua
+workflow didispatch sekali. Hasil aktual telah dibaca:
+
+| Run | Hasil | Batas |
+| --- | --- | --- |
+| [liblp 48100473375](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48100473375) | Native build/control **lulus empat geometri asumsi**; semua raw primary/backup slot, public 0/1, import/export, compact readback, overflow/invalid-slot/korupsi/fallback lolos. Report 31.845 byte SHA-256 `c08742729af0aa6c03173bcb79145c305654b2c1afb8fb88abfad9fed8f7ca89`. Total lima ukuran 7.488.376.832, slack group 1.634.234.368 byte, source/report/manifest utuh, logical payload 0. | Metadata maksimum 64/256 KiB, slot 2/3, alignment 1 MiB/offset 0/block 4096 adalah asumsi. Ini belum geometri stock/hardware atau alokasi final. Binary `d4d58028bb8afd04ea5c52a3b9ba264051b25514147100f074aecefa5e721792` tetap di GitHub; semua gate ROM/flash/boot false. |
+| [DT 48100685005](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48100685005) | Empat identitas tool paket lolos; unzip aktual `nlink=2`. Seluruh 36 input utuh dan cleanup lolos. Report 49.966 byte SHA-256 `7db2de7dfb7f04d191ab9f3a990d8617d53c718c61a5090fa75e9724dbbc0247`. | Reader gagal compile karena local `MAX_INPUT` bertabrakan dengan macro Linux 255, `-Werror` tetap aktif. Native/libfdt/DT belum dijalankan. Parent mengganti hanya nama definisi/pemakaian menjadi `DT_AUDIT_MAX_INPUT`, tetap 16 MiB; snapshot/build baru menunggu. |
+
+[Namespace 48097663136](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48097663136)
+sukses **subset kondisional**, report 579.433 byte SHA-256
+`30f640d97ec48238c27fa9a862a322229d0a9291ce28e567bbc90e500d167578`.
+Kedua branch hipotetis masing-masing lolos 14 observasi: empat baseline peran/ABI
+dan sepuluh negative controls. Donor APEX libc/system netd dan pemisahan C++/
+logging framework/vendor teramati benar. Semua 12 input, lima fsck serta cleanup
+lolos. Setiap branch/ABI/sphal maupun vndk masih memiliki **258/293** root bergap
+dan **293/293** perbedaan identitas provider relokasi. Full namespace/actual SKU
+dan opsi tetap false. Follow-up baru `framework-sphal-routing` menelusuri root
+HAL/caller serta candidate config eksplisit; audit subset sukses tidak diulang.
+
+[Stock geometry 48092829879](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48092829879)
+selesai failure `archive-download`, timeout sebelum autentikasi arsip/native
+reader. Report 8.695 byte SHA-256
+`e273c1782ae4a0ff31f4e7b4f5dd5723bd9611e71e5d1d1b252bd1906e2c0df2` dibaca.
+Ukuran/MD5 masih expected, SHA-256 null, tidak ada candidate/member atau geometri
+yang diamati. Flag integrity false berarti belum ada bukti pemeriksaan selesai,
+bukan proof file berubah. Worker stock yang sama menyelidiki transfer bounded;
+tidak ada watcher atau retry duplikat.
+
+Freeze source power/vibrator/init proof diterima dan sedang direview independen;
+belum ada native/service/hosted result. Recovery contract freeze awal **ditahan**:
+review mereproduksi stale-success JSON sesudah retry output habis serta retry
+yang mengikuti symlink/hardlink ke fixture luar output. Owner memperbaiki writer
+dan regression sebelum freeze/review ulang. Draft ini tetap di luar publikasi.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.

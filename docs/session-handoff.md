@@ -1720,3 +1720,61 @@ jalur SD/dual boot yang telah lulus.
   yang diperlukan untuk tiga konflik ashmem, tidak overlap SELinux fullbuild.
   Task tetap source/hosteddiagnostic, tidak menghapus neverallow/allow berdasarkan
   compiler error; no phone/native-local/publication/dispatch/watchers.
+- Snapshot DT/liblp `Ie609b` lulus539/533/0/enam skip,248record/13frozenfile cocok,
+  logSHA `f9d91b2fd54653dc5c2b151fd13373d63556c95ecc0a841ce5f515a2b288e20c`.
+  Liblp review approved SHA `cdfe7420e808e410db3f4820fb87d654f9ecd7b627c98289dc8814949f26e8d8`;
+  batch14file terbit `2d2499ed5100a9fc521801f4b3a7241df140d963`. Record eksklusif
+  `vayu-reviewed-batch-Ie609b-dispatch.json` dan `-audits-dispatch.json`.
+- Liblp run48100473375 SUKSES, watcher `sh_2566333ae0011n9hQOXQYX5w2V` selesai,
+  report31845byte SHA `c08742729af0aa6c03173bcb79145c305654b2c1afb8fb88abfad9fed8f7ca89`
+  dibaca/direplay verifier exactsnapshot. Empat geometryassumptions/rawallslots/
+  public0/1/compact/importexport/negativecontrols lolos; source/manifestutuh,
+  logicalpayload0. Hanya assumedGeometryAllocationValidated=true, stock/hardware/
+  liblpGeometryValidated/finalallocation/ready/boot tetapfalse. Janganulangrunini.
+- DT run48100685005 gagalcompile readerMAX_INPUTmacrocollision. Watcher
+  `sh_2566419c80013uMfs5MVjLbVXu` selesai; report49966byte SHA
+  `7db2de7dfb7f04d191ab9f3a990d8617d53c718c61a5090fa75e9724dbbc0247` dibaca.
+  Empatpackageidentity passed, actualunzipnlink2;36inputsutuh/cleanuptrue.
+  Tidak ada reader/nativecontrol/stockDT. Parent memegang koreksiC kecil:
+  MAX_INPUTdefinition+use -> DT_AUDIT_MAX_INPUT, nilai16MiB danWerrorunchanged.
+  C hash `f1f8f56af33d0a4213a450762238f2741065c7d4892accfed8c616ace8f5eda6`;
+  belum snapshot/nativebuildbaru. FreezeDTlama historical tetaputuh.
+- Namespace watcher `sh_256564c2500103gQOjLUhmSWTh` selesai SUKSES run48097663136,
+  report579433byte SHA `30f640d97ec48238c27fa9a862a322229d0a9291ce28e567bbc90e500d167578`.
+  DuaSKUhipotetis masing14/14observasi,4baseline+10controls/branch;bothABI.
+ 12inpututuh/5fsck/cleanuptrue. Directrouting perbranch/ABI/sphal/vndk tetap
+  258/293rootgap dan293/293identitymismatch; fullnamespace/actualselectionfalse.
+  Owner `ses_da9cd1303ffeH41kGDBzqboHaC` sekarang hanya prefixBARU
+  `framework-sphal-routing`, existingnamespaceaudit read-only, tiadaulangsubset.
+- Stockwatcher `sh_256406b400018ojrmTBwGUFFxf` selesai; relayparentlama
+  mengirimhasilread-only. Run48092829879 FAILURE archive-downloadtimeout,
+  report8695byte SHA `e273c1782ae4a0ff31f4e7b4f5dd5723bd9611e71e5d1d1b252bd1906e2c0df2`.
+  Native/archivegeometry/member/autentikasifalse; sourceexpectedonlySHA256null.
+  Integrityflagsfalse tidak membuktikanmutasi. Existingstockowner
+  `ses_da9ef7dacfferTCYMeE0hNuZtm` menangani evidence/transfercorrectionprefix
+  stockyangsama, belumfreeze/dispatchbaru. Semua watcher lama kini selesai.
+- Recovery freeze `recovery-install-contract-freeze-utoFNd/freeze.json` SHA
+  `7de1486a62a40cc967a9bc8bd4f8dd105ae671c422ec08250dbbf60d3ac7a77e`
+  DIBLOKIR review `35a9be5def9ee8ac3bec13f4dddbb374a8c11420c6e8e1ac491b9ffda8ef620f`:
+  R1exhaustedsummary/JSONretryretainsstatic-success, R2retryfollowslinktoexternal
+  fixture. Actual28smallinputbinding/twelveSource/fourTrees laincocok. Owner
+  `ses_da9b568ceffedGUWF7GNhxOiEq` memperbaikifiveprefix; janganpublisholdfreeze.
+- Power15filefreeze `vayu-hal-power-adapter-freeze-8qSaB8/manifest.json` SHA
+  `63a92d5b2ac984e7939ff8dae7314fd72507374b49f7249c9c83d85bee3e4047`, validation
+  `885c6091aad40570098175524073451db29fd8cead53f937bfbfa68a385ab526`.
+  Focused15/15, workspace612/597/1Q0draftfail/14skip. Reviewer
+  `ses_da9c865f6ffebrFwNgokaiEbCS` read-only; authorpowerfrozen.
+- Vibrator15filefreeze `hal-vibrator-adapter-frozen-manifest.json` SHA
+  `cfb366e48f07128b45e4d38684cb2dc949677c8472f1b8921e8643e29e1925ce`.
+  Focused9/9, workspace606/591/0/15skip. Reviewer
+  `ses_da9dd382effeyho180qG1WH1dg` read-only; authorvibratorfrozen.
+- Initproof7filefreeze `init-handoff-proof-freeze-JGoG4i/manifest.json` SHA
+  `2918b52d7ae6c1c187c22dd05002d93df98b2be7cbdbcfc14aa9c40c594fb76a`;
+  focused21/21, workspace612/603/1Q0draftfail/8skip. New reviewer
+  `ses_da990637bffej3cPS2IsBEjLsP` read-only. Originalinitanalyzerunchanged,
+  new237raw-wordrelations tetapconditional/proofblocked. Belumhostedcollection.
+- Parser YAML pureJS2.8.2 dipasanghanyaapprovedtemp
+  `vayu-yaml-review-pBR27U/node_modules/yaml`, projectdependenciesunchanged.
+  ParentparseworkflowPower/Vibrator/Initproof/DTdenganuniqueKeys=true semuanya
+  lolos. Semua sourcefreeze diatasbelumtermasukpublikasi sampaiindependentreview
+  danselectedsnapshot; draftQ0tesyangaktifdikecualikan, janganpublishworkspace.

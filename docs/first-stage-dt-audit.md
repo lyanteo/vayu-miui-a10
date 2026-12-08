@@ -67,6 +67,21 @@ scenario reproduces a possible guard failure, not the unrecorded Ubuntu file
 metadata from the failed run. Actual reader build, native controls, DT data and
 Xiaomi mount-source behavior remain unknown pending a hosted retry by the parent.
 
+Run [`48100685005`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48100685005)
+on `2d2499ed5100a9fc521801f4b3a7241df140d963` passed all four package-tool
+identities and repeated their ownership/hash checks. It observed the current
+runner's `/usr/bin/unzip` with two hardlinks; this does not recover the unknown
+metadata of the earlier failed run. All 36 tracked inputs remained unchanged and
+temporary cleanup passed. The reader then failed compilation: its `MAX_INPUT`
+macro collided with Linux `limits.h`'s existing macro under `-Werror`. Report
+49,966 bytes has SHA-256
+`7db2de7dfb7f04d191ab9f3a990d8617d53c718c61a5090fa75e9724dbbc0247`.
+
+The parent correction renames only that local definition and use to
+`DT_AUDIT_MAX_INPUT`. The 16 MiB bound, native reader logic, compiler flags and
+all warnings remain unchanged. A new hosted reader build/control/inventory is
+still required; the failed run extracted no stock DT and ran no native control.
+
 ## Authenticated inputs and ordering
 
 Before checkout, the workflow rejects another repository, runner environment,
