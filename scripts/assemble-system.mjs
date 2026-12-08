@@ -13,7 +13,7 @@ const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const reports = path.join(project, 'system-assembly-reports');
 const output = path.join(project, 'system-assembly-output');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const safeLibrary = /^(lib|lib64)\/[A-Za-z0-9+_.-]+\.so$/;
+const safeLibrary = /^(lib|lib64)\/[A-Za-z0-9+_@.-]+\.so$/;
 const bionic = new Set(['libc.so', 'libdl.so', 'libm.so', 'ld-android.so']);
 const diagnostics = new Set(['libvayu_throw_test.so', 'libvayu_namespace_binder.so', 'libvayu_namespace_unwind.so']);
 

@@ -404,6 +404,12 @@ jalur SD/dual boot yang telah lulus.
   runtime sebelum pemrosesan image. Builder kini mengecualikan bionic pada pool
   stock VNDK juga, mencatat pengecualian, dan memberi error path spesifik untuk
   identitas lain yang ditolak. Hasil image tetap belum tersedia.
+- Run `48006803035` mengidentifikasi penolakan spesifik:
+  `lib/android.frameworks.automotive.display@1.0.so`. Allowlist nama library
+  builder belum menerima karakter `@` pada SONAME HIDL. Karakter itu kini
+  diizinkan untuk satu basename `.so` terkurung; path traversal tetap ditolak.
+  Fixture mencakup nama HIDL kedua ABI. Ini masalah validator builder, bukan
+  bukti ketidakcocokan ELF. Tidak ada image atau partisi HP diproses oleh run itu.
 - Suite lokal sesudah file paralel yang sudah ada terbaca: **99/99 lolos**.
   File task paralel belum semuanya dipublish, sehingga angka run terdahulu tetap
   mengikuti commit masing-masing.
