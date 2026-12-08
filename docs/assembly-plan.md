@@ -363,6 +363,25 @@ belum diretry, dan error cleanup temporary dapat melewati laporan akhir.
 Koreksi serta regression sedang diselesaikan pada file namespace saja;
 kelulusan suite snapshot lama tidak menggantikan review/freeze byte baru.
 
+Snapshot core 18 file `gBD5gz` lulus **422 tes, 416 pass, nol fail, enam skip**
+dan dipublish pada `343041294dfae8939e2269fcff291c3ce51e4b9b`. Seluruh record
+snapshot dihash ulang sebelum publikasi; tiga koreksi namespace serta draft baru
+stock/SELinux tidak disertakan. HEAD/run lama diperiksa dan tiga workflow berikut
+didispatch sekali; seluruhnya selesai dan laporan kecil aktual telah dibaca.
+
+| Run | Hasil aktual | Batas hasil |
+| --- | --- | --- |
+| [Init 48082060990](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48082060990) | Analyzer yang diperbaiki selesai; kandidat argv first-stage dan dispatch donor tersimpan, satu invocation relocation-bound setenforce dan satu dispatch PLT terpisah tetap tercatat. Cache asli tidak berubah. Report SHA-256 `734221083c27de7263ce13dd8efb3e78cbce259f268b64106be80697326e8d9e`. | Keempat proof handoff/dispatch/dataflow/penerimaan kernel-policy masih false. Kandidat instruksi belum membuktikan no-clobber atau reachability global. Tidak ada init/kernel dipatch atau dijalankan. |
+| [VINTF 48082071939](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48082071939) | Kontrol GNU dan tahap libc yang dahulu gagal sudah dilewati; scan kemudian berhenti pada `/system/lib/rfsa/adsp/libdsp_streamer_qvrcam_receiver.so`: `Unexpected ELF ABI or file type`. Kelima belas input identik, cleanup mount lolos. Report SHA-256 `6c37d2e31a69c20ec933df9bb3266b7fe5052be45d38acc3edcf91327b35b1d1`. | Consumer audit tetap belum selesai. Path DSP bukan bukti machine/type aktual; klasifikasi ELF target ARM versus firmware harus eksplisit serta tetap mencatat coverage dan penolakan input rusak. |
+| [liblp 48082084590](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48082084590) | Tahap warning array-parameter terlewati, lalu build BoringSSL gagal pada `src/crypto/x509/t_x509.c:500:18`, `-Werror,-Wunused-but-set-variable`. Laporan/manifest dan source tetap utuh, nol payload logical image dibaca. Report SHA-256 `5776b99c541c8c8266bc6d641484e0a45f3efdc37a2c307175fc60608a192ed0`. | Binary/native allocator belum dibangun/dijalankan. Koreksi compiler berikut masih harus direview dan diuji; geometri stock, alokasi final dan gate ROM tetap false. |
+
+Koreksi namespace tiga file kini frozen dan disetujui review independen:
+27/27 tes khusus dengan laporan kecil aktual lolos, termasuk finalisasi sebelum
+summary, retry output blocked dan error cleanup temporary yang menghasilkan exit 1.
+Suite workspace worker 450/443/0/tujuh skip mencakup draft task lain; ia tidak
+menggantikan pengujian snapshot terpilih untuk publikasi namespace. Snapshot lama
+`vNrUUw` tetap tidak boleh dipublish. Tidak ada policy control yang diulang.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.

@@ -1,5 +1,13 @@
 # Bounded relocated linker namespace audit
 
+The first run, [48071539941](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48071539941)
+at `9ced87705ea2a0d5c3d981b1f0ef6604cb9174f8`, failed while initializing its
+report before host-tool inspection. A flat relocation commit pin was accessed
+as a nested object, causing `Cannot read properties of undefined (reading
+'commit')`. No input artifacts, images or linker probes were reached, and no
+report artifact was produced. The corrected production report factory is now
+tested before any host preflight; the failed run remains failed.
+
 This workflow checks the linker subset around the provisional five-image
 layout. It uses the exact images from allocation run
 [48045738217](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48045738217)
@@ -63,9 +71,27 @@ controls completed. If an imported SKU file is missing or the replay is
 incomplete, that branch is reported as blocked; no empty filename or guessed
 property is used. The report always leaves relocation `optionSelected` false
 and all ROM readiness gates false. A failure during final input/cache hashing,
-read-only filesystem checks or mount cleanup also changes the final status to
-blocked, even when the earlier linker probes passed. Probe success alone cannot
-produce a successful completed report.
+read-only filesystem checks, mount cleanup or temporary-directory removal also
+changes the final status to blocked, even when the earlier linker probes passed.
+Finalization applies that blocked state before rendering the summary.
+
+A final summary or JSON write error keeps the run failed even if a retry
+succeeds. Both outputs receive one retry so a write that persisted success bytes
+before throwing is replaced with blocked output. If either output still cannot
+be confirmed, its partial or stale file is removed where possible and a bounded
+diagnostic is written to stderr. A failed removal is explicitly reported as
+possibly leaving stale contents. An unavailable JSON output is not claimed as a
+produced report; the exit remains unsuccessful. A summary is confirmed blocked
+only when its rewrite succeeds. Partial probe diagnostics are retained in JSON
+when writing it succeeds.
+These local reporting tests use temporary text files and injected failures; they
+do not execute the ROM linker, inspect images or establish any native result.
+
+Local regression verification passed 27/27 relocated-audit tests with the actual
+pinned small-report fixture, including complete `validateSources()` execution.
+The full suite completed with 450 tests: 443 passed, seven skipped and zero
+failed. These results cover local script behavior; no new image or native audit
+was run.
 
 This is bounded linker execution evidence. It does not establish complete ROM
 namespace compatibility, ART operation, VINTF, HAL or hardware behavior,

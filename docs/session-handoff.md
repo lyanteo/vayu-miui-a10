@@ -1368,3 +1368,47 @@ jalur SD/dual boot yang telah lulus.
   mengerjakan tiga file namespace (script/test/doc) saja; parent tidak
   menyentuhnya sampai freeze. Hash source `e4e863d2...` dan test `0511f661...`
   adalah snapshot lama yang diblokir, bukan hasil final yang siap dispatch.
+
+## Kelanjutan sole parent ses_da9f31260ffeQtHaMpN7vn4rPt
+
+- Transfer final dari `ses_daa123693ffeJitTLkHWz8I5TC` telah diterima. Parent lama
+  tidak boleh di-resume untuk mutasi. Parent ini satu-satunya integrator,
+  publisher dan dispatcher; pekerjaan yang sudah ada dipertahankan.
+- Hasil latar `gBD5gz` diterima: 422 total/416 pass/0 fail/enam skip. Semua 228
+  record manifest dan 18 file terpilih dihash ulang; tidak ada drift. HEAD dan
+  run lama diperiksa sebelum publikasi. Snapshot terbit pada
+  `343041294dfae8939e2269fcff291c3ce51e4b9b`, tanpa namespace/draft baru.
+- Tiga dispatch unik core sudah selesai, masing-masing dipantau satu watcher:
+  init `48082060990` (`sh_256102ba9001MW6WnUogZ067OK`), VINTF `48082071939`
+  (`sh_256102bee001AUjWaqtvzEatVU`), liblp `48082084590`
+  (`sh_256102bf9001MV2ROOsZc7LixH`). Tidak ada dispatch ulang policy.
+- Init sukses sebatas pengumpulan kandidat statis; report 473.509 byte SHA-256
+  `734221083c27de7263ce13dd8efb3e78cbce259f268b64106be80697326e8d9e` telah dibaca.
+  Keempat proof tetap unresolved, init/kernel tidak dipatch/dijalankan dan cache utuh.
+- VINTF gagal setelah tahap libc pada ELF path `lib/rfsa/adsp/` dengan penolakan
+  machine/type; actual header belum tercatat dalam report kecil. Report 40.975
+  byte SHA-256 `6c37d2e31a69c20ec933df9bb3266b7fe5052be45d38acc3edcf91327b35b1d1`.
+  Kelima belas input tetap identik, cleanup mount lolos. Worker baru
+  `ses_da9ed1d97ffeoknlIoiHfCu9rN` memiliki script/test/doc VINTF (workflow bila
+  perlu) untuk klasifikasi scope eksplisit; parent tidak mengedit file tersebut.
+- liblp gagal di build BoringSSL `t_x509.c:500:18` dengan warning
+  unused-but-set-variable sebagai error, setelah tahap array-parameter lolos.
+  Report 17.883 byte SHA-256
+  `5776b99c541c8c8266bc6d641484e0a45f3efdc37a2c307175fc60608a192ed0` telah dibaca;
+  source/report/manifest utuh dan nol logical payload dibaca. Worker
+  `ses_da9ee1120ffeHffKUSTXXNKy0k` memiliki file liblp core untuk koreksi compiler;
+  tidak boleh menonaktifkan seluruh warning/error atau mengklaim allocator lolos.
+- Namespace freeze worker `ses_daa0404bdffe5AlNFmIQHWUTFL` diterima, source
+  `0e1924f6b88806f589ca783693167d36d784a57b9b7319371afb2a5f8f67624d`, test
+  `ab8c76454681f8a824ddfee1621adf684cbe021eedb768563fdabd809d7e58f3`, doc
+  `182cc51e942c8c5c403e1857f8825059550fd16741cd616fe2b59196b0bc95b4`.
+  Reviewer baru `ses_da9ef7dacfferTCYMeE0hNuZtm` menyetujui byte yang sama,
+  27/27 focused tests dan 1.024 kombinasi kegagalan write/removal in-memory.
+  Perlu suite snapshot terpilih sebelum publish/dispatch scope namespace.
+- Owner stock `ses_daa02de92ffevCsg4rKWY1RNbA` dan SELinux
+  `ses_daac2d29cffeHibahhAtmDOZH7` telah diberi identitas parent baru; hanya
+  prefix task baru masing-masing yang boleh diedit. Draft dikecualikan sampai
+  freeze/review, tanpa download ROM/image lokal atau hasil native yang diasumsikan.
+- Semua report berada pada `vayu-reports-<run>/` di temporary OpenCode; besar
+  ROM/image/inventaris tetap di Actions. Gate paket/flash/device boot tetap false;
+  profil tanpa enkripsi/permissive hanya untuk kandidat offline.

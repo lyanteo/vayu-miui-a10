@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { ALLOCATION_PINS } from '../scripts/logical-avb-allocation.mjs';
 import { parseLdConfig, namespaceAccessible, RomTree } from '../scripts/rom-namespace-audit.mjs';
 import { CLOSED_GATES, OVERLAY_HASHES, RELOCATED_PINS, canonicalModel, compareProvider, conditionalScenarios,
-  confinedInput, decodeSourceReports, finalizeRelocatedReport, fixturePassed, historicalExpectation, inputSpecs, mutationPath,
+  confinedInput, decodeSourceReports, finalizeRelocatedReport, fixturePassed, historicalExpectation, initialRelocatedReport, inputSpecs, mutationPath,
   readOnlyMountEvidence, relocatedPath, requireRelocatedRunner, validateIdenticalManifest, validatePinnedReportBytes,
-  validateSources } from '../scripts/relocated-namespace-audit.mjs';
+  validateSources, writeFinalRelocatedOutputs } from '../scripts/relocated-namespace-audit.mjs';
 
 const sku = 'ro.boot.product.hardware.sku';
 const workspace = path.resolve('.');
@@ -71,6 +72,22 @@ test('host guard pins GitHub hosted Linux x86_64 root, repository, workspace, co
     { ...runner, env: { ...runner.env, GITHUB_SHA: 'g'.repeat(40) } },
     { ...runner, env: { ...runner.env, RUNNER_TEMP: '/tmp/../tmp' } },
   ]) assert.throws(() => requireRelocatedRunner(context.env, context.platform, context.arch, context.uid));
+});
+
+test('production report initializes all exact workflow identities before the host-only preflight', () => {
+  const report = initialRelocatedReport(runner.env);
+  assert.equal(report.run, runner.env.GITHUB_RUN_ID);
+  assert.equal(report.commit, runner.env.GITHUB_SHA);
+  assert.deepEqual(report.sourceWorkflowProvenance.relocation, {
+    run: ALLOCATION_PINS.relocation.run, commit: RELOCATED_PINS.relocationCommit, conclusion: 'success',
+  });
+  for (const source of Object.values(report.sourceWorkflowProvenance)) {
+    assert.match(source.run, /^\d+$/);
+    assert.match(source.commit, /^[a-f0-9]{40}$/);
+  }
+  assert.equal(report.historicalResult.historicalFailurePreserved, true);
+  assert.equal(report.optionSelected, false);
+  assert.equal(report.limitedRelocatedSubsetDiagnosticsCompleted, false);
 });
 
 test('host input confinement rejects traversal, symlink roots, symlink parents, symlink files and hardlinks', () => {
@@ -266,6 +283,233 @@ test('post-probe integrity, fsck, cache or cleanup failure prevents a successful
     assert.equal(report.readyToPackage, false);
     assert.equal(report.namespaceValidated, false);
   }
+});
+
+function finalOutputFixture() {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'relocated-final-output-'));
+  const report = initialRelocatedReport(runner.env);
+  report.status = 'conditional-relocated-subsets-passed-option-unselected-rom-unvalidated';
+  report.limitedRelocatedSubsetDiagnosticsCompleted = true;
+  report.scenarios = [{ id: 'fixture-diagnostic', fixtureDiagnosticsPassed: true }];
+  report.partialDiagnostic = { providersChecked: 586 };
+  return { work, report, reportPath: path.join(work, 'relocated-namespace-audit.json'), summaryPath: path.join(work, 'summary.md') };
+}
+
+function assertBlockedOutputReport(fixture) {
+  const persisted = JSON.parse(fs.readFileSync(fixture.reportPath, 'utf8'));
+  assert.equal(persisted.status, 'conditional-relocated-subsets-blocked-rom-unvalidated');
+  assert.equal(persisted.limitedRelocatedSubsetDiagnosticsCompleted, false);
+  for (const [gate, closed] of Object.entries(CLOSED_GATES)) assert.equal(persisted[gate], closed, gate);
+  assert.deepEqual(persisted.scenarios, fixture.report.scenarios);
+  assert.deepEqual(persisted.partialDiagnostic, { providersChecked: 586 });
+  return persisted;
+}
+
+function assertBlockedOutputSummary(fixture) {
+  const summary = fs.readFileSync(fixture.summaryPath, 'utf8');
+  assert.match(summary, /completed=false/);
+  assert.match(summary, /Blocked:/);
+  assert.doesNotMatch(summary, /completed=true/);
+  return summary;
+}
+
+test('successful final output preserves limited diagnostics with all ROM gates closed', () => {
+  const fixture = finalOutputFixture();
+  try {
+    assert.equal(writeFinalRelocatedOutputs(fixture.report, undefined, fixture), undefined);
+    const persisted = JSON.parse(fs.readFileSync(fixture.reportPath, 'utf8'));
+    assert.equal(persisted.status, fixture.report.status);
+    assert.equal(persisted.limitedRelocatedSubsetDiagnosticsCompleted, true);
+    for (const [gate, closed] of Object.entries(CLOSED_GATES)) assert.equal(persisted[gate], closed, gate);
+    assert.match(fs.readFileSync(fixture.summaryPath, 'utf8'), /completed=true/);
+    assert.equal(persisted.finalOutputFailures, undefined);
+  } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
+});
+
+test('existing post-probe failure closes state before the first summary, including host-only reporting', () => {
+  for (const hostPrerequisitesOnly of [false, true]) {
+    const fixture = finalOutputFixture();
+    try {
+      fixture.report.hostPrerequisites = { ready: true };
+      const failure = new Error('post-probe input hash failed');
+      const writeFileSync = (filename, contents) => {
+        assert.equal(fixture.report.limitedRelocatedSubsetDiagnosticsCompleted, false);
+        assert.doesNotMatch(contents, /completed=true/);
+        fs.writeFileSync(filename, contents);
+      };
+      assert.equal(writeFinalRelocatedOutputs(fixture.report, failure, { ...fixture, writeFileSync, hostPrerequisitesOnly }), failure);
+      assert.equal(assertBlockedOutputReport(fixture).failure.message, failure.message);
+      const summary = fs.readFileSync(fixture.summaryPath, 'utf8');
+      assert.match(summary, /Blocked: post-probe input hash failed/);
+      if (!hostPrerequisitesOnly) assertBlockedOutputSummary(fixture);
+    } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
+  }
+});
+
+for (const boundary of ['before write', 'partial write', 'write then throw']) test(`summary ${boundary} failure replaces stale success even when JSON writes succeed`, () => {
+  const fixture = finalOutputFixture();
+  try {
+    fs.writeFileSync(fixture.summaryPath, 'stale completed=true\n');
+    let summaryAttempts = 0, reportAttempts = 0;
+    const diagnostics = [];
+    const writeFileSync = (filename, contents) => {
+      if (filename === fixture.summaryPath && ++summaryAttempts === 1) {
+        if (boundary === 'partial write') fs.writeFileSync(filename, contents.slice(0, 150));
+        if (boundary === 'write then throw') fs.writeFileSync(filename, contents);
+        throw new Error('injected summary write failure');
+      }
+      if (filename === fixture.reportPath) reportAttempts++;
+      fs.writeFileSync(filename, contents);
+    };
+
+    const failure = writeFinalRelocatedOutputs(fixture.report, undefined, { ...fixture, writeFileSync, diagnostic: message => diagnostics.push(message) });
+    const persisted = assertBlockedOutputReport(fixture);
+    assert.equal(failure.message, 'Final summary write failed: injected summary write failure');
+    assert.deepEqual(persisted.finalOutputFailures, [{ output: 'summary', attempt: 1, message: 'injected summary write failure' }]);
+    assertBlockedOutputSummary(fixture);
+    assert.equal(summaryAttempts, 2);
+    assert.equal(reportAttempts, 2);
+    assert.deepEqual(diagnostics, []);
+  } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
+});
+
+test('report write then throw refreshes both outputs as blocked on retry', () => {
+  const fixture = finalOutputFixture();
+  try {
+    let reportAttempts = 0;
+    const writeFileSync = (filename, contents) => {
+      fs.writeFileSync(filename, contents);
+      if (filename === fixture.reportPath && ++reportAttempts === 1) throw new Error('injected report write failure');
+    };
+    const failure = writeFinalRelocatedOutputs(fixture.report, undefined, { ...fixture, writeFileSync });
+    assert.equal(failure.message, 'Final report write failed: injected report write failure');
+    const persisted = assertBlockedOutputReport(fixture);
+    assert.deepEqual(persisted.finalOutputFailures, [{ output: 'report', attempt: 1, message: 'injected report write failure' }]);
+    assertBlockedOutputSummary(fixture);
+    assert.equal(reportAttempts, 2);
+  } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
+});
+
+test('summary retry exhaustion removes success contents while JSON records the blocked result', () => {
+  const fixture = finalOutputFixture();
+  try {
+    const diagnostics = [];
+    let summaryAttempts = 0;
+    const writeFileSync = (filename, contents) => {
+      if (filename === fixture.summaryPath) {
+        if (++summaryAttempts === 1) fs.writeFileSync(filename, contents);
+        throw new Error('summary storage unavailable');
+      }
+      fs.writeFileSync(filename, contents);
+    };
+    assert.ok(writeFinalRelocatedOutputs(fixture.report, undefined, { ...fixture, writeFileSync, diagnostic: message => diagnostics.push(message) }));
+    const persisted = assertBlockedOutputReport(fixture);
+    assert.deepEqual(persisted.finalOutputFailures.map(item => [item.output, item.attempt]), [['summary', 1], ['summary', 2]]);
+    assert.equal(fs.existsSync(fixture.summaryPath), false);
+    assert.equal(summaryAttempts, 2);
+    assert.equal(diagnostics.length, 1);
+    assert.match(diagnostics[0], /summary output was not confirmed.*partial or stale file was removed/);
+  } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
+});
+
+test('failed stale-summary removal is explicit and bounded, with a blocked JSON report', () => {
+  const fixture = finalOutputFixture();
+  try {
+    fs.writeFileSync(fixture.summaryPath, 'stale completed=true\n');
+    const diagnostics = [];
+    const writeFileSync = (filename, contents) => {
+      if (filename === fixture.summaryPath) throw new Error('summary storage unavailable');
+      fs.writeFileSync(filename, contents);
+    };
+    const removeFileSync = () => { throw new Error('removal denied'.repeat(1000)); };
+    assert.ok(writeFinalRelocatedOutputs(fixture.report, undefined, { ...fixture, writeFileSync, removeFileSync, diagnostic: message => diagnostics.push(message) }));
+    const persisted = assertBlockedOutputReport(fixture);
+    assert.equal(persisted.finalOutputFailures.at(-1).output, 'summary removal');
+    assert.ok(persisted.finalOutputFailures.every(item => item.message.length <= 300));
+    assert.match(fs.readFileSync(fixture.summaryPath, 'utf8'), /completed=true/);
+    assert.equal(diagnostics.length, 1);
+    assert.ok(diagnostics[0].length <= 600);
+    assert.match(diagnostics[0], /partial or stale file may remain because removal failed/);
+  } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
+});
+
+test('report retry exhaustion discards stale or partial JSON and emits bounded diagnostics', () => {
+  const fixture = finalOutputFixture();
+  try {
+    fs.writeFileSync(fixture.reportPath, JSON.stringify(fixture.report));
+    const diagnostics = [];
+    let reportAttempts = 0;
+    const writeFileSync = (filename, contents) => {
+      if (filename === fixture.reportPath) {
+        reportAttempts++;
+        fs.writeFileSync(filename, '{"partial":');
+        throw new Error('report storage unavailable '.repeat(1000));
+      }
+      fs.writeFileSync(filename, contents);
+    };
+    assert.ok(writeFinalRelocatedOutputs(fixture.report, undefined, { ...fixture, writeFileSync, diagnostic: message => diagnostics.push(message) }));
+    assert.equal(fs.existsSync(fixture.reportPath), false);
+    assert.equal(fixture.report.limitedRelocatedSubsetDiagnosticsCompleted, false);
+    assert.deepEqual(fixture.report.finalOutputFailures.map(item => [item.output, item.attempt]), [['report', 1], ['report', 2]]);
+    assert.ok(fixture.report.finalOutputFailures.every(item => item.message.length <= 300));
+    assertBlockedOutputSummary(fixture);
+    assert.equal(reportAttempts, 2);
+    assert.equal(diagnostics.length, 1);
+    assert.ok(diagnostics[0].length <= 600);
+    assert.match(diagnostics[0], /report output was not confirmed.*partial or stale file was removed/);
+  } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
+});
+
+test('production finalization routes temporary-directory cleanup errors into blocked outputs and a failed exit', () => {
+  const fixture = finalOutputFixture();
+  try {
+    const auditWork = path.join(fixture.work, 'audit-work'); fs.mkdirSync(auditWork);
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import { finishRelocatedAudit } from ${JSON.stringify(new URL('../scripts/relocated-namespace-audit.mjs', import.meta.url).href)};
+      finishRelocatedAudit(${JSON.stringify(fixture.report)}, undefined, {
+        work: ${JSON.stringify(auditWork)}, mounted: [],
+        removeWork() { throw new Error('injected temporary-directory cleanup failure'); },
+        reportPath: ${JSON.stringify(fixture.reportPath)}, summaryPath: ${JSON.stringify(fixture.summaryPath)},
+      });
+    `], { encoding: 'utf8', timeout: 10000 });
+    assert.equal(child.error, undefined);
+    assert.equal(child.signal, null);
+    assert.equal(child.status, 1, child.stderr);
+    const persisted = assertBlockedOutputReport(fixture);
+    assert.equal(persisted.cleanup.temporaryDirectoryRemoved, false);
+    assert.deepEqual(persisted.cleanup.errors, ['Temporary audit directory removal failed: injected temporary-directory cleanup failure']);
+    assert.equal(persisted.failure.message, 'Temporary audit directory cleanup failed');
+    assertBlockedOutputSummary(fixture);
+    assert.equal(fs.existsSync(auditWork), true);
+  } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
+});
+
+test('production finalization keeps a failed exit when report storage is exhausted and claims no confirmed report', () => {
+  const fixture = finalOutputFixture();
+  try {
+    const auditWork = path.join(fixture.work, 'audit-work'); fs.mkdirSync(auditWork);
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import * as fs from 'node:fs';
+      import { finishRelocatedAudit } from ${JSON.stringify(new URL('../scripts/relocated-namespace-audit.mjs', import.meta.url).href)};
+      finishRelocatedAudit(${JSON.stringify(fixture.report)}, undefined, {
+        work: ${JSON.stringify(auditWork)}, mounted: [],
+        reportPath: ${JSON.stringify(fixture.reportPath)}, summaryPath: ${JSON.stringify(fixture.summaryPath)},
+        writeFileSync(filename, contents) {
+          if (filename === ${JSON.stringify(fixture.reportPath)}) throw new Error('injected unavailable report storage '.repeat(1000));
+          fs.writeFileSync(filename, contents);
+        },
+      });
+    `], { encoding: 'utf8', timeout: 10000 });
+    assert.equal(child.error, undefined);
+    assert.equal(child.signal, null);
+    assert.equal(child.status, 1);
+    assert.equal(fs.existsSync(auditWork), false);
+    assert.equal(fs.existsSync(fixture.reportPath), false);
+    assertBlockedOutputSummary(fixture);
+    assert.match(child.stderr, /report output was not confirmed/);
+    assert.ok(child.stderr.length <= 601, child.stderr.length);
+    assert.equal(child.stdout, '');
+  } finally { fs.rmSync(fixture.work, { recursive: true, force: true }); }
 });
 
 test('read-only mount report requires the pinned loop backing image and read-only ext4 flags', () => {

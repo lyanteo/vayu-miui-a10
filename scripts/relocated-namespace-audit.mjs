@@ -71,6 +71,79 @@ export function finalizeRelocatedReport(report, failure) {
   return Object.assign(report, CLOSED_GATES);
 }
 
+function relocatedSummary(report, failure, hostPrerequisitesOnly) {
+  return hostPrerequisitesOnly
+    ? `# Relocated namespace host prerequisites\n\nHost tools verified=${report.hostPrerequisites?.ready === true}. ${failure ? `Blocked: ${failure.message}. ` : ''}No audit inputs, images, mounts or probes were opened. All ROM gates remain false.\n`
+    : '# Conditional relocated namespace subsets\n\n'
+      + `Allocation run ${RELOCATED_PINS.allocationRun}; limited relocated subsets completed=${report.limitedRelocatedSubsetDiagnosticsCompleted}. ${failure ? `Blocked: ${failure.message}.` : ''}\n\n`
+      + 'Actual candidate SKU remains unknown. The absent branch and optional vayu value branch are hypothetical fixtures; current Android 16 phone observation cannot establish candidate Q init translation or selection. Historical run 48046733908 remains a failed actual replay with successful original-system hypothetical fixtures; that audit was not repeated.\n\n'
+      + 'Five-image read-only source hashes, relocated aliases, direct SP-HAL/VNDK gaps and canonical/search/permitted path differences are separate evidence. No image was patched. ART, HAL, SELinux, first-stage, geometry, AVB trust, hardware and boot remain unvalidated. The relocation option stays unselected; all ROM/package/flash/device gates remain false. Full inventories and traces are in the separate GitHub evidence artifact.\n';
+}
+
+export function writeFinalRelocatedOutputs(report, failure, { reportPath, summaryPath,
+  writeFileSync = fs.writeFileSync, removeFileSync = filename => fs.rmSync(filename, { force: true }),
+  diagnostic = message => console.error(message), hostPrerequisitesOnly = false } = {}) {
+  let finalFailure = failure;
+  const recordOutputFailure = (output, error, attempt) => {
+    const message = String(error?.message ?? error).slice(0, 300);
+    report.finalOutputFailures ??= [];
+    report.finalOutputFailures.push({ output, attempt, message });
+    finalFailure ??= new Error(`Final ${output} write failed: ${message}`);
+    finalizeRelocatedReport(report, finalFailure);
+  };
+  const discardUnconfirmedOutput = (output, filename) => {
+    let removed = false;
+    try {
+      removeFileSync(filename); removed = true;
+    } catch (error) {
+      recordOutputFailure(`${output} removal`, error, 2);
+    }
+    diagnostic(`Final ${output} output was not confirmed after two write attempts; ${removed
+      ? 'any partial or stale file was removed' : 'a partial or stale file may remain because removal failed'}. Blocked: ${finalFailure.message}`.slice(0, 600));
+  };
+
+  // Retry both outputs once: a failed write may have persisted success bytes
+  // before throwing. Any retry must replace them with the final blocked state.
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    finalizeRelocatedReport(report, finalFailure);
+    let summaryWritten = false, reportWritten = false;
+    try {
+      writeFileSync(summaryPath, relocatedSummary(report, finalFailure, hostPrerequisitesOnly));
+      summaryWritten = true;
+    } catch (error) {
+      recordOutputFailure('summary', error, attempt);
+      if (attempt === 2) discardUnconfirmedOutput('summary', summaryPath);
+    }
+
+    try {
+      writeFileSync(reportPath, JSON.stringify(report, null, 2));
+      reportWritten = true;
+    } catch (error) {
+      recordOutputFailure('report', error, attempt);
+      if (attempt === 2) discardUnconfirmedOutput('report', reportPath);
+    }
+    if (summaryWritten && reportWritten) break;
+  }
+  return finalFailure;
+}
+
+export function finishRelocatedAudit(report, failure, { work, mounted = [], removeWork = fs.rmSync, ...outputOptions } = {}) {
+  if (work && !mounted.length) {
+    report.cleanup ??= { allImageMountsReleased: true, errors: [] };
+    try {
+      removeWork(work, { recursive: true, force: true });
+      report.cleanup.temporaryDirectoryRemoved = true;
+    } catch (error) {
+      report.cleanup.temporaryDirectoryRemoved = false;
+      report.cleanup.errors.push(`Temporary audit directory removal failed: ${String(error?.message ?? error).slice(0, 300)}`);
+      failure ??= new Error('Temporary audit directory cleanup failed');
+    }
+  }
+  const finalFailure = writeFinalRelocatedOutputs(report, failure, outputOptions);
+  if (finalFailure) process.exitCode = 1;
+  return finalFailure;
+}
+
 export function requireRelocatedRunner(env, platform, arch, uid) {
   requireRunner(env, platform, arch, uid);
   if (env.GITHUB_WORKSPACE !== project || typeof env.GITHUB_SHA !== 'string' || env.GITHUB_SHA.length !== 40 || !/^[a-f0-9]+$/.test(env.GITHUB_SHA)
@@ -443,19 +516,23 @@ async function stageAndRun({ tree, inspect, stagePaths, configurations, scenario
   fs.rmSync(root, { recursive: true });
 }
 
-async function main() {
-  requireRelocatedRunner(process.env, process.platform, process.arch, process.getuid?.()); // Before any writes, host tool, image, mount or compiler.
-  fs.mkdirSync(reports, { recursive: true }); fs.mkdirSync(evidenceRoot, { recursive: true });
-  const report = { schema: 1, run: process.env.GITHUB_RUN_ID, commit: process.env.GITHUB_SHA, ...CLOSED_GATES,
+export function initialRelocatedReport(env) {
+  return { schema: 1, run: env.GITHUB_RUN_ID, commit: env.GITHUB_SHA, ...CLOSED_GATES,
     pins: RELOCATED_PINS, status: 'started', scenarios: [], limitedRelocatedSubsetDiagnosticsCompleted: false,
     sourceWorkflowProvenance: { allocation: { run: RELOCATED_PINS.allocationRun, commit: RELOCATED_PINS.allocationCommit, conclusion: 'success' },
-      relocation: { run: ALLOCATION_PINS.relocation.run, commit: RELOCATED_PINS.relocation.commit, conclusion: 'success' },
+      relocation: { run: ALLOCATION_PINS.relocation.run, commit: RELOCATED_PINS.relocationCommit, conclusion: 'success' },
       system: { run: '48008314146', commit: RELOCATED_PINS.systemCommit, conclusion: 'success' },
       vendor: { run: RELOCATED_PINS.vendorRun, commit: RELOCATED_PINS.vendorCommit, conclusion: 'success' },
       priorNamespace: { run: RELOCATED_PINS.baselineRun, commit: RELOCATED_PINS.baselineCommit, conclusion: 'failure', expected: true } },
     historicalResult: { run: RELOCATED_PINS.baselineRun, conclusion: 'failure', hypotheticalFixtureDiagnosticsPassed: true,
       actualSku: 'unknown', historicalFailurePreserved: true, originalSystemAuditRepeated: false },
     scope: 'read-only five-image projection; staged Q linker libc++/logging/unwind subset only; no ART, HAL, driver or init execution' };
+}
+
+async function main() {
+  requireRelocatedRunner(process.env, process.platform, process.arch, process.getuid?.()); // Before any writes, host tool, image, mount or compiler.
+  fs.mkdirSync(reports, { recursive: true }); fs.mkdirSync(evidenceRoot, { recursive: true });
+  const report = initialRelocatedReport(process.env);
   const specs = inputSpecs(), mounted = [], images = {}, sourceFiles = new Map();
   let host, work, runtime, failure, auditInputsStarted = false;
   const save = () => fs.writeFileSync(path.join(reports, 'relocated-namespace-audit.json'), JSON.stringify(report, null, 2));
@@ -652,16 +729,8 @@ async function main() {
       report.filesystemChecks = [];
     }
     if (cleanupErrors.length) failure ??= new Error('Strict audit mount cleanup failed');
-    if (work && !mounted.length) fs.rmSync(work, { recursive: true, force: true });
-    if (failure) process.exitCode = 1;
-    finalizeRelocatedReport(report, failure); save();
-    const summary = process.argv[2] === '--host-prerequisites-only'
-      ? `# Relocated namespace host prerequisites\n\nHost tools verified=${report.hostPrerequisites?.ready === true}. No audit inputs, images, mounts or probes were opened. All ROM gates remain false.\n`
-      : '# Conditional relocated namespace subsets\n\n'
-        + `Allocation run ${RELOCATED_PINS.allocationRun}; limited relocated subsets completed=${report.limitedRelocatedSubsetDiagnosticsCompleted}. ${failure ? `Blocked: ${failure.message}.` : ''}\n\n`
-        + 'Actual candidate SKU remains unknown. The absent branch and optional vayu value branch are hypothetical fixtures; current Android 16 phone observation cannot establish candidate Q init translation or selection. Historical run 48046733908 remains a failed actual replay with successful original-system hypothetical fixtures; that audit was not repeated.\n\n'
-        + 'Five-image read-only source hashes, relocated aliases, direct SP-HAL/VNDK gaps and canonical/search/permitted path differences are separate evidence. No image was patched. ART, HAL, SELinux, first-stage, geometry, AVB trust, hardware and boot remain unvalidated. The relocation option stays unselected; all ROM/package/flash/device gates remain false. Full inventories and traces are in the separate GitHub evidence artifact.\n';
-    fs.writeFileSync(path.join(reports, 'summary.md'), summary);
+    failure = finishRelocatedAudit(report, failure, { work, mounted, reportPath: path.join(reports, 'relocated-namespace-audit.json'),
+      summaryPath: path.join(reports, 'summary.md'), hostPrerequisitesOnly: process.argv[2] === '--host-prerequisites-only' });
   }
 }
 
