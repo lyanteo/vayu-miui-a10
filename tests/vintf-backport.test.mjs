@@ -3,7 +3,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { auditDependencyClosure, evaluateParserResults, findCompiler, NDK_REVISION, parseExecution, parseModelControls, syntheticFixtures } from '../scripts/build-vintf-backport.mjs';
+import { auditDependencyClosure, evaluateParserResults, findCompiler, HIDL_HELPER_EXPORTS, HIDL_HELPER_SONAME,
+  NDK_REVISION, parseExecution, parseHidlHelperControls, parseModelControls, syntheticFixtures, validateHidlHelper } from '../scripts/build-vintf-backport.mjs';
 
 const arm64 = 'ELF64-machine183';
 const arm32 = 'ELF32-machine40';
@@ -34,6 +35,8 @@ test('VINTF toolchain selection requires the pinned NDK and rejects missing, mis
 
 function elf(name, needed = [], imports = [], exports = [], abi = arm64) {
   return { path: `/fixture/${name}`, name, soname: name, abi, needed,
+    imports: imports.map(item => typeof item === 'string' ? item : item.name),
+    exports: exports.map(item => typeof item === 'string' ? item : item.name),
     versionedImports: imports.map(item => typeof item === 'string' ? { name: item, version: null } : item),
     versionedExports: exports.map(item => typeof item === 'string' ? { name: item, version: null, default: true } : item),
     sha256: 'a'.repeat(64) };
@@ -62,6 +65,42 @@ test('VINTF backport dependency versions, missing SONAMEs and ambiguous provider
   const missing = auditDependencyClosure(root, [elf('libbase.so', [], [], ['base_api'], arm32)]);
   assert.deepEqual(missing.missingDependencies, [{ requester: '/fixture/parser.so', name: 'libbase.so' }]);
   assert.throws(() => auditDependencyClosure(root, [elf('libbase.so'), elf('libbase.so')]), /Ambiguous/);
+});
+
+test('R FqInstance helper exports only the two additions and retains the original donor dependency closure', () => {
+  const helper = elf(HIDL_HELPER_SONAME, ['libhidl-gen-utils.so'], ['fqname_api'], HIDL_HELPER_EXPORTS);
+  const hidl = elf('libhidl-gen-utils.so', ['libbase.so'], ['base_api'], ['fqname_api']);
+  assert.equal(validateHidlHelper(helper, arm64), true);
+  for (const bad of [{ ...helper, abi: arm32 }, { ...helper, soname: 'libhidl-gen-utils.so' },
+    { ...helper, needed: [] }, { ...helper, versionedImports: [{ name: '_ZNSt6__ndk1_fake', version: null }] },
+    { ...helper, exports: [...helper.exports, '_ZN7android10FqInstance6stringEv'] },
+    { ...helper, versionedExports: helper.versionedExports.slice(1) },
+    { ...helper, versionedExports: [...helper.versionedExports, { name: '_ZN7android10FqInstance6stringEv', version: null }] },
+    { ...helper, versionedExports: helper.versionedExports.map(item => ({ ...item, version: 'HIDL_R' })) },
+  ]) assert.equal(validateHidlHelper(bad, arm64), false);
+  const root = elf('parser.so', [HIDL_HELPER_SONAME], HIDL_HELPER_EXPORTS);
+  const missingTransitive = auditDependencyClosure(root, [helper, hidl, elf('libbase.so')]);
+  assert.deepEqual(missingTransitive.symbolGaps, [{ requester: '/fixture/libhidl-gen-utils.so', name: 'base_api', version: null }]);
+  assert.equal(auditDependencyClosure(root, [helper, hidl, elf('libbase.so', [], [], ['base_api'])]).passed, true);
+  assert.equal(auditDependencyClosure(root, [hidl, elf('libbase.so', [], [], ['base_api'])]).passed, false);
+});
+
+test('Q/R FqInstance controls require matching layouts, every semantic check and one successful execution', () => {
+  const value = { schema: 1, qLayout: [112, 8, 136, 8], rLayout: [112, 8, 136, 8], controls:
+    ['layout', 'q-object-r-read', 'r-set-q-read', 'copy-round-trip', 'invalid-instance-pair', 'q-destroy']
+      .map(name => ({ name, passed: true })) };
+  const run = observation => ({ status: 0, signal: null, stdout: `VINTF_FQINSTANCE_CONTROL=${JSON.stringify(observation)}\n` });
+  assert.equal(parseHidlHelperControls(run(value)).passed, true);
+  for (const observation of [null, {}, { ...value, schema: 2 }, { ...value, qLayout: [112, 8, 136] },
+    { ...value, qLayout: [112, 8, 144, 8] }, { ...value, qLayout: [112, 0, 136, 8] },
+    { ...value, controls: [...value.controls.slice(0, 5), value.controls[0]] },
+    { ...value, controls: value.controls.map(item => ({ ...item, passed: false })) },
+  ]) assert.equal(parseHidlHelperControls(run(observation)).passed, false);
+  const valid = run(value);
+  for (const bad of [null, { ...valid, status: 1 }, { ...valid, signal: 'SIGSEGV' },
+    { ...valid, error: new Error('ETIMEDOUT') }, { ...valid, stdout: valid.stdout + valid.stdout },
+    { ...valid, stdout: 'VINTF_FQINSTANCE_CONTROL={bad}\n' },
+  ]) assert.equal(parseHidlHelperControls(bad).passed, false);
 });
 
 test('VINTF result parser rejects absent, duplicate, malformed, crashed and timed-out observations', () => {
@@ -102,7 +141,8 @@ test('synthetic AIDL model observations require the five named positive and nega
 });
 
 function resultsFor(fixtures) {
-  return [arm32, arm64].map(abi => ({ abi, modelControlsPassed: true, localeHeaderControlPassed: true, platformCxxAbi: true,
+  return [arm32, arm64].map(abi => ({ abi, modelControlsPassed: true, localeHeaderControlPassed: true, hidlHelperControlPassed: true,
+    hidlHelperExportsPassed: true, hidlHelperDependencies: { passed: true }, hidlHelperControlDependencies: { passed: true }, platformCxxAbi: true,
     parserDependencies: { passed: true }, harnessDependencies: { passed: true }, localeHeaderDependencies: { passed: true },
     donor: fixtures.map(item => ({ fixture: item.name, executionPassed: true, parsed: item.expectedDonor ?? false })),
     backport: fixtures.map(item => ({ fixture: item.name, executionPassed: true, parsed: item.expectedBackport,
@@ -129,6 +169,10 @@ test('backport verification requires both ABIs, donor control, rejection control
     copy => { copy[0].harnessDependencies.passed = false; },
     copy => { copy[0].localeHeaderControlPassed = false; },
     copy => { copy[0].localeHeaderDependencies.passed = false; },
+    copy => { copy[0].hidlHelperControlPassed = false; },
+    copy => { copy[0].hidlHelperExportsPassed = false; },
+    copy => { copy[0].hidlHelperDependencies.passed = false; },
+    copy => { copy[0].hidlHelperControlDependencies.passed = false; },
     copy => { copy[0].platformCxxAbi = false; },
   ];
   for (const change of variants) {

@@ -17,6 +17,115 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const LOGICAL = Object.freeze(['system', 'system_ext', 'product', 'vendor', 'odm']);
 const childNames = ['system', 'system_ext', 'product'];
 const closed = ['avbReady', 'readyToPackage', 'readyToFlash', 'deviceBootTested', 'phonePartitionsWritten'];
+const imageNames = ['boot', 'dtbo', ...LOGICAL, 'vbmeta', 'vbmeta_system'];
+const verifierOutputLimit = 64 * 1024;
+const rejectionText = Object.freeze({
+  'hash-digest-mismatch': 'sha256 digest of <image> does not match digest in descriptor',
+  'hashtree-root-mismatch': 'hashtree of <image> does not match descriptor',
+  'hashtree-data-mismatch': 'hashtree of <image> contains invalid data',
+  'expected-key-mismatch': 'Embedded public key does not match given key.',
+});
+const auditStages = ['prepare-workspace', 'prepare-tool', 'stock-control', 'create-fixtures', 'generate-keys', 'copy-and-add-footer',
+  'make-vbmeta', 'verify-signatures', 'verify-chain', 'verify-positive', 'verify-payload', 'verify-hashtree',
+  'verify-restored', 'verify-expected-key', 'hash-outputs', 'verify-preserved-prefixes', 'verify-source-integrity'];
+
+function auditStage(audit, stage, image = null) {
+  audit.stage = stage;
+  audit.image = image;
+}
+
+function expectedRejection(image, control) {
+  if (!imageNames.includes(image) || !['payload', 'hashtree', 'expected-key'].includes(control)
+    || (control === 'hashtree' && !LOGICAL.includes(image))
+    || (control === 'payload' && ['vbmeta', 'vbmeta_system'].includes(image))) throw new Error('Invalid integrity control identity');
+  return control === 'expected-key' ? 'expected-key-mismatch' : control === 'hashtree' ? 'hashtree-data-mismatch'
+    : LOGICAL.includes(image) ? 'hashtree-root-mismatch' : 'hash-digest-mismatch';
+}
+
+// Only fixed AOSP message templates escape this classifier. Raw output, command
+// arguments, private paths and arbitrary Error.message values are never returned.
+export function classifyAvbRejection(result, { image, control, filename, tool }) {
+  const expected = expectedRejection(image, control);
+  const output = value => typeof value === 'string' ? value : Buffer.isBuffer(value) ? value.toString('utf8') : '';
+  const stdout = output(result.stdout);
+  const stderr = output(result.stderr);
+  const stdoutBytes = Buffer.byteLength(stdout);
+  const stderrBytes = Buffer.byteLength(stderr);
+  const outputOverLimit = stdoutBytes + stderrBytes > verifierOutputLimit;
+  const lines = outputOverLimit ? [] : stderr.split(/\r?\n/);
+  const signatures = outputOverLimit ? [] : stdout.split(/\r?\n/);
+  const signatureVerified = signatures.includes(`vbmeta: Successfully verified footer and SHA256_RSA2048 vbmeta struct in ${filename}`)
+    || signatures.includes(`vbmeta: Successfully verified SHA256_RSA2048 vbmeta struct in ${filename}`);
+  const matched = Object.keys(rejectionText).filter(code => lines.includes(code === 'expected-key-mismatch'
+    ? `${tool}: ${rejectionText[code]}` : rejectionText[code].replace('<image>', filename)));
+  const descriptorRejected = lines.includes(`${tool}: Error verifying descriptor.`);
+  const fatalDiagnostics = [
+    ...(lines.some(line => line === 'Traceback (most recent call last):') ? ['python-traceback'] : []),
+    ...(lines.some(line => /^(?:FileNotFoundError|PermissionError):/.test(line)) ? ['python-file-error'] : []),
+    ...(lines.some(line => line.startsWith('usage:')) ? ['argument-parse-error'] : []),
+    ...(lines.some(line => /\b(?:Segmentation fault|Aborted|Bus error)\b/.test(line)) ? ['native-crash-message'] : []),
+  ];
+  const exitStatus = Number.isInteger(result.status) && result.status >= 0 && result.status <= 255 ? result.status : null;
+  const signal = ['SIGTERM', 'SIGKILL', 'SIGSEGV', 'SIGABRT', 'SIGBUS', 'SIGILL'].includes(result.signal)
+    ? result.signal : result.signal ? 'other-signal' : null;
+  const errorCode = !result.error ? null : ['ENOENT', 'EACCES', 'ETIMEDOUT', 'ENOBUFS', 'EIO'].includes(result.error.code)
+    ? result.error.code : 'other-process-error';
+  const rejection = matched.length === 1 ? matched[0] : matched.length ? 'multiple-rejections' : null;
+  const evidenceMatched = rejection === expected && (control === 'expected-key' || (descriptorRejected && signatureVerified));
+  const rejected = exitStatus === 1 && !result.error && !result.signal && !fatalDiagnostics.length && !outputOverLimit && evidenceMatched;
+  return { image, control, expectedRejection: expected, observedRejection: rejection,
+    exitStatus, signal, errorCode, signatureVerified, descriptorRejected, outputOverLimit, fatalDiagnostics,
+    stdoutBytes: Math.min(stdoutBytes, verifierOutputLimit + 1), stderrBytes: Math.min(stderrBytes, verifierOutputLimit + 1),
+    diagnostics: [...matched.map(code => rejectionText[code]), ...(descriptorRejected ? ['Error verifying descriptor.'] : [])],
+    rawOutputPublished: false, rejected, verdict: rejected ? 'integrity-rejected' : result.error || result.signal || fatalDiagnostics.length ? 'verifier-process-failed'
+      : outputOverLimit ? 'verifier-output-limit' : exitStatus === 0 ? 'unexpected-success'
+        : exitStatus !== 1 ? 'unexpected-exit-status' : 'expected-rejection-not-observed' };
+}
+
+function integrityControlError(diagnostic) {
+  const error = new Error(`Integrity control failed: ${diagnostic.image}/${diagnostic.control}; ${diagnostic.verdict}`);
+  error.controlDiagnostic = diagnostic;
+  return error;
+}
+
+function recordControl(audit, execute) {
+  try {
+    const diagnostic = execute();
+    audit.verifierControls.push(diagnostic);
+    return diagnostic;
+  } catch (error) {
+    if (error.controlDiagnostic) audit.verifierControls.push(error.controlDiagnostic);
+    throw error;
+  }
+}
+
+function safeAudit(audit) {
+  const count = (value, maximum) => Number.isInteger(value) && value >= 0 && value <= maximum ? value : 0;
+  return { stage: auditStages.includes(audit.stage) ? audit.stage : 'unclassified-stage',
+    image: imageNames.includes(audit.image) ? audit.image : null,
+    signedMetadataBlobs: count(audit.signedMetadataBlobs, 9), signatureControlsRejected: count(audit.signatureControlsRejected, 45),
+    verifierControls: audit.verifierControls.slice(0, 16).filter(item => imageNames.includes(item.image)
+      && ['payload', 'hashtree', 'expected-key'].includes(item.control)).map(item => ({
+      image: item.image, control: item.control,
+      expectedRejection: Object.hasOwn(rejectionText, item.expectedRejection) ? item.expectedRejection : null,
+      observedRejection: Object.hasOwn(rejectionText, item.observedRejection) || item.observedRejection === 'multiple-rejections' ? item.observedRejection : null,
+      exitStatus: Number.isInteger(item.exitStatus) && item.exitStatus >= 0 && item.exitStatus <= 255 ? item.exitStatus : null,
+      signal: ['SIGTERM', 'SIGKILL', 'SIGSEGV', 'SIGABRT', 'SIGBUS', 'SIGILL', 'other-signal'].includes(item.signal) ? item.signal : null,
+      errorCode: ['ENOENT', 'EACCES', 'ETIMEDOUT', 'ENOBUFS', 'EIO', 'other-process-error'].includes(item.errorCode) ? item.errorCode : null,
+      signatureVerified: item.signatureVerified === true, descriptorRejected: item.descriptorRejected === true,
+      outputOverLimit: item.outputOverLimit === true,
+      fatalDiagnostics: (Array.isArray(item.fatalDiagnostics) ? item.fatalDiagnostics : [])
+        .filter(code => ['python-traceback', 'python-file-error', 'argument-parse-error', 'native-crash-message'].includes(code)).slice(0, 4),
+      stdoutBytes: count(item.stdoutBytes, verifierOutputLimit + 1), stderrBytes: count(item.stderrBytes, verifierOutputLimit + 1),
+      diagnostics: [...new Set((Array.isArray(item.diagnostics) ? item.diagnostics : [])
+        .filter(line => [...Object.values(rejectionText), 'Error verifying descriptor.'].includes(line)))].slice(0, 5),
+      verdict: ['integrity-rejected', 'verifier-process-failed', 'verifier-output-limit', 'unexpected-success',
+        'unexpected-exit-status', 'expected-rejection-not-observed', 'payload-restoration-failed'].includes(item.verdict) ? item.verdict : 'unclassified-failure',
+      rejected: item.rejected === true, ...(Number.isSafeInteger(item.position) && item.position >= 0 ? { position: item.position, restored: item.restored === true } : {}),
+      rawOutputPublished: false,
+    })) };
+}
+
 export const CANDIDATE_PINS = Object.freeze({
   boot: { run: '48000222985', reportSha256: '4a780168acb42efcbc9cde6c2cddab08ff59a5b67b2a8f1c073d25a5a5410ae9',
     bytes: 134217728, payloadBytes: 44720128, sha256: 'b9d93709445c8b39bb86267973c388e435239f96151952c669484a2dc0776b00' },
@@ -301,30 +410,45 @@ function verifyWithExpectedKey(tool, image, key, chain) {
     ...(chain ? ['--expected_chain_partition', `vbmeta_system:2:${chain}`] : [])]);
 }
 
-function corruptionRejected(tool, image, position, key, chain) {
-  const fd = fs.openSync(image, 'r+');
+export function corruptionRejected({ tool, filename, image, control, position, key, chain, runVerifier = spawnSync }) {
+  expectedRejection(image, control);
+  if (!Number.isSafeInteger(position) || position < 0) throw new Error('Invalid payload corruption position');
+  const fd = fs.openSync(filename, fs.constants.O_RDWR | fs.constants.O_NOFOLLOW);
   const old = Buffer.alloc(1);
+  let changed = false;
+  let diagnostic;
   try {
     if (fs.readSync(fd, old, 0, 1, position) !== 1) throw new Error('Invalid payload corruption position');
-    fs.writeSync(fd, Buffer.from([old[0] ^ 1]), 0, 1, position);
-    const result = spawnSync('python3', ['-B', tool, 'verify_image', '--image', image, '--key', key,
-      ...(chain ? ['--expected_chain_partition', `vbmeta_system:2:${chain}`] : [])], { encoding: 'utf8', timeout: 900000,
-      maxBuffer: 2 * MiB, env: { ...process.env, AVB_INVOCATION_LOGFILE: '' } });
-    if (result.error || result.signal || result.status === 0
-      || !/does not match descriptor|contains invalid data|Signature check failed|Signature not correct|Error verifying data/.test(`${result.stdout}\n${result.stderr}`)) {
-      throw new Error('Corruption control did not produce an integrity rejection');
-    }
+    if (fs.writeSync(fd, Buffer.from([old[0] ^ 1]), 0, 1, position) !== 1) throw new Error('Payload corruption write failed');
+    changed = true;
+    let result;
+    try {
+      result = runVerifier('python3', ['-B', tool, 'verify_image', '--image', filename, '--key', key,
+        ...(chain ? ['--expected_chain_partition', `vbmeta_system:2:${chain}`] : [])], { encoding: 'utf8', timeout: 900000,
+        maxBuffer: verifierOutputLimit, env: { ...process.env, AVB_INVOCATION_LOGFILE: '' } });
+    } catch (error) { result = { error, status: null }; }
+    diagnostic = { ...classifyAvbRejection(result, { image, control, filename, tool }), position, restored: false };
   } finally {
-    fs.writeSync(fd, old, 0, 1, position);
-    fs.closeSync(fd);
+    try {
+      if (changed) {
+        const actual = Buffer.alloc(1);
+        const restored = fs.writeSync(fd, old, 0, 1, position) === 1 && fs.readSync(fd, actual, 0, 1, position) === 1 && actual.equals(old);
+        if (diagnostic) diagnostic.restored = restored;
+        if (!restored) throw integrityControlError({ ...diagnostic, image, control, rejected: false, restored: false, verdict: 'payload-restoration-failed' });
+      }
+    } finally { fs.closeSync(fd); }
   }
+  if (!diagnostic.rejected) throw integrityControlError(diagnostic);
+  return diagnostic;
 }
 
-async function buildIntegritySet({ mode, entries, output, work, tool, layout }) {
+async function buildIntegritySet({ mode, entries, output, work, tool, layout, audit = { verifierControls: [] } }) {
+  auditStage(audit, 'generate-keys');
   const keys = generateKeys(work, tool);
   const images = [];
   const preserved = [];
   for (const item of entries) {
+    auditStage(audit, 'copy-and-add-footer', item.name);
     const filename = path.join(output, `${item.name}.img`);
     await copyIndependent(item.filename, filename, item.sha256);
     const extent = await preservedExtent(filename, LOGICAL.includes(item.name) ? 'ext4' : 'payload', item.dataBytes);
@@ -356,6 +480,7 @@ async function buildIntegritySet({ mode, entries, output, work, tool, layout }) 
       payloadPrefixByteIdentical: true, filesystemMounted: false, oldAvbTailReplaced: Boolean(extent.oldFooter), fecGenerated: false });
   }
   const make = (name, family, selected, chain) => {
+    auditStage(audit, 'make-vbmeta', name);
     const filename = path.join(output, `${name}.img`);
     toolRun(tool, ['make_vbmeta_image', '--output', filename, '--algorithm', 'SHA256_RSA2048', '--key', keys[family].privateKey,
       '--rollback_index', '0', '--flags', '0', '--padding_size', String(name === 'vbmeta' ? layout.vbmetaBytes : layout.vbmetaSystemBytes),
@@ -371,7 +496,11 @@ async function buildIntegritySet({ mode, entries, output, work, tool, layout }) 
   };
   if (mode === 'complete') make('vbmeta_system', 'child', images.filter(item => childNames.includes(item.name)), false);
   make('vbmeta', 'root', images.filter(item => ['boot', 'dtbo', 'vendor', 'odm'].includes(item.name)), mode === 'complete');
+  auditStage(audit, 'verify-signatures');
   const signatures = checkSignatureControls(images, tool);
+  audit.signedMetadataBlobs = signatures.checks.length;
+  audit.signatureControlsRejected = signatures.checks.reduce((sum, item) => sum + item.negativeControls.length, 0);
+  auditStage(audit, 'verify-chain');
   const chains = auditChainBindings(images, signatures.results);
   if (mode === 'complete' && (chains.length !== 1 || chains[0].status !== 'bytes-bound-by-parent-and-child-signatures'
     || chains[0].rollbackIndexLocation !== 2 || !Object.values(chains[0].negativeControls).every(Boolean))) throw new Error('Exact signed root/child chain binding failed');
@@ -380,26 +509,38 @@ async function buildIntegritySet({ mode, entries, output, work, tool, layout }) 
   for (const image of images) {
     const key = keys[image.family].privateKey;
     const chain = image.name === 'vbmeta' && mode === 'complete' ? keys.child.publicKey : null;
+    auditStage(audit, 'verify-positive', image.name);
     verifyWithExpectedKey(tool, image.filename, key, chain);
     if (!['vbmeta', 'vbmeta_system'].includes(image.name)) {
-      corruptionRejected(tool, image.filename, 0, key, chain);
+      auditStage(audit, 'verify-payload', image.name);
+      recordControl(audit, () => corruptionRejected({ tool, filename: image.filename, image: image.name, control: 'payload', position: 0, key, chain }));
       if (LOGICAL.includes(image.name)) {
         const descriptor = image.info.descriptors.find(item => item.type === 'Hashtree');
-        corruptionRejected(tool, image.filename, Number(descriptor.fields['Tree Offset']), key, chain);
+        auditStage(audit, 'verify-hashtree', image.name);
+        recordControl(audit, () => corruptionRejected({ tool, filename: image.filename, image: image.name, control: 'hashtree',
+          position: Number(descriptor.fields['Tree Offset']), key, chain }));
       }
+      auditStage(audit, 'verify-restored', image.name);
       verifyWithExpectedKey(tool, image.filename, key, chain);
       payloadControls.push({ name: image.name, payloadCorruptionRejected: true,
         hashtreeCorruptionRejected: LOGICAL.includes(image.name) ? true : null, restoredAndReverified: true });
     }
   }
   const root = images.find(item => item.name === 'vbmeta');
+  auditStage(audit, 'verify-expected-key', 'vbmeta');
   const wrongKey = spawnSync('python3', ['-B', tool, 'verify_image', '--image', root.filename, '--key', keys.child.privateKey],
-    { encoding: 'utf8', timeout: 120000, maxBuffer: 2 * MiB });
-  if (wrongKey.error || wrongKey.status === 0 || !/Embedded public key does not match/.test(wrongKey.stderr)) throw new Error('Independent wrong-root-key control failed');
+    { encoding: 'utf8', timeout: 120000, maxBuffer: verifierOutputLimit, env: { ...process.env, AVB_INVOCATION_LOGFILE: '' } });
+  recordControl(audit, () => {
+    const diagnostic = classifyAvbRejection(wrongKey, { image: 'vbmeta', control: 'expected-key', filename: root.filename, tool });
+    if (!diagnostic.rejected) throw integrityControlError(diagnostic);
+    return diagnostic;
+  });
+  auditStage(audit, 'hash-outputs');
   const result = [];
   for (const image of images) result.push({ name: image.name, bytes: fs.statSync(image.filename).size,
     sha256: await fileHash(image.filename), vbmetaSha256: digest(image.parsed.blob), flags: image.parsed.flags,
     signingKey: image.family, publicKeySha256: digest(image.parsed.publicKey), aospPayloadOrHashtreeVerified: true });
+  auditStage(audit, 'verify-preserved-prefixes');
   for (const item of preserved) {
     if (await hashRange(path.join(output, `${item.name}.img`), item.bytes) !== item.sha256) throw new Error('Payload did not survive corruption-control restoration');
   }
@@ -492,6 +633,7 @@ async function main() {
   let work;
   let outputCreated = false;
   let complete = false;
+  const audit = { verifierControls: [] };
   const originals = new Map();
   try {
     const plan = JSON.parse(fs.readFileSync(path.join(project, 'port-plan.json')));
@@ -533,21 +675,24 @@ async function main() {
     fs.mkdirSync(output);
     outputCreated = true;
     work = privateWorkspace('vayu-avb-candidate-private-');
+    auditStage(audit, 'prepare-tool');
     const tool = await pinnedTool(work);
+    auditStage(audit, 'stock-control');
     const stock = await stockControl({ reports, selected, work, tool, originals });
     report.stockControl = stock.report;
     entries.push(stock.entry);
     const space = fs.statfsSync(output);
     if (space.bavail * space.bsize < entries.reduce((sum, item) => sum + item.partitionSizeBytes, 0) + 512 * MiB) throw new Error('Insufficient space for independent AVB output');
-    Object.assign(report, await buildIntegritySet({ mode, entries, output, work, tool, layout: plan.partitionLayout }));
+    Object.assign(report, await buildIntegritySet({ mode, entries, output, work, tool, layout: plan.partitionLayout, audit }));
     report.status = mode === 'complete' ? 'complete-selected-candidate-integrity-chain-verified-offline' : 'boot-only-integrity-subset-verified-no-logical-chain';
     report.logicalHashtreesVerified = mode === 'complete';
     report.missingLogicalImages = mode === 'complete' ? [] : [...LOGICAL];
     complete = true;
   } catch (error) {
     report.status = 'blocked-or-failed';
-    report.error = error.message;
+    report.error = work ? `Candidate integrity failed during ${safeAudit(audit).stage}; raw subprocess output was withheld` : error.message;
   } finally {
+    report.verificationAudit = safeAudit(audit);
     report.sourceIntegrity = [];
     for (const [filename, sha256] of originals) {
       let actual = null;
@@ -576,46 +721,112 @@ async function main() {
   if (!complete) throw new Error(report.error ?? 'Candidate integrity build failed');
 }
 
+function syntheticResultSummary(result) {
+  const payloadNames = ['boot', 'dtbo', ...LOGICAL];
+  const signatures = result?.signatures;
+  const payloadControls = result?.payloadControls;
+  const chain = result?.chainKeyBindings?.[0];
+  if (!Array.isArray(signatures) || signatures.length !== 9 || !same(signatures.map(item => item.name).sort(), [...imageNames].sort())
+    || signatures.some(item => item.embeddedKeySignatureVerified !== true || item.negativeControls?.length !== 5
+      || item.negativeControls.some(control => control.rejected !== true))
+    || !Array.isArray(payloadControls) || payloadControls.length !== 7 || !same(payloadControls.map(item => item.name).sort(), [...payloadNames].sort())
+    || payloadControls.some(item => item.payloadCorruptionRejected !== true || item.restoredAndReverified !== true
+      || item.hashtreeCorruptionRejected !== (LOGICAL.includes(item.name) ? true : null))
+    || result.chainKeyBindings.length !== 1 || chain?.from !== 'vbmeta' || chain.to !== 'vbmeta_system'
+    || chain.status !== 'bytes-bound-by-parent-and-child-signatures' || chain.rollbackIndexLocation !== 2
+    || !['keyBytesMatched', 'parentSignatureVerified', 'childSignatureVerified'].every(key => chain[key] === true)
+    || chain.negativeControls?.corruptedDescriptorKeyRejected !== true || chain.negativeControls?.corruptedChildKeyRejected !== true
+    || result.wrongExpectedRootKeyRejected !== true) throw new Error('Incomplete synthetic integrity controls');
+  return { signedMetadataBlobs: 9, signatureControlsRejected: 45,
+    payloadControls: payloadNames.map(name => ({ name, payloadCorruptionRejected: true,
+      hashtreeCorruptionRejected: LOGICAL.includes(name) ? true : null, restoredAndReverified: true })),
+    chainKeyBindings: [{ from: 'vbmeta', to: 'vbmeta_system', rollbackIndexLocation: 2, keyBytesMatched: true,
+      parentSignatureVerified: true, childSignatureVerified: true, trustedBootChainValidated: false, deviceRollbackStateChecked: false,
+      negativeControls: { corruptedDescriptorKeyRejected: true, corruptedChildKeyRejected: true } }],
+    wrongExpectedRootKeyRejected: true };
+}
+
+// The injected execution/cleanup functions let unit tests exercise failure
+// reporting with ordinary small files, without generating keys or ROM images.
+export async function reportedSyntheticSelfTest({ directory, run, execute, cleanup }) {
+  fs.mkdirSync(directory, { recursive: true });
+  const audit = { stage: 'prepare-workspace', image: null, verifierControls: [] };
+  const report = { schema: 1, run: /^\d+$/.test(run ?? '') ? run : null, kind: 'synthetic-fixtures-only', status: 'running', passed: false,
+    tool: AVB_SIGNATURE_TOOL, selectedRomInputsTested: false, rawOutputPublished: false,
+    allSyntheticFilesAndKeysRemoved: false, ...AVB_UNVALIDATED_GATES };
+  const write = () => {
+    report.verificationAudit = safeAudit(audit);
+    const bytes = JSON.stringify(report, null, 2);
+    if (Buffer.byteLength(bytes) > 32 * 1024) throw new Error('Synthetic report exceeded its fixed size limit');
+    fs.writeFileSync(path.join(directory, 'synthetic-selftest.json'), bytes);
+    const failure = report.verificationAudit.verifierControls.find(item => !item.rejected);
+    fs.writeFileSync(path.join(directory, 'synthetic-selftest-summary.md'), '# Synthetic AVB self-test — no ROM inputs\n\n'
+      + `Status: ${report.status}; passed: ${report.passed}; stage: ${report.verificationAudit.stage}; image: ${report.verificationAudit.image ?? 'none'}.\n\n`
+      + (failure ? `Control: ${failure.image}/${failure.control}; expected: ${failure.expectedRejection}; observed: ${failure.observedRejection ?? 'none'}; exit: ${failure.exitStatus ?? 'none'}; verdict: ${failure.verdict}.\n\n` : '')
+      + `Synthetic files and keys removed: ${report.allSyntheticFilesAndKeysRemoved}. Raw subprocess output and private paths are withheld. `
+      + 'All device trust, rollback, AVB-ready, package, flash and boot gates remain false. No ROM input was processed.\n');
+  };
+  write(); // A later subprocess failure still leaves an artifact even if execution is interrupted.
+  try {
+    Object.assign(report, syntheticResultSummary(await execute(audit)));
+    report.passed = true;
+    report.status = 'passed';
+  } catch {
+    report.status = 'failed';
+    report.errorCode = 'synthetic-integrity-execution-failed';
+  } finally {
+    try {
+      await cleanup();
+      report.allSyntheticFilesAndKeysRemoved = true;
+    } catch {
+      report.passed = false;
+      report.status = 'cleanup-failed';
+      report.errorCode = 'synthetic-private-cleanup-failed';
+    }
+    write();
+  }
+  if (!report.passed) throw new Error(`Synthetic self-test ${report.status} during ${report.verificationAudit.stage}; see synthetic-selftest.json`);
+  return report;
+}
+
 // This creates only tiny synthetic fixtures on hosted Linux, never replacement
 // images for missing ROM inputs. The entire synthetic directory is discarded.
 async function selfTest() {
   requireAvbCandidateRunner();
   process.umask(0o077);
-  const work = privateWorkspace('vayu-avb-candidate-selftest-');
-  const source = path.join(work, 'source');
-  const output = path.join(work, 'output');
-  const privateWork = path.join(work, 'private');
-  const directory = path.join(project, 'avb-candidate-reports');
-  fs.mkdirSync(directory, { recursive: true });
-  let result;
-  try {
-    for (const item of [source, output, privateWork]) fs.mkdirSync(item);
-    const tool = await pinnedTool(privateWork);
-    const entries = [];
-    for (const name of ['boot', 'dtbo', ...LOGICAL]) {
-      const filename = path.join(source, `${name}.img`);
-      const dataBytes = LOGICAL.includes(name) ? 8 * MiB : 8192;
-      const bytes = Buffer.alloc(dataBytes);
-      bytes.write('synthetic AVB integrity self-test');
-      fs.writeFileSync(filename, bytes, { flag: 'wx' });
-      if (LOGICAL.includes(name)) {
-        try { execFileSync('mke2fs', ['-q', '-t', 'ext4', '-F', '-b', '4096', '-O', '^has_journal', filename], { stdio: 'pipe', timeout: 30000 }); }
-        catch { throw new Error('Synthetic ext4 creation failed'); }
+  let work;
+  return reportedSyntheticSelfTest({ directory: path.join(project, 'avb-candidate-reports'), run: process.env.GITHUB_RUN_ID,
+    execute: async audit => {
+      work = privateWorkspace('vayu-avb-candidate-selftest-');
+      const source = path.join(work, 'source');
+      const output = path.join(work, 'output');
+      const privateWork = path.join(work, 'private');
+      for (const item of [source, output, privateWork]) fs.mkdirSync(item);
+      auditStage(audit, 'prepare-tool');
+      const tool = await pinnedTool(privateWork);
+      auditStage(audit, 'create-fixtures');
+      const entries = [];
+      for (const name of ['boot', 'dtbo', ...LOGICAL]) {
+        const filename = path.join(source, `${name}.img`);
+        const dataBytes = LOGICAL.includes(name) ? 8 * MiB : 8192;
+        const bytes = Buffer.alloc(dataBytes);
+        bytes.write('synthetic AVB integrity self-test');
+        fs.writeFileSync(filename, bytes, { flag: 'wx' });
+        if (LOGICAL.includes(name)) {
+          try { execFileSync('mke2fs', ['-q', '-t', 'ext4', '-F', '-b', '4096', '-O', '^has_journal', filename], { stdio: 'pipe', timeout: 30000 }); }
+          catch { throw new Error('Synthetic ext4 creation failed'); }
+        }
+        entries.push({ name, filename, sha256: await fileHash(filename), dataBytes,
+          partitionSizeBytes: dataBytes + 4 * MiB, ...(LOGICAL.includes(name) ? { avbReserveBytes: 4 * MiB } : {}) });
       }
-      entries.push({ name, filename, sha256: await fileHash(filename), dataBytes,
-        partitionSizeBytes: dataBytes + 4 * MiB, ...(LOGICAL.includes(name) ? { avbReserveBytes: 4 * MiB } : {}) });
-    }
-    result = await buildIntegritySet({ mode: 'complete', entries, output, work: privateWork, tool,
-      layout: { vbmetaBytes: 131072, vbmetaSystemBytes: 131072 } });
-    for (const item of entries) if (await fileHash(item.filename) !== item.sha256) throw new Error('Synthetic source changed');
-  } finally { fs.rmSync(work, { recursive: true, force: true }); }
-  fs.writeFileSync(path.join(directory, 'synthetic-selftest.json'), JSON.stringify({ schema: 1,
-    run: process.env.GITHUB_RUN_ID, kind: 'synthetic-fixtures-only', passed: true,
-    signedMetadataBlobs: result.signatures.length,
-    signatureControlsRejected: result.signatures.reduce((sum, item) => sum + item.negativeControls.length, 0),
-    payloadControls: result.payloadControls, chainKeyBindings: result.chainKeyBindings,
-    wrongExpectedRootKeyRejected: result.wrongExpectedRootKeyRejected, allSyntheticFilesAndKeysRemoved: true,
-    selectedRomInputsTested: false, ...AVB_UNVALIDATED_GATES }, null, 2));
+      const result = await buildIntegritySet({ mode: 'complete', entries, output, work: privateWork, tool,
+        layout: { vbmetaBytes: 131072, vbmetaSystemBytes: 131072 }, audit });
+      auditStage(audit, 'verify-source-integrity');
+      for (const item of entries) if (await fileHash(item.filename) !== item.sha256) throw new Error('Synthetic source changed');
+      return result;
+    },
+    cleanup: () => { if (work) fs.rmSync(work, { recursive: true, force: true }); },
+  });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

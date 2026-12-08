@@ -7,7 +7,8 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { CANDIDATE_PINS, LOGICAL, requireAvbCandidateRunner, confinedAvbInput, validateCandidateSources,
   candidateAllocation, validatePartitionInput, inspectCandidateFooter, readCandidateMetadata,
-  preservedExtent, footerArguments, validateCandidateDescriptors } from '../scripts/build-avb-candidate.mjs';
+  preservedExtent, footerArguments, validateCandidateDescriptors, classifyAvbRejection,
+  corruptionRejected, reportedSyntheticSelfTest } from '../scripts/build-avb-candidate.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const closed = { avbReady: false, readyToPackage: false, readyToFlash: false, deviceBootTested: false, phonePartitionsWritten: false };
@@ -59,9 +60,11 @@ test('candidate AVB runner rejects phones, self-hosted runs, other repositories 
   }
   assert.throws(() => requireAvbCandidateRunner(env, 'android'), /GitHub-hosted Linux/);
   const before = ['avb-candidate-input', 'avb-candidate-output', 'avb-candidate-reports'].map(name => fs.existsSync(name));
-  const result = spawnSync(process.execPath, ['scripts/build-avb-candidate.mjs'], { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'false' } });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /GitHub-hosted Linux/);
+  for (const args of [[], ['self-test']]) {
+    const result = spawnSync(process.execPath, ['scripts/build-avb-candidate.mjs', ...args], { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'false' } });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /GitHub-hosted Linux/);
+  }
   assert.deepEqual(['avb-candidate-input', 'avb-candidate-output', 'avb-candidate-reports'].map(name => fs.existsSync(name)), before);
 });
 
@@ -219,4 +222,205 @@ test('candidate descriptor validation rejects unsigned metadata, alternate keys 
   }
   const incorrectType = structuredClone(info); incorrectType.descriptors[0].type = 'Hash';
   assert.throws(() => validateCandidateDescriptors(parsed, incorrectType, 'system', ['system'], key), /incomplete/);
+});
+
+function verifierContext(image = 'boot', control = 'payload') {
+  return { image, control, filename: `/private-canary/output/${image}.img`, tool: '/private-canary/private/avbtool.py' };
+}
+
+function verifierFailure(context, override = {}) {
+  const message = context.control === 'expected-key' ? `${context.tool}: Embedded public key does not match given key.`
+    : context.control === 'hashtree' ? `hashtree of ${context.filename} contains invalid data`
+      : LOGICAL.includes(context.image) ? `hashtree of ${context.filename} does not match descriptor`
+        : `sha256 digest of ${context.filename} does not match digest in descriptor`;
+  return { status: 1, signal: null, error: undefined,
+    stdout: `Verifying image ${context.filename} using key at /private-canary/private/root.pem\n`
+      + `vbmeta: Successfully verified footer and SHA256_RSA2048 vbmeta struct in ${context.filename}\n`,
+    stderr: `${message}\n${context.control === 'expected-key' ? '' : `${context.tool}: Error verifying descriptor.\n`}`,
+    ...override };
+}
+
+test('the pinned AOSP hash rejection wording is recognized with exact target, signature and exit evidence', () => {
+  const context = verifierContext();
+  const process = verifierFailure(context);
+  // This is the output template in the pinned AvbHashDescriptor.verify method.
+  assert.match(process.stderr, /does not match digest in descriptor/);
+  assert.doesNotMatch(process.stderr, /does not match descriptor|contains invalid data|Signature check failed|Signature not correct|Error verifying data/);
+  const result = classifyAvbRejection(process, context);
+  assert.equal(result.rejected, true);
+  assert.equal(result.observedRejection, 'hash-digest-mismatch');
+  assert.equal(result.signatureVerified, true);
+  assert.equal(result.descriptorRejected, true);
+  assert.deepEqual(result.diagnostics, ['sha256 digest of <image> does not match digest in descriptor', 'Error verifying descriptor.']);
+  assert.ok(!JSON.stringify(result).includes('private-canary'));
+  assert.ok(!JSON.stringify(result).includes('.pem'));
+});
+
+test('payload, tree and wrong-key controls require their own specific AOSP rejection', () => {
+  for (const image of ['boot', 'dtbo', ...LOGICAL]) {
+    const context = verifierContext(image);
+    assert.equal(classifyAvbRejection(verifierFailure(context), context).rejected, true);
+  }
+  const tree = verifierContext('system', 'hashtree');
+  assert.equal(classifyAvbRejection(verifierFailure(tree), tree).observedRejection, 'hashtree-data-mismatch');
+  assert.equal(classifyAvbRejection(verifierFailure(verifierContext('system')), tree).rejected, false);
+  const key = verifierContext('vbmeta', 'expected-key');
+  assert.equal(classifyAvbRejection(verifierFailure(key), key).rejected, true);
+  assert.equal(classifyAvbRejection(verifierFailure(verifierContext('boot')), key).rejected, false);
+  const altered = verifierContext('dtbo');
+  assert.equal(classifyAvbRejection(verifierFailure(altered), verifierContext('boot')).rejected, false);
+});
+
+test('unrelated exits, missing tools, crashes, timeouts and generic signature failures cannot pass a payload control', () => {
+  const context = verifierContext();
+  const baseline = verifierFailure(context);
+  const overrides = [
+    { status: 0 }, { status: 2 }, { status: 139 }, { status: null }, { signal: 'SIGSEGV' },
+    { error: { code: 'ENOENT', message: 'private-canary' } }, { error: { code: 'ETIMEDOUT' } }, { error: { code: 'ENOBUFS' } },
+    { stdout: '' }, { stderr: `${context.tool}: Error verifying descriptor.\n` },
+    { stderr: `${context.tool}: Signature check failed for SHA256_RSA2048\n` },
+    { stderr: `${baseline.stderr}Traceback (most recent call last):\nFileNotFoundError: /private-canary/private/key.pem` },
+    { stderr: `${baseline.stderr}Segmentation fault\n` },
+    { stderr: `${baseline.stderr}usage: avbtool\n` },
+  ];
+  for (const override of overrides) assert.equal(classifyAvbRejection({ ...baseline, ...override }, context).rejected, false);
+  const large = classifyAvbRejection({ ...baseline, stderr: baseline.stderr + 'private-canary'.repeat(100000) }, context);
+  assert.equal(large.rejected, false);
+  assert.equal(large.outputOverLimit, true);
+  assert.equal(large.verdict, 'verifier-output-limit');
+  assert.ok(JSON.stringify(large).length < 2048);
+  assert.ok(!JSON.stringify(large).includes('private-canary'));
+});
+
+test('a mocked verifier observes the changed byte and every failed or successful control restores it', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'avb-corruption-'));
+  const filename = path.join(root, 'boot.img');
+  const original = Buffer.from('ordinary small unit-test byte fixture');
+  const context = { ...verifierContext(), filename };
+  const parameters = { ...context, position: 4, key: '/private-canary/root.pem' };
+  try {
+    fs.writeFileSync(filename, original);
+    let calls = 0;
+    const execute = result => (command, args, options) => {
+      calls++;
+      assert.equal(command, 'python3');
+      assert.equal(options.env.AVB_INVOCATION_LOGFILE, '');
+      assert.equal(options.maxBuffer, 65536);
+      assert.equal(args[args.indexOf('--image') + 1], filename);
+      const changed = fs.readFileSync(filename);
+      assert.equal(changed[4], original[4] ^ 1);
+      assert.deepEqual(changed.subarray(5), original.subarray(5));
+      return result;
+    };
+    const accepted = corruptionRejected({ ...parameters, runVerifier: execute(verifierFailure(context)) });
+    assert.equal(accepted.rejected, true);
+    assert.equal(accepted.restored, true);
+    assert.deepEqual(fs.readFileSync(filename), original);
+    for (const result of [verifierFailure(context, { status: 0 }), { status: 1, stderr: 'unrelated startup error' },
+      verifierFailure(context, { signal: 'SIGKILL' })]) {
+      assert.throws(() => corruptionRejected({ ...parameters, runVerifier: execute(result) }), error => {
+        assert.equal(error.controlDiagnostic.rejected, false);
+        assert.equal(error.controlDiagnostic.restored, true);
+        assert.ok(!error.message.includes('private-canary'));
+        return true;
+      });
+      assert.deepEqual(fs.readFileSync(filename), original);
+    }
+    assert.throws(() => corruptionRejected({ ...parameters, runVerifier: () => { throw new Error('-----BEGIN PRIVATE KEY----- private-canary'); } }), error => {
+      assert.equal(error.controlDiagnostic.verdict, 'verifier-process-failed');
+      assert.equal(error.controlDiagnostic.restored, true);
+      assert.ok(!JSON.stringify(error.controlDiagnostic).includes('PRIVATE KEY'));
+      return true;
+    });
+    assert.deepEqual(fs.readFileSync(filename), original);
+    assert.equal(calls, 4);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+function mockSyntheticResult() {
+  return { signatures: ['boot', 'dtbo', ...LOGICAL, 'vbmeta', 'vbmeta_system'].map(name => ({ name,
+    embeddedKeySignatureVerified: true, negativeControls: Array.from({ length: 5 }, () => ({ rejected: true })) })),
+  payloadControls: ['boot', 'dtbo', ...LOGICAL].map(name => ({ name, payloadCorruptionRejected: true,
+    hashtreeCorruptionRejected: LOGICAL.includes(name) ? true : null, restoredAndReverified: true })),
+  chainKeyBindings: [{ from: 'vbmeta', to: 'vbmeta_system', status: 'bytes-bound-by-parent-and-child-signatures',
+    rollbackIndexLocation: 2, keyBytesMatched: true, parentSignatureVerified: true, childSignatureVerified: true,
+    negativeControls: { corruptedDescriptorKeyRejected: true, corruptedChildKeyRejected: true } }],
+  wrongExpectedRootKeyRejected: true };
+}
+
+test('self-test failure persists a bounded sanitized control report and summary after cleanup, before throwing', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'avb-report-failure-'));
+  const directory = path.join(root, 'reports');
+  const scratch = path.join(root, 'private-canary');
+  fs.mkdirSync(scratch);
+  let cleaned = 0;
+  try {
+    await assert.rejects(reportedSyntheticSelfTest({ directory, run: '123', execute: audit => {
+      assert.equal(JSON.parse(fs.readFileSync(path.join(directory, 'synthetic-selftest.json'))).passed, false);
+      audit.stage = 'verify-payload';
+      audit.image = 'boot';
+      audit.signedMetadataBlobs = 9;
+      audit.signatureControlsRejected = 45;
+      audit.verifierControls.push({ ...classifyAvbRejection(verifierFailure(verifierContext(), { status: 0 }), verifierContext()),
+        privateKey: '-----BEGIN PRIVATE KEY-----', stderr: 'private-canary'.repeat(100000) });
+      throw new Error('Command failed /private-canary/private/root.pem -----BEGIN PRIVATE KEY-----');
+    }, cleanup: () => { cleaned++; fs.rmdirSync(scratch); } }), /self-test failed during verify-payload/);
+    const bytes = fs.readFileSync(path.join(directory, 'synthetic-selftest.json'), 'utf8');
+    const report = JSON.parse(bytes);
+    const summary = fs.readFileSync(path.join(directory, 'synthetic-selftest-summary.md'), 'utf8');
+    assert.equal(cleaned, 1);
+    assert.equal(report.passed, false);
+    assert.equal(report.status, 'failed');
+    assert.equal(report.allSyntheticFilesAndKeysRemoved, true);
+    assert.equal(report.verificationAudit.verifierControls[0].image, 'boot');
+    assert.equal(report.verificationAudit.verifierControls[0].verdict, 'unexpected-success');
+    assert.equal(report.verificationAudit.signatureControlsRejected, 45);
+    assert.match(summary, /boot\/payload/);
+    assert.ok(bytes.length < 32768 && summary.length < 4096);
+    assert.doesNotMatch(bytes + summary, /private-canary|PRIVATE KEY|\.pem/);
+    assert.equal(report.trustedDeviceKeyVerified, false);
+    assert.equal(report.avbReady, false);
+    assert.equal(report.deviceBootTested, false);
+    assert.equal(report.selectedRomInputsTested, false);
+    assert.equal(fs.existsSync(scratch), false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('self-test startup and cleanup failures keep passed=false without leaking thrown errors', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'avb-report-cleanup-'));
+  try {
+    for (const cleanupFailure of [false, true]) {
+      const directory = path.join(root, cleanupFailure ? 'cleanup' : 'startup');
+      await assert.rejects(reportedSyntheticSelfTest({ directory, run: '123', execute: () => {
+        if (cleanupFailure) return mockSyntheticResult();
+        throw new Error('private-canary ENOENT /private/key.pem');
+      }, cleanup: () => { if (cleanupFailure) throw new Error('private-canary EACCES /private/key.pem'); } }), /Synthetic self-test/);
+      const bytes = fs.readFileSync(path.join(directory, 'synthetic-selftest.json'), 'utf8');
+      const report = JSON.parse(bytes);
+      assert.equal(report.passed, false);
+      assert.equal(report.status, cleanupFailure ? 'cleanup-failed' : 'failed');
+      assert.equal(report.allSyntheticFilesAndKeysRemoved, !cleanupFailure);
+      assert.doesNotMatch(bytes, /private-canary|\.pem/);
+      assert.ok(fs.statSync(path.join(directory, 'synthetic-selftest-summary.md')).size > 0);
+    }
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('self-test reports success only for the complete synthetic controls and successful cleanup', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'avb-report-success-'));
+  let cleaned = false;
+  try {
+    const report = await reportedSyntheticSelfTest({ directory: root, run: '123',
+      execute: () => mockSyntheticResult(), cleanup: () => { cleaned = true; } });
+    assert.equal(cleaned, true);
+    assert.equal(report.passed, true);
+    assert.equal(report.signedMetadataBlobs, 9);
+    assert.equal(report.signatureControlsRejected, 45);
+    assert.equal(report.payloadControls.length, 7);
+    assert.equal(report.payloadControls.filter(item => item.hashtreeCorruptionRejected).length, 5);
+    const incomplete = mockSyntheticResult(); incomplete.signatures.pop();
+    await assert.rejects(reportedSyntheticSelfTest({ directory: root, run: '123',
+      execute: () => incomplete, cleanup: () => {} }), /Synthetic self-test failed/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'synthetic-selftest.json'))).passed, false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

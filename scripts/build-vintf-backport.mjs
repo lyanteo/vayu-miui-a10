@@ -20,6 +20,11 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 // repository metadata. Do not silently select the runner's newest NDK.
 export const NDK_REVISION = '30.0.16248370';
 export const LOCALE_FALLBACK_GUARD = '_LIBCPP_SUPPORT_XLOCALE_POSIX_L_FALLBACK_H';
+export const HIDL_HELPER_SONAME = 'libvintf_fqinstance_backport.so';
+export const HIDL_HELPER_EXPORTS = [
+  '_ZNK7android10FqInstance9getFqNameEv',
+  '_ZN7android10FqInstance5setToERKNS_6FQNameERKNSt3__112basic_stringIcNS4_11char_traitsIcEENS4_9allocatorIcEEEE',
+];
 
 // Revisions and trees resolved from the named AOSP release tags, not guessed.
 // Anchor SHA-256 values were independently read from Gitiles at these commits.
@@ -46,10 +51,15 @@ export const SOURCES = [
   { id: 'hidl-q', repository: 'platform/system/tools/hidl', tag: 'android-10.0.0_r1',
     revision: 'ddca27c5a2c9d82638f7b228af8cba126992712a', tree: '52cf8121a5f1ba7701f6bf7cbc827cdb8b51c5e7', anchors: {
       'utils/include/hidl-util/FqInstance.h': 'de3df57c08108844d51ec0ab9500267392223924d84e6818966385851458d276',
+      'utils/include/hidl-util/FQName.h': 'b22f4299914d75939bab182dec58baed1281b8f1f47d297cb9fb2bbc9aa685e1',
+      'utils/FqInstance.cpp': '119fde9550d6fe063a1370364738d8fa82606cfb4666a3f614885aa3e1a1c849',
     } },
   { id: 'hidl-r', repository: 'platform/system/tools/hidl', tag: 'android-11.0.0_r1',
     revision: '79de50713acfb1a76609a2edd1bf147a88ebcb2d', tree: 'b9bb1f6e0fb4b28df8caf75d0bcb60add04fad2e', anchors: {
       'utils/include/hidl-util/FqInstance.h': '84aa03e6a1267aca2f6b36b3ea279065e5ba45921e86a79a7c64e37e50632cca',
+      'utils/include/hidl-util/FQName.h': 'd5dc9f3833bf313514b5fce901d85d5d33df744408258c79af256adad2a14027',
+      'utils/FqInstance.cpp': 'b45297dc966ac8f68bae792e5427081682cc315e2a3a288e2f5119bda054016f',
+      'utils/Android.bp': 'b3b27511552e1e5c44aaf08af4e32a249d56697d7fbe6e184671c9fc95808d25',
       'metadata/include/hidl/metadata.h': '0d35c81e55a77448221fb6ffd1ce7179f12cf62b4191eddd43835047f5dce98b',
     } },
   { id: 'tinyxml2-q', repository: 'platform/external/tinyxml2', tag: 'android-10.0.0_r1',
@@ -120,6 +130,33 @@ export function auditDependencyClosure(root, providers) {
     libraries: [...nodes.values()].map(({ path, abi, soname, name, needed, sha256 }) => ({ path, abi, soname, name, needed, sha256 })),
     missingDependencies, symbolGaps, passed: !missingDependencies.length && !symbolGaps.length,
     namespaceValidated: false, abiLayoutValidated: false };
+}
+
+export function validateHidlHelper(elf, abi) {
+  const definitions = elf.versionedExports ?? [];
+  return elf.abi === abi && elf.soname === HIDL_HELPER_SONAME
+    && (elf.exports ?? []).length === HIDL_HELPER_EXPORTS.length
+    && HIDL_HELPER_EXPORTS.every(name => elf.exports.includes(name))
+    && definitions.length === HIDL_HELPER_EXPORTS.length
+    && HIDL_HELPER_EXPORTS.every(name => definitions.some(item => item.name === name && item.version === null))
+    && !(elf.versionedImports ?? []).some(item => item.name.includes('__ndk1'))
+    && elf.needed.includes('libhidl-gen-utils.so');
+}
+
+export function parseHidlHelperControls(run) {
+  const log = `${run?.stdout ?? ''}${run?.stderr ?? ''}${run?.error ? `\n${run.error.message}` : ''}`;
+  const markers = [...log.matchAll(/^VINTF_FQINSTANCE_CONTROL=(.+)$/gm)];
+  let value;
+  try { if (markers.length === 1) value = JSON.parse(markers[0][1]); } catch { /* fail below */ }
+  const names = ['layout', 'q-object-r-read', 'r-set-q-read', 'copy-round-trip', 'invalid-instance-pair', 'q-destroy'];
+  const validLayout = layout => Array.isArray(layout) && layout.length === 4
+    && layout.every(size => Number.isSafeInteger(size) && size > 0);
+  const passed = run?.status === 0 && !run.signal && !run.error && value?.schema === 1
+    && validLayout(value.qLayout) && validLayout(value.rLayout)
+    && value.qLayout.every((size, index) => size === value.rLayout[index])
+    && Array.isArray(value.controls) && value.controls.length === names.length
+    && names.every(name => value.controls.filter(item => item?.name === name && item.passed === true).length === 1);
+  return { passed: !!passed, observation: value, log };
 }
 
 export function syntheticFixtures() {
@@ -196,11 +233,15 @@ export function evaluateParserResults(fixtures, results) {
         && ['package', 'interface', 'instance'].every(key => instance[key] === expected[key])))));
   const modelControlsPassed = completeAbis && results.every(result => result.modelControlsPassed === true);
   const localeHeaderControlsPassed = completeAbis && results.every(result => result.localeHeaderControlPassed === true);
+  const hidlHelperControlsPassed = completeAbis && results.every(result => result.hidlHelperControlPassed === true);
   const dependencyChecksPassed = completeAbis && results.every(result => result.parserDependencies?.passed === true
-    && result.harnessDependencies?.passed === true && result.localeHeaderDependencies?.passed === true && result.platformCxxAbi === true);
+    && result.harnessDependencies?.passed === true && result.localeHeaderDependencies?.passed === true
+    && result.hidlHelperDependencies?.passed === true && result.hidlHelperControlDependencies?.passed === true
+    && result.hidlHelperExportsPassed === true && result.platformCxxAbi === true);
   return { donorExecutionsCompleted, donorControlPassed, backportFixturesPassed, aidlIdentityPassed, modelControlsPassed,
-    localeHeaderControlsPassed, dependencyChecksPassed,
-    parserBackportVerified: donorControlPassed && backportFixturesPassed && aidlIdentityPassed && modelControlsPassed && localeHeaderControlsPassed && dependencyChecksPassed,
+    localeHeaderControlsPassed, hidlHelperControlsPassed, dependencyChecksPassed,
+    parserBackportVerified: donorControlPassed && backportFixturesPassed && aidlIdentityPassed && modelControlsPassed
+      && localeHeaderControlsPassed && hidlHelperControlsPassed && dependencyChecksPassed,
     fullLibraryDropInReady: false, fullVintfCompatibilityValidated: false, frameworkHalTested: false,
     installedInRom: false, readyToPackage: false, deviceBootTested: false, phonePartitionsWritten: false };
 }
@@ -310,23 +351,27 @@ export function findCompiler({ sdk = process.env.ANDROID_HOME ?? process.env.AND
 
 function sourceDirectory(id) { return path.join(work, 'sources', id); }
 
-function includeFlags(full = false) {
+function includeFlags(hidl = 'q') {
   return [path.join(sourceDirectory('libcxx-q'), 'include'), path.join(sourceDirectory('vintf-r'), 'include'),
     path.join(sourceDirectory('vintf-r'), 'include/vintf'), sourceDirectory('vintf-r'),
     path.join(sourceDirectory('core-q'), 'base/include'), path.join(sourceDirectory('core-q'), 'libutils/include'),
-    path.join(sourceDirectory(full ? 'hidl-r' : 'hidl-q'), 'utils/include'),
+    path.join(sourceDirectory(`hidl-${hidl}`), 'utils/include'),
     path.join(sourceDirectory('hidl-r'), 'metadata/include'), sourceDirectory('tinyxml2-q'),
     path.join(sourceDirectory('selinux-q'), 'libselinux/include'), path.join(sourceDirectory('core-r'), 'base/include'),
     path.join(sourceDirectory('fmt-r'), 'include')].map(directory => `-I${directory}`);
 }
 
-function commonFlags(target, full = false) {
+function commonFlags(target, hidl = 'q') {
   // API 29 bionic already supplies these POSIX locale functions. The pinned Q
   // header unconditionally redefines them, conflicting with modern NDK ctype
   // inlines. Skip only that fallback header, using real sysroot declarations
   // and the donor libc providers; do not change the libc++ namespace or source.
   return ['-target', target, '-std=c++17', '-nostdinc++', '-nostdlib++', '-unwindlib=none',
-    '-fno-exceptions', '-fno-rtti', '-DLIBVINTF_TARGET', `-D${LOCALE_FALLBACK_GUARD}=1`, '-O2', '-g', ...includeFlags(full)];
+    '-fno-exceptions', '-fno-rtti', '-DLIBVINTF_TARGET', `-D${LOCALE_FALLBACK_GUARD}=1`, '-O2', '-g', ...includeFlags(hidl)];
+}
+
+function hidlHelperFlags(directory) {
+  return [`-L${path.join(binaries, directory)}`, '-Wl,--no-as-needed', `-l:${HIDL_HELPER_SONAME}`];
 }
 
 function dependencyFlags(directory) {
@@ -334,6 +379,23 @@ function dependencyFlags(directory) {
     '-Wl,--no-as-needed', ...['libbase.so', 'libhidl-gen-utils.so', 'liblog.so', 'libselinux.so',
       'libtinyxml2.so', 'libz.so', 'libc++.so', 'libc.so', 'libm.so', 'libdl.so'].map(name => `-l:${name}`),
     '-Wl,--allow-shlib-undefined', '-Wl,-z,now'];
+}
+
+function buildHidlHelper(compiler, target, directory, commands) {
+  const versionScript = path.join(work, directory, 'fqinstance-exports.map');
+  fs.mkdirSync(path.dirname(versionScript), { recursive: true });
+  // Compile the complete, unmodified R implementation. Keep existing methods
+  // local so Q consumers still bind those symbols to the original donor DSO.
+  fs.writeFileSync(versionScript, `{\n  global:\n${HIDL_HELPER_EXPORTS.map(name => `    ${name};`).join('\n')}\n  local: *;\n};\n`);
+  const filename = path.join(binaries, directory, HIDL_HELPER_SONAME);
+  const args = [...commonFlags(target, 'r'), `-I${path.join(sourceDirectory('hidl-r'), 'utils/include/hidl-util')}`,
+    '-fPIC', '-shared', path.join(sourceDirectory('hidl-r'), 'utils/FqInstance.cpp'),
+    `-Wl,-soname,${HIDL_HELPER_SONAME}`, `-Wl,--version-script=${versionScript}`, '-Wl,--no-undefined-version',
+    ...dependencyFlags(directory), '-o', filename];
+  commands.push({ executable: compiler, args });
+  command(compiler, args, `${directory}-fqinstance-helper-link`);
+  return { built: true, filename, source: 'hidl-r/utils/FqInstance.cpp', sourcePatched: false,
+    versionScriptSha256: sha256(fs.readFileSync(versionScript)), expectedExports: HIDL_HELPER_EXPORTS };
 }
 
 function buildLibrary(compiler, target, directory, full, commands) {
@@ -345,15 +407,15 @@ function buildLibrary(compiler, target, directory, full, commands) {
     const objectFiles = [];
     for (const file of full ? FULL_SOURCES : PARSER_SOURCES) {
       const object = path.join(objects, `${file}.o`);
-      const args = [...commonFlags(target, full), '-fPIC', '-MMD', '-MF', `${object}.d`, '-c', path.join(sourceDirectory('vintf-r'), file), '-o', object];
+      const args = [...commonFlags(target, 'r'), '-fPIC', '-MMD', '-MF', `${object}.d`, '-c', path.join(sourceDirectory('vintf-r'), file), '-o', object];
       commands.push({ executable: compiler, args });
       command(compiler, args, `${directory}-${kind}-${file}`);
       objectFiles.push(object);
     }
     // Shared-library link permits unresolved references so the ELF audit can
     // expose exact missing R imports against the original donor closure.
-    const args = [...commonFlags(target, full), '-shared', ...objectFiles, `-Wl,-soname,${path.basename(filename)}`,
-      ...dependencyFlags(directory), '-o', filename];
+    const args = [...commonFlags(target, 'r'), '-shared', ...objectFiles, `-Wl,-soname,${path.basename(filename)}`,
+      ...hidlHelperFlags(directory), ...dependencyFlags(directory), '-o', filename];
     commands.push({ executable: compiler, args });
     command(compiler, args, `${directory}-${kind}-link`);
     return { built: true, filename, sourceFiles: full ? FULL_SOURCES : PARSER_SOURCES };
@@ -429,7 +491,8 @@ async function main() {
       ['ELF64-machine183', 'lib64', 'aarch64-linux-android29', 'qemu-aarch64', 'linker64'],
     ]) {
       fs.mkdirSync(path.join(binaries, directory), { recursive: true });
-      const result = { abi, donor: [], backport: [], modelControlsPassed: false, localeHeaderControlPassed: false, platformCxxAbi: false };
+      const result = { abi, donor: [], backport: [], modelControlsPassed: false, localeHeaderControlPassed: false,
+        hidlHelperControlPassed: false, hidlHelperExportsPassed: false, platformCxxAbi: false };
       report.results.push(result);
       try {
         const providers = donorProviders(directory, linkerName);
@@ -469,10 +532,42 @@ async function main() {
         result.localeHeaderControlPassed = localeRun.status === 0 && !localeRun.signal && !localeRun.error
           && [...localeLog.matchAll(/^VINTF_LOCALE_HEADER_CONTROL=ok$/gm)].length === 1;
         if (!result.localeHeaderControlPassed) throw new Error('Locale header control did not complete on donor runtime');
+        result.hidlHelperBuild = buildHidlHelper(compiler, target, directory, commands);
+        const hidlHelper = inspectElf(result.hidlHelperBuild.filename);
+        result.hidlHelperBuild.sha256 = hidlHelper.sha256;
+        result.hidlHelperBuild.abi = hidlHelper.abi;
+        result.hidlHelperBuild.exports = hidlHelper.exports;
+        result.hidlHelperExportsPassed = validateHidlHelper(hidlHelper, abi);
+        const parserProviders = providers.filter(item => item.name !== 'libvintf.so');
+        result.hidlHelperDependencies = auditDependencyClosure(hidlHelper, parserProviders);
+        if (!result.hidlHelperExportsPassed || !result.hidlHelperDependencies.passed) throw new Error('R FqInstance helper has export, ABI or donor dependency gaps');
+        const qObject = path.join(work, directory, 'fqinstance-q-control.o');
+        const qArgs = [...commonFlags(target), '-DVINTF_FQINSTANCE_Q_CONTROL', '-c', path.join(project, 'tests/vintf-backport.cpp'), '-o', qObject];
+        commands.push({ executable: compiler, args: qArgs });
+        command(compiler, qArgs, `${directory}-fqinstance-q-control-compile`);
+        const hidlExecutable = path.join(binaries, directory, 'fqinstance-header-control');
+        const hidlArgs = [...commonFlags(target, 'r'), '-DVINTF_FQINSTANCE_R_CONTROL', path.join(project, 'tests/vintf-backport.cpp'),
+          qObject, ...hidlHelperFlags(directory), ...dependencyFlags(directory), '-o', hidlExecutable];
+        commands.push({ executable: compiler, args: hidlArgs });
+        command(compiler, hidlArgs, `${directory}-fqinstance-header-control-link`);
+        const hidlControl = inspectElf(hidlExecutable);
+        result.hidlHelperControlSha256 = hidlControl.sha256;
+        result.hidlHelperControlDependencies = auditDependencyClosure(hidlControl, [hidlHelper, ...parserProviders]);
+        if (hidlControl.abi !== abi || hidlControl.imports.some(name => name.includes('__ndk1'))
+          || !HIDL_HELPER_EXPORTS.every(name => hidlControl.imports.includes(name))
+          || !result.hidlHelperControlDependencies.passed) throw new Error('Q/R FqInstance control has ABI, import or dependency gaps');
+        const libraryPath = `${path.join(binaries, directory)}:${donorPath}`;
+        const hidlRun = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${libraryPath}`, '-E', 'LD_BIND_NOW=1', linker, hidlExecutable],
+          { encoding: 'utf8', timeout: 15000, maxBuffer: 256 * 1024 });
+        const hidlObservation = parseHidlHelperControls(hidlRun);
+        fs.writeFileSync(path.join(output, `${directory}-fqinstance-header-control.txt`), hidlObservation.log);
+        result.hidlHelperControls = hidlObservation.observation;
+        result.hidlHelperControlPassed = hidlObservation.passed;
+        if (!result.hidlHelperControlPassed) throw new Error('Q/R FqInstance control did not complete on donor runtime');
         result.fullBuild = buildLibrary(compiler, target, directory, true, commands);
         if (result.fullBuild.built) {
           const full = inspectElf(result.fullBuild.filename);
-          result.fullDependencies = auditDependencyClosure(full, providers.filter(item => item.name !== 'libvintf.so'));
+          result.fullDependencies = auditDependencyClosure(full, [hidlHelper, ...parserProviders]);
           result.fullBuild.sha256 = full.sha256;
           result.fullBuild.abi = full.abi;
           result.fullBuild.missingDonorExports = original.exports.filter(name => !full.exports.includes(name));
@@ -487,23 +582,21 @@ async function main() {
           || !parser.exports.some(name => name.includes('gCompatibilityMatrixConverter'))
           || !parser.exports.some(name => name.includes('hasAidlInstance') && name.includes('St3__1'))) throw new Error('Backport parser export, SONAME or ABI differs');
         result.parserBuild.sha256 = parser.sha256;
-        const parserProviders = providers.filter(item => item.name !== 'libvintf.so');
-        result.parserDependencies = auditDependencyClosure(parser, parserProviders);
+        result.parserDependencies = auditDependencyClosure(parser, [hidlHelper, ...parserProviders]);
         const executable = path.join(binaries, directory, 'backport-vintf-parser');
-        const harnessArgs = [...commonFlags(target), path.join(project, 'tests/vintf-backport.cpp'),
+        const harnessArgs = [...commonFlags(target, 'r'), path.join(project, 'tests/vintf-backport.cpp'),
           `-L${path.join(binaries, directory)}`, '-Wl,--no-as-needed', '-l:libvintf_backport_parser.so',
           ...dependencyFlags(directory), '-o', executable];
         commands.push({ executable: compiler, args: harnessArgs });
         command(compiler, harnessArgs, `${directory}-backport-harness-link`);
         const harness = inspectElf(executable);
         result.harnessSha256 = harness.sha256;
-        result.harnessDependencies = auditDependencyClosure(harness, [parser, ...parserProviders]);
+        result.harnessDependencies = auditDependencyClosure(harness, [parser, hidlHelper, ...parserProviders]);
         result.platformCxxAbi = harness.abi === abi
           && [parser, harness].every(item => ![...item.imports, ...item.exports].some(name => name.includes('__ndk1')))
           && harness.imports.some(name => name.includes('St3__1'));
         // Do not run a parser against opportunistic Android 11 providers.
         if (!result.parserDependencies.passed || !result.harnessDependencies.passed || !result.platformCxxAbi) throw new Error('Backport parser/harness has donor dependency or platform libc++ ABI gaps');
-        const libraryPath = `${path.join(binaries, directory)}:${donorPath}`;
         result.backport = executeFixtures(qemu, linker, executable, libraryPath, report.fixtures, 'backport', directory);
         const model = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${libraryPath}`, '-E', 'LD_BIND_NOW=1', linker, executable, '--model-controls'],
           { encoding: 'utf8', timeout: 15000, maxBuffer: 256 * 1024 });
@@ -521,7 +614,7 @@ async function main() {
     fs.writeFileSync(path.join(output, 'vintf-backport.json'), JSON.stringify(report, null, 2));
     const summary = '# Android 11 VINTF backport investigation\n\n'
       + `Status: ${report.status}. Parser subset verified: ${report.parserBackportVerified}. Original donor control passed: ${report.donorControlPassed}.\n\n`
-      + report.results.map(item => `- ${item.abi}: locale header control=${item.localeHeaderControlPassed}; full library built=${item.fullBuild?.built ?? false}, full donor dependency check=${item.fullDependencies?.passed ?? false}; parser built=${item.parserBuild?.built ?? false}, parser fixtures=${item.backport.length}/${report.fixtures.length}, AIDL model controls=${item.modelControlsPassed}.`).join('\n')
+      + report.results.map(item => `- ${item.abi}: locale header control=${item.localeHeaderControlPassed}, Q/R FqInstance control=${item.hidlHelperControlPassed}; full library built=${item.fullBuild?.built ?? false}, full donor + source helper dependency check=${item.fullDependencies?.passed ?? false}; parser built=${item.parserBuild?.built ?? false}, parser fixtures=${item.backport.length}/${report.fixtures.length}, AIDL model controls=${item.modelControlsPassed}.`).join('\n')
       + '\n\nThe full R library and the parser subset are separate diagnostic binaries. XML parsing and synthetic AIDL identity/matching controls do not establish a drop-in framework ABI, full stock VINTF compatibility, HAL clients, IPC, hardware or boot support. Integer AIDL versions are not part of the R schema; the historical integer-version probe remains a negative control. Stock XML bytes and original caches are unchanged. No ROM image or phone partition is modified.\n';
     fs.writeFileSync(path.join(output, 'summary.md'), summary);
     fs.writeFileSync(path.join(binaries, 'diagnostic-only.json'), JSON.stringify({ schema: 1, status: report.status,

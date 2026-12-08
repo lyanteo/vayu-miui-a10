@@ -197,3 +197,53 @@ asli memeriksa **semua field** termasuk mode dan raw times. Symlink alias legacy
 yang dibuat dalam salinan system menjalani kontrol mode yang sama. Memilih
 rencana koreksi bukan bukti koreksi berhasil; `verificationPending` pada laporan
 koreksi harus dibaca bersama hasil perbandingan persisted/job.
+
+### Hasil aktual retry 48017428758
+
+Run [48017428758](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48017428758)
+berhasil menyiapkan empat kandidat di runner. `product-copied-immediate` berisi
+874 node dan tepat dua perbedaan mode: symlink
+`priv-app/ims/lib/arm64/libimscamera_jni.so` serta
+`priv-app/ims/lib/arm64/libimsmedia_jni.so` masing-masing `0644` pada donor dan
+`0777` sesudah `cp`. Target, UID/GID, link count dan seluruh xattr sama. Builder
+memulihkan raw mode symlink menjadi `0xa1a4` pada image independen yang sudah
+di-unmount. Sesudah `e2fsck` dan mount read-only, seluruh 874 node lolos compare
+isi, metadata, graph hardlink dan empat field timestamp mentah: mismatch `0`.
+Ketujuh input/cache tetap hash-identik dan cleanup mount lolos.
+
+Image terukur pada laporan run tersebut:
+
+| Image | Byte | SHA-256 |
+| --- | ---: | --- |
+| system | 4.429.185.024 | `7a0a6e23cdd4d8dab9c09daa4320e8eae71fa824f55f329e4d7fb4865c538377` |
+| vendor | 1.610.612.736 | `848d81cf77f18d83e68bcab7ba9e48473c1ecf3d3943ff65c54cf23892cedba7` |
+| product | 1.215.299.584 | `163c5e8bbe4da92048fa838fc615efefc7e6f14676d623c3dff4981ea123aa9e` |
+| odm | 1.179.648 | `53ecb435c6d5894312577ff4ebfa073c94ada4230cefe189ed85a999a70a7924` |
+
+Laporan kecil `partition-assembly.json` (28.399 byte) ber-SHA-256
+`45ec0e49016b02d9da1b02875d903b5ebf08ccfb5f475c14f29ee0b79fd78c84`;
+`source-integrity.json` (2.045 byte) ber-SHA-256
+`d93693c129cc2c90e720f188042f41a3ed6b6ee730bdbbe3482d129730ae00e0`.
+Alokasi konservatif empat image adalah 7.257.194.496 byte dengan slack
+1.865.416.704 byte, tetapi image kelima belum ada sehingga kapasitas/liblp final
+belum dapat disahkan.
+
+Laporan nyata mengoreksi asumsi lama: `/system/product_services` tidak ada pada
+donor—0 node, 0 file regular dan 0 byte; alias root `/product_services` tetap
+menunjuk target yang hilang. Maka subtree itu tidak dapat menjadi sumber
+system_ext, dan workflow baru default-nya hanya memvalidasi empat laporan kecil
+serta menghasilkan keputusan `blocked-no-real-product-services-payload` tanpa
+mengunduh image. Tidak ada placeholder atau subtree Android 11 yang disalin.
+ODM stock vayu tetap dipertahankan seluruhnya, tetapi inventaris `/odm` donor
+memiliki 11 node (10 symlink, 0 file regular) yang tertutup oleh mount stock;
+rekonsiliasi eksplisit tetap diperlukan. Pemisahan product mengubah canonical
+path menjadi `/product`; audit namespace dan SELinux harus menggunakan layout
+akhir. Kesetaraan first-stage Xiaomi, pemilihan DT/ramdisk, kompatibilitas ODM,
+system_ext, AVB reserve dan lima-image allocation belum tervalidasi.
+
+Opsi relokasi 586 provider VNDK/patched runtime dari system donor ke system_ext
+baru hanya merupakan kandidat arah kerja, bukan hasil run ini. Report system lama
+tidak memuat inventaris inode/xattr/hardlink/raw timestamp lengkap untuk salin
+ulang. Copy harus membaca ulang metadata filesystem penuh di runner, menguji
+mount dan alias satu kali, mempertahankan lookup Q serta memvalidasi namespace
+dan SELinux pada path final sebelum candidate dapat diterima.

@@ -17,6 +17,55 @@ memberi `ro.vendor.build.version.sdk=30`. Ketiadaan properti VNDK pada satu file
 tersebut tidak membuktikan versi VNDK efektif berbeda dari 30. Kesalahan dan
 tahap kegagalan ini tetap disimpan dalam `previousBlocker` pada report baru.
 
+Run [`48016451372`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48016451372),
+commit `d931ffe`, kemudian berhenti pada `/odm/etc/build.prop`. Resolver lama
+menganggap semua 40-hop-limit sebagai cycle dan tidak menyimpan rantai, sehingga
+laporan lama tidak menetapkan apakah itu cycle nyata atau rantai yang panjang.
+Workflow juga belum menyediakan image ODM terpisah. Root system dari run
+`48008314146` mempunyai `/odm` sebagai direktori; itu hanya mountpoint donor,
+bukan bukti isi stock ODM vayu sudah diproyeksikan.
+
+Revisi resolver membedakan status `resolved`, `missing-entry`, `not-directory`,
+`missing-projection`, `symlink-cycle` dan `symlink-limit`. Cycle berarti state
+path lengkap benar-benar berulang. Symlink yang sama boleh dilalui ulang bila
+suffix mengecil; itu dapat selesai normal. Tepat 40 hop dapat selesai, sedangkan
+hop ke-41 tetap ditolak terpisah dari cycle. `RomResolutionError` membawa kode
+dan bukti terstruktur, dan penolakan cycle nyata tidak dinonaktifkan.
+
+Rantai bukti menyimpan paling banyak 48 event logical path: proyeksi yang dipilih,
+target symlink beserta SHA-256 teks target, hasil rewrite dan terminal failure.
+Jumlah event serta flag truncation tetap ada. Physical host path dan objek stat
+tidak masuk bukti publik. Resolver tidak pernah membaca target absolut Android
+dari root HP atau host runner.
+
+Workflow kini merestore cache ZIP vayu yang sudah dipilih, memeriksa MD5
+`eccd7da42b35f027c314b508d4675e31` dan SHA-256
+`f719ac40851716032ed5ae85a073537511839603ddb8b926ba854ce772439339`
+dari provenance run vendor `48009325230`, lalu hanya merekonstruksi
+`odm.transfer.list` + `odm.new.dat.br` di runner. Image ODM dimount read-only
+untuk proyeksi `/odm`; ia tidak dipatch atau dianggap kompatibel dengan framework.
+Hash transfer, image, source ZIP dan setiap file properti dicatat. Hash input
+system, cache vendor, ZIP dan ODM diperiksa ulang dalam cleanup, termasuk saat
+provenance gagal. Tidak ada ZIP besar atau image baru yang diunduh ke HP.
+
+`unprojectedOdmLayout` merekam chain metadata sebelum ODM diproyeksikan agar
+masalah run lama dapat direplay pada sumber tetap yang sama. Misalnya cycle
+`/odm/etc -> /vendor/odm/etc` dan `/vendor/odm -> /odm` dapat terjadi pada gabungan
+placeholder donor/vendor tanpa mount ODM; ini contoh regresi unit, bukan klaim
+bahwa target persis tersebut sudah diamati pada run lama. `pathResolutionAudit`
+kemudian menyimpan hasil dengan proyeksi yang disediakan. Bukti tanpa proyeksi
+selalu `metadataOnly=true` dan `acceptedAsInput=false`.
+
+Jika cache ZIP gagal diverifikasi, rekonstruksi/mount ODM gagal, atau proyeksi
+lain tidak tersedia, resolver menandainya sebagai `missing-projection` dan
+menyimpan chain view yang belum diproyeksikan hanya sebagai metadata. Isi donor
+atau file host tidak menggantikan input itu. `qPropertyProvenance` mempertahankan
+assignment yang sudah terbaca tetapi menambahkan `property-path-resolution-blocked`;
+`fileReplayComplete` tetap false. Closure dan QEMU kedua skenario dihentikan
+dengan laporan parsial, gate false dan exit gagal. Cycle/hop-limit pada path
+properti yang diperlukan juga tetap membuat provenance tidak lengkap. Perbaikan
+ini belum dijalankan pada image nyata oleh task; parent menangani run verifikasi.
+
 Petunjuk laporan teks historis run `47858948335` menunjukkan
 `base-vendor/default.prop:4` berisi `ro.vndk.version=30`, dengan SHA-256 file
 `24f811a275a010379eead8f50e996d16da21db50254cd93432707f9ed56e80d6`.

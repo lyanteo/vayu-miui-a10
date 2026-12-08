@@ -7,7 +7,8 @@ import { gunzipSync } from 'node:zlib';
 import {
   FIXED_ROMS, compareServiceDomains, modelPolicyLoad, modelPrecompiledHashes, modelAndroid10ContextDiscovery,
   parseInitConfiguration, parseInitWithEvidence, tokenizeAndroidInit, parseApkManifest, relevantBinaryStrings, parseDebugfsListing,
-  requireHostedPolicyRunner, verifyHistory,
+  requireHostedPolicyRunner, verifyHistory, quoteDebugfsImagePath, quoteDebugfsOutputPath, debugfsReadRequest,
+  saveInitEvidence, writePolicyServiceFailure,
 } from '../scripts/policy-service-audit.mjs';
 
 function stockManifest() {
@@ -256,6 +257,100 @@ test('image listing records symlinks for omission and rejects unsafe names', () 
   assert.equal(entries[1].type, 0xa000);
   assert.throws(() => parseDebugfsListing('/3/100755/0/0/a"b/1/\n'), /Unsupported/);
   assert.throws(() => parseDebugfsListing('/bad/row/\n'), /Unrecognized/);
+});
+
+test('the exact vendor root slash regression is accepted only as a directory listing request', () => {
+  // main's cached vendor collector passes an empty physicalRoot; the old regex
+  // rejected its physicalRoot || '/' before even invoking debugfs.
+  const physicalRoot = '';
+  assert.equal(debugfsReadRequest('list', physicalRoot || '/'), 'ls -p "/"');
+  assert.equal(debugfsReadRequest('list', '/system'), 'ls -p "/system"');
+  assert.equal(debugfsReadRequest('stat', '/etc/init/vendor.perfservice.rc'), 'stat "/etc/init/vendor.perfservice.rc"');
+  assert.throws(() => debugfsReadRequest('stat', '/'), error => {
+    assert.equal(error.code, 'UNSAFE_IMAGE_PATH');
+    assert.equal(error.pathDiagnostic.pathPreview, '/');
+    assert.equal(error.pathDiagnostic.operation, 'stat');
+    return true;
+  });
+  assert.throws(() => debugfsReadRequest('dump', '/'), /root is allowed only for directory listing/);
+});
+
+test('ROM basename validation and debugfs quoting preserve safe names and reject traversal and command syntax', () => {
+  const basename = 'vendor.foo@1.0-service+test=1.rc';
+  const entries = parseDebugfsListing(`/3/100644/0/0/${basename}/24/\n`);
+  assert.equal(entries[0].name, basename);
+  assert.equal(quoteDebugfsImagePath(`/etc/init/${basename}`), `"/etc/init/${basename}"`);
+  for (const value of ['', 'relative', '/etc/../bin', '/etc/./bin', '/etc//bin', '//etc', '/etc/',
+    '/bin/a b', '/bin/evil"', '/bin/evil\\', '/bin/a\nb', '/bin/a\rb', '/bin/a\tb', '/bin/a\0b',
+    '/bin/x;write', '/bin/x|write', '/bin/x&write', '/bin/x#tail', '/bin/$(touch)', '/bin/`touch`',
+    '/bin/<2>', '/bin/' + 'x'.repeat(256), undefined]) {
+    assert.throws(() => quoteDebugfsImagePath(value), /Unsafe image path/, String(value));
+  }
+  assert.throws(() => debugfsReadRequest('write', '/etc/init/a.rc'), /read-only debugfs operation/);
+  assert.throws(() => parseDebugfsListing('/3/100644/0/0/a;write/1/\n'), /Unsupported image filename/);
+});
+
+test('debugfs dump and xattr outputs remain confined to the audit directory without following links', () => {
+  const work = fs.mkdtempSync(path.join(tmpdir(), 'vayu-policy-path-test-'));
+  const outside = fs.mkdtempSync(path.join(tmpdir(), 'vayu-policy-outside-test-'));
+  try {
+    const output = path.join(work, 'file-input');
+    assert.equal(quoteDebugfsOutputPath(output, work), `"${output}"`);
+    assert.equal(debugfsReadRequest('dump', '/bin/perfservice', { output, work }), `dump "/bin/perfservice" "${output}"`);
+    assert.equal(debugfsReadRequest('xattr', '/bin/perfservice', { output, work, attribute: 'security.selinux' }),
+      `ea_get -f "${output}" "/bin/perfservice" security.selinux`);
+    assert.throws(() => debugfsReadRequest('xattr', '/bin/perfservice', { output, work, attribute: 'other;write' }), /security xattr/);
+    assert.throws(() => quoteDebugfsOutputPath(work, work), /inside this audit temporary directory/);
+    assert.throws(() => quoteDebugfsOutputPath(`${work}/../escape`, work), /traversal/);
+    assert.throws(() => quoteDebugfsOutputPath(path.join(work + '-other', 'file-input'), work), /inside this audit temporary directory/);
+    assert.throws(() => quoteDebugfsOutputPath(path.join(outside, 'canary'), work), /inside this audit temporary directory/);
+    const canary = path.join(outside, 'canary');
+    fs.writeFileSync(canary, 'unchanged');
+    fs.symlinkSync(canary, output);
+    assert.throws(() => quoteDebugfsOutputPath(output, work), /cannot traverse links/);
+    fs.symlinkSync(outside, path.join(work, 'linked-directory'));
+    assert.throws(() => quoteDebugfsOutputPath(path.join(work, 'linked-directory/canary'), work), /cannot traverse links/);
+    assert.throws(() => quoteDebugfsOutputPath(path.join(work, 'missing/file'), work), /missing parents/);
+    assert.equal(fs.readFileSync(canary, 'utf8'), 'unchanged');
+  } finally { fs.rmSync(work, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); }
+});
+
+test('rejected paths are bounded JSON-quoted diagnostics and failure reports preserve historical and closed gates', () => {
+  const work = fs.mkdtempSync(path.join(tmpdir(), 'vayu-policy-failure-test-'));
+  try {
+    const evidence = path.join(work, 'evidence');
+    const out = path.join(work, 'reports');
+    const original = 'on boot\n    exec /system/bin/sh -c "not parsed yet\n';
+    // Source capture happens when read, before parsing or later path analysis.
+    const source = saveInitEvidence(original, '/vendor/etc/init/test.rc', 'donor', evidence);
+    let rejected;
+    try { debugfsReadRequest('list', '/etc/unsafe\n"path'); }
+    catch (error) { rejected = error; }
+    assert.ok(rejected);
+    assert.match(rejected.message, /path="\/etc\/unsafe\\n\\"path"/);
+    assert.equal(rejected.message.includes('\n'), false);
+    rejected.auditContext = { role: 'donor', physicalRoot: '/', logicalRoot: '/vendor', imageBasename: 'vendor.img' };
+    const report = writePolicyServiceFailure(rejected, out, evidence);
+    assert.equal(report.currentRunCompleted, false);
+    assert.equal(report.error.pathDiagnostic.pathPreview, '/etc/unsafe\n"path');
+    assert.equal(report.error.context.logicalRoot, '/vendor');
+    assert.deepEqual([report.historicalNeverallowExpected.neverallowStatementsInStock,
+      report.historicalNeverallowExpected.neverallowConflictChecks, report.historicalNeverallowExpected.conflictingCandidateAllows], [5350, 16, 8]);
+    for (const key of ['readyToPackage', 'readyToFlash', 'deviceBootTested', 'devicePolicyLoaded', 'policyLoadValidated', 'romCodeExecuted', 'phonePartitionsWritten']) {
+      assert.equal(report[key], false);
+    }
+    assert.equal(report.preservedEvidence.initSourceIndex, 'init-source-index.jsonl');
+    assert.equal(gunzipSync(fs.readFileSync(path.join(evidence, source.sourceEvidence))).toString(), original);
+    assert.equal(fs.existsSync(path.join(out, 'error.json')), true);
+    assert.match(fs.readFileSync(path.join(out, 'summary.md'), 'utf8'), /current audit is incomplete/i);
+    assert.throws(() => quoteDebugfsImagePath('/' + 'x'.repeat(10000)), error => {
+      assert.equal(error.pathDiagnostic.pathLength, 10001);
+      assert.equal(error.pathDiagnostic.pathPreview.length, 240);
+      assert.equal(error.pathDiagnostic.pathTruncated, true);
+      assert.ok(error.message.length < 700);
+      return true;
+    });
+  } finally { fs.rmSync(work, { recursive: true, force: true }); }
 });
 
 test('actual extraction rejects phones/self-hosted runners and provenance drift fails closed', () => {

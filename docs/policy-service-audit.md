@@ -1,10 +1,13 @@
 # Audit implementasi layanan dan loader SELinux
 
-Status: **perbaikan parser siap ditinjau; adaptasi belum diselesaikan**. Parent
-mempublish task pada commit `38f264a`; run
+Status: **perbaikan root path debugfs siap ditinjau; adaptasi belum diselesaikan**.
+Parent mempublish task pada commit `38f264a`; run
 [48012690574](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48012690574)
-gagal pada tokenizer init lama. Perbaikan di bawah belum diuji ulang dengan ROM
-asli di runner. Task ini hanya mengubah file khususnya sendiri:
+gagal pada tokenizer init lama. Retry
+[48016463860](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48016463860)
+pada commit `d931ffe` berhenti kemudian pada guard path. Perbaikan root di bawah
+belum dijalankan dengan ROM asli di runner. Task ini hanya mengubah file
+khususnya sendiri:
 [`scripts/policy-service-audit.mjs`](../scripts/policy-service-audit.mjs),
 [`tests/policy-service-audit.test.mjs`](../tests/policy-service-audit.test.mjs),
 [`policy-service-audit.yml`](../.github/workflows/policy-service-audit.yml) dan dokumen
@@ -23,14 +26,11 @@ Mode lokal membaca policy teks dari run 47886464839 dan laporan kecil
 memuat policy. Laporan lokal berada di temporary OpenCode:
 `vayu-policy-service-text-audit/policy-service-audit.json`.
 
-Verifikasi lokal perbaikan: suite penuh awal selesai dengan **162 pass, 0 fail,
-1 skip dari 163 tes**. Run penuh terakhir sesudah penyambungan evidence ramdisk
-menghasilkan **161 pass, 1 fail, 1 skip** pada workspace paralel: kegagalan berada
-di `tests/rom-namespace-audit.test.mjs:222`, assertion `selectedConfigRead`, setelah
-API `executionEvidence` pada task namespace berubah. File tersebut tidak diubah
-oleh task ini. Seluruh 16 tes policy-service tetap lolos pada kedua run. Skip
-berasal dari tes AVB yang memerlukan avbtool checksum-pinned pada workflow
-terpisah. Laporan teks lokal 94.029 byte tetap mempertahankan
+Verifikasi task terakhir setelah root-path fix: **20/20 tes policy-service
+lolos**. Suite gabungan owner pada snapshot yang sama menghasilkan **229 pass,
+0 fail, 1 skip dari 230 tes**; suite parent berikutnya tetap perlu diulang setelah
+integrasi semua handoff. Skip berasal dari tes AVB yang memerlukan avbtool
+checksum-pinned pada workflow terpisah. Laporan teks lokal 94.029 byte tetap mempertahankan
 16/8, menandai keenam CIL system_ext yang diabaikan Q, dan melaporkan mapping
 donor `30.0.cil` hilang. Tidak ada secilc/ELF/ROM besar dijalankan lokal.
 
@@ -59,6 +59,53 @@ menunjuk source tersebut. Evidence ini bertahan walaupun direktori ekstraksi
 sementara dibersihkan dan job gagal. Tes mencakup input multiline valid,
 komentar/escape, posisi setelah continuation, serta pelestarian source dan
 diagnostik ketika input benar-benar rusak.
+
+## Perbaikan kegagalan root debugfs pada run 48016463860
+
+`error.txt` dan job log kecil baris 1536–1540 memperlihatkan stack
+`imagePath:437 -> collectPartition:552 -> main:788`. Pada kode run itu,
+baris 788 memanggil collector cache vendor dengan `physicalRoot=''`; baris 552
+memakai `physicalRoot || '/'`. Jadi path yang ditolak adalah tepat **`"/"`**,
+bukan nama file ROM yang belum diketahui. Regex lama
+`/^\/[A-Za-z0-9_./+@=-]+$/` mewajibkan karakter tambahan setelah slash. Nilai ini
+direproduksi secara lokal dari ekspresi/kode, tanpa membaca ROM. Karena donor
+adalah entri pertama `roms.json`, kegagalan root pertama ini berada pada vendor
+donor. Job log tidak mencetak path atau hasil audit lengkap; kesimpulan path/role
+tersebut berasal dari stack dan urutan kode. Ini menunjukkan eksekusi mencapai
+collector berikutnya, **bukan** bukti bahwa semua init ROM lulus parsing.
+
+`debugfsReadRequest('list', '/')` kini menghasilkan `ls -p "/"` secara eksplisit.
+Root hanya diizinkan untuk listing direktori, tetap ditolak untuk stat, dump dan
+xattr layanan. Komponen path lainnya harus absolut dan kanonik: tidak ada
+komponen kosong, `.`/`..`, slash berulang, karakter kontrol, whitespace, kutip,
+backslash, inode shorthand atau sintaks perintah. Basename hasil `ls -p`
+mempertahankan allowlist ASCII semula dengan batas 255 karakter. Guard tidak
+dinonaktifkan atau diperluas agar nama berbahaya bisa lewat.
+
+Validasi basename, quoting request debugfs, dan output host kini terpisah.
+`debugfs -R` dipanggil melalui `execFileSync` dengan argv, **tanpa shell**;
+kutip ganda dalam request adalah grammar debugfs, bukan shell escaping. Hanya
+operasi baca `list/stat/dump/xattr` dan dua nama xattr keamanan yang tersedia.
+Output dump/xattr wajib berada di direktori temporary audit yang ada, tidak
+melewati symlink, parent hilang atau special file. Validasi dilakukan sebelum
+menghapus output sementara lama. Traversal dan tujuan di luar work tetap ditolak.
+
+Penolakan berikutnya mencatat `operation`, alasan, `pathPreview` maksimal 240
+karakter, panjang asli, status truncation dan SHA-256. Pesan error mengutip path
+dengan JSON sehingga newline/kutip tidak menyamarkan diagnostic. Collector
+mencatat role, physical root, logical root dan image basename di
+`partition-progress.jsonl` serta `partition-failure.json` pada kegagalan.
+
+Source init kini disimpan **segera setelah setiap file dibaca**, sebelum listing
+root legacy, parsing atau analisis binary berikutnya. `strict-controls.json`
+juga disimpan sebelum ekstraksi ROM. Failure kecil berisi `error.json`,
+`error.txt`, dan `summary.md` yang menunjuk evidence yang sudah tersedia;
+statusnya `failed-incomplete-audit`, semua gate false, dan 5.350/16/8 ditandai
+sebagai riwayat yang diharapkan, bukan hasil audit lengkap run gagal. Workflow
+tetap mengunggah evidence pada failure dan membatasi artifact laporan kecil ke
+empat nama file laporan yang eksplisit. Tes mencakup path root yang tepat,
+penolakan traversal/injeksi, batas diagnostic, tujuan host/symlink, serta source
+init yang tetap tersedia setelah analisis path gagal.
 
 | Aturan yang berkonflik | Bukti dan adaptasi yang perlu ditelaah |
 | --- | --- |

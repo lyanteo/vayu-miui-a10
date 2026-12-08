@@ -55,6 +55,7 @@ jobs:
           AVB_SIGNATURE_REQUIRE_PROBE: 'true'
         run: node --test tests/*.test.mjs
       - name: Exercise real AOSP generation and corruption controls on tiny synthetic fixtures
+        id: synthetic
         run: node scripts/build-avb-candidate.mjs self-test
       - name: Read immutable diagnostic boot report
         uses: actions/download-artifact@v4
@@ -115,9 +116,11 @@ jobs:
       - name: Publish limited scope and missing input report
         if: always()
         run: |
-          if [ -f avb-candidate-reports/summary.md ]; then
-            cat avb-candidate-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
-          fi
+          for report in avb-candidate-reports/synthetic-selftest-summary.md avb-candidate-reports/summary.md; do
+            if [ -f "$report" ]; then
+              cat "$report" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
       - name: Publish small reports only
         uses: actions/upload-artifact@v4
         if: always()
@@ -127,6 +130,7 @@ jobs:
             avb-candidate-reports/avb-candidate.json
             avb-candidate-reports/summary.md
             avb-candidate-reports/synthetic-selftest.json
+            avb-candidate-reports/synthetic-selftest-summary.md
           if-no-files-found: warn
           retention-days: 7
       - name: Keep diagnostic images inside GitHub; no keys or private work directories

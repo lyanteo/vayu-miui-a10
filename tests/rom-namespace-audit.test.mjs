@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { compileLdSection, configRoutingAudit, executionEvidence, finishStagedSymlinks,
   namespaceAccessible, namespaceClosure, negativeExecutionPassed, parseLdConfig, propertyArea, RomTree,
-  propertyScenarios, qPropertyProvenance, selectLdConfig, selectLdSection, stageFile, validateInstalledProvider } from '../scripts/rom-namespace-audit.mjs';
+  propertyScenarios, qPropertyProvenance, readRomProperty, resolutionEvidence, RomResolutionError,
+  selectLdConfig, selectLdSection, stageFile, validateInstalledProvider, validateOdmZipSource } from '../scripts/rom-namespace-audit.mjs';
 import { createHash } from 'node:crypto';
 
 const configText = `dir.system = /system/bin/
@@ -203,7 +204,7 @@ test('ROM symlinks resolve inside the modeled Android root and are installed onl
     fs.writeFileSync(path.join(work, 'host-only-canary'), 'never read as Android');
     const tree = new RomTree({ '/system': system, '/apex/com.android.runtime': apex });
     assert.equal(tree.file('/system/lib/libc.so').logical, '/apex/com.android.runtime/lib/bionic/libc.so');
-    assert.equal(tree.file('/system/lib/escape.so'), null);
+    assert.throws(() => tree.file('/system/lib/escape.so'), error => error.code === 'ROM_MISSING_PROJECTION');
     const staged = new Set();
     const links = new Map();
     stageFile(tree, staging, '/system/lib/libc.so', staged, links);
@@ -214,6 +215,170 @@ test('ROM symlinks resolve inside the modeled Android root and are installed onl
     assert.equal(fs.readFileSync(path.join(work, 'host-only-canary'), 'utf8'), 'never read as Android');
     assert.throws(() => tree.resolve('/system/lib/../escape'), /Invalid logical path/);
   } finally { fs.rmSync(work, { recursive: true, force: true }); }
+});
+
+function romLayout() {
+  const work = fs.mkdtempSync(path.join(tmpdir(), 'vayu-rom-resolution-'));
+  const root = path.join(work, 'donor-root');
+  const vendor = path.join(work, 'vayu-vendor');
+  const odm = path.join(work, 'vayu-odm');
+  for (const directory of [path.join(root, 'odm'), path.join(root, 'system'), vendor, path.join(odm, 'etc')]) fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(root, 'system/build.prop'), 'ro.build.version.sdk=29\n');
+  fs.writeFileSync(path.join(vendor, 'default.prop'), 'ro.vndk.version=30\n');
+  return { work, root, vendor, odm, mounts: { '/': root, '/system': path.join(root, 'system'), '/vendor': vendor } };
+}
+
+test('ODM projection source requires the selected vayu ROM and both reviewed ZIP digests', () => {
+  const rom = { role: 'base', device: 'vayu', version: 'V12.0.6.0.RJUMIXM', md5: 'eccd7da42b35f027c314b508d4675e31' };
+  const checksum = { md5: rom.md5, sha256: 'f719ac40851716032ed5ae85a073537511839603ddb8b926ba854ce772439339' };
+  const result = validateOdmZipSource(rom, checksum);
+  assert.equal(result.transferMember, 'odm.transfer.list');
+  assert.equal(result.dataMember, 'odm.new.dat.br');
+  assert.equal(result.frameworkCompatibilityValidated, false);
+  assert.equal(result.imageModified, false);
+  assert.throws(() => validateOdmZipSource({ ...rom, device: 'raphael' }, checksum), /ODM ZIP source differs/);
+  assert.throws(() => validateOdmZipSource({ ...rom, version: 'different' }, checksum), /ODM ZIP source differs/);
+  assert.throws(() => validateOdmZipSource(rom, { ...checksum, sha256: 'f'.repeat(64) }), /ODM ZIP source differs/);
+  assert.throws(() => validateOdmZipSource(rom, { ...checksum, md5: 'e'.repeat(32) }), /ODM ZIP source differs/);
+});
+
+test('repeated rewritten path is a real cycle and records both logical symlinks without host paths', () => {
+  const layout = romLayout();
+  try {
+    fs.symlinkSync('/vendor/odm/etc', path.join(layout.root, 'odm/etc'));
+    fs.symlinkSync('/odm', path.join(layout.vendor, 'odm'));
+    const tree = new RomTree(layout.mounts);
+    const result = tree.inspect('/odm/etc/build.prop');
+    assert.equal(result.status, 'symlink-cycle');
+    assert.equal(result.linksFollowed, 2);
+    assert.equal(result.logical, '/odm/etc/build.prop');
+    assert.deepEqual(result.chain.filter(item => item.kind === 'symlink').map(({ path, target, rewritten }) => ({ path, target, rewritten })), [
+      { path: '/odm/etc', target: '/vendor/odm/etc', rewritten: '/vendor/odm/etc/build.prop' },
+      { path: '/vendor/odm', target: '/odm', rewritten: '/odm/etc/build.prop' },
+    ]);
+    assert.equal(result.chain.at(-1).kind, 'repeated-resolution-state');
+    assert.ok(result.chain.filter(item => item.kind === 'symlink').every(item => /^[a-f0-9]{64}$/.test(item.targetSha256)));
+    assert.throws(() => tree.resolve('/odm/etc/build.prop'), error => error instanceof RomResolutionError
+      && error.code === 'ROM_SYMLINK_CYCLE' && error.resolution.linksFollowed === 2);
+    assert.equal(JSON.stringify(resolutionEvidence(result)).includes(layout.work), false);
+    const provenance = qPropertyProvenance(filename => tree.file(filename)
+      ? { data: fs.readFileSync(tree.file(filename).physical) } : null, { vendorAndroidVersion: 30 });
+    assert.equal(provenance.fileReplayComplete, false);
+    assert.equal(provenance.effective['ro.vndk.version'], '30');
+    assert.equal(provenance.unresolved.find(item => item.path === '/odm/etc/build.prop').resolution.status, 'symlink-cycle');
+  } finally { fs.rmSync(layout.work, { recursive: true, force: true }); }
+});
+
+test('missing ODM projection is a separate blocker and preserves a cyclic unprojected metadata view', () => {
+  const layout = romLayout();
+  try {
+    fs.symlinkSync('/vendor/odm/etc', path.join(layout.root, 'odm/etc'));
+    fs.symlinkSync('/odm', path.join(layout.vendor, 'odm'));
+    const tree = new RomTree(layout.mounts, { missingProjections: [{ path: '/odm', reason: 'No selected ODM image supplied' }] });
+    const result = tree.inspect('/odm/etc/build.prop');
+    assert.equal(result.status, 'missing-projection');
+    assert.equal(result.projection, '/odm');
+    assert.equal(result.unprojectedLayout.status, 'symlink-cycle');
+    assert.equal(result.unprojectedLayout.linksFollowed, 2);
+    assert.equal(result.unprojectedLayout.metadataOnly, true);
+    assert.equal(result.unprojectedLayout.acceptedAsInput, false);
+    assert.throws(() => tree.file('/odm/etc/build.prop'), error => error.code === 'ROM_MISSING_PROJECTION');
+    const viaVendor = tree.inspect('/vendor/odm/etc/build.prop');
+    assert.equal(viaVendor.status, 'missing-projection');
+    assert.equal(viaVendor.chain.find(item => item.kind === 'symlink').path, '/vendor/odm');
+    const input = readRomProperty(tree, '/odm/etc/build.prop');
+    assert.equal(input.available, false);
+    assert.equal(Object.hasOwn(input, 'data'), false);
+    const provenance = qPropertyProvenance(filename => readRomProperty(tree, filename, 'unit-image-projection'), { vendorAndroidVersion: 30 });
+    assert.equal(provenance.fileReplayComplete, false);
+    assert.equal(provenance.effective['ro.vndk.version'], '30');
+    assert.equal(provenance.origins['ro.vndk.version'].path, '/vendor/default.prop');
+    assert.equal(provenance.files.find(item => item.path === '/odm/etc/build.prop').resolution.status, 'missing-projection');
+    assert.ok(provenance.unresolved.some(item => item.kind === 'property-path-resolution-blocked' && item.path === '/odm/etc/build.prop'));
+    assert.ok(propertyScenarios(provenance).every(item => item.propertyFileReplayComplete === false
+      && item.configSelectionAndSubsetExecutionValidated === false && item.readyToPackage === false));
+    assert.equal(JSON.stringify(provenance).includes(layout.work), false);
+  } finally { fs.rmSync(layout.work, { recursive: true, force: true }); }
+});
+
+test('an ordinary absent file, a missing image projection and a supplied ODM mount remain distinct', () => {
+  const layout = romLayout();
+  try {
+    const raw = new RomTree(layout.mounts);
+    assert.equal(raw.inspect('/odm/etc/build.prop').status, 'missing-entry');
+    assert.equal(raw.file('/odm/etc/build.prop'), null);
+    const incomplete = new RomTree(layout.mounts, { missingProjections: ['/odm'] });
+    assert.equal(incomplete.inspect('/odm/etc/build.prop').status, 'missing-projection');
+    assert.equal(incomplete.inspect('/odm/etc/build.prop').unprojectedLayout.status, 'missing-entry');
+    assert.equal(qPropertyProvenance(filename => readRomProperty(incomplete, filename), { vendorAndroidVersion: 30 }).fileReplayComplete, false);
+    fs.symlinkSync('/vendor/odm/etc', path.join(layout.root, 'odm/etc'));
+    fs.symlinkSync('/odm', path.join(layout.vendor, 'odm'));
+    fs.writeFileSync(path.join(layout.odm, 'etc/build.prop'), 'ro.vndk.version=29\n');
+    const complete = new RomTree({ ...layout.mounts, '/odm': layout.odm });
+    assert.equal(complete.inspect('/odm/etc/build.prop').status, 'resolved');
+    assert.equal(complete.inspect('/vendor/odm/etc/build.prop').status, 'resolved');
+    const provenance = qPropertyProvenance(filename => readRomProperty(complete, filename), { vendorAndroidVersion: 30 });
+    assert.equal(provenance.fileReplayComplete, true);
+    assert.equal(provenance.effective['ro.vndk.version'], '29');
+    assert.equal(provenance.origins['ro.vndk.version'].path, '/odm/etc/build.prop');
+    assert.throws(() => new RomTree({ ...layout.mounts, '/odm': layout.odm }, { missingProjections: ['/odm'] }), /both present and missing/);
+  } finally { fs.rmSync(layout.work, { recursive: true, force: true }); }
+});
+
+test('normal relative rewrites can revisit one symlink with a shrinking suffix and never become a false cycle', () => {
+  const layout = romLayout();
+  try {
+    fs.symlinkSync('.', path.join(layout.root, 'system/parent'));
+    fs.mkdirSync(path.join(layout.root, 'system/sub'));
+    fs.mkdirSync(path.join(layout.root, 'system/target'));
+    fs.writeFileSync(path.join(layout.root, 'system/target/known.prop'), 'ro.vndk.version=30\n');
+    fs.symlinkSync('../target', path.join(layout.root, 'system/sub/alias'));
+    const tree = new RomTree(layout.mounts);
+    const repeatedLink = tree.inspect('/system/parent/parent/build.prop');
+    assert.equal(repeatedLink.status, 'resolved');
+    assert.equal(repeatedLink.logical, '/system/build.prop');
+    assert.equal(repeatedLink.linksFollowed, 2);
+    assert.equal(tree.inspect('/system/sub/alias/known.prop').logical, '/system/target/known.prop');
+  } finally { fs.rmSync(layout.work, { recursive: true, force: true }); }
+});
+
+test('40 symlink hops resolve while an acyclic 41st hop and an expanding self-link report a bounded hop limit', () => {
+  const layout = romLayout();
+  try {
+    for (let index = 0; index < 40; index++) fs.symlinkSync(`step${index + 1}`, path.join(layout.root, `system/step${index}`));
+    fs.writeFileSync(path.join(layout.root, 'system/step40'), 'ro.vndk.version=30\n');
+    fs.symlinkSync('step0', path.join(layout.root, 'system/extra'));
+    fs.symlinkSync('grow/child', path.join(layout.root, 'system/grow'));
+    const tree = new RomTree(layout.mounts);
+    const allowed = tree.inspect('/system/step0');
+    assert.equal(allowed.status, 'resolved');
+    assert.equal(allowed.linksFollowed, 40);
+    const tooMany = tree.inspect('/system/extra');
+    assert.equal(tooMany.status, 'symlink-limit');
+    assert.equal(tooMany.linksFollowed, 40);
+    assert.ok(tooMany.chain.length <= 48);
+    assert.equal(tooMany.chainTruncated, true);
+    assert.throws(() => tree.resolve('/system/extra'), error => error.code === 'ROM_SYMLINK_LIMIT');
+    const expanding = tree.inspect('/system/grow/file.prop');
+    assert.equal(expanding.status, 'symlink-limit');
+    assert.equal(expanding.linksFollowed, 40);
+    assert.equal(expanding.chainTruncated, true);
+  } finally { fs.rmSync(layout.work, { recursive: true, force: true }); }
+});
+
+test('absolute Android links cannot fall through to an existing phone or runner file even with a root projection', () => {
+  const layout = romLayout();
+  try {
+    const outside = path.join(layout.work, 'outside-host.prop');
+    fs.writeFileSync(outside, 'ro.vndk.version=99\n');
+    fs.symlinkSync(outside, path.join(layout.root, 'system/host-link.prop'));
+    const tree = new RomTree(layout.mounts);
+    const input = readRomProperty(tree, '/system/host-link.prop');
+    assert.equal(input.available, false);
+    assert.equal(input.resolution.status, 'missing-entry');
+    assert.equal(Object.hasOwn(input, 'data'), false);
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'ro.vndk.version=99\n');
+  } finally { fs.rmSync(layout.work, { recursive: true, force: true }); }
 });
 
 test('execution evidence requires a successful config read, property echo and namespace denial', () => {

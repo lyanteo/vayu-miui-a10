@@ -69,6 +69,88 @@ int main() {
     return 0;
 }
 
+#elif defined(VINTF_FQINSTANCE_Q_CONTROL)
+
+#include <hidl-util/FqInstance.h>
+
+// This translation unit deliberately uses the Q headers and original donor
+// methods. Only opaque pointers and scalar values cross into the R control.
+extern "C" size_t vintf_fqinstance_q_layout(unsigned index) {
+    const size_t layout[] = {sizeof(android::FQName), alignof(android::FQName),
+                             sizeof(android::FqInstance), alignof(android::FqInstance)};
+    return index < 4 ? layout[index] : 0;
+}
+
+extern "C" void* vintf_fqinstance_q_create() {
+    auto* object = new android::FqInstance;
+    if (object->setTo("android.hardware.light@2.0::ILight/default")) return object;
+    delete object;
+    return nullptr;
+}
+
+extern "C" bool vintf_fqinstance_q_matches(const void* object, const char* expected) {
+    return static_cast<const android::FqInstance*>(object)->string() == expected;
+}
+
+extern "C" void vintf_fqinstance_q_destroy(void* object) {
+    delete static_cast<android::FqInstance*>(object);
+}
+
+#elif defined(VINTF_FQINSTANCE_R_CONTROL)
+
+#include <hidl-util/FqInstance.h>
+
+extern "C" size_t vintf_fqinstance_q_layout(unsigned index);
+extern "C" void* vintf_fqinstance_q_create();
+extern "C" bool vintf_fqinstance_q_matches(const void* object, const char* expected);
+extern "C" void vintf_fqinstance_q_destroy(void* object);
+
+int main() {
+    const size_t rLayout[] = {sizeof(android::FQName), alignof(android::FQName),
+                              sizeof(android::FqInstance), alignof(android::FqInstance)};
+    size_t qLayout[4];
+    for (unsigned i = 0; i < 4; ++i) {
+        qLayout[i] = vintf_fqinstance_q_layout(i);
+        if (qLayout[i] != rLayout[i]) {
+            fprintf(stderr, "Q/R FqInstance layout differs at %u: %zu != %zu\n", i, qLayout[i], rLayout[i]);
+            return 20;
+        }
+    }
+    auto* object = static_cast<android::FqInstance*>(vintf_fqinstance_q_create());
+    if (!object) return 21;
+    const bool qRead = object->getFqName().string() == "android.hardware.light@2.0::ILight"
+        && object->getInstance() == "default";
+    android::FQName power;
+    const bool rSet = power.setTo("android.hardware.power@1.3::IPower")
+        && object->setTo(power, "secondary")
+        && vintf_fqinstance_q_matches(object, "android.hardware.power@1.3::IPower/secondary");
+    bool copied = false;
+    if (rSet) {
+        const android::FqInstance copy(*object);
+        copied = copy.getFqName().string() == power.string()
+            && vintf_fqinstance_q_matches(&copy, "android.hardware.power@1.3::IPower/secondary");
+    }
+    android::FQName nonInterface;
+    const bool rejected = nonInterface.setTo("Type") && !object->setTo(nonInterface, "default");
+    vintf_fqinstance_q_destroy(object);
+    struct Control { const char* name; bool passed; };
+    const Control controls[] = {{"layout", true}, {"q-object-r-read", qRead},
+        {"r-set-q-read", rSet}, {"copy-round-trip", copied},
+        {"invalid-instance-pair", rejected}, {"q-destroy", true}};
+    printf("VINTF_FQINSTANCE_CONTROL={\"schema\":1,\"qLayout\":[%zu,%zu,%zu,%zu],"
+           "\"rLayout\":[%zu,%zu,%zu,%zu],\"controls\":[",
+           qLayout[0], qLayout[1], qLayout[2], qLayout[3],
+           rLayout[0], rLayout[1], rLayout[2], rLayout[3]);
+    bool passed = true;
+    for (unsigned i = 0; i < sizeof(controls) / sizeof(controls[0]); ++i) {
+        if (i) putchar(',');
+        printf("{\"name\":\"%s\",\"passed\":%s}", controls[i].name, controls[i].passed ? "true" : "false");
+        passed = passed && controls[i].passed;
+    }
+    printf("]}\n");
+    return passed ? 0 : 22;
+}
+
 #else
 
 #include <vintf/CompatibilityMatrix.h>

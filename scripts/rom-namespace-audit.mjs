@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fileHash, extractorKey, readVendorCache, vendorCacheDirectory } from './cache.mjs';
-import { files, parseReadelf } from './native-audit.mjs';
+import { checkChecksum, fileHash, extractorKey, readVendorCache, vendorCacheDirectory } from './cache.mjs';
+import { extractMember, files, parseReadelf } from './native-audit.mjs';
 import { runtimeRoot, verifiedRuntimeInputs } from './prepare-runtime-inputs.mjs';
 import { vendorRuntimeConfig } from './assemble-system.mjs';
 
@@ -13,6 +13,18 @@ const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const reports = path.join(project, 'rom-namespace-audit-reports');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const privateName = 'vayu-vendor-runtime';
+// Reviewed stock ZIP provenance from vendor assembly 48009325230. ODM is read
+// from this exact selected stock archive, never guessed from donor placeholders.
+const odmZipIdentity = { md5: 'eccd7da42b35f027c314b508d4675e31',
+  sha256: 'f719ac40851716032ed5ae85a073537511839603ddb8b926ba854ce772439339',
+  version: 'V12.0.6.0.RJUMIXM', device: 'vayu', role: 'base' };
+
+export function validateOdmZipSource(rom, checksum) {
+  if (Object.entries(odmZipIdentity).some(([key, expected]) => key !== 'sha256' && rom?.[key] !== expected)
+    || checksum?.md5 !== odmZipIdentity.md5 || checksum?.sha256 !== odmZipIdentity.sha256) throw new Error('ODM ZIP source differs from selected stock vayu and reviewed archive checksum');
+  return { rom: { ...rom }, checksum: { ...checksum }, provenanceRun: '48009325230',
+    transferMember: 'odm.transfer.list', dataMember: 'odm.new.dat.br', imageModified: false, frameworkCompatibilityValidated: false };
+}
 const abis = [
   { abi: 'ELF32-machine40', directory: 'lib', arch: 'arm', linker: 'linker', target: 'armv7a-linux-androideabi29', qemu: '/usr/bin/qemu-arm-static' },
   { abi: 'ELF64-machine183', directory: 'lib64', arch: 'arm64', linker: 'linker64', target: 'aarch64-linux-android29', qemu: '/usr/bin/qemu-aarch64-static' },
@@ -49,14 +61,20 @@ export function qPropertyProvenance(readFile, { vendorAndroidVersion = null } = 
   const effective = new Map();
   function inspect(filename) {
     if (inventory.has(filename)) return inventory.get(filename);
-    const supplied = readFile(filename);
-    const content = supplied?.data ?? (supplied ? Buffer.from(supplied.text) : null);
+    let supplied;
+    try { supplied = readFile(filename); }
+    catch (error) {
+      if (!(error instanceof RomResolutionError)) throw error;
+      supplied = { available: false, resolution: error.resolution };
+    }
+    const available = Boolean(supplied) && supplied.available !== false;
+    const content = available ? supplied.data ?? Buffer.from(supplied.text) : null;
     const text = content?.toString('utf8');
-    const item = supplied ? { path: filename, resolved: supplied.resolved ?? filename,
+    const item = available ? { path: filename, resolved: supplied.resolved ?? filename,
       source: supplied.source ?? 'supplied-image-projection', sha256: hash(content), bytes: content.length,
-      available: true, symlinks: supplied.symlinks ?? [], values: [], imports: [], loaded: false }
-      : { path: filename, available: false, values: [], imports: [], loaded: false };
-    if (supplied) for (const [index, raw] of text.split('\n').entries()) {
+      available: true, symlinks: supplied.symlinks ?? [], resolution: supplied.resolution ?? null, values: [], imports: [], loaded: false }
+      : { path: filename, available: false, resolution: supplied?.resolution ?? null, values: [], imports: [], loaded: false };
+    if (available) for (const [index, raw] of text.split('\n').entries()) {
       const line = raw.trim();
       if (!line || line.startsWith('#')) continue;
       if (line.startsWith('import ')) item.imports.push({ line: index + 1, text: line });
@@ -73,9 +91,14 @@ export function qPropertyProvenance(readFile, { vendorAndroidVersion = null } = 
     const record = inspect(filename);
     const item = record.item ?? record;
     const entry = { order: loadOrder.length, path: filename, filter, importedBy, available: item.available,
-      sha256: item.sha256 ?? null, resolved: item.resolved ?? null };
+      sha256: item.sha256 ?? null, resolved: item.resolved ?? null, resolution: item.resolution };
     loadOrder.push(entry);
-    if (!item.available) return false;
+    if (!item.available) {
+      if (item.resolution && item.resolution.status !== 'missing-entry') {
+        unresolved.push({ kind: 'property-path-resolution-blocked', path: filename, resolution: item.resolution });
+      }
+      return false;
+    }
     if (stack.includes(filename) || stack.length >= 32) {
       unresolved.push({ kind: 'property-import-cycle-or-depth', path: filename, stack });
       return false;
@@ -396,38 +419,118 @@ function logicalPath(filename) {
   return filename;
 }
 
+const symlinkHopLimit = 40;
+const resolutionChainLimit = 48;
+
+export class RomResolutionError extends Error {
+  constructor(resolution) {
+    super(`ROM path resolution ${resolution.status}: ${resolution.requested} (at ${resolution.logical})`);
+    this.name = 'RomResolutionError';
+    this.code = { 'symlink-cycle': 'ROM_SYMLINK_CYCLE', 'symlink-limit': 'ROM_SYMLINK_LIMIT',
+      'missing-projection': 'ROM_MISSING_PROJECTION' }[resolution.status] ?? 'ROM_PATH_RESOLUTION';
+    this.resolution = resolution;
+  }
+}
+
+// Report logical Android paths only. Physical source paths/stat objects stay on
+// the runner and cannot cause a consumer to read a path outside the image map.
+export function resolutionEvidence(resolution) {
+  const { physical, stat, symlinks, ...evidence } = resolution;
+  return evidence;
+}
+
 export class RomTree {
-  constructor(mounts) { this.mounts = Object.entries(mounts).sort(([a], [b]) => b.length - a.length); }
-  resolve(filename) {
+  constructor(mounts, { missingProjections = [] } = {}) {
+    this.mounts = Object.entries(mounts).sort(([a], [b]) => b.length - a.length);
+    this.missingProjections = missingProjections.map(item => typeof item === 'string'
+      ? { path: item, reason: 'No image projection supplied' } : item);
+    for (const item of this.missingProjections) {
+      logicalPath(item.path);
+      if (this.mounts.some(([prefix]) => prefix === item.path)) throw new Error(`Projection both present and missing: ${item.path}`);
+    }
+  }
+  inspect(filename) {
+    return this.#inspect(filename, true);
+  }
+  #inspect(filename, checkMissingProjections) {
     logicalPath(filename);
+    const requested = filename;
     const symlinks = [];
-    for (let redirects = 0; redirects < 40; redirects++) {
+    const chain = [];
+    const visited = new Map();
+    let chainEvents = 0;
+    const trace = entry => { chainEvents++; if (chain.length < resolutionChainLimit) chain.push(entry); };
+    const result = (status, details = {}) => ({ status, requested, logical: filename, linksFollowed: symlinks.length,
+      hopLimit: symlinkHopLimit, chain, chainEvents, chainTruncated: chainEvents > chain.length,
+      symlinks, ...details });
+    for (;;) {
+      if (checkMissingProjections) {
+        const missing = this.missingProjections.find(item => filename === item.path || filename.startsWith(`${item.path}/`));
+        if (missing) {
+          trace({ kind: 'missing-projection', path: missing.path, remaining: filename, reason: missing.reason });
+          // Metadata-only diagnosis of the unmounted donor/vendor view. This is
+          // never used as a property source, a provider, or a successful mount.
+          const underlying = this.#inspect(filename, false);
+          return result('missing-projection', { projection: missing.path, reason: missing.reason,
+            unprojectedLayout: { ...resolutionEvidence(underlying), metadataOnly: true, acceptedAsInput: false } });
+        }
+      }
+      if (visited.has(filename)) {
+        trace({ kind: 'repeated-resolution-state', path: filename, firstHop: visited.get(filename) });
+        return result('symlink-cycle', { firstHop: visited.get(filename) });
+      }
+      visited.set(filename, symlinks.length);
       const mapping = this.mounts.find(([prefix]) => prefix === '/' || filename === prefix || filename.startsWith(`${prefix}/`));
-      if (!mapping) return null;
+      if (!mapping) {
+        trace({ kind: 'unmapped-path', path: filename });
+        return result('missing-projection', { projection: null, reason: 'No containing image projection; host fallback forbidden' });
+      }
       const [prefix, root] = mapping;
       const components = filename.slice(prefix.length).split('/').filter(Boolean);
       let physical = root;
       let logical = prefix === '/' ? '' : prefix;
       let redirected = false;
+      trace({ kind: 'projection', path: filename, projection: prefix });
       for (const [index, component] of components.entries()) {
         physical = path.join(physical, component);
         logical += `/${component}`;
         let stat;
-        try { stat = fs.lstatSync(physical); } catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return null; throw error; }
+        try { stat = fs.lstatSync(physical); }
+        catch (error) {
+          if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
+          trace({ kind: error.code === 'ENOENT' ? 'missing-entry' : 'not-directory', path: logical, projection: prefix });
+          return result(error.code === 'ENOENT' ? 'missing-entry' : 'not-directory', { failedPath: logical });
+        }
         if (stat.isSymbolicLink()) {
           const target = fs.readlinkSync(physical);
+          const rewritten = path.posix.resolve(path.posix.dirname(logical), target, ...components.slice(index + 1));
+          trace({ kind: 'symlink', path: logical, target, targetSha256: hash(Buffer.from(target)), rewritten, projection: prefix });
+          if (symlinks.length === symlinkHopLimit) return result('symlink-limit', { nextLink: logical });
           symlinks.push({ path: logical, target });
-          filename = path.posix.resolve(path.posix.dirname(logical), target, ...components.slice(index + 1));
+          filename = rewritten;
           redirected = true;
           break;
         }
       }
-      if (!redirected) return { physical, logical: filename, stat: fs.lstatSync(physical), symlinks };
+      if (!redirected) return result('resolved', { physical, stat: fs.lstatSync(physical) });
     }
-    throw new Error(`ROM symlink cycle: ${filename}`);
+  }
+  resolve(filename) {
+    const item = this.inspect(filename);
+    if (item.status === 'resolved') return item;
+    if (['missing-entry', 'not-directory'].includes(item.status)) return null;
+    throw new RomResolutionError(resolutionEvidence(item));
   }
   file(filename) { const item = this.resolve(filename); return item?.stat.isFile() ? item : null; }
   directory(filename) { const item = this.resolve(filename); return item?.stat.isDirectory() ? item.logical : null; }
+}
+
+export function readRomProperty(tree, filename, source = 'supplied-image-projection') {
+  const item = tree.inspect(filename);
+  if (item.status !== 'resolved') return { available: false, resolution: resolutionEvidence(item) };
+  if (!item.stat.isFile()) return { available: false, resolution: { ...resolutionEvidence(item), status: 'not-regular-file' } };
+  return { data: fs.readFileSync(item.physical), resolved: item.logical, symlinks: item.symlinks,
+    resolution: resolutionEvidence(item), source: typeof source === 'function' ? source(item.logical) : source };
 }
 
 function elfReader(tree) {
@@ -735,6 +838,9 @@ async function main() {
   const source = await sourceAudit();
   const work = fs.mkdtempSync(path.join(tmpdir(), 'vayu-rom-namespace-audit-'));
   const mounts = [];
+  const odmArchive = path.join(project, '.rom-cache/roms', `${base.md5}.zip`);
+  const odmImage = path.join(work, 'stock-odm.img');
+  let odmSource = null;
   const report = { schema: 2, run: process.env.GITHUB_RUN_ID, source: manifest.source, systemAssembly: provenance,
     systemImage: manifest.image, runtimeBundleRun: manifest.runtimeBundleRun, runtimeBundleSha256: manifest.runtimeBundleSha256,
     sourceAudit: source, vendorScope: 'checksum-verified stock vayu vendor; no graphics/media/fstab overlays applied',
@@ -743,11 +849,26 @@ async function main() {
       error: 'Actual stock vendor ro.vndk.version is not 30',
       cause: 'audit required the value in vendor/build.prop alone; that report only observed ro.vendor.build.version.sdk=30 and did not read vendor/default.prop',
       resolvedByNewRun: false },
+    previousSymlinkFailure: { run: '48016451372', commit: 'd931ffe', path: '/odm/etc/build.prop',
+      error: 'ROM symlink cycle: /odm/etc/build.prop',
+      oldDiagnosticDistinguishedCycleFromHopLimit: false, oldReportContainedChain: false,
+      exactOldChainEstablished: false, requiresNewRunnerEvidence: true },
     donorRuntimeIdentities: [],
     configSelectionAndSubsetExecutionValidated: false, fullRomNamespaceValidated: false, namespaceValidated: false,
     binderDriverIpcTested: false, frameworkHalTested: false, romInitExecuted: false, deviceBootTested: false,
     phonePartitionsWritten: false, readyToPackage: false, readyToFlash: false };
   const save = () => fs.writeFileSync(path.join(reports, 'rom-namespace-audit.json'), JSON.stringify(report, null, 2));
+  const verifyInputImages = async () => {
+    report.systemImageUnchanged = await fileHash(image) === manifest.image.sha256;
+    report.stockVendorCacheUnchanged = Boolean(await readVendorCache(
+      vendorCacheDirectory(path.join(project, '.rom-cache'), base, extractorKey()), base, extractorKey()));
+    if (odmSource) {
+      report.odmArchiveCacheUnchanged = await fileHash(odmArchive) === odmSource.checksum.sha256;
+      if (report.odmSource?.image) report.stockOdmImageUnchanged = await fileHash(odmImage) === report.odmSource.image.sha256;
+    }
+    if (!report.systemImageUnchanged || !report.stockVendorCacheUnchanged
+      || report.odmArchiveCacheUnchanged === false || report.stockOdmImageUnchanged === false) throw new Error('An input image changed');
+  };
   function mount(filename, name) {
     const directory = path.join(work, name);
     fs.mkdirSync(directory, { mode: 0o755 });
@@ -764,7 +885,33 @@ async function main() {
     if (flattened) projections['/apex/com.android.runtime'] = path.join(system, flattened);
     report.apexProjection = flattened ? { source: `/system/${flattened}`, destination: '/apex/com.android.runtime',
       mode: 'flattened files copied into a private root; apex activation and boot not tested' } : null;
-    const tree = new RomTree(projections);
+    const withoutOdm = new RomTree(projections);
+    report.unprojectedOdmLayout = { metadataOnly: true, acceptedAsInput: false,
+      checks: ['/odm/etc/build.prop', '/vendor/odm/etc/build.prop'].map(filename => resolutionEvidence(withoutOdm.inspect(filename))) };
+    const missingProjections = [];
+    try {
+      if (!fs.lstatSync(odmArchive, { throwIfNoEntry: false })?.isFile()) throw new Error('Verified stock vayu ZIP cache not supplied for the separate ODM projection');
+      odmSource = validateOdmZipSource(base, await checkChecksum(odmArchive, base.md5));
+      report.odmSource = { ...odmSource, available: false, logicalProjection: '/odm', readOnly: true };
+      const transfer = execFileSync('unzip', ['-p', odmArchive, odmSource.transferMember], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
+      report.odmSource.transferSha256 = hash(transfer);
+      await extractMember(odmArchive, odmSource.dataMember, odmImage, transfer);
+      report.odmSource.image = { bytes: fs.statSync(odmImage).size, sha256: await fileHash(odmImage) };
+      projections['/odm'] = mount(odmImage, 'stock-odm');
+      report.odmSource.available = true;
+    } catch (error) {
+      report.odmInputError = { message: error.message, code: error.code ?? null };
+      missingProjections.push({ path: '/odm', reason: `Required stock ODM projection unavailable: ${error.message}` });
+    }
+    const tree = new RomTree(projections, { missingProjections });
+    report.pathResolutionAudit = { projectedPrefixes: Object.keys(projections), missingProjections,
+      projectionSources: Object.fromEntries(Object.keys(projections).map(prefix => [prefix,
+        prefix === '/vendor' ? { source: 'verified-stock-vayu-vendor-cache', version: base.version }
+          : prefix === '/odm' ? { source: 'verified-stock-vayu-odm-from-zip', version: base.version, sha256: report.odmSource.image.sha256 }
+            : { source: 'verified-system-component', run: manifest.run, sha256: manifest.image.sha256 }])),
+      checks: ['/odm', '/odm/etc/build.prop', '/vendor/odm', '/product/build.prop', '/product_services/build.prop']
+        .map(filename => resolutionEvidence(tree.inspect(filename))),
+      hostFallbackAllowed: false, unprojectedMetadataAcceptedAsPropertySource: false };
     const read = filename => { const item = tree.file(filename); if (!item) throw new Error(`Required ROM file missing: ${filename}`); return fs.readFileSync(item.physical, 'utf8'); };
     const policyVersion = tree.file('/vendor/etc/selinux/plat_sepolicy_vers.txt');
     const policyVersionText = policyVersion ? fs.readFileSync(policyVersion.physical, 'utf8').trim() : '';
@@ -772,12 +919,11 @@ async function main() {
     report.vendorPolicyVersion = { path: '/vendor/etc/selinux/plat_sepolicy_vers.txt', available: Boolean(policyVersion),
       value: policyVersionText || null, sha256: policyVersion ? await fileHash(policyVersion.physical) : null,
       use: 'choose Q property loader ODM branch; never infer this from the unrelated vendor SDK property' };
-    report.propertyProvenance = qPropertyProvenance(filename => {
-      const item = tree.file(filename);
-      if (!item) return null;
-      return { data: fs.readFileSync(item.physical), resolved: item.logical, symlinks: item.symlinks,
-        source: item.logical.startsWith('/vendor/') ? `verified-stock-vayu-vendor:${base.version}` : `verified-system-component:${manifest.run}` };
-    }, { vendorAndroidVersion });
+    report.propertyProvenance = qPropertyProvenance(filename => readRomProperty(tree, filename,
+      logical => logical.startsWith('/vendor/') ? `verified-stock-vayu-vendor:${base.version}`
+        : logical.startsWith('/odm/') ? `verified-stock-vayu-odm:${base.version}:${report.odmSource.image.sha256}`
+          : `verified-system-component:${manifest.run}`),
+    { vendorAndroidVersion });
     report.propertyProvenance.sourceReferences = source.references.filter(item => item.name.startsWith('init/'));
     report.propertyProvenance.sourceReferenceErrors = source.errors;
     const initFile = tree.file('/system/bin/init');
@@ -786,11 +932,26 @@ async function main() {
       propertyFilePathStrings: report.propertyProvenance.files.filter(item => initStrings.includes(item.path)).map(item => item.path),
       stringPresenceProvesLoadOrder: false, actualInitLoadOrderExecuted: false };
     report.propertyProvenance.partitionProjection = Object.keys(projections);
+    report.propertyProvenance.missingProjections = missingProjections;
     report.scenarios = propertyScenarios(report.propertyProvenance);
     report.previousBlocker.resolvedByNewRun = report.propertyProvenance.files.some(item => item.path === '/vendor/default.prop' && item.available && item.loaded);
     if (!report.propertyProvenance.fileReplayComplete) report.findings.push({ kind: 'property-file-replay-incomplete', unresolved: report.propertyProvenance.unresolved });
     // Save provenance before ELF closure or a compiler/isolation blocker can fail.
     save();
+    if (!report.propertyProvenance.fileReplayComplete) {
+      report.status = 'property-provenance-incomplete-closure-and-runtime-not-executed';
+      report.diagnosticsCompleted = false;
+      report.actualInitPropertySelectionValidated = false;
+      report.runtimeBlocker = 'Property provenance is incomplete; required ODM projection or another property-path/import input is unresolved';
+      for (const scenario of report.scenarios) scenario.runtimeBlocker = report.runtimeBlocker;
+      const summary = '# ROM namespace audit blocked on property provenance\n\n'
+        + `System run ${provenance.id}; previous namespace run 48016451372 reached the old symlink limit without saving its chain. The new report separates missing projection, repeated resolution state, symlink hop limit and ordinary missing files.\n\n`
+        + `Property replay is incomplete (${report.propertyProvenance.unresolved.length} unresolved inputs); stock ODM projection available=${report.odmSource?.available === true}. Bounded logical path chains, source image identities, and metadata-only unprojected layout diagnostics are saved; none are substituted for ODM contents.\n\n`
+        + 'Assignments read before the blocker remain visible with file hashes and source order. File-derived and hypothetical scenarios remain separate and neither executes closure or QEMU while this gate is blocked. All namespace/package/flash/device gates remain false. No ROM init, driver or phone partition was accessed.\n';
+      fs.writeFileSync(path.join(reports, 'summary.md'), summary);
+      process.exitCode = 1;
+      return;
+    }
     const original = read('/system/etc/ld.config.29.txt');
     const candidate = read('/system/etc/ld.config.30.txt');
     report.configRoutingAudit = configRoutingAudit(candidate, report.propertyProvenance.effective['ro.vndk.version'] ?? '');
@@ -935,10 +1096,6 @@ async function main() {
       && report.scenarios.length === 2 && report.scenarios.every(scenario => scenario.fixtureDiagnosticsPassed);
     report.status = report.diagnosticsCompleted ? 'file-property-replay-and-separated-fixture-probes-completed-rom-unvalidated'
       : 'property-provenance-or-fixture-probe-blocked-rom-unvalidated';
-    report.systemImageUnchanged = await fileHash(image) === manifest.image.sha256;
-    const cached = await readVendorCache(vendorCacheDirectory(path.join(project, '.rom-cache'), base, extractorKey()), base, extractorKey());
-    report.stockVendorCacheUnchanged = Boolean(cached);
-    if (!report.systemImageUnchanged || !report.stockVendorCacheUnchanged) throw new Error('An input image changed');
     save();
     const summary = '# ROM linker configuration audit\n\n'
       + `System assembly run ${provenance.id}, commit ${provenance.headSha}. Checked ${report.verifiedInstalledProviders} installed providers. Earlier run 48012662439 read vendor/build.prop alone and failed before config execution; its blocker remains recorded.\n\n`
@@ -949,10 +1106,26 @@ async function main() {
     fs.writeFileSync(path.join(reports, 'summary.md'), summary);
     console.log(summary);
     if (!report.diagnosticsCompleted) process.exitCode = 1;
+  } catch (error) {
+    report.status = 'audit-failed';
+    report.failure = { message: error.message, code: error.code ?? null,
+      resolution: error instanceof RomResolutionError ? error.resolution : null };
+    throw error;
   } finally {
     for (const directory of [...mounts].reverse()) {
       try { execFileSync('umount', [directory]); mounts.splice(mounts.indexOf(directory), 1); }
-      catch { console.error(`Read-only audit mount retained on runner: ${directory}`); }
+      catch {
+        report.cleanupFailed = true;
+        report.diagnosticsCompleted = false;
+        process.exitCode = 1;
+        console.error(`Read-only audit mount retained on runner: ${directory}`);
+      }
+    }
+    try { await verifyInputImages(); }
+    catch (error) {
+      report.inputIntegrityError = error.message;
+      report.diagnosticsCompleted = false;
+      process.exitCode = 1;
     }
     save();
     if (!mounts.length) fs.rmSync(work, { recursive: true, force: true });

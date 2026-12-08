@@ -68,17 +68,47 @@ dikompilasi ulang; AVB kandidat dan perilaku boot masih belum tervalidasi.
 | Retry konfigurasi header VINTF | Berhenti sebelum build karena `sdkmanager` tidak berada dalam PATH runner; perbaikan header/locale belum dieksekusi | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48013824405) |
 | Retry bukti instruksi init | Pengambilan source Linux terkena HTTP 429 sebelum analisis; tidak menggantikan hasil statis terakhir 48010356550 | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48013855567) |
 | Assembly partisi awal | Salinan subtree product ditolak pada `priv-app/ims/lib/arm64/libimscamera_jni.so` sebelum timestamp restore karena isi/metadata berbeda. Ketujuh input/cache tetap utuh dan cleanup mount lolos; belum ada image partisi hasil yang diterima | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48015185504), [partisi](partition-assembly.md) |
-| Retry provenance properti namespace | Berhenti pada resolver symlink untuk `/odm/etc/build.prop` sebelum replay/probe selesai. Error menyebut cycle; penyebab aktual perlu dibedakan dari projection mountpoint yang belum lengkap. Belum ada hasil diagnostik fixture baru | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48016451372), [audit](rom-namespace-audit.md) |
-| Kandidat AVB boot-only awal | Self-test sintetis berhenti karena kontrol korupsi tidak menghasilkan penolakan integritas yang diharapkan; pemrosesan ROM belum dimulai. Laporan kecil tidak terunggah; log job telah dibaca | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48016474027), [kandidat](avb-candidate.md) |
-| Retry tokenizer audit policy | Berhenti pada `Unsafe image path` saat listing root partisi; audit seluruh input belum selesai. Ini belum hasil policy load atau adaptasi layanan; 16/8 historis tetap berlaku | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48016463860), [audit](policy-service-audit.md) |
+| Retry provenance properti namespace | Resolver lama berhenti pada `/odm/etc/build.prop` tanpa chain. Revisi source kini membedakan cycle/hop-limit dan memproyeksikan ODM dari ZIP vayu yang checksum-pinned; revisi **belum dijalankan** pada Actions, jadi properti dan konfigurasi efektif belum terbukti | [run lama](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48016451372), [audit](rom-namespace-audit.md) |
+| Kandidat AVB boot-only awal | Self-test berhenti sebelum input ROM. Revisi classifier kini mencocokkan template penolakan AOSP spesifik dan selalu menulis laporan kegagalan; retry **belum dijalankan**, tidak ada image kandidat dari run lama | [run lama](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48016474027), [kandidat](avb-candidate.md) |
+| Retry tokenizer audit policy | Guard image path menghentikan listing root sebelum analisis ROM. Perbaikan khusus listing root sudah direview dan menunggu hasil runner; **16 pemeriksaan neverallow dan delapan allow konflik historis tetap berlaku** | [run lama](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48016463860), [audit](policy-service-audit.md) |
 
-Tiga retry pada commit `f6d8e6f62c016aa26fd3d35a1f2ec903b3cb386d`
-sedang berjalan: [setup/build VINTF 48017407292](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48017407292),
-[referensi/instruksi init 48017418867](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48017418867),
-dan [metadata product 48017428758](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48017428758).
-Masing-masing didispatch sekali sesudah review dan suite lokal 196 pass,
-nol fail, satu skip integrasi AVB. Hasilnya belum menggantikan temuan terverifikasi
-di tabel sampai laporan runner dibaca.
+## Hasil run aktual pada commit `f6d8e6f62c016aa26fd3d35a1f2ec903b3cb386d`
+
+Ketiga workflow berikut didispatch sekali dan kini selesai. Run ini diverifikasi
+dari laporan kecil di runner; tidak ada dispatch ulang.
+
+| Run | Hasil terukur | Batas hasil |
+| --- | --- | --- |
+| [VINTF 48017407292](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48017407292) | NDK 30.0.16248370 dan kontrol header locale lolos pada kedua ABI; kontrol donor 71/71/ABI lolos; library R penuh berhasil dikompilasi. | Pemeriksaan dependency ke donor gagal pada dua helper `FqInstance` di tiap ABI; export donor yang hilang 57 ARM32/44 ARM64. API statis Q asli tidak tersedia. Subset parser berhenti di `HalManifest.cpp:254` karena `getFqName()` hilang; parser 0 fixture/ABI, model AIDL tidak berjalan. Helper HIDL R untuk dua simbol sudah disiapkan dalam source, belum dibangun/diuji pada runner. Bukan drop-in VINTF. |
+| [Init 48017418867](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48017418867) | Source init/kernel/DTB/cmdline cocok dengan pin; satu invocation site `security_setenforce` terikat relocation dan satu dispatch PLT terpisah; bukti source Linux yang sempat terkena HTTP 429 kini checksum-verified. | Argumen lokal nol tidak terbukti; empat kewajiban proof first-stage, dispatch, callback/dataflow cmdline dan penerimaan kernel/policy tetap unresolved. Init tidak dipatch/dijalankan; permissive boot belum tervalidasi. |
+| [Assembly partisi 48017428758](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48017428758) | Empat image terukur: system 4.429.185.024 byte SHA-256 `7a0a6e23…5c538377`; vendor 1.610.612.736 byte SHA-256 `848d81cf…92cedba7`; product 1.215.299.584 byte SHA-256 `163c5e8b…123aa9e`; ODM 1.179.648 byte SHA-256 `53ecb435…a70a7924`. Tujuh input/cache tetap identik. Product source/copy masing-masing 874 node; dua perbedaan langsung hanya mode symlink IMS `0644→0777`, lalu raw mode `0xa1a4` dipulihkan offline dan persisted comparison `compareTimes=true` menghasilkan 0 mismatch. | Alokasi konservatif empat image 7.257.194.496 dari batas 9.122.611.200 byte; slack 1.865.416.704 bukan alokasi final lima image. Donor `/system/product_services` tidak ada (0 node/file/byte), dan root alias lama menunjuk target hilang. ODM stock tetap dipertahankan, tetapi donor `/odm` menyimpan 11 node berupa 10 symlink dan 0 regular file; perlu rekonsiliasi. `system_ext`, DT-versus-ramdisk/first-stage Xiaomi, AVB reserve/liblp dan kompatibilitas framework ODM tetap belum tervalidasi. |
+
+Laporan partisi yang dipatok untuk review adalah `partition-assembly.json` SHA-256
+`45ec0e49016b02d9da1b02875d903b5ebf08ccfb5f475c14f29ee0b79fd78c84`; bukti
+integritas tujuh input `source-integrity.json` SHA-256
+`d93693c129cc2c90e720f188042f41a3ed6b6ee730bdbbe3482d129730ae00e0`.
+Laporan bounded menunjukkan koreksi mode diterapkan hanya setelah seluruh field
+lain cocok; compare persisted yang ketat tetap menjadi syarat penerimaan.
+
+Run AVB `48016474027`, namespace `48016451372` dan policy `48016463860` pada
+commit `d931ffe…` semuanya gagal sebelum dapat memvalidasi ROM. Source fixes untuk
+AVB/namespace dan guard listing root policy sudah direview; hasil baru tetap
+memerlukan eksekusi runner. Hasil run gagal tidak dibuka kembali oleh test lokal.
+
+## Keputusan system_ext setelah laporan partisi
+
+Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.
+Sumber calon `product_services` terbukti tidak ada, jadi tidak ada image
+system_ext berisi, placeholder, atau wholesale Android 11 yang dapat dibuat dari
+subtree tersebut. Opsi lain yang sedang dinilai adalah relokasi 586 provider
+runtime nyata dari system donor ke partisi system_ext. Ini **belum** candidate:
+report lama tidak menyimpan seluruh metadata inode/xattr/link/timestamp yang
+diperlukan untuk copy ketat, dan canonical path baru memerlukan audit namespace,
+SELinux serta konsumen linker terhadap layout final. Pin linker Q
+`linker_config.cpp` mengharuskan search path dikanonisasi sementara permitted
+path tetap literal; simulasi path harus mempertahankan perbedaan ini. AVB reserve,
+image hash/ukuran hasil, dan alokasi final baru bisa dipatok sesudah build runner
+yang lolos verifikasi metadata.
 
 Angka kebutuhan simbol adalah hasil analisis inventaris, bukan jumlah kegagalan boot yang telah diuji. Pemeriksa memasukkan seluruh alternatif library dalam rantai `DT_NEEDED`; namespace dan urutan pemuatan belum disimulasikan. Versi pembaca yang baru juga menangani ARM IFUNC dan pencarian simbol global tanpa versi pada linker Android. Laporan awal sebelum perbaikan itu tidak boleh dipakai sebagai daftar patch.
 

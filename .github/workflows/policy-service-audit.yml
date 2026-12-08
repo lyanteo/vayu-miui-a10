@@ -78,7 +78,7 @@ jobs:
           POLICY_SERVICE_PLATFORM_RUN: ${{ inputs.policy_run }}
           POLICY_SERVICE_CANDIDATE_RUN: ${{ inputs.candidate_run }}
         run: node scripts/policy-service-audit.mjs
-      - name: Publish audit scope and unresolved implementation work
+      - name: Publish audit scope and bounded failure diagnostics
         if: always()
         run: |
           if [ -f policy-service-reports/summary.md ]; then
@@ -88,7 +88,11 @@ jobs:
         if: always()
         with:
           name: vayu-a10-policy-service-reports
-          path: policy-service-reports/
+          path: |
+            policy-service-reports/policy-service-audit.json
+            policy-service-reports/error.json
+            policy-service-reports/error.txt
+            policy-service-reports/summary.md
           if-no-files-found: warn
           retention-days: 7
       - uses: actions/upload-artifact@v4

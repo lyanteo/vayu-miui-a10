@@ -690,3 +690,129 @@ jalur SD/dual boot yang telah lulus.
   yang berguna diizinkan. Prioritaskan dependency/critical path yang nyata,
   pertahankan satu penerbit, jangan mengulang run aktif atau menganggap gate
   selesai dari hasil yang belum mendukungnya. Batas operasi HP tetap berlaku.
+
+## Pembaruan parent baru: hasil runner, task fixes dan pemeriksaan sebelum publish
+
+- Remote HEAD terakhir sebelum publish batch parent: `73f866f610114c87aab6fb350d48e7e025c6a64c`.
+  Status Actions diperiksa: tidak ada run aktif; tiga run dari commit code
+  `f6d8e6f62c016aa26fd3d35a1f2ec903b3cb386d` sudah selesai. Tidak ada run yang
+  diulang.
+- Run partisi `48017428758` sukses pada mode **parsial**, bukan ROM lima-image.
+  `partition-assembly.json` (28.399 byte) SHA-256
+  `45ec0e49016b02d9da1b02875d903b5ebf08ccfb5f475c14f29ee0b79fd78c84`;
+  `source-integrity.json` (2.045 byte) SHA-256
+  `d93693c129cc2c90e720f188042f41a3ed6b6ee730bdbbe3482d129730ae00e0`. Tujuh
+  input/cache identik, cleanup mount bersih. Product memiliki 874 node; copy
+  awal berbeda hanya pada mode dua symlink IMS (`0644` donor, `0777` copy),
+  debugfs mengembalikan raw mode `0xa1a4`; pemeriksaan persisted mencakup waktu
+  mentah dan menghasilkan 0 mismatch. Image terukur: system 4.429.185.024 byte
+  SHA-256 `7a0a6e23cdd4d8dab9c09daa4320e8eae71fa824f55f329e4d7fb4865c538377`,
+  vendor 1.610.612.736 byte `848d81cf77f18d83e68bcab7ba9e48473c1ecf3d3943ff65c54cf23892cedba7`,
+  product 1.215.299.584 byte `163c5e8bbe4da92048fa838fc615efefc7e6f14676d623c3dff4981ea123aa9e`,
+  ODM 1.179.648 byte `53ecb435c6d5894312577ff4ebfa073c94ada4230cefe189ed85a999a70a7924`.
+  Empat image mengalokasikan konservatif 7.257.194.496 byte; slack 1.865.416.704
+  byte belum final karena system_ext hilang.
+- Temuan kritis: `/system/product_services` donor **tidak ada** (0 node/file/byte),
+  tetapi alias root `/product_services` tetap menunjuk target hilang. Sumber itu
+  tidak dapat memasok system_ext. `/odm` donor memiliki 11 node/10 symlink/0 file
+  regular yang akan tertutup oleh ODM stock; perlu rekonsiliasi. Tidak dibuat
+  placeholder dan tidak dipakai seluruh system_ext Android 11.
+- Empat file task baru system_ext diperbarui dan dibekukan setelah review path
+  linker. Hash terakhir: `scripts/system-ext-candidate.mjs`
+  `951996d5fb741468fb2c7ebe80a51a98e4935c8564b9965d8d8f1bb4c16c50d5`, test
+  `510264fd941580ad38177b52ae0095eefae599a66978f13c83556244f816c9de`, workflow
+  `61f1ef479afccba98d103b6d726ce3323c93432568bb8fa15c0043515d25d058`, docs
+  `60bff6937091e375a2af73f9b35b5731c0d09b642476d96162d082ae8baa103c`.
+  Default mode hanya memvalidasi empat laporan kecil dan harus menghasilkan
+  blocker tanpa image. Source Q bionic memkanonisasi search paths tetapi
+  permitted paths tetap literal; helper dan fixture sekarang mempertahankan
+  perbedaan itu. Relokasi 586 runtime provider ke system_ext tetap opsi, bukan
+  candidate: metadata inode/xattr/link/timestamp penuh, namespace, SELinux dan
+  final AVB reserve belum tersedia.
+- Init run `48017418867` sukses sebagai **audit statis**; ramdisk/init/kernel/DTB
+  dan cmdline provenance cocok. Ada satu invocation site `security_setenforce`
+  dan satu dispatch PLT terpisah, argumen nol lokal tidak terbukti. Empat proof
+  first-stage, donor dispatch, callback/dataflow cmdline dan penerimaan kernel/
+  policy tetap unresolved. Init tidak dipatch/dijalankan, permissive boot false.
+- VINTF run `48017407292` sukses setup NDK exact dan kontrol locale dua ABI;
+  kontrol donor 71/71/ABI lolos dan full R library dibangun. Dependency donor
+  gagal pada dua helper `FqInstance` tiap ABI; export donor yang hilang 57/44,
+  API static Q `VintfObject::CheckCompatibility` tidak tersedia. Parser gagal
+  kompilasi di `HalManifest.cpp:254`, 0 fixture parser per ABI. Empat file fix
+  HIDL R helper (hanya dua export tambahan), kontrol layout/perilaku Q/R dan
+  audit closure telah diserahkan parent; belum dibangun/dieksekusi di Actions.
+- Namespace fix empat file sudah dihandoff dan dibekukan. Resolver memisahkan
+  symlink cycle nyata, hop-limit, missing entry/projection, menulis chain bounded,
+  serta memproyeksikan ODM stock dari ZIP vayu checksum-pinned. Run lama
+  `48016451372` tidak menyimpan chain, jadi sebab spesifik lama tetap belum
+  terbukti. File hashes: script `d72a151f41a2a16a4796967102fd688cb81043db58046aed257a21e26ea7fae1`,
+  test `ccb85d51c669aa797d5cdd7739e0e168e7cb8037470d685ff872a8dfecdc9779`,
+  workflow `603dfa0b142fdd0455924d21168da022bff893813650428c609b846bfae3a6fc`,
+  docs `fb778076ade30e66cebe51a520da8b74e8904239ab164bc10d49d26023fd1285`.
+  Perlu runner retry baru sebelum klaim property/config/namespace hasil aktual.
+- AVB fix empat file sudah dihandoff dan dibekukan. Run `48016474027` gagal pada
+  self-test sebelum ROM diproses. Berdasarkan exact AOSP pinned wording dan
+  regresi synthetic, regex lama tidak mengenali diagnostic hash mismatch;
+  run gagal tidak menyimpan stdout/stderr verifier mentah sehingga penyebab ini
+  berbasis source, bukan output lama yang dapat dibuktikan. Klasifier baru
+  menuntut target, template spesifik, tanda tangan positif, exit tepat dan
+  byte restoration; failure report bounded disimpan sebelum throw. Hash script
+  `a2eed3652a707e45d94831d329ef5588a76fbe2f20a1851be1a4fc56ac4d63c0`, test
+  `9436162822f86c16a5285a09795feb27acba9be203866467fe7714467cbd66cd`, workflow
+  `b3938066bf2e990f4f8369393d3c5d6e8a0a80badb154326973815b897399711`, docs
+  `26d9c8b1c1ffa07643e92989ffdbc625046bad5cdb84204b84ccae44c7fc01fa`. Retry
+  self-test/generation belum dijalankan.
+- Binder IPC enam file sudah dihandoff; review independen menemukan P2 karena
+  `entered+SIGABRT` lama bisa menerima crash yang bukan akibat driver. Revisi kini
+  memeriksa ENOENT dua alias di proses negatif, lookup, serta pesan fatal
+  ProcessState persis dari pipe eksklusif sebelum menerima abort; tidak ada bare
+  SIGABRT. Setup NDK 27 memakai revisi terpasang yang lengkap atau SDK Manager
+  absolut pada SDK root yang sama. Tes khusus 16/16, full suite pada snapshot
+  pemilik 229 total (228 pass, 1 skip), belum ada compile/kernel/guest/IPC run.
+  Hash script `45febf5f52ef978e7b8b4e14e445e9bb6bbd18bfa10bf7a465aa8cf8c4309a07`,
+  test `db448276d7360e4f57aa753b2e89b056fa45b0121339c45fdea89c1646a7ef8b`,
+  workflow `790a34f5e2895084180a47f27cd2ccb194045b3980393aefdab6763bb1e5c335`,
+  C++ `a4f779713af9c184df87298493f007a86e95dfcd3ee6f93716feba8332a4e7e7`,
+  guest `f2a5e8c035592604a856f58bbbf0d75a6a85fb979ca26d380f804ad8ea7b39b3`,
+  docs `5d4db1d117dde26c6fc4dea8344bddfdd5c1dc4dd1b2ecdd1a2ea912148f8d74`.
+- Policy service root-path fix empat file siap dan owner mengonfirmasi freeze.
+  Hanya `"/"` diizinkan khusus directory listing debugfs; stat/dump/xattr root,
+  traversal, syntax injection, host-output symlink/outside tetap ditolak. Failure
+  report/progress evidence bounded. Tes 20/20 dan full owner snapshot 230 total,
+  229 pass/0 fail/1 AVB skip. Belum ada audit image ROM baru. Hash script
+  `3043cc3c92a5ff470ddef8aef5f745d57128bc935f64703f0bbc81bf5d118dd0`, test
+  `c20724340ceafe116427588d57dc3d237c8004b7d54cca3d4b70e27a32ba2c0b`, workflow
+  `1682128595e12d1fb049fade447d1524a0386d4af6a6c554d6d8a1a0057d4104`, docs
+  `2c99979e961c1eaa9ec95882193bb88d5f2fd9f944cb3c6c5b578ed45e835163`.
+- Validasi gabungan parent sebelum perubahan init terbaru: **230 tes, 229 pass,
+  0 fail, 1 skip**; JSON plan valid. Full suite perlu dijalankan lagi setelah
+  handoff init final. YAML parse lokal belum tersedia karena `js-yaml` tidak
+  dipasang; tidak ada package yang diinstal. Workflow owners telah menguji
+  fixture setup/YAML pada task masing-masing.
+- Gate `readyToPackage`, `readyToFlash`, `deviceBootTested`, namespace, VINTF,
+  SELinux, AVB trust, permissive boot dan data plaintext tetap false. Artefak
+  ZIP tiga komponen run `48009966565` tetap bukan ROM/installable ZIP. Tidak ada
+  operasi HP terlarang.
+
+## Pengambilalihan sesi ses_dab0aa0e0ffe5L8yl46R5TM709
+
+- Pengguna meneruskan kepemilikan dari `ses_dab4de074ffezNOoSVlhtvNsXM`.
+  Sesi ini satu-satunya publisher/dispatcher. Remote HEAD masih
+  `73f866f610114c87aab6fb350d48e7e025c6a64c`; pemeriksaan eksplisit Actions
+  `in_progress`, `queued`, dan `waiting` masing-masing nol. Tiga run
+  `48017407292`, `48017418867`, `48017428758` sudah selesai dan tidak diulang.
+- Hash source/test/workflow namespace, policy, AVB, VINTF, system_ext review,
+  dan Binder cocok dengan handoff. Dokumen policy telah mendapat pembaruan
+  narasi lokal; source/test/workflow tetap tepat hash freeze di atas.
+- Suite parent `vayu-parent-integrate-20261208-3.log`: 230 tes, 229 pass,
+  0 fail, 1 skip integrasi AVB. Perubahan init terbaru masih dikerjakan owner
+  `ses_dabaf812cffe7A3qdefT1Ck5uN`; jangan publish draft init tanpa handoff final.
+- Dua task aktif yang belum tercakup ringkasan sebelumnya: adaptor lights
+  `ses_dab46011fffe84roq70oh8ofHO` pada file `hal-light-adapter` sendiri, dan
+  relokasi runtime `ses_dab19d757ffeijGjDGe3gZ64Qs`. Keduanya sudah diberi
+  alamat parent baru dan dilarang publish/dispatch atau mengedit plan bersama.
+- Batch siap meliputi perbaikan namespace/policy/AVB/VINTF, Binder IPC baru,
+  audit keputusan system_ext berbasis laporan kecil, dan catatan hasil partisi.
+  Hanya lima workflow pemeriksaan pertama yang perlu didispatch sesudah publish;
+  jangan menjalankan mode default system_ext untuk mengulang bukti source absen.
+  Seluruh gate kesiapan tetap false; tidak ada operasi partisi/boot/driver HP.

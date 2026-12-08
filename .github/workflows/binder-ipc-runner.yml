@@ -1,0 +1,104 @@
+name: Binder IPC on pinned Q runtime in RAM-only Linux guest
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  binder-ipc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    env:
+      RUNTIME_BUNDLE_RUN_ID: '47976240956'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Source-only unit tests; no guest or ROM program runs here
+        run: node --test tests/*.test.mjs
+      - name: Install QEMU TCG and Android common cross-build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-arm gcc-aarch64-linux-gnu libc6-dev-arm64-cross binutils flex bison libssl-dev libelf-dev bc make git
+      - name: Ensure the fixed Android NDK revision is complete
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk_revision='27.2.12479018'
+          sdk_root="${ANDROID_HOME-${ANDROID_SDK_ROOT-/usr/local/lib/android/sdk}}"
+          if [[ "$sdk_root" != /* || ! -d "$sdk_root" ]]; then
+            printf '::error::Android SDK root is missing or not absolute: %s\n' "$sdk_root" >&2
+            exit 1
+          fi
+          ndk_dir="$sdk_root/ndk/$ndk_revision"
+          toolchain="$ndk_dir/toolchains/llvm/prebuilt/linux-x86_64"
+          ndk_installed() {
+            [[ -f "$ndk_dir/source.properties" && -f "$toolchain/bin/clang++" && -x "$toolchain/bin/clang++" &&
+               -f "$toolchain/bin/ld.lld" && -x "$toolchain/bin/ld.lld" &&
+               -f "$toolchain/sysroot/usr/include/android/binder_ibinder.h" && -f "$toolchain/sysroot/usr/include/android/binder_parcel.h" &&
+               -f "$toolchain/sysroot/usr/lib/arm-linux-androideabi/29/crtbegin_dynamic.o" &&
+               -f "$toolchain/sysroot/usr/lib/aarch64-linux-android/29/crtbegin_dynamic.o" ]] &&
+              grep -Eq '^Pkg.Revision[[:blank:]]*=[[:blank:]]*27\.2\.12479018[[:blank:]]*$' "$ndk_dir/source.properties"
+          }
+          if ndk_installed; then
+            printf 'Using installed NDK %s at %s; revision and required files are verified.\n' "$ndk_revision" "$ndk_dir"
+            exit 0
+          fi
+          sdk_manager=''
+          for candidate in "$sdk_root/cmdline-tools/latest/bin/sdkmanager" \
+            "$sdk_root"/cmdline-tools/*/bin/sdkmanager "$sdk_root/tools/bin/sdkmanager"; do
+            if [[ -f "$candidate" && -x "$candidate" ]]; then
+              sdk_manager="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$sdk_manager" ]]; then
+            printf '::error::NDK %s is incomplete or missing, and no executable SDK Manager exists under %s.\n' "$ndk_revision" "$sdk_root" >&2
+            exit 1
+          fi
+          printf 'Installing NDK %s with %s\n' "$ndk_revision" "$sdk_manager"
+          if ! "$sdk_manager" "--sdk_root=$sdk_root" --install "ndk;$ndk_revision"; then
+            printf '::error::SDK Manager failed to install NDK %s in %s.\n' "$ndk_revision" "$sdk_root" >&2
+            exit 1
+          fi
+          if ! ndk_installed; then
+            printf '::error::SDK Manager completed without installing the required NDK %s files in %s.\n' "$ndk_revision" "$ndk_dir" >&2
+            exit 1
+          fi
+      - name: Download only the already verified runtime diagnostic artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-native-runtime-diagnostics
+          path: binder-ipc-input/
+          run-id: '47976240956'
+          github-token: ${{ github.token }}
+      - name: Verify runtime, build pinned Android common kernel and run two-process guest controls
+        run: |
+          ulimit -c 0
+          node scripts/binder-ipc-runner.mjs
+      - name: Record a closed result if an earlier prerequisite failed
+        if: always()
+        run: |
+          node --input-type=module -e 'import * as fs from "node:fs"; import { closedGates, runtimePin } from "./scripts/binder-ipc-runner.mjs"; if (!fs.existsSync("binder-ipc-reports/binder-ipc.json")) { fs.mkdirSync("binder-ipc-reports", { recursive: true }); fs.writeFileSync("binder-ipc-reports/binder-ipc.json", JSON.stringify({ schema: 1, status: "blocked-workflow-prerequisite", runtimePin, binderDriverIpcTested: false, guestKernelExecutionTested: false, hostBinderOpened: false, results: [], error: "A prerequisite step failed before the diagnostic script ran; inspect this workflow job", ...closedGates() }, null, 2)); }'
+      - name: Preserve small success or failure reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-binder-ipc-reports
+          path: binder-ipc-reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Add the explicit compatibility limits to the job summary
+        if: always()
+        run: |
+          if test -f binder-ipc-reports/summary.md; then
+            cat binder-ipc-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '%s\n' 'Binder IPC was not executed: a prerequisite step failed. No compatibility or packaging gate is opened.' >> "$GITHUB_STEP_SUMMARY"
+          fi

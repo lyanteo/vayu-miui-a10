@@ -1,7 +1,8 @@
 # Investigasi backport parser VINTF Android 11
 
-Status: **run pertama terhenti pada konflik header locale; revisi konfigurasi
-header siap ditinjau dan menunggu pengulangan Actions**.
+Status: **konflik header locale telah dilewati; retry Actions membangun library
+lengkap dan menguji kontrol locale, tetapi subset parser masih terhenti pada
+ketidakcocokan header HIDL Q/R**.
 Workflow [`vintf-backport.yml`](../.github/workflows/vintf-backport.yml) membangun
 source AOSP R asli untuk API 29 dan menguji pemakaiannya dengan dependency donor
 Android 10. Seluruh pemeriksaan ELF asli dan build dilakukan di GitHub Actions.
@@ -46,8 +47,49 @@ stringstream dan facet locale `std::__1`, klasifikasi narrow/wide, case mapping,
 collation, transform string dan format tahun dengan linker/libc/libc++ donor
 melalui QEMU. Audit dependency dan keberhasilan eksekusi kontrol ini menjadi
 syarat tambahan `parserBackportVerified`; kegagalan menyimpan log sebelum
-percobaan library R. Keberhasilan kontrol baru maupun build backport setelah
-perbaikan ini **belum dibuktikan oleh Actions**.
+percobaan library R. Pada saat laporan awal ditulis, kontrol dan build setelah
+perbaikan locale tersebut masih menunggu Actions; retry berikutnya membuktikan
+kontrol locale dan kompilasi library penuh, tetapi menemukan penghalang HIDL
+yang dijelaskan di bawah.
+
+Retry [`48017407292`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48017407292)
+mengonfirmasi setup exact NDK bekerja, kontrol locale benar pada kedua ABI, dan
+library penuh R berhasil dikompilasi/link. Kontrol donor 71/71 tetap dieksekusi
+pada masing-masing ABI. Namun subset parser masih **belum terbentuk** dan tidak
+menjalankan fixture maupun kontrol model AIDL: compile `HalManifest.cpp:254`
+memanggil `FqInstance::getFqName()`, yang belum ada pada header HIDL Q.
+Audit library penuh menemukan dua import tanpa provider donor pada kedua ABI:
+`FqInstance::getFqName() const` dan
+`FqInstance::setTo(const FQName&, const std::string&)`. Header/ELF donor Q
+tidak menyediakan keduanya. Karena itu `parserBackportVerified` tetap `false`;
+berhasilnya full build saja bukan bukti drop-in atau parser backport. Laporan
+juga mencatat 57 export donor yang tidak ada pada full ELF ARM32 dan 44 pada
+ARM64, termasuk API static `VintfObject::CheckCompatibility` asli yang tidak
+tersedia sebagai pengganti R. Helper dua metode di bawah hanya menangani
+penghalang `FqInstance`, bukan perbedaan export/API `VintfObject`.
+
+Perbaikan yang disiapkan setelah retry memakai header HIDL R untuk **kedua**
+build VINTF dan menambah `libvintf_fqinstance_backport.so`, dibangun dari
+`FqInstance.cpp` R asli yang tidak diubah. Version script membatasi export
+provider ini tepat pada dua metode baru; implementasi lain dalam translation
+unit R dilokalkan dan tidak diekspor. Pemakai eksternal metode Q yang lama tetap
+terhubung ke `libhidl-gen-utils.so` donor. Tidak ada provider donor yang
+disamarkan atau gap yang diabaikan. Audit ELF memasukkan provider dan seluruh
+closure transitif asli donor serta menolak ABI, SONAME, export tambahan, simbol
+versi atau import NDK yang salah.
+
+Sebelum build parser, kontrol Q/R terpisah mengompilasi pembuat/penghancur objek
+dengan header Q yang dipatok dan membaca/mengubah objek yang sama dengan header
+R serta helper tersebut. Kontrol membandingkan `sizeof`/`alignof` `FQName` dan
+`FqInstance`, menguji Q-create/R-get, R-set/Q-read, salinan round-trip dan
+penolakan pasangan interface/instance yang tidak valid pada runtime donor
+melalui QEMU. Marker, enam hasil, ABI, semua import dan dependency closure harus
+lolos pada kedua ABI. Kontrol ini menguji kompatibilitas data dan metode yang
+dibutuhkan oleh backport; ia tidak membuktikan keseluruhan API HIDL atau ABI
+framework. Source headers R/Q menunjukkan penambahan dua deklarasi/metode
+tersebut tanpa mengubah field data `FqInstance`; hash sumber baru dicatat di
+builder. Hasil kontrol dan compile parser setelah perubahan **belum diuji oleh
+Actions**.
 
 ## Implementasi yang disiapkan
 
@@ -64,12 +106,14 @@ build terpisah untuk ARM32 dan ARM64:
    yang mengganti kelima source tersebut; keduanya memakai SONAME tersendiri.
 
 Kedua build memakai header libc++ Android 10 dengan ABI `std::__1`, header NDK
-yang dipatok di atas untuk API 29 dengan konfigurasi locale tersebut, dan library
-donor asli dari `.vintf-input` / `.compat-input`. Header
+yang dipatok di atas untuk API 29 dengan konfigurasi locale tersebut, header
+HIDL R terpin, provider dua metode HIDL R yang diaudit, dan library donor asli
+dari `.vintf-input` / `.compat-input`. Header
 logging/libbase Q didahulukan agar cocok dengan ABI dependency donor. Header
 R `result.h`, `expected.h`, `format.h` dan fmt disediakan sebagai dependency
-kompilasi tambahan bagi percobaan library lengkap. HIDL helper header Q dipakai
-oleh subset; percobaan lengkap menggunakan header R. Tidak ada library Android
+kompilasi tambahan bagi percobaan library lengkap. Header HIDL R dipakai oleh
+parser/full sources dan helper terbatas tadi; library helper tetap bergantung
+pada provider HIDL donor untuk metode Q yang sudah ada. Tidak ada library Android
 11 dipilih secara oportunistis untuk menutupi gap donor.
 
 Harness [`vintf-backport.cpp`](../tests/vintf-backport.cpp) memanggil converter XML
@@ -121,6 +165,16 @@ Dua anchor konfigurasi locale dari commit libc++ Q yang sama:
 | `include/support/android/locale_bionic.h` | `cb911bbce0d3680fa32b73e9cb421aa31c7d0e9dc365735bb1010a0a668d5975` |
 | `include/support/xlocale/__posix_l_fallback.h` | `9467cf0a2605bcec2d0db50b0580821ff8f35346fb36c7ec9aed11524192f481` |
 
+Anchor tambahan helper HIDL, terpin ke commit Q/R pada tabel source:
+
+| File | SHA-256 |
+| --- | --- |
+| Q `utils/FqInstance.cpp` | `119fde9550d6fe063a1370364738d8fa82606cfb4666a3f614885aa3e1a1c849` |
+| Q `utils/include/hidl-util/FQName.h` | `b22f4299914d75939bab182dec58baed1281b8f1f47d297cb9fb2bbc9aa685e1` |
+| R `utils/FqInstance.cpp` | `b45297dc966ac8f68bae792e5427081682cc315e2a3a288e2f5119bda054016f` |
+| R `utils/include/hidl-util/FQName.h` | `d5dc9f3833bf313514b5fce901d85d5d33df744408258c79af256adad2a14027` |
+| R `utils/Android.bp` | `b3b27511552e1e5c44aaf08af4e32a249d56697d7fbe6e184671c9fc95808d25` |
+
 Revisi NDK diambil dari laporan run nyata dan dikonfirmasi pada
 [`repository2-1.xml`](https://dl.google.com/android/repository/repository2-1.xml)
 Google. Metadata SDK menyebut `ndk;30.0.16248370`, archive Linux
@@ -149,8 +203,9 @@ skema AIDL berversi dari Android yang lebih baru.
 
 `parserBackportVerified` hanya dapat benar jika kedua ABI memenuhi seluruh
 kontrol donor, ekspektasi penerimaan/penolakan backport, identitas ketiga AIDL
-stock, lima kontrol model, kontrol header locale, dan pemeriksaan dependency
-parser/harness/kontrol locale. Marker
+stock, lima kontrol model, kontrol header locale, kontrol Q/R FqInstance,
+validasi export helper dan pemeriksaan dependency helper serta seluruh closure
+parser/harness/kontrol. Marker
 hilang, duplikat, rusak, crash atau timeout tidak dianggap sebagai penolakan XML
 yang sah. Pemeriksa simbol memakai `symbolParser: 2`, ELF ABI dan versi simbol,
 serta satu provider donor per SONAME dalam closure transitif. Pemeriksaan ini
@@ -181,8 +236,8 @@ tidak ada pada source Q; header R dan fmt di atas disediakan untuk menguji
 kompilasi, dengan gap runtime tetap diperiksa. Tidak ada implementasi palsu
 metadata HIDL, filesystem atau layanan untuk memaksa keberhasilan.
 
-Setelah pengulangan Actions tersedia, pekerjaan berikutnya adalah menyelesaikan
-penghalang compile/link nyata yang tersisa, merancang integrasi parser R yang mempertahankan
+Setelah pengulangan Actions tersedia, pekerjaan berikutnya adalah memeriksa
+kontrol layout/perilaku dan sisa penghalang compile/link nyata, merancang integrasi parser R yang mempertahankan
 ABI/API pemakai Q, lalu memeriksa seluruh manifest/matrix, FCM 5 dan inheritance
 HIDL. Klien/adaptor HAL power/lights/vibrator, Binder IPC, namespace ROM,
 SELinux dan boot tetap memerlukan implementasi dan validasi tersendiri.

@@ -1,7 +1,9 @@
 # Kandidat integritas AVB offline — DO NOT FLASH
 
-Status: builder/workflow disiapkan, **belum dijalankan pada image ROM melalui
-Actions**. Parent `ses_dab6aedbfffeDPadu4PzvVWo3W` satu-satunya penerbit dan
+Status: run awal `48016474027` pada commit `d931ffe` gagal dalam self-test
+sintetis sebelum restore input ROM. Perbaikan classifier/laporan disiapkan;
+**belum ada retry generation atau hasil kandidat ROM baru**.
+Parent `ses_dab4de074ffezNOoSVlhtvNsXM` satu-satunya penerbit dan
 dispatcher. Seluruh gate trust perangkat, rollback, `avbReady`, paket, flash dan
 boot tetap false. Custom signing ini hanya memeriksa integritas offline.
 Bootloader perangkat yang dilaporkan locked belum memiliki kepercayaan yang
@@ -120,7 +122,7 @@ ini tidak mengklaim seluruh hashtree stock telah dicek.
 ## Artifact, pengujian dan handoff
 
 Artifact kecil `vayu-a10-avb-candidate-reports` berisi `avb-candidate.json`,
-`summary.md`, dan `synthetic-selftest.json`. Artifact besar terpisah
+`summary.md`, `synthetic-selftest.json`, dan `synthetic-selftest-summary.md`. Artifact besar terpisah
 `vayu-a10-avb-<mode>-NOT-FLASHABLE` hanya berisi image dan
 `avb-candidate-manifest.json` setelah semua kontrol/cleanup lolos. Tidak ada
 installer atau key. Download ke HP hanya laporan kecil.
@@ -130,6 +132,36 @@ wajib, lalu `node scripts/build-avb-candidate.mjs self-test`. Self-test membuat
 fixture kecil di hosted Linux untuk sembilan signed blobs, tujuh payload, lima
 hashtree, signature/key controls dan exact chain. Fixture/keys dihapus; hasilnya
 berlabel synthetic dan tidak menggantikan image ROM yang hilang.
+
+Self-test menulis JSON dan summary berstatus `running/passed=false` sebelum
+membuat workspace/key, lalu memperbaruinya setelah kegagalan/keberhasilan dan
+cleanup. Kegagalan workspace, verifier, kontrol korupsi atau cleanup tetap
+menghasilkan laporan dan exit gagal. Kegagalan cleanup tidak boleh menghasilkan
+`passed=true`. Artifact laporan memakai `if: always()`; summary sintetis tersedia
+meskipun proses belum mencapai validasi input ROM.
+
+Laporan diagnosis dibatasi 32 KiB dan hanya memuat fase, nama image/kontrol,
+expected/observed rejection code, exit status, kategori signal/error, jumlah
+byte output dan template pesan AOSP yang diizinkan. Raw stdout/stderr, argv,
+`Error.message`, path privat, serta data key tidak disalin. Untuk kontrol
+payload/hashtree, exit **1**, pesan mismatch untuk **image yang sama**, pesan
+`Error verifying descriptor.`, dan verifikasi signature positif wajib ada.
+Kontrol hash, root hashtree, data hashtree, dan expected key memiliki kategori
+berbeda. Exit 0, crash/signal, timeout, tool hilang, traceback, usage error,
+output berlebih atau penolakan generik tidak dianggap bukti integritas negatif.
+Byte yang dikorupsi selalu dipulihkan dan dibaca ulang sebelum outcome kontrol
+dikembalikan; kegagalan kontrol tetap membatalkan run.
+
+Run `48016474027` melaporkan `Corruption control did not produce an integrity
+rejection`, tanpa stdout/stderr kontrol dan tanpa artifact karena reporter lama
+hanya menulis sesudah sukses. Source avbtool yang dipin menunjukkan hash
+payload ditolak dengan `sha256 digest of <image> does not match digest in
+descriptor`. Regex lama hanya mencari `does not match descriptor`, sehingga
+tidak mengenali penolakan hash yang benar. Kontrol pertama yang dijalankan
+adalah payload `boot`; perbedaan template ini menjelaskan jalur kegagalan,
+tetapi log lama tidak cukup untuk membuktikan teks output proses yang tidak
+direkam. Classifier baru mencocokkan template AOSP lengkap beserta syarat
+exit/signature/target di atas; tidak melewati kontrol untuk memaksa sukses.
 
 Tes lokal pada [`avb-candidate.test.mjs`](../tests/avb-candidate.test.mjs)
 memeriksa guard runner, kontrak empat image yang harus blocked, provenance,
@@ -142,6 +174,17 @@ diubah oleh task ini.
 Validasi persiapan: suite penuh **178/178 lolos, nol skip**, termasuk sepuluh
 tes kandidat serta verifier AOSP/OpenSSL dari audit sebelumnya. Pin tiga laporan
 nyata yang tersedia diterima tanpa mengunduh image. Pemeriksaan CLI AOSP
-menegaskan opsi command yang dipakai tersedia. Signing/hashtree generation
-sintetis dan pengolahan image kandidat nyata belum dijalankan; hasil itu tetap
-menunggu Actions. Tidak ada key eksperimen baru dibuat di HP.
+menegaskan opsi command yang dipakai tersedia. Hasil 178 tes ini berasal dari
+persiapan sebelum run `48016474027`; keberhasilan generation sintetis dan
+pengolahan image kandidat nyata belum tersedia. Retry tetap menunggu Actions.
+Tidak ada key eksperimen baru dibuat di HP. Tes regresi tambahan memakai output
+proses tiruan dan byte fixture kecil untuk wording AOSP, target/jenis mismatch,
+crash/timeout, pemulihan byte, report gagal, redaksi dan cleanup tanpa generation.
+
+Validasi perbaikan setelah kegagalan tersebut: **17/17 tes kandidat** dan suite
+penuh **222/222 lolos, nol skip**, dengan verifier signature AOSP/OpenSSL wajib.
+Checksum source pinned serta keempat template penolakan dan pesan signature
+positif diperiksa dari source asli. YAML diuji untuk memastikan self-test tetap
+memblokir job dan kedua file laporan sintetis masuk upload/step summary saat
+gagal. Ini validasi lokal kode classifier/report; belum ada hasil retry generation
+di GitHub dan tidak ada key/image ROM baru dibuat di HP.

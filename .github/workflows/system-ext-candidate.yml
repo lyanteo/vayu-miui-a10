@@ -1,0 +1,136 @@
+name: Investigate Q product_services and prepare a provisional system_ext container
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Inspect the fixed donor or prepare from parent-reviewed partition results
+        type: choice
+        options:
+          - review-selected-partition
+          - inspect-donor
+          - prepare-from-partitions
+        default: review-selected-partition
+        required: true
+      partition_run:
+        description: Actual successful partition assembly run reviewed by the parent (prepare mode only)
+        type: string
+        default: ''
+      partition_report_sha256:
+        description: SHA-256 of exact reviewed partition-assembly.json bytes (prepare mode only)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: system-ext-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Validate preparation input syntax before downloading large partition artifacts
+        env:
+          SYSTEM_EXT_MODE: ${{ inputs.mode }}
+          PARTITION_RUN_ID: ${{ inputs.partition_run }}
+          PARTITION_REPORT_SHA256: ${{ inputs.partition_report_sha256 }}
+        run: |
+          node --input-type=module -e 'if (process.env.SYSTEM_EXT_MODE === "prepare-from-partitions" && (!/^\d+$/.test(process.env.PARTITION_RUN_ID ?? "") || !/^[a-f0-9]{64}$/.test(process.env.PARTITION_REPORT_SHA256 ?? ""))) throw new Error("A reviewed actual partition run and report SHA-256 are required");'
+      - name: Read the fixed donor system report
+        if: inputs.mode != 'review-selected-partition'
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-system-assembly-reports
+          run-id: '48008314146'
+          path: system-ext-candidate-input/donor/
+          github-token: ${{ github.token }}
+      - name: Read the fixed donor system image inside GitHub
+        if: inputs.mode != 'review-selected-partition'
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-system-component-not-flashable
+          run-id: '48008314146'
+          path: system-ext-candidate-input/donor/
+          github-token: ${{ github.token }}
+      - name: Read only the exact small reports proving the selected donor subtree is absent
+        if: inputs.mode == 'review-selected-partition'
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-partition-assembly-reports
+          run-id: '48017428758'
+          path: system-ext-candidate-input/selected-partition/
+          github-token: ${{ github.token }}
+      - name: Read the parent-reviewed partition report
+        if: inputs.mode == 'prepare-from-partitions'
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-partition-assembly-reports
+          run-id: ${{ inputs.partition_run }}
+          path: system-ext-candidate-input/partitions/
+          github-token: ${{ github.token }}
+      - name: Read the corresponding partition images inside GitHub
+        if: inputs.mode == 'prepare-from-partitions'
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-partition-components-not-flashable
+          run-id: ${{ inputs.partition_run }}
+          path: system-ext-candidate-input/partitions/
+          github-token: ${{ github.token }}
+      - name: Install offline image and metadata tools
+        if: inputs.mode != 'review-selected-partition'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends e2fsprogs attr util-linux coreutils python3 unzip curl
+      - name: Inspect consumers and optionally prepare independent candidate copies
+        id: prepare
+        env:
+          SYSTEM_EXT_MODE: ${{ inputs.mode }}
+          PARTITION_RUN_ID: ${{ inputs.partition_run }}
+          PARTITION_REPORT_SHA256: ${{ inputs.partition_report_sha256 }}
+        run: |
+          sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "RUNNER_OS=$RUNNER_OS" \
+            "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" \
+            "GITHUB_RUN_ID=$GITHUB_RUN_ID" "GITHUB_SHA=$GITHUB_SHA" "GITHUB_OUTPUT=$GITHUB_OUTPUT" \
+            "GITHUB_WORKSPACE=$GITHUB_WORKSPACE" "RUNNER_TEMP=$RUNNER_TEMP" \
+            "SYSTEM_EXT_MODE=$SYSTEM_EXT_MODE" "PARTITION_RUN_ID=$PARTITION_RUN_ID" \
+            "PARTITION_REPORT_SHA256=$PARTITION_REPORT_SHA256" node scripts/system-ext-candidate.mjs
+      - name: Publish source decision and consumer limits
+        if: always()
+        run: |
+          if [ -f system-ext-candidate-reports/summary.md ]; then
+            cat system-ext-candidate-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-system-ext-candidate-reports
+          path: system-ext-candidate-reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-system-ext-candidate-evidence
+          path: system-ext-candidate-evidence/*.gz
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success() && steps.prepare.outputs.candidate_built == 'true'
+        with:
+          name: vayu-a10-system-ext-components-not-flashable
+          path: system-ext-candidate-output/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7

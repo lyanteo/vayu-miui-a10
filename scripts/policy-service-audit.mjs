@@ -216,7 +216,7 @@ export function parseInitConfiguration(text, filename = '<init>') {
     triggersEvaluated: false, importsResolved: false };
 }
 
-function saveInitEvidence(text, filename, role, evidence) {
+export function saveInitEvidence(text, filename, role, evidence) {
   fs.mkdirSync(evidence, { recursive: true });
   const evidenceName = `${hash(`${role}:${filename}`).slice(0, 16)}-init.rc.gz`;
   const identity = { role, path: filename, bytes: Buffer.byteLength(text), sha256: hash(text), sourceEvidence: evidenceName };
@@ -350,7 +350,7 @@ export function parseDebugfsListing(text) {
     if (fields.length < 8 || !/^\d+$/.test(fields[1]) || !/^[0-7]+$/.test(fields[2])) throw new Error('Unrecognized debugfs ls -p record');
     const name = fields[5];
     if (['.', '..', ''].includes(name) || Number(fields[1]) === 0) return [];
-    if (!/^[A-Za-z0-9_.+@=-]+$/.test(name)) throw new Error('Unsupported image filename');
+    validateImageBasename(name, 'parse-directory-listing');
     const mode = Number.parseInt(fields[2], 8);
     return [{ name, inode: Number(fields[1]), mode, uid: Number(fields[3]), gid: Number(fields[4]),
       size: fields[6] ? Number(fields[6]) : null, type: mode & 0xf000 }];
@@ -433,21 +433,91 @@ function debugfs(image, command) {
   return execFileSync('debugfs', ['-R', command, image], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024, timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-function imagePath(name) {
-  if (!/^\/[A-Za-z0-9_./+@=-]+$/.test(name) || name.split('/').includes('..')) throw new Error('Unsafe image path');
+function rejectedDebugfsPath(name, reason, operation, code = 'UNSAFE_IMAGE_PATH') {
+  const value = typeof name === 'string' ? name : `<${typeof name}>`;
+  const diagnostic = { code, operation, reason, pathPreview: value.slice(0, 240),
+    pathLength: value.length, pathTruncated: value.length > 240, pathSha256: hash(value) };
+  const error = new Error(`${code === 'UNSUPPORTED_IMAGE_BASENAME' ? 'Unsupported image filename' : 'Unsafe image path'}: ${reason}; operation=${operation}; path=${JSON.stringify(diagnostic.pathPreview)}; length=${diagnostic.pathLength}; truncated=${diagnostic.pathTruncated}`);
+  Object.assign(error, { code, pathDiagnostic: diagnostic });
+  return error;
+}
+
+function validateImageBasename(name, operation) {
+  // File names obtained from ls -p are data, never debugfs syntax. Keep this
+  // allowlist separate from quoting; quotes do not authorize an unsafe name.
+  if (typeof name !== 'string' || !/^[A-Za-z0-9_.+@=-]+$/.test(name)
+    || name === '.' || name === '..' || name.length > 255) {
+    throw rejectedDebugfsPath(name, 'basename must be 1..255 safe ASCII characters, excluding dot entries', operation, 'UNSUPPORTED_IMAGE_BASENAME');
+  }
+}
+
+export function quoteDebugfsImagePath(name, { allowRoot = false, operation = 'image-member' } = {}) {
+  if (typeof name !== 'string' || !name.startsWith('/') || name.length > 4096) {
+    throw rejectedDebugfsPath(name, 'expected bounded absolute image path', operation);
+  }
+  if (name === '/') {
+    if (allowRoot) return '"/"';
+    throw rejectedDebugfsPath(name, 'image root is allowed only for directory listing', operation);
+  }
+  const components = name.slice(1).split('/');
+  if (components.some(component => !component || component === '.' || component === '..')) {
+    throw rejectedDebugfsPath(name, 'empty, dot and traversal components are forbidden', operation);
+  }
+  for (const component of components) {
+    try { validateImageBasename(component, operation); }
+    catch { throw rejectedDebugfsPath(name, 'image path contains unsupported basename characters or length', operation); }
+  }
+  // This is debugfs's -R argument grammar. execFileSync passes it directly,
+  // without a shell; the whitelist excludes quotes, escapes and metacharacters.
   return `"${name}"`;
 }
 
+export function quoteDebugfsOutputPath(target, work, operation = 'host-output') {
+  const quoted = quoteDebugfsImagePath(target, { operation });
+  quoteDebugfsImagePath(work, { operation });
+  const relative = path.relative(work, target);
+  if (!relative || relative.startsWith(`..${path.sep}`) || relative === '..' || path.isAbsolute(relative)) {
+    throw rejectedDebugfsPath(target, 'host output must stay inside this audit temporary directory', operation, 'UNSAFE_DEBUGFS_OUTPUT');
+  }
+  const rootStat = fs.lstatSync(work, { throwIfNoEntry: false });
+  if (!rootStat?.isDirectory() || rootStat.isSymbolicLink()) {
+    throw rejectedDebugfsPath(work, 'host output root must be an existing regular directory', operation, 'UNSAFE_DEBUGFS_OUTPUT');
+  }
+  let current = work;
+  const components = relative.split(path.sep);
+  for (const [index, component] of components.entries()) {
+    current = path.join(current, component);
+    const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+    const last = index === components.length - 1;
+    if ((!last && !stat?.isDirectory()) || stat?.isSymbolicLink() || (last && stat && !stat.isFile())) {
+      throw rejectedDebugfsPath(target, 'host output cannot traverse links, missing parents or special files', operation, 'UNSAFE_DEBUGFS_OUTPUT');
+    }
+  }
+  return quoted;
+}
+
+export function debugfsReadRequest(operation, member, { output, work, attribute } = {}) {
+  if (!['list', 'stat', 'dump', 'xattr'].includes(operation)) throw new Error('Unsupported read-only debugfs operation');
+  const quoted = quoteDebugfsImagePath(member, { allowRoot: operation === 'list', operation });
+  if (operation === 'list') return `ls -p ${quoted}`;
+  if (operation === 'stat') return `stat ${quoted}`;
+  const destination = quoteDebugfsOutputPath(output, work, operation);
+  if (operation === 'dump') return `dump ${quoted} ${destination}`;
+  if (!['security.selinux', 'security.capability'].includes(attribute)) throw new Error('Unsupported read-only security xattr');
+  return `ea_get -f ${destination} ${quoted} ${attribute}`;
+}
+
 function regularMetadata(image, member) {
-  const metadata = debugfs(image, `stat ${imagePath(member)}`);
+  const metadata = debugfs(image, debugfsReadRequest('stat', member));
   return /Inode:\s+\d+\s+Type:\s+regular\b/.test(metadata) ? metadata : null;
 }
 
-function dumpFile(image, member, target) {
+function dumpFile(image, member, target, work) {
+  const request = debugfsReadRequest('dump', member, { output: target, work });
   const metadata = regularMetadata(image, member);
   if (!metadata) return null;
   if (fs.existsSync(target)) fs.unlinkSync(target);
-  debugfs(image, `dump ${imagePath(member)} ${imagePath(target)}`);
+  debugfs(image, request);
   if (!fs.lstatSync(target).isFile()) throw new Error('Image dump did not produce a regular file');
   return metadata;
 }
@@ -456,8 +526,9 @@ function imageSecurityMetadata(image, member, work) {
   const attributes = {};
   for (const name of ['security.selinux', 'security.capability']) {
     const target = path.join(work, 'security-xattr-input');
+    const request = debugfsReadRequest('xattr', member, { output: target, work, attribute: name });
     if (fs.existsSync(target)) fs.unlinkSync(target);
-    debugfs(image, `ea_get -f ${imagePath(target)} ${imagePath(member)} ${name}`);
+    debugfs(image, request);
     if (!fs.existsSync(target)) { attributes[name] = { observed: false }; continue; }
     const bytes = fs.readFileSync(target);
     if (bytes.length > 512) throw new Error('Unexpectedly large security xattr');
@@ -473,7 +544,7 @@ function imageSecurityMetadata(image, member, work) {
 
 function listTree(image, directory, omitted, depth = 0) {
   if (depth > 12) throw new Error('Image directory recursion limit');
-  const entries = parseDebugfsListing(debugfs(image, `ls -p ${imagePath(directory || '/')}`));
+  const entries = parseDebugfsListing(debugfs(image, debugfsReadRequest('list', directory || '/')));
   return entries.flatMap(entry => {
     const member = `${directory}/${entry.name}`;
     if (entry.type === 0x4000) return listTree(image, member, omitted, depth + 1);
@@ -531,6 +602,20 @@ function inspectApk(filename, logical, metadata, evidence) {
 }
 
 function collectPartition(image, physicalRoot, logicalRoot, role, state, work, evidence) {
+  const context = { role, physicalRoot: physicalRoot || '/', logicalRoot, imageBasename: path.basename(image) };
+  fs.appendFileSync(path.join(evidence, 'partition-progress.jsonl'), `${JSON.stringify({ ...context, stage: 'started' })}\n`);
+  try {
+    collectPartitionFiles(image, physicalRoot, logicalRoot, role, state, work, evidence);
+    fs.appendFileSync(path.join(evidence, 'partition-progress.jsonl'), `${JSON.stringify({ ...context, stage: 'completed' })}\n`);
+  } catch (error) {
+    error.auditContext = context;
+    fs.writeFileSync(path.join(evidence, 'partition-failure.json'), JSON.stringify({ ...context,
+      error: boundedAuditError(error), incomplete: true, ...gates() }, null, 2));
+    throw error;
+  }
+}
+
+function collectPartitionFiles(image, physicalRoot, logicalRoot, role, state, work, evidence) {
   const omitted = [];
   const logical = member => `${logicalRoot}${member.slice(physicalRoot.length)}`;
   const temp = path.join(work, 'file-input');
@@ -539,26 +624,33 @@ function collectPartition(image, physicalRoot, logicalRoot, role, state, work, e
     for (const entry of listTree(image, `${physicalRoot}/${subdir}`, omitted)) {
       const name = logical(entry.member);
       if (!/\.(?:rc|cil|txt|sha256)$/.test(name) && !name.endsWith('_contexts') && !name.endsWith('/precompiled_sepolicy')) continue;
-      const metadata = dumpFile(image, entry.member, temp);
+      const metadata = dumpFile(image, entry.member, temp, work);
       if (!metadata) throw new Error('Configuration file stopped being regular');
       const bytes = fs.readFileSync(temp);
       const binary = name.endsWith('/precompiled_sepolicy');
       state.manifests[role].set(name, { bytes: bytes.length, sha256: hash(bytes), sourceInode: metadata,
         ...(!binary && { text: bytes.toString('utf8') }) });
-      if (name.endsWith('.rc')) configuration.push({ path: name, text: bytes.toString('utf8'), sha256: hash(bytes) });
+      if (name.endsWith('.rc')) {
+        const item = { path: name, text: bytes.toString('utf8'), sha256: hash(bytes) };
+        saveInitEvidence(item.text, item.path, role, evidence);
+        configuration.push(item);
+      }
     }
   }
   // Legacy init fragments can live at the image root rather than etc/init.
-  for (const entry of parseDebugfsListing(debugfs(image, `ls -p ${imagePath(physicalRoot || '/')}`))
+  for (const entry of parseDebugfsListing(debugfs(image, debugfsReadRequest('list', physicalRoot || '/')))
     .filter(entry => entry.type === 0x8000 && /^init(?:\.[A-Za-z0-9_-]+)*\.rc$/.test(entry.name))) {
     const member = `${physicalRoot}/${entry.name}`;
-    dumpFile(image, member, temp);
+    dumpFile(image, member, temp, work);
     const bytes = fs.readFileSync(temp);
-    configuration.push({ path: logical(member), text: bytes.toString('utf8'), sha256: hash(bytes) });
+    const item = { path: logical(member), text: bytes.toString('utf8'), sha256: hash(bytes) };
+    saveInitEvidence(item.text, item.path, role, evidence);
+    configuration.push(item);
   }
-  for (const item of configuration) saveInitEvidence(item.text, item.path, role, evidence);
   const parsed = configuration.map(item => parseInitWithEvidence(item.text, item.path, role, evidence));
   state.configurations.push(...parsed);
+  fs.appendFileSync(path.join(evidence, 'partition-progress.jsonl'), `${JSON.stringify({ role, logicalRoot,
+    stage: 'init-parsed', configurationFiles: configuration.length })}\n`);
   const needed = new Set(['bin/init', 'bin/vpsservice', 'bin/perfservice', 'bin/ashmemd', 'bin/install-recovery.sh', 'bin/cnd',
     'bin/installd', 'bin/vold', 'bin/app_process32', 'bin/app_process64']);
   for (const item of parsed) {
@@ -572,7 +664,7 @@ function collectPartition(image, physicalRoot, logicalRoot, role, state, work, e
   }
   for (const relative of needed) {
     const member = `${physicalRoot}/${relative}`, name = `${logicalRoot}/${relative}`;
-    const metadata = dumpFile(image, member, temp);
+    const metadata = dumpFile(image, member, temp, work);
     if (metadata) state.binaries.push({ role, ...inspectNative(temp, `${role}:${name}`, metadata, evidence), logicalPath: name,
       sourceSecurity: imageSecurityMetadata(image, member, work) });
     else state.binaryCandidatesNotInspected.push({ role, path: name, reason: 'Not found as a regular file; absence is not proof of unused implementation.' });
@@ -582,7 +674,7 @@ function collectPartition(image, physicalRoot, logicalRoot, role, state, work, e
       if (entry.size > 512 * 1024 * 1024) {
         state.apkFailures.push({ role, path: logical(entry.member), diagnostic: 'APK exceeds 512 MiB inspection bound' }); continue;
       }
-      const metadata = dumpFile(image, entry.member, temp);
+      const metadata = dumpFile(image, entry.member, temp, work);
       if (!metadata) throw new Error('APK stopped being regular');
       const result = inspectApk(temp, `${role}:${logical(entry.member)}`, metadata, evidence);
       state.apksScanned += Number(result.scanned);
@@ -715,6 +807,40 @@ function gates() {
     phonePartitionsWritten: false, currentPhoneSelinuxChanged: false, initExecuted: false, romCodeExecuted: false };
 }
 
+function boundedAuditError(error) {
+  return { name: String(error.name ?? 'Error').slice(0, 120), code: String(error.code ?? 'AUDIT_ERROR').slice(0, 120),
+    message: String(error.message ?? error).slice(0, 4096),
+    ...(error.pathDiagnostic && { pathDiagnostic: error.pathDiagnostic }),
+    ...(error.auditContext && { context: error.auditContext }),
+    ...(error.filename && { init: { filename: error.filename, line: error.line, column: error.column,
+      fragment: error.fragment, fragmentTruncated: error.fragmentTruncated } }),
+  };
+}
+
+export function writePolicyServiceFailure(error, out, evidence) {
+  fs.mkdirSync(out, { recursive: true });
+  const available = name => Boolean(evidence && fs.existsSync(path.join(evidence, name)));
+  const report = { schema: 1, status: 'failed-incomplete-audit', run: process.env.GITHUB_RUN_ID ?? null,
+    error: boundedAuditError(error), currentRunCompleted: false,
+    historicalNeverallowExpected: { sourceRun: '47925278802', neverallowStatementsInStock: 5350,
+      neverallowConflictChecks: 16, conflictingCandidateAllows: 8 },
+    historicalCountsAreNotACompletedCurrentAudit: true,
+    preservedEvidence: { artifact: 'vayu-a10-policy-service-static-evidence',
+      initSourceIndex: available('init-source-index.jsonl') ? 'init-source-index.jsonl' : null,
+      partitionProgress: available('partition-progress.jsonl') ? 'partition-progress.jsonl' : null,
+      partitionFailure: available('partition-failure.json') ? 'partition-failure.json' : null,
+      strictControls: available('strict-controls.json') ? 'strict-controls.json' : null }, ...gates() };
+  const json = JSON.stringify(report, null, 2);
+  if (Buffer.byteLength(json) > 32 * 1024) throw new Error('Failure report exceeds bounded diagnostic limit');
+  fs.writeFileSync(path.join(out, 'error.json'), json);
+  fs.writeFileSync(path.join(out, 'error.txt'), String(error.stack ?? error.message ?? error).slice(0, 12288));
+  fs.writeFileSync(path.join(out, 'summary.md'), '# Policy service audit failed\n\n'
+    + 'The current audit is incomplete. Historical evidence remains 5,350 neverallows / 16 conflicts / eight allows; it is not a completed result of this run.\n\n'
+    + `Diagnostic: ${JSON.stringify(report.error.message)}\n\n`
+    + 'Read error.json for the bounded rejected path and partition context. Source init and progress already collected remain in the static-evidence artifact. All package, flash, policy-load and device-test gates remain false.\n');
+  return report;
+}
+
 export function createTextAudit(policyRoot, platform, candidate) {
   const historical = verifyHistory(platform, candidate);
   const texts = readPolicyTexts(policyRoot);
@@ -763,6 +889,7 @@ async function main() {
     const policyRoot = path.join(work, 'policy');
     const texts = archivePolicyTexts(path.join(project, 'policy-service-input/policy-text-inputs.tar.gz'), policyRoot);
     const strictControls = runStrictControls(texts, platform, historical, policyRoot, work, evidence);
+    fs.writeFileSync(path.join(evidence, 'strict-controls.json'), JSON.stringify(strictControls, null, 2));
     const state = { manifests: { donor: new Map(), base: new Map() }, configurations: [], binaries: [], binaryCandidatesNotInspected: [], packages: [],
       apksScanned: 0, apkFailures: [], omittedImageEntries: [], scannedPartitions: [] };
     const sources = [];
@@ -850,7 +977,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   main().catch(error => {
     const index = process.argv.indexOf('--out');
     const out = index >= 0 && process.argv[index + 1] ? path.resolve(process.argv[index + 1]) : path.join(project, 'policy-service-reports');
-    fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, 'error.txt'), error.stack ?? error.message);
+    writePolicyServiceFailure(error, out, path.join(project, 'policy-service-evidence'));
     console.error(error.stack); process.exitCode = 1;
   });
 }
