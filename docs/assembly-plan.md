@@ -733,6 +733,27 @@ test dan workflow yang sama persis. Hasil ini belum build/control Q0 baru atau
 validasi recovery/installer. Power vcQ4Uc ditahan lagi karena empat finding ELF
 dan import closure; draf tersebut tidak disertakan.
 
+Batch16files **UHKeCu** terbit pada
+`7461c0def5bed28ad346be0aa59f963ae8cce6cf`; seluruhsource/test/workflow identik
+dengan U69ILx yang diuji, tiga metadatafiles diperbarui. Q0 didispatch **sekali**
+menjadi [48120970319](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48120970319),
+dengan satu watcher laporan kecil. Hasil build/control baru belum direview;
+run48097756829 tetap failure historis. Source kontrak Recovery terpublikasi,
+tetapi tidak ada recovery/updater atau pemasangan yang dijalankan.
+
+Run [Q0 48120970319](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48120970319)
+kini selesai **failure baseline export**. Report151058byte SHA
+`aa1d8d26038d0e29979da0171e459ad12ea832cfbb9a1d05e639abafae102c3f` dibaca.
+Seluruh22unit/ABI, strongclosure dan public13donor/rebuild lolos dengan diagnostik
+identik; **33/33 injected controls perABI kini lolos**. Dua source-backed harness
+corrections berhasil, tetapi exactmultiset tetap730/711donor versus1333/1327rebuild,
+24/11missingnames dan627additional/ABI. Seluruh771inputs/source unchanged dan
+operationalchecks passed. Weak9/0donor versus9/1rebuild tetap unresolved; exact
+donorABI/compiler/MIUIsource dan baseline belum terbukti. Tidak ada gate ROM naik.
+InitG3vtR9 dan consumerY03xtC mendapat limitedsourceapproval; snapshot/publish/
+hostedevidence mereka masih pending. StockJZ8l0l ditahan satu short-write detail
+JSON; Powerworker capped perlu successor sebelum menyelesaikan empatfindingnya.
+
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.
 Sumber calon `product_services` terbukti tidak ada, jadi tidak ada image
 system_ext berisi, placeholder, atau wholesale Android 11 yang dapat dibuat dari
@@ -796,6 +817,29 @@ Pemeriksaan berikutnya menggabungkan kebijakan lengkap asli vayu sebagai kontrol
 Run 47923346501 mengulangi kontrol dan kandidat tanpa `-N`. Stock vayu lolos, tetapi kandidat gagal 16 pemeriksaan `neverallow` pada delapan allow yang disalin. CIL stock mengandung 5.350 pernyataan neverallow; hasil ini membatalkan anggapan bahwa kompilasi sebelumnya sudah cukup sebagai kandidat assembly. Konflik melibatkan layanan vps/perf/UCE, ashmemd dan kapabilitas install_recovery. Aturan terlarang tidak dihapus atau dilemahkan untuk memaksa kelulusan. [Rincian](selinux-neverallow.md).
 
 Manifest vayu memakai target FCM 5 dan beberapa layanan AIDL Android 11. Framework donor mendeklarasikan VNDK 29 dan matrix hingga FCM 4. Parser libvintf asli donor sudah dieksekusi pada run 47923272873 dan menolak ketiga fragmen AIDL serta manifest/matrix utama vayu di kedua ABI. Memilih vendor hybrid atau backport layanan harus disertai penyesuaian implementasi HAL dan pemeriksaan VINTF; mengganti deklarasi versi saja belum cukup. [Perbedaan power/lights/vibrator yang telah dibaca dari konfigurasi asli](vintf-hal-followup.md) dan [temuan namespace donor](namespace-runtime.md) merinci pekerjaan yang tersisa.
+
+## Integrasi offline berikutnya
+
+Parent penerus `ses_da93b3390ffeIJeZl2bRfMDBMe` memeriksa HEAD `7461c0d` dan
+Actions sebelum melanjutkan: tidak ada run aktif atau antre. Q0 `48120970319`
+tidak diulang. Tujuh file init G3vtR9 yang disetujui pada source akan diuji sebagai
+snapshot tepat di atas baseline tersebut sebelum publikasi dan pengumpulan
+bukti statis pertama. Ini belum bukti handoff init atau permissive boot.
+
+Koreksi fstab `0f61Xp` dan framework `mwGVxw` kini frozen untuk review independen;
+hasil unit/workspace mereka belum menggantikan snapshot integrasi atau hasil
+native. Draft Power dan vibrator disimpan sebelum penugasan satu successor untuk
+masing-masing worker yang mencapai batas sesi. Seluruh pekerjaan tersebut tetap
+di luar publikasi sampai review selesai. Ashmem execution pin tetap null;
+5350/16/8 historis dan semua gate paket/flash/boot tetap belum selesai.
+
+Snapshot init **Ujn1ST** kini lulus **621 tes, 614 pass, nol fail, tujuh skip**;
+seluruh 260 record source tetap identik dan tujuh file cocok dengan freeze
+G3vtR9. Log SHA-256 `7ade9abc8a8746903baa9c2a172cba7be931dddea8aba96b64b254ee556d6f1a`.
+Hasil ini memvalidasi source terpilih dan replay laporan kecil, belum hasil
+pengumpulan ELF di runner atau proof handoff/boot. Koreksi stock z9PpZW dan
+ashmem LytaHZ juga masuk review independen; ashmem tetap diblokir oleh pin null
+dan helper closure yang belum disetujui.
 
 ## Batas hasil saat ini
 

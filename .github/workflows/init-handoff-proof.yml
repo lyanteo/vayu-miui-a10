@@ -1,0 +1,64 @@
+name: Collect bounded static init handoff evidence without ROM execution
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: init-handoff-proof-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  static-evidence:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Download only the pinned small historical report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-init-permissive-reports
+          path: init-handoff-proof-input/
+          run-id: '48082060990'
+          github-token: ${{ github.token }}
+      - name: Authenticate the historical small report before ROM cache restoration
+        run: node scripts/init-handoff-proof-hosted.mjs authenticate
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/eccd7da42b35f027c314b508d4675e31.zip
+          key: ${{ runner.os }}-miui-rom-v1-eccd7da42b35f027c314b508d4675e31
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/07255317488e52a0962470a8e2622475.zip
+          key: ${{ runner.os }}-miui-rom-v1-07255317488e52a0962470a8e2622475
+          fail-on-cache-miss: true
+      - name: Install host data inspection tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends binutils e2fsprogs unzip
+      - name: Read exact source bytes and bounded additional code/pointers
+        run: node scripts/init-handoff-proof-hosted.mjs collect
+      - name: Show static scope and remaining blockers
+        if: always()
+        run: |
+          if [ -f init-handoff-proof-reports/summary.md ]; then
+            cat init-handoff-proof-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-init-handoff-proof-reports
+          path: init-handoff-proof-reports/
+          if-no-files-found: warn
+          retention-days: 7

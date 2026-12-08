@@ -7,7 +7,7 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
 ## Pekerjaan terkini
 
 Checkpoint terbaru berada pada bagian **Kelanjutan sole parent
-ses_da9579c27ffehqT4cmpy7k7WJH** di akhir dokumen. Instruksi terbaru pengguna
+ses_da93b3390ffeIJeZl2bRfMDBMe** di akhir dokumen. Instruksi terbaru pengguna
 melarang flash, format, erase dan penulisan partisi HP; izin umum historis dalam
 bagian lama telah digantikan. Gate paket/flash/boot tetap false.
 
@@ -2183,3 +2183,159 @@ jalur SD/dual boot yang telah lulus.
   Snapshot publikasi berikut hanya memperbarui empat metadatafiles; semua code
   harus dibandingkan byte-for-byte dengan U69ILx sebelum publish. Dispatch
   direncanakan scopeq0 saja, bukan DT/liblp/Recovery/worker lain.
+- **Published** approved Q0/Recovery16-file batch **UHKeCu** pada
+  `7461c0def5bed28ad346be0aa59f963ae8cce6cf`. Seluruh253hash verified dan source/
+  test/workflow sama persis dengan testedU69ILx; hanya tiga metadatafiles berubah,
+  tidak ada fullsuite ulang. Validation `vayu-reviewed-batch-UHKeCu.validation.json`.
+  Setelah HEAD/run recheck, **q0 saja** didispatch sekali; exclusive record
+  `vayu-reviewed-batch-UHKeCu-audits-dispatch.json`. Run **48120970319** in_progress,
+  watcher tunggal `sh_256be2fed001gCIQjloSFCbfT6`, small artifact
+  `vayu-a10-vintf-q-platform-build-reports`; record
+  `vayu-q0-r1-48120970319-watcher.json`. Jangan dispatch/watcher duplikat atau
+  menganggap dispatched sebagai build/native success. Consumer dalam commit ini
+  tetap approvedhistorical305f253d. Init/consumerbaru/stock/Power/draf lain excluded.
+- **Q0 48120970319 selesai FAILURE, laporan aktual sudah dibaca**, bukan lagi
+  in_progress. Watcher tunggal selesai; tidak ada dispatch/watch ulang. Report
+  `vayu-reports-48120970319/vintf-q-platform-build.json`,151058byte SHA
+  `aa1d8d26038d0e29979da0171e459ad12ea832cfbb9a1d05e639abafae102c3f`;
+  `parent-reviewed-summary-da9579.json` menyimpan ekstraksi terverifikasi.
+  KeduaABI full22unit/strongclosure/locale/public13donor+rebuild/equaldiagnostics
+  dan **33/33 injected controls kini PASS**; dua kegagalan harness lama teratasi.
+  Strict multiset tetap gagal730/711donor vs1333/1327rebuild,24/11missingnames,
+  627additional/ABI, jenis mismatch lain nol. Weakdonor9/0/rebuilt9/1 tetap
+  unresolved. Seluruh771inputs/source dan operationalchecks lolos; baseline/
+  exactexports/ABI/ROM false. Build/library hashes dan hasil kini ada di plan;
+  run48097756829 tetap failedhistorical31/33, tidak direklasifikasi.
+- **Init G3vtR9 source approved terbatas**, review
+  `independent-readonly-review-Jp13Zu/review-record.json` SHA
+  `e249d83a1cdc466ad390581217a164000e18a7b1160ae9b14867bee12aaa49b7`.
+  Reviewer24/24 + unchanged/freshproductioncontrols, tujuhhash/blob/twopatches
+  verified; R4/R5 corrected. Belum snapshot tepat/publish/hostedcollection.
+  Gunakan freeze baru, bukan staleeQlmiV/AIzAMb.
+- **Consumer Y03xtC source approved terbatas**, review
+  `independent-review-aDgYbT/review-record.json` SHA
+  `42228322586aa5d977ddf753938415d894884a22b8a164ced0b8ad644944b2fc`.
+  Semua61artifacts/tigapatches/24calls/306extracalls/16legacycases verified;
+  focused44/43/0/1GNUskip. GNUexcerpt freshlyhashed, full639425byteGNUsource
+  tidak retained: full-source proof bergantung historicalrecord, bukan fresh
+  rehash. Module3b444bdc tetap belum dipublish/dipilih importer atau actuallibdoc
+  acceptance. Q0 historical305f/ashmemnull masih berlaku.
+- Stock JZ8l0l **rejected satu P2 S3-SHORT-WRITE**; review
+  `review-independent-CGG85A/review-record.json` SHA
+  `748b7e46d7ab72ebd42577934ef62d675001b8e6e0c2da83623f0f6f0cb37d8d`.
+  Passing string ke Bufferoffset putloop menghasilkan2494claimed vs2526retained
+  invalidJSON/digestberbeda setelah32byteshortwrite; kedua exportedhelper
+  mereproduksi trustedfalseconfirmation. S1/S2/S3other/S4 77boundarycasespass,
+  focused46/46 tidak menghapusblocker. Koreksi scoped UTF8Buffer+retainedbytes
+  regression disiapkan di `vayu-stock-short-write-correction-da9579.txt`.
+- Future Q0 dependency review disiapkan di
+  `vayu-q0-new-consumer-pin-review-da9579.txt`: tujuhfileowner Q0 menguji/menyiapkan
+  narrow freshpinfreeze untuk approved3b444bdc bila benar-benar cocok, dengan
+  sembilanhelperlain/source/C++/strictgates dipertahankan. Tidak ada silentadoption
+  atau rerun48120970319. Native export-provenance/compiler/MIUIsource diagnosis
+  mengikuti bukti151058byte, tanpa menyembunyikanexport/stub/omissions. Ashmem
+  executionpin tetapnull, tidak ada izin nativeashmemdispatch.
+- Power owner `ses_da9b568f3ffezhhZcnwkMoq5ic` mendapat lifecycleerror100turncap
+  menurut late relay. **Jangan resume/compact worker capped**. vcQ4Uc tetap
+  rejected empatfinding4513fcda; corrections sudah dikirim sebelumnya. Preserve
+  semua livePowerdraft + frozenmanifest sebelum menyerahkan prefix yang sama ke
+  satu freshsuccessor. Tidak ada sourceapproval/correctedfreeze baru. Pesan
+  `vayu-power-vcq4uc-corrections-da9579.txt` berisi empat reproduction/correction
+  lengkap. Jangan menduplikasi activeownership/review.
+- Langkah integrasi berikut: periksa HEAD/Actions (lastpublication7461c0d), lalu
+  pilih exactapprovedinitG3vtR9; consumerY03xtC hanya sesudah importer selection
+  ditangani/direview eksplisit. Uji snapshot tepat di atas remote7461c0d dengan
+  laporan/source kecil dan INIT_HANDOFF_PROOF_REPORT fixture, publishselectedbytes
+  saja, dispatch workflow baru sekali sesudah review. Helper suite sementara
+  `vayu-run-q0-recovery-selected-suite-da9579.mjs` hanya untuk profileQ0/Recovery
+  pada baseline027353f; jangan pakai apa adanya untuk batch init/consumer baru.
+  Native init belum pernah didispatch. Stock/Power/fstab/vibrator/ashmem/SELinux
+  corrections masih ownerwork; semua unfinishedgates false. Catatan sesudah7461
+  ini **belum dipublish**, seluruh draf workspace perlu tetap dipisah.
+
+## Kelanjutan sole parent ses_da93b3390ffeIJeZl2bRfMDBMe
+
+- Registry mengonfirmasi parent ini sebagai satu integrator/publisher/dispatcher;
+  predecessor `ses_da9579c27ffehqT4cmpy7k7WJH` telah interrupted. Pengguna meminta
+  lebih banyak worker. Batas HP tetap tanpa flash, format, erase, tulis partisi,
+  driver, init/updater ROM, reboot, perubahan data atau SELinux aktif. Input besar
+  dan eksekusi native tetap di Actions; semua gate ROM dan 5350/16/8 belum selesai.
+- Pemeriksaan awal GitHub: HEAD masih `7461c0def5bed28ad346be0aa59f963ae8cce6cf`,
+  15 run terbaru selesai, tidak ada run in-progress atau queued. Q0 `48120970319`
+  beserta watcher selesai, tidak diulang. Workflow init belum dipublikasikan
+  (API workflow mengembalikan 404), bukan run init yang sedang berlangsung.
+  Bukti status tersimpan di `vayu-takeover-da93-status.json` pada temporary OpenCode.
+- Koreksi short-write stock dan review calon pin consumer Q0 telah dikirim ke
+  pemilik yang sama: accepted `msg_256c80f54001DRO2MgvybSxl7L` dan
+  `msg_256c811de001NvbBM2uNdqgdVM`. Isi pesan dengan parent baru tersimpan sebagai
+  `vayu-stock-short-write-correction-da93.txt` dan
+  `vayu-q0-new-consumer-pin-review-da93.txt`. Q0 tetap memakai pin historis saat
+  run `48120970319`; ashmem execution pin tetap null.
+- Power owner lama capped dan terkonfirmasi tidak aktif. Semua 22 draft prefix
+  disimpan di `vayu-power-successor-preserve-da93-AnEMhZ`, manifest SHA
+  `b9ed2007553910806979f3529b148b718b6e6c9be0256427e101b9b6d54b2700`.
+  Sembilan file berbeda dari vcQ4Uc. Tepat satu successor
+  `ses_da93823abffeBRnALqZm4M3JjV` meneruskan empat koreksi; freeze lama dan review
+  tetap rejected. Tidak ada resume/compact worker capped.
+- Notice lifecycle baru menyatakan vibrator owner capped; API berikutnya
+  mengonfirmasi tidak aktif. Semua 15 draft disimpan di
+  `vayu-vibrator-successor-preserve-da93-MUhVV6`, manifest SHA
+  `fddfc49afbba936571fa485f2156e4fa9961a5c0841743a4237fe8837c828ae7`.
+  Perbandingan awal memakai field path absolut, sehingga diperbaiki dalam record
+  tambahan `verified-baseline-comparison.json` SHA
+  `0767a0378093870f4dcb90e060868e61b447c2dcc67103084317962f47ad0b91`:
+  enam file berbeda dari tZd7wb, seluruh C++ tetap sama. Satu successor eksklusif
+  `ses_da92ddcbbffeWwduJhi6pSXSc9` melanjutkan VIB2-C1/VIB3-C2/C3 dan pemeriksaan
+  helper closure terkait; original tZd7wb tetap rejected.
+- Inbox predecessor memuat handoff fstab yang belum tercatat: freeze
+  `first-stage-fstab-replay-corrected-freeze-20261209-0f61Xp`, manifest SHA
+  `2c3cd5e21c75d79ece5fb636f212ea93df0d8a79652605fe0952b8f633020cf1`.
+  Sepuluh file, focused 51/51; workspace 934/877/2 unowned Power fail/55 skip
+  bukan snapshot terpilih. Fresh reviewer `ses_da934304affewCElmGirkWVXGc`
+  menguji koreksi R1/R2/R3 tanpa native; seluruh 98 observasi native tetap pending.
+- Framework owner menyerahkan freeze `framework-sphal-routing-corrected-mwGVxw`,
+  SHA `d51a1472bdf52d450a027792cee2b574e405af4a194a001009c4bdfbfb5605d5`.
+  Dua belas file; focused 89/89 dan satu workspace 954/898/0/56 skip dengan
+  unowned ashmem berubah bersamaan. Fresh reviewer
+  `ses_da9331e2fffedJnLO5Zd8S4ABo` meninjau F1–F4; belum source approval,
+  actual HAL roots tetap unknown, 258/293 dan 293/293 historis tetap berlaku.
+- Reviewer read-only `ses_da937968dffeibJ7SZ724e8k9Z` menilai semua importer
+  consumer Y03xtC dan strategi pemilihan tanpa mengedit Q0. Worker read-only
+  `ses_da937566cffezzfzbIEzXxgkjS` mendiagnosis provenance export Q0 dari laporan
+  kecil dan source pinned. Keduanya tidak memegang prefix implementasi.
+- Integrasi parent selanjutnya memilih tujuh byte-file init G3vtR9 di atas
+  baseline remote 7461c0d, dengan helper historis tetap tepat. Uji snapshot penuh
+  dengan fixture laporan kecil dan `INIT_HANDOFF_PROOF_REPORT` diperlukan sebelum
+  publish atau dispatch pertama init. Draf consumer, Q0 pin baru, stock, Power,
+  vibrator, fstab, framework, ashmem dan SELinux tetap di luar snapshot ini.
+- Init snapshot tepat **Ujn1ST** lulus **621 tes / 614 pass / nol fail / tujuh
+  skip**, Node exit 0; seluruh 260 record, tujuh source frozen dan sepuluh helper
+  historis cocok sebelum/sesudah. Log SHA
+  `7ade9abc8a8746903baa9c2a172cba7be931dddea8aba96b64b254ee556d6f1a`.
+  Fixture laporan init aktual digunakan. Snapshot publikasi berikut boleh
+  memperbarui metadata saja bila seluruh byte lain tetap identik; belum ada
+  publish/dispatch atau hosted evidence baru pada checkpoint ini.
+- Stock menyerahkan freeze **z9PpZW**, manifest
+  `31b188b5cfa10fe4f40c4cfb150e23fc4918b57bad3aba110a11c9b24d612cb9`.
+  Satu perubahan script mengubah argumen writer menjadi Buffer UTF-8; focused
+  47/47, workspace 959/899/0/60 skip bukan snapshot parent. Fresh reviewer
+  `ses_da92b60dbffe3OPOpdrSKMeRI8` memeriksa retained bytes dan replay asli;
+  belum approval/GET/autentikasi arsip/geometri atau retry hosted.
+- Ashmem menyerahkan freeze **LytaHZ**, manifest
+  `fce74b2840da955da057ddaab3cd938612b47af89d858de534f64d26ed8557f2`.
+  Dua belas file, focused 57/57, workspace 957/900/0/57 skip bukan snapshot parent.
+  Fresh reviewer `ses_da92a4e95ffeG5uMjrAbEGFGB2` memeriksa R1–R7/C1/C2;
+  consumer execution pin tetap null dan helper closure sengaja blocked/empty,
+  tanpa static project imports. Tidak ada izin dispatch/native ashmem.
+- Diagnosis Q0 read-only selesai pada `vayu-q0-export-diagnosis-n1OjVr0B`:
+  review SHA `a3206b3a71e016b45ce2709b5bd6586bfca024f18eadaef9e392a0585339a271`,
+  evidence SHA `840b0a5e707be59aa4ce76d7359c9093355e23ff0c8c5091e52387864e73a518`.
+  ARM32 missing 24 terdiri atas 14 helper compiler, delapan template libc++ Q
+  dan dua template multilineIndent Q; ARM64 missing 11 = sembilan template libc++
+  dan dua multilineIndent. Tambahan tiap ABI 624 weak function dan tiga weak
+  callable vtable; 612 nama function belum terklasifikasi dari laporan kecil.
+  Rebuild Clang 21 berbeda dari default Q Clang 9; recipe juga berbeda pada
+  inline visibility, sections/gc, CRT/support/header. Donor compiler/source
+  provenance tetap unknown. Rekomendasi mengumpulkan driver/weak evidence lama
+  dahulu, kemudian kontrol source-preserving yang terpisah; bukan filter export,
+  alias/stub/version map atau pengurangan gate. Tidak ada build baru dijalankan.
