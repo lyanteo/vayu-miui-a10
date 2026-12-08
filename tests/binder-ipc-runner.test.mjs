@@ -3,12 +3,15 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 import test from 'node:test';
-import { closedGates, evaluateGuestEvidence, newcArchive, qemuArguments, readStrictTar,
+import { closedGates, evaluateGuestEvidence, kernelBuildIdentity, newcArchive, qemuArguments, readStrictTar,
   requireHostedRunner, runtimePin, verifyRuntimeManifest } from '../scripts/binder-ipc-runner.mjs';
 
 const roms = JSON.parse(fs.readFileSync(new URL('../roms.json', import.meta.url)));
 const nonce = '0123456789abcdef0123456789abcdef';
+const fixtureRelease = '5.10.272-binder-ipc-diag';
 const wideBinder = '0cc7a65ba916d9c8b474bfbcdb4ccaaad36fbfdbb87e925c35d95e98d247f9b7';
 const narrowBinder = '226d303392fbbe92812af19b3f7bfd05d8d0b1e55b1cd4c5e969acc3bfaaffe7';
 
@@ -148,7 +151,7 @@ function evidenceFixture(directory = 'lib') {
   const loaded = role => {
     for (const name of ['libc.so', 'libdl.so', 'libbinder_ndk.so', 'libbinder.so', 'libc++.so', 'liblog.so', 'libvayu_unwind_compat.so']) add(role, 'loaded', { path: `/runtime/${directory}/${name}` });
   };
-  add('supervisor', 'boot', { diagnostic: true, kernel: '5.10.999-binder-ipc-diag' });
+  add('supervisor', 'boot', { diagnostic: true, kernel: fixtureRelease });
   const driver = { device: '/dev/binderfs/vayu-ipc', character: true, version: 8, mapped: true, major: 243, minor: 1 };
   add('supervisor', 'driver', { ...driver, phase: 'initial' });
   add('supervisor', 'driver-hidden', { binderMissing: true, vndbinderMissing: true });
@@ -189,7 +192,75 @@ function evidenceFixture(directory = 'lib') {
   return events;
 }
 const serialize = events => 'Linux diagnostic guest\n' + events.map(item => typeof item === 'string' ? item : 'BINDER_IPC_EVENT ' + JSON.stringify(item)).join('\n') + '\n';
-const evaluate = (events, options = {}) => evaluateGuestEvidence(serialize(events), { directory: 'lib', nonce, exit: 0, ...options });
+const evaluate = (events, options = {}) => evaluateGuestEvidence(serialize(events), { directory: 'lib', nonce, kernelRelease: fixtureRelease, exit: 0, ...options });
+
+// Bounded real event fixtures from FAILED run 48037567982, commit c63667a329592b33430b3c6e06a4d178f84534c7.
+// Archive SHA256 c218c760b749e91d69090f741caaf0a10d858f8033efdcb6286a62cacc12a87c;
+// original report SHA256 191a5122151b5be3f03d896e1e7e447b1e84821e0340173417a6d3efd0fbd7f7.
+// Include EVERY original BINDER_IPC_EVENT line plus the exact driver fatal;
+// normalize CRLF to LF only. No event is rewritten, invented or dropped.
+const realEvents48037567982 = [
+  { directory: 'lib', nonce: '7c200cab07a3e9ce7f86bf23ac4d3149', bytes: 19355, events: 114,
+    serialSha256: '96fd025ff529121002f4ffb4c7455993b81e180ef8615d12a601139f397f0108',
+    sha256: 'cfc62a4d8661fdaa945918e06c1491bd8968ab45d0afc7c8702a098d62b852b8',
+    gzip: 'H4sIAAAAAAAAA+WbS3fbKBTH9/MpfLTpon7Jz8S7aZtFF+3kTHI6Sx8E2KbGoAPIjWfOfPe56OE4aSeWYxc41aKpLCH43XtB8L9I7z5+/nDz5/zj7fv5zZebz/etfyIlOY1mkc5SqrZMSxW1I5QwOMVZAsdCCmwLTPGg38co6U/RkF5jOl1cTZLFYIjwiAzj0TUUTRmJZnE7olsqDNySSGng9JoqQTn8HnfjfncwHXQSJghVHZbiDmFo+RYK2f+F1IbhaGZURv/97Z1TVqLYltr60hXStg4mmGGIWzS6ZXm1PTjqFewL3duiXWZNgBJ4hRTCBu7P2dsRVKWZFNHsqh1tUJpSUl3ZoK+APRv37RUm7HHsx9bOihFCBVwvTPrEtGZiuTdBkB+cfwlV0CUyUPO5oKPxIyr8pQq857pdLhGBZuESMisber3Thm5s9HucCejS/pFUJgzbUOBJegcjylBtwoKDfwXfXJB1V8vg6AgPkWoTIhQOEQoJoiQj8/L0nKO/dyFyJjC1BMmVj84QyTLDuA4RDL99GyIWl8sQsXCwcUyVxFTrpZJZGiIfLMPWsAZMpTJB4sEieJ6Jb/AAmWO5gVIhUuI8vCrIuYvweTl9+aArpQBKNLW1tCMJcgNasdrFHj/KgxulhIxmgwNlUJ1y71K5ztKONkiZ3LUotTX/fmeVEqafkEBLWGziFcXr8px1bM7cKixuvcnF3N6UNy0sM05aQppWQlvWckq6rdY9VaDSwAKx7DpWaZXnOmWMFsjkchSvGK88glFqMmUboA+YZ9oW39+XF+ykLKXfidi93XBlA48/8BdcOttDL3bfn+ojRXXGzTPvVOKxVLT0gcE9Hbhds6UAX84m7cgORfJHBhcWiGtqh6nW1T3ekxBglpEq7+NesxCJkmt6tqGjq0dTFUVkZ80qTP5fs14MAQTgAlTXp6UbLt/qmckGB0CvTTU4Rjsp0eCe7XiawT3T0SSDe6SjyzT3SK9JMHjo+zXSC75GZHhctSSph95/PLHgHqpGWsGDpwKN4CkpBfd0JyQUPMCdnE7w0O1qJhN8rC/qphJ+xnp+yXSxeG5HK8Cw7VipZaAJzswO1NYQflI7GdzuTRNoY5u0ce+WAYeFZe9gN9itiytZwiW2ArFSS2pNyRcmzMKPLiyfKFTbbEwRusL7pQMKGzBnefF4/GJGpix2Jtx4cJpqunyrZ6omB0CvVU2O0U5STe7Zjqsm90xHVZN7pKPzkXuk16gmD32/hmryNSLD46q15vbQ+4+rJvdQNVSTB08FGsFTVJN7uhNUkwe4k1WTh25XUzX5WF/4U02EaSy3J6kma9p5qunyLoax+2BVk6IbaWglmw7EiVsRZxQSGuF8F7sd2Yn0IZr17W4p5zmQZd8izmps813eWTAOBDGKpU/Yniq5Q1CQnbpyaSLlXpVqqOPxdd0FuZd3ZR2PZ96XkvCoaHUTgzjgGMQNicEg4BgMGhKDYcAxGDYkBqOAYzBqSAzGAcdg3JAYTAKOwaQhMZgGHINpQ2JwFXAMvtvp+UVj8Ny0kGJw3ZAYxCEL5bgxSjloqdwUrRyHLJbjpqjlOGS5HDdFL8chC+a4KYo5Dlkyx7+gZt4gvpBqk2/QbJFiyJ7t5zs0JgN7OpOnM7XbINSgC8BdcdDuij26KxNrIb/Z8Y0lgVqunw+aPdl05NZVPyLzBmMbtu8+Ioxpaj/5nMUTu9v4leL8FxSteF/ax3G878wW1O4zR9W+6F8UrW+VtIf7D/Hy90w/UHgGyl2drw4vj0mo3RYv/JQgvK7IUngo31UBHz5da7oltDvcnJrckXbSuYdJRxddwOfHmgdYhxjVe7g3+deme716V35yat95Lj9avX0C/x/n+dRGm0sAAA==' },
+  { directory: 'lib64', nonce: 'f3bc7b93e497bac8f92a110fd56ce664', bytes: 20098, events: 117,
+    serialSha256: '5549447f59c42571154e165c325e42a238caa02024cfb44f3248a9a0c11a279f',
+    sha256: 'c1567b36dd9b5b5d14a81d7205c38a80fc95db7c7eb2855ccc4b9d1eaf674ab7',
+    gzip: 'H4sIAAAAAAAAA+WbTXPbNhCG7/0VGl5ysD5MfVq6NYkPOST11J700OloIACSEEEABwAVu53+9+5SpCw7qUVZEYEJL7ZIgsCzuwCBd0G+/fDp/fXv0w8376bXn68/3TX+iYyWPJpENk242QirTdSMyEzAKSlmwz4cKa0oFpn3ZnQ0G/d4fzyaEXo1H3dJHF/O2WBI+TArmggWTeJmxDdcObhlprWD0ytuFJdwPGjHl+3uqNuaCcW4aYmEtpggiwsohP+Vtk7QaOJMyv/95W3FtMyIDccakyWxWIdQwgkiEY5vRFZtB351tvRz29mQhxSNgBJ0SQyhDu7P6JsRVGWFVtHkqhmtSZJwVlxZky8APhlc4hWh8Hfsy9rWUjDGFVzfGvVRWCvUYmeEYt85/xKs4gvioObTUfuDR1j4yw14sPqWpSYMGoZLxC2xA9gH6/ga+0BHCgVdG24MAMukyok172S1d/bGl+PWBQD454ZZ/VcAIM88BX+3zpoqtmpbHSQhk6GSrUMFo6GCEcWMFmyaX5hK8vdDqKwzmAeDZctGbah0qRPShgpHLy5CRZN6ESoaDTqmidGUW7swOk1CZYTV5AoWs4k2LlhEWNFPU/UVHi5TqtdQLlRSmoXaBDvPMTnNpzo/hLm+ITPLsZZmpEFFQTsoyfD3o+a5NkbpaNLdkzvFKR+O1as0aVlHjMscTBKs+9dblICUfySKLGCxSpecrvJz6NyMurG1ufEmU6k7Y940qE4layjtGjPeQNs5azcad9yA/AQb1KJdufwsvNfK4zQnLlPadClk4RNKEpcabIDfU5laLL67LyvYSkTCv9HnO8vhyhoeiuAxuHSyj17sxGf2kuE2le6ZfwpVnIt1fi/gnhbcbsVCgTcnw2aEg5L9lsKFOZGW44C1trgngBwLGOa0yXq61yTLzOgV/wGm9q8ejTWcsAc0bGv0/xr2YhggCD+Ea3xcNuUc7Z6cS6kE6vWZlCrwSuRRPHjpqCyKH77DORQ/XAczKH6wDq4r/WC9JnviaTyUyJ34HKlhspXS2J5GxOGsiR+wEjkTTx4LOJrH5Ev8EB6RLfEEeHSuxFM3LJkp8bUuKZsnOY9EWQi7VQPNaAkg2BIqSAeNSOEeQET24JDjlHGzM0+RNTaJPaCdhx5WyJ29PfyqHV1oLakpKt9CBJoVZ5+FcnNfgjd/znCL6aZtALcRyJ2wtYJKkRWPBy+mnPJiJ+MNuseJwXO0e7IYrATq9WKwCrwSYtCDl44Sg374DotBP1wHxaAfrINTpx+s14hBT+OhhBj0OVLDZCslHzyNiMNi0A9YCTHoyWMBR/MYMeiH8Agx6AnwaDHoqRuWFIO+1iU+xSATlurNUWIQzTtNDJ7D0TCe71EMGr7WjhdqcE9xVa1OnSHKEpq9fdCMcMq9jyaXuMMtZYaE9BsiRYmN2XM4DMaEYs6I5AndU4m6jwqK2hZunWm9E9wW6nh8e3zO7vRtXsfjmXe51j2ox6uKQxx0HOLaxKEbdBy6tYlDL+g49GoTh37QcejXJg6DoOMwqE0chkHHYVibOIyCjsOoNnG4CjoO32xx/bRxeG5cWHEY1yYOcdiCOq6Rog5cUtdHU8dhi+q4Pqo6DltWx/XR1XHYwjquj7KOw5bW8U+prddEzrVZZ5s8G2IEwbOX2S6PS8Gi1vDp7F11IErwBeGyOHCXxV5dlqqV0l9xrFPNoJbx8+GzYxv1q3bX99g84mDT+HoooZQn+NHvJB7i3uUXTrMjKFoQv7QbVPlutphz3L2Oin3WPzhZ3RiNP3efYWav477n8EzUD2W+Oj0HKOO43b71Fdy0KtgSeEzfFmHvPV2JVs2I++aSu8yZOBHdwURktx3B7we7e2D7IMUry9fZN8c7ZXubf3iMr4jnny7fPMH/D1O985SCTgAA' },
+];
+
+test('kernel build identity preserves the source-generated plus sign and requires exact agreement between both build files', () => {
+  for (const release of [fixtureRelease, `${fixtureRelease}+`]) {
+    const header = `#define UTS_RELEASE "${release}"\n`, file = `${release}\n`;
+    const identity = kernelBuildIdentity(header, file);
+    assert.equal(identity.release, release);
+    assert.equal(identity.utsReleaseHeaderSha256, createHash('sha256').update(header).digest('hex'));
+    assert.equal(identity.kernelReleaseFileSha256, createHash('sha256').update(file).digest('hex'));
+    assert.throws(() => kernelBuildIdentity(header, `${release}+\n`), /release identity/);
+  }
+  for (const release of ['4.19.404R', '6.1.1-binder-ipc-diag+', '5.10.271-binder-ipc-diag+', `${fixtureRelease}++`, `${fixtureRelease}-dirty`, `foreign-${fixtureRelease}`]) {
+    assert.throws(() => kernelBuildIdentity(`#define UTS_RELEASE "${release}"\n`, `${release}\n`), /release identity/);
+  }
+  assert.throws(() => kernelBuildIdentity('', ''), /release identity/);
+  assert.throws(() => kernelBuildIdentity(`#define UTS_RELEASE "${fixtureRelease}"\n#define OTHER 1\n`, `${fixtureRelease}\n`), /release identity/);
+});
+
+function realEventLog(fixture) {
+  const bytes = gunzipSync(Buffer.from(fixture.gzip, 'base64'), { maxOutputLength: 24 * 1024 });
+  assert.equal(bytes.length, fixture.bytes);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), fixture.sha256);
+  return bytes.toString();
+}
+
+test('bounded real retry event fixtures reproduce the old boot mismatch and exercise the exact build-release comparison', () => {
+  for (const fixture of realEvents48037567982) {
+    const log = realEventLog(fixture);
+    const boot = JSON.parse(log.split('\n')[0].slice('BINDER_IPC_EVENT '.length));
+    assert.equal(boot.kernel, `${fixtureRelease}+`);
+    assert.equal(/-binder-ipc-diag$/.test(boot.kernel), false, 'Original failed predicate must remain reproducible');
+    const options = { directory: fixture.directory, nonce: fixture.nonce, kernelRelease: `${fixtureRelease}+`, exit: 0 };
+    const replay = evaluateGuestEvidence(log, options);
+    assert.equal(replay.passed, true, JSON.stringify(replay.reasons));
+    assert.equal(replay.eventCount, fixture.events);
+    assert.equal(replay.roundTrips, 16);
+    assert.equal(replay.driverNegativeControlPassed, true);
+    assert.ok(Object.keys(closedGates()).every(key => replay[key] === false));
+    assert.equal(evaluateGuestEvidence(log, { ...options, kernelRelease: undefined }).passed, false);
+    assert.deepEqual(evaluateGuestEvidence(log, { ...options, kernelRelease: fixtureRelease }).reasons, ['supervisor-boot']);
+    assert.equal(evaluateGuestEvidence(log, { ...options, kernelRelease: '4.19.404R' }).passed, false);
+    for (const change of [
+      text => text.replace('"pid":1,"event":"boot"', '"pid":2,"event":"boot"'),
+      text => text.replace('"kernel":"5.10.272-binder-ipc-diag+"', '"kernel":"5.10.271-binder-ipc-diag+"'),
+      text => text.replace('"diagnostic":true', '"diagnostic":false'),
+      text => text.replace('"character":true', '"character":false'),
+      text => text.replace('"version":8', '"version":7'),
+      text => text.replace('"device":"/dev/binderfs/vayu-ipc"', '"device":"/dev/null"'),
+      text => text.replace('"fdToServer":true', '"fdToServer":false'),
+      text => text.replace("Binder driver '/dev/vndbinder' could not be opened.  Terminating.\n", 'Unspecified assertion failed\n'),
+    ]) assert.equal(evaluateGuestEvidence(change(log), options).passed, false);
+  }
+});
 
 test('both ABI evidence sets require real driver, remote PID/FD transport, VINTF wire stability, rejection and death controls', () => {
   for (const directory of ['lib', 'lib64']) {

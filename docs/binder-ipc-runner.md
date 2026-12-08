@@ -1,10 +1,65 @@
 # Runner Binder IPC antarproses
 
-Status: **run pertama membangun kernel, lalu gagal pada compile guest-init;
-perbaikan urutan include menunggu retry runner parent**. Belum ada eksekusi
-guest atau hasil Binder IPC baru. Hasil Parcel lokal lama tetap tidak dihitung
-sebagai IPC. Parent tunggal menerbitkan perubahan, menjalankan workflow,
-membaca laporan, dan memperbarui rencana port setelah ada bukti.
+Status: **retry `48037567982` membangun serta mengeksekusi guest kedua ABI,
+tetapi verifier menolak identitas release kernel; hasil run tetap gagal**.
+Perbaikan pemeriksaan release menunggu review/retry parent. Hasil Parcel lokal
+lama tetap tidak dihitung sebagai IPC. Parent tunggal menerbitkan perubahan,
+menjalankan workflow, membaca laporan, dan memperbarui rencana port setelah
+ada bukti.
+
+## Retry guest dan identitas release kernel
+
+[Run `48037567982`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48037567982)
+attempt 1 pada commit `c63667a329592b33430b3c6e06a4d178f84534c7` selesai dengan
+`guest-binder-driver-ipc-failed`. Artifact laporan kecil `16158576298`
+(57.515 byte) cocok dengan digest GitHub SHA-256
+`c218c760b749e91d69090f741caaf0a10d858f8033efdcb6286a62cacc12a87c`.
+`binder-ipc.json` dan kedua serial telah dibaca. Berkas laporan asli tetap
+dipertahankan, dengan SHA-256:
+
+| Berkas asli | SHA-256 |
+| --- | --- |
+| `binder-ipc.json` | `191a5122151b5be3f03d896e1e7e447b1e84821e0340173417a6d3efd0fbd7f7` |
+| `lib-guest-serial.txt` | `96fd025ff529121002f4ffb4c7455993b81e180ef8615d12a601139f397f0108` |
+| `lib64-guest-serial.txt` | `5549447f59c42571154e165c325e42a238caa02024cfb44f3248a9a0c11a279f` |
+
+Perbaikan include `uid_t` berhasil pada runner: laporan kini menyimpan hasil
+build endpoint kedua ABI dan `guestInitSha256`
+`b942f1ac2f61ca78dec1406ecc9ef2a73ae1c7260deb996ef227ce56a1ba7d4c`.
+`guestKernelExecutionTested` bernilai true. Setiap hasil ABI mencatat 16 round
+trip, kontrol negatif driver true dan exit guest nol, tetapi `passed: false`
+dengan satu alasan `supervisor-boot`. Nilai gabungan `binderDriverIpcTested`
+tetap false; status gagal asli tidak diubah menjadi hasil lolos.
+
+Serial ARM32 baris 272 dan ARM64 baris 271 sama-sama mencatat
+`5.10.272-binder-ipc-diag+` dari `uname`. Predicate lama hanya menerima
+akhiran `-binder-ipc-diag`, sehingga karakter `+` menyebabkan penolakan.
+Source kernel terpilih menjelaskan karakter itu: `scripts/setlocalversion`
+masih menambahkan marker SCM pendek `+` ketika `CONFIG_LOCALVERSION_AUTO=n`,
+`LOCALVERSION` tidak ditetapkan dan HEAD tidak terdeskripsikan tag anotasi.
+Fetch kernel menggunakan `--no-tags`. `Makefile` terpilih menetapkan versi
+dasar `5.10.272`; SHA-256 kedua source penentu release kini ikut dipatok.
+
+Perbaikan membaca `include/generated/utsrelease.h` dan
+`include/config/kernel.release` sesudah kernel dibangun. Keduanya harus sepakat
+persis dan hanya boleh menghasilkan `5.10.272-binder-ipc-diag` atau varian
+marker SCM `+` tersebut. Nilai serta hash kedua file dicatat di laporan kernel.
+Verifier lalu membandingkan string `uname` guest **persis** dengan nilai hasil
+build yang diberikan runner. Tidak ada fallback dengan memotong akhiran,
+mengambil expected release dari event guest, atau menerima prefix sembarang.
+Perbedaan satu karakter antara release build/guest tetap gagal. Pin commit,
+tree, ABI, protokol 8, character device, identitas PID, FD dan kontrol negatif
+tetap diwajibkan.
+
+Tes menyimpan fixture event nyata yang dibatasi maksimal 24 KiB per ABI setelah
+dekompresi: seluruh 114/117 event asli beserta pesan fatal driver, hanya CRLF
+dinormalisasi menjadi LF. Ukuran dan SHA-256 event text diverifikasi. Replay
+memperlihatkan ketidakcocokan predicate lama dan penerimaan parser baru bila
+expected release tepat; fixture dengan kernel, protokol, device, PID, FD atau
+sebab abort berubah tetap ditolak. Replay ini adalah tes parser terhadap bukti
+historis, belum hasil retry Actions dengan generator yang diperbaiki. Tidak
+ada run, boot atau transaksi baru yang dilakukan agen ini. Semua gate ROM,
+stock vayu, framework/HAL, namespace, installer dan flash tetap false.
 
 ## Run pertama dan perbaikan guest-init
 
@@ -38,10 +93,10 @@ menyertakan header Binder sebelum `<sys/types.h>`. Perbaikannya memindahkan
 protokol, pemeriksaan negatif atau gate. Tes source khusus menegakkan urutan
 ini dan sudah dibuktikan gagal pada urutan lama sebelum source diperbaiki.
 
-Laporan tetap memiliki `results: []`, `guestKernelExecutionTested: false`,
+Laporan run pertama tetap memiliki `results: []`, `guestKernelExecutionTested: false`,
 `binderDriverIpcTested: false`, serta seluruh gate kesiapan false. Build
-guest-init sesudah perbaikan, boot kernel guest dan IPC nyata harus dibuktikan
-oleh retry Actions sesudah review/publikasi parent. Agen ini tidak melakukan
+guest-init dan eksekusi guest kemudian tercatat pada retry di atas; hasil
+verifier IPC gabungan tetap gagal. Agen ini tidak melakukan
 publish/dispatch atau menjalankan binary diagnostik di HP.
 
 Workflow [`binder-ipc-runner.yml`](../.github/workflows/binder-ipc-runner.yml)
@@ -107,7 +162,7 @@ Source kernel konkret:
 - Commit tetap: [`30491c3dba33d744b0890e4ca5b967c36c01d575`](https://android.googlesource.com/kernel/common/+/30491c3dba33d744b0890e4ca5b967c36c01d575).
 - Tree tetap: `e9e4c9b516fbe4b54b517172bb6535faea30baca`.
 - SHA-256 tambahan untuk `binder.c`, `binder_alloc.c`, `binderfs.c`, kedua UAPI
-  Binder, Kconfig Android dan defconfig ARM64 dipatok di `kernelPin.files` pada
+  Binder, Kconfig Android, defconfig ARM64, `Makefile` dan `scripts/setlocalversion` dipatok di `kernelPin.files` pada
   skrip. Source kecil tersebut diperiksa terhadap Gitiles saat persiapan source.
 
 Pin seluruh source menggunakan identitas commit/tree Git SHA-1 dan pemeriksaan
@@ -227,11 +282,11 @@ Validasi source lokal mencakup penolakan `entered` + `SIGABRT` tanpa sebab fatal
 driver dan fixture setup SDK yang hanya menulis file teks kecil, tanpa
 menjalankan SDK Manager, compiler, ELF ROM atau guest. Tes urutan include baru
 terlebih dahulu gagal pada source lama, lalu lolos sesudah `<sys/types.h>`
-dipindahkan. Hasil tes akhir sesudah perbaikan ini: 17 tes Binder lolos; full
-`node --test tests/*.test.mjs` mencatat 259 tes, 258 lolos, nol gagal dan satu tes AVB lama dilewati karena
+dipindahkan. Sesudah perbaikan verifier release, 19 tes Binder lolos; full
+`node --test tests/*.test.mjs` mencatat 275 tes, 274 lolos, nol gagal dan satu tes AVB lama dilewati karena
 tool signature eksternal tidak tersedia. Parser juga menerima
 arsip fixture yang dibuat GNU tar nyata. YAML workflow berhasil diparse memakai
 source `js-yaml` 4.1.1 yang arsipnya diverifikasi dengan integrity SHA-512 registry,
-tanpa memasang paket. Compiler C/C++/NDK tidak tersedia lokal. Run pertama
-memberi bukti build kernel dan kemajuan tahap endpoint yang dijelaskan di atas;
-guest-init yang diperbaiki, boot guest serta IPC nyata masih menunggu runner.
+tanpa memasang paket. Compiler C/C++/NDK tidak tersedia lokal. Build dan eksekusi
+guest dari retry serta batas hasil gagal dijelaskan di atas. Perbaikan verifier
+release masih menunggu review dan retry runner parent.

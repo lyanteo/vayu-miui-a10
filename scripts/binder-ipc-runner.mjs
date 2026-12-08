@@ -20,8 +20,11 @@ export const runtimePin = Object.freeze({
 export const kernelPin = Object.freeze({
   repository: 'https://android.googlesource.com/kernel/common', branch: 'android12-5.10',
   commit: '30491c3dba33d744b0890e4ca5b967c36c01d575', tree: 'e9e4c9b516fbe4b54b517172bb6535faea30baca',
+  baseRelease: '5.10.272', localVersion: '-binder-ipc-diag',
   sourcePinKind: 'git-sha1-commit-and-tree-with-critical-source-sha256',
   files: {
+    'Makefile': '1a193a7d5b2e1f6c1c20dbafe6542c1581156e7c0e46462cfe9bae8ddf0fef87',
+    'scripts/setlocalversion': '89a988f91efc2aa987707963363df680e249970c8965f836a1d17f538994920a',
     'drivers/android/binder.c': '1c9c7dbe1dcfd3cc7654e8333b95de725cab85cca439fe2a63126627cf125bbc',
     'drivers/android/binder_alloc.c': 'a1cab0dce740cbe581ebbebb821f955aa197a8fdcc5aa71fac49749f783233d5',
     'drivers/android/binderfs.c': '457ba4ac2e38d04088a6a3494645782ee38491d5de5a5b0083c86f7cf5c11d82',
@@ -192,7 +195,21 @@ export function qemuArguments(kernel, initramfs) {
     '-kernel', kernel, '-initrd', initramfs, '-append', 'console=ttyAMA0 rdinit=/init panic=-1 oops=panic nokaslr'];
 }
 
-export function evaluateGuestEvidence(log, { directory, nonce, exit = null, signal = null, timedOut = false }) {
+function allowedKernelRelease(release) {
+  const base = `${kernelPin.baseRelease}${kernelPin.localVersion}`;
+  return release === base || release === `${base}+`;
+}
+
+export function kernelBuildIdentity(utsHeader, releaseFile) {
+  // At this source revision setlocalversion can append '+' even with
+  // CONFIG_LOCALVERSION_AUTO=n when LOCALVERSION is unset and no annotated
+  // tag describes HEAD. Preserve it; bind uname to the actual compiled value.
+  const release = typeof utsHeader === 'string' ? /^#define UTS_RELEASE "([^"\r\n]+)"\n$/.exec(utsHeader)?.[1] : null;
+  if (!allowedKernelRelease(release) || releaseFile !== `${release}\n`) throw new Error('Generated kernel release identity differs from pinned diagnostic build');
+  return { release, utsReleaseHeaderSha256: sha256(utsHeader), kernelReleaseFileSha256: sha256(releaseFile) };
+}
+
+export function evaluateGuestEvidence(log, { directory, nonce, kernelRelease, exit = null, signal = null, timedOut = false }) {
   const reasons = [], events = [], lineNumbers = [];
   const lines = log.split(/\r?\n/);
   if (!['lib', 'lib64'].includes(directory) || !/^[a-f0-9]{32}$/.test(nonce)) throw new Error('Guest evidence identity required');
@@ -214,7 +231,8 @@ export function evaluateGuestEvidence(log, { directory, nonce, exit = null, sign
   };
   if (exit !== 0 || signal || timedOut) reasons.push('guest-process-exit');
   if (events.some(item => item.event === 'failure')) reasons.push('guest-reported-failure');
-  one('supervisor', 'boot', item => item.pid === 1 && item.diagnostic === true && /-binder-ipc-diag$/.test(item.kernel ?? ''));
+  if (!allowedKernelRelease(kernelRelease)) reasons.push('kernel-build-release-identity');
+  const boot = one('supervisor', 'boot', item => item.pid === 1 && item.diagnostic === true && typeof kernelRelease === 'string' && item.kernel === kernelRelease);
   const processes = one('supervisor', 'processes', item => item.pid === 1 && [item.server, item.client, item.broker].every(pid => Number.isSafeInteger(pid) && pid > 1)
     && new Set([item.server, item.client, item.broker]).size === 3);
   const server = processes?.server, client = processes?.client, broker = processes?.broker;
@@ -299,6 +317,7 @@ export function evaluateGuestEvidence(log, { directory, nonce, exit = null, sign
       && indexOf('client', 'death') < indexOf('client', 'complete')
       && indexOf('client', 'complete') < indexOf('supervisor', 'complete'))) reasons.push('event-order');
   return { directory, abi: abis.find(item => item.directory === directory).abi, nonce, passed: reasons.length === 0,
+    expectedKernelRelease: kernelRelease ?? null, observedKernelRelease: boot?.kernel ?? null,
     reasons: [...new Set(reasons)], eventCount: events.length, processes: processes ? { server, client, broker } : null,
     roundTrips: replies.length, driverNegativeControlPassed: !reasons.some(reason => /negative|driver-hidden|real-driver/.test(reason)),
     exit, signal, timedOut, ...closedGates() };
@@ -405,7 +424,7 @@ function buildKernel(work) {
   const disable = ['ANDROID_BINDER_IPC_32BIT', 'MODULES', 'DEBUG_INFO', 'DEBUG_INFO_BTF', 'WERROR', 'GCC_PLUGINS',
     'LOCALVERSION_AUTO', 'BLOCK', 'PCI', 'USB_SUPPORT', 'DRM', 'SOUND', 'MEDIA_SUPPORT', 'MTD', 'I2C', 'SPI'];
   buildCommand(path.join(source, 'scripts/config'), ['--file', config, ...enable.flatMap(name => ['--enable', name]),
-    ...disable.flatMap(name => ['--disable', name]), '--set-str', 'ANDROID_BINDER_DEVICES', '', '--set-str', 'LOCALVERSION', '-binder-ipc-diag'], work);
+    ...disable.flatMap(name => ['--disable', name]), '--set-str', 'ANDROID_BINDER_DEVICES', '', '--set-str', 'LOCALVERSION', kernelPin.localVersion], work);
   buildCommand('make', [...make, 'olddefconfig'], work, 120000, environment);
   const configText = fs.readFileSync(config, 'utf8');
   for (const name of enable.filter(name => name !== 'ANDROID')) {
@@ -417,7 +436,9 @@ function buildKernel(work) {
   const image = path.join(output, 'arch/arm64/boot/Image');
   const bytes = fs.readFileSync(image);
   if (bytes.length < 64 || bytes.readUInt32LE(56) !== 0x644d5241) throw new Error('Kernel is not an ARM64 Image');
-  return { image, source, report: { ...kernelPin, configSha256: hashFile(config), imageSha256: sha256(bytes), imageBytes: bytes.length,
+  const identity = kernelBuildIdentity(fs.readFileSync(path.join(output, 'include/generated/utsrelease.h'), 'utf8'),
+    fs.readFileSync(path.join(output, 'include/config/kernel.release'), 'utf8'));
+  return { image, source, report: { ...kernelPin, ...identity, configSha256: hashFile(config), imageSha256: sha256(bytes), imageBytes: bytes.length,
     compiler: commandText('aarch64-linux-gnu-gcc', ['--version']).split('\n')[0],
     moduleLoadingUsed: false, hostBinderOpened: false, stockVayuKernel: false } };
 }
@@ -522,7 +543,7 @@ async function main() {
       const filename = `${identity.directory}-guest-serial.txt`;
       fs.writeFileSync(path.join(output, filename), log);
       const evidence = evaluateGuestEvidence(log, { directory: identity.directory, nonce, exit: result.status,
-        signal: result.signal, timedOut: result.error?.code === 'ETIMEDOUT' });
+        kernelRelease: kernel.report.release, signal: result.signal, timedOut: result.error?.code === 'ETIMEDOUT' });
       report.results.push({ ...evidence, log: filename, errorCode: result.error?.code ?? null,
         initramfsSha256: hashFile(initramfs), initramfsBytes: fs.statSync(initramfs).size, qemuArguments: arguments_ });
       if (result.error && result.error.code !== 'ETIMEDOUT') report.results.at(-1).passed = false;
