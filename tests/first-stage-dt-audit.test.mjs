@@ -5,10 +5,11 @@ import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
 import { DT_PINS, DT_LIMITS, DT_CLOSED_GATES, requireDtRunner, validateDtProject, fdtFrame,
   splitDtbSequence, parseDtboTable, avbPayloadBoundary, authenticateReport, validateReportSet,
   validateNativeInventory, observeDtFstab, ramdiskViews, observeFallback, sourceContractObservations,
-  finalizedDtReport, persistDtReports } from '../scripts/first-stage-dt-audit.mjs';
+  finalizedDtReport, persistDtReports, DtAuditInputs, DT_HOST_TOOLS, exclusiveWrite } from '../scripts/first-stage-dt-audit.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -52,6 +53,160 @@ function inventory(children = { system: {} }, status) {
 const runner = { GITHUB_ACTIONS: 'true', RUNNER_OS: 'Linux', RUNNER_ENVIRONMENT: 'github-hosted',
   GITHUB_REPOSITORY: 'lyanteo/vayu-miui-a10', GITHUB_WORKSPACE: project, GITHUB_RUN_ID: '123',
   GITHUB_RUN_ATTEMPT: '1', GITHUB_SHA: 'a'.repeat(40), RUNNER_TEMP: '/hosted/temp' };
+
+function packageFixture(t, owner = 'unzip', version = '6.0-28ubuntu4.1') {
+  const temporary = process.platform === 'android' ? '/data/data/com.termux/files/usr/tmp/opencode' : tmpdir();
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(temporary), 'first-stage-dt-audit-package-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const mapped = name => path.join(root, name.slice(1));
+  for (const name of ['/usr/bin', '/usr/lib/x86_64-linux-gnu', '/etc/alternatives']) fs.mkdirSync(mapped(name), { recursive: true });
+  const opens = [], aliases = [], queries = [];
+  const io = { ...fs, lstatSync: (name, options) => fs.lstatSync(mapped(name), options),
+    readlinkSync: name => { aliases.push(name); return fs.readlinkSync(mapped(name)); },
+    openSync: (name, flags) => { opens.push({ name, flags }); return fs.openSync(mapped(name), flags); },
+    readFileSync: name => fs.readFileSync(mapped(name)) };
+  const query = async (kind, value) => {
+    queries.push({ kind, value });
+    return kind === 'owner' ? `${owner}: ${value}\n` : `${owner}\t${version}\tamd64\tinstall ok installed\n`;
+  };
+  const text = 'ordinary small package-file fixture; no executable code\n';
+  const put = name => fs.writeFileSync(mapped(name), text, { flag: 'wx' });
+  return { root, mapped, io, opens, aliases, queries, query, text, put };
+}
+function identityRejection(error, expected) {
+  assert.ok(error.inputIdentity);
+  for (const [key, value] of Object.entries(expected)) assert.equal(error.inputIdentity[key], value, key);
+  for (const key of ['path', 'type', 'nlink', 'size', 'maximum']) assert.ok(Object.hasOwn(error.inputIdentity, key), key);
+  assert.ok(error.message.length < 4096);
+  return true;
+}
+
+test('production tool registry hashes and rehashes a real hardlink only after exact package membership', async t => {
+  const f = packageFixture(t); f.put('/usr/bin/unzip'); fs.linkSync(f.mapped('/usr/bin/unzip'), f.mapped('/usr/bin/zipinfo'));
+  const inputs = new DtAuditInputs({ io: f.io }), identity = await inputs.trackPackageTool('/usr/bin/unzip', f.query);
+  assert.equal(identity.nlink, '2'); assert.equal(identity.actual, '/usr/bin/unzip');
+  assert.equal(identity.sha256, hash(Buffer.from(f.text))); assert.equal(identity.package.owner, 'unzip');
+  assert.equal(identity.package.architecture, 'amd64'); assert.equal(identity.package.status, 'install ok installed');
+  assert.deepEqual((await inputs.rehash()).map(r => [r.kind, r.nlink, r.unchanged]), [['host-package', '2', true]]);
+  assert.equal(f.queries.length, 4, 'Ownership and installed status are checked again in cleanup');
+  assert.ok(f.opens.every(o => (o.flags & (fs.constants.O_WRONLY | fs.constants.O_RDWR)) === 0));
+  assert.ok(f.opens.every(o => (o.flags & fs.constants.O_NOFOLLOW) !== 0));
+  await assert.rejects(inputs.track('/usr/bin/unzip'), e => identityRejection(e, { kind: 'independent', type: 'regular', nlink: '2' }));
+});
+test('real linked source, archive and evidence fixtures retain nlink=1 requirement; linked outputs cannot be overwritten', async t => {
+  const f = packageFixture(t), inputs = new DtAuditInputs();
+  for (const name of ['source.txt', 'archive.fixture.txt', 'evidence.txt']) {
+    const file = path.join(f.root, name); fs.writeFileSync(file, f.text); fs.linkSync(file, `${file}.alias`);
+    await assert.rejects(inputs.track(file), e => identityRejection(e, { path: file, kind: 'independent', type: 'regular', nlink: '2', size: String(Buffer.byteLength(f.text)) }));
+  }
+  const output = path.join(f.root, 'output.txt'); fs.writeFileSync(output, f.text); fs.linkSync(output, `${output}.alias`);
+  assert.throws(() => exclusiveWrite(output, 'overwrite', 100), { code: 'EEXIST' });
+  assert.equal(fs.readFileSync(`${output}.alias`, 'utf8'), f.text); assert.equal(inputs.records.size, 0);
+});
+test('independent source cap is enforced on actual small text before opening', async t => {
+  const f = packageFixture(t), file = path.join(f.root, 'bounded.txt'); fs.writeFileSync(file, f.text);
+  let opened = false;
+  const inputs = new DtAuditInputs({ io: { ...fs, openSync: () => { opened = true; throw new Error('must not open'); } } });
+  await assert.rejects(inputs.track(file, 4), e => identityRejection(e, { path: file, maximum: '4', size: String(Buffer.byteLength(f.text)), nlink: '1' }));
+  assert.equal(opened, false);
+});
+test('package hardlink rule retains the production 64 MiB cap before any read', async t => {
+  const f = packageFixture(t); f.put('/usr/bin/unzip'); fs.linkSync(f.mapped('/usr/bin/unzip'), f.mapped('/usr/bin/zipinfo'));
+  const baseStat = f.io.lstatSync;
+  f.io.lstatSync = (name, options) => {
+    const st = baseStat(name, options);
+    // Inject only oversized metadata; do not create/download a large file locally.
+    return name === '/usr/bin/unzip' ? new Proxy(st, { get: (target, key) => key === 'size' ? BigInt(DT_LIMITS.hostToolBytes) + 1n
+      : typeof target[key] === 'function' ? target[key].bind(target) : target[key] }) : st;
+  };
+  await assert.rejects(new DtAuditInputs({ io: f.io }).trackPackageTool('/usr/bin/unzip', f.query), e => identityRejection(e,
+    { path: '/usr/bin/unzip', kind: 'host-package', type: 'regular', nlink: '2', size: String(DT_LIMITS.hostToolBytes + 1), maximum: String(DT_LIMITS.hostToolBytes) }));
+  assert.equal(f.opens.length, 0);
+});
+test('package exception requires one exact canonical dpkg owner and an installed amd64 package', async t => {
+  const f = packageFixture(t); f.put('/usr/bin/unzip');
+  for (const [owner, status] of [
+    ['bash: /usr/bin/unzip\n', ''], ['unzip: /usr/bin/zipinfo\n', ''], ['unzip: /usr/bin/unzip\nother: /usr/bin/unzip\n', ''],
+    ['unzip: /usr/bin/unzip\n', 'unzip\t6.0\tarm64\tinstall ok installed\n'],
+    ['unzip: /usr/bin/unzip\n', 'unzip\t6.0\tamd64\tdeinstall ok config-files\n'],
+    ['unzip: /usr/bin/unzip\n', 'other\t6.0\tamd64\tinstall ok installed\n'],
+    ['x'.repeat(4097), ''], ['unzip: /usr/bin/unzip\n', 'x'.repeat(4097)],
+  ]) {
+    await assert.rejects(new DtAuditInputs({ io: f.io }).trackPackageTool('/usr/bin/unzip', async kind => kind === 'owner' ? owner : status),
+      e => identityRejection(e, { path: '/usr/bin/unzip', requested: '/usr/bin/unzip', kind: 'host-package', type: 'regular', nlink: '1' }));
+  }
+  assert.equal(f.opens.length, 0);
+});
+test('known compiler leaf aliases and libfdt canonical filename are resolved without realpath or native tools', async t => {
+  const f = packageFixture(t, 'gcc-13-x86-64-linux-gnu', '13.3.0-6ubuntu2~24.04'); f.put('/usr/bin/x86_64-linux-gnu-gcc-13');
+  for (const [name, target] of [['/usr/bin/cc', '/etc/alternatives/cc'], ['/etc/alternatives/cc', '/usr/bin/gcc'],
+    ['/usr/bin/gcc', 'gcc-13'], ['/usr/bin/gcc-13', 'x86_64-linux-gnu-gcc-13']]) fs.symlinkSync(target, f.mapped(name));
+  const inputs = new DtAuditInputs({ io: f.io });
+  assert.equal((await inputs.trackPackageTool('/usr/bin/cc', f.query)).actual, '/usr/bin/x86_64-linux-gnu-gcc-13');
+  assert.deepEqual(f.aliases, ['/usr/bin/cc', '/etc/alternatives/cc', '/usr/bin/gcc', '/usr/bin/gcc-13']);
+  const library = packageFixture(t, 'libfdt1:amd64', '1.7.0-2build1'); library.put('/usr/lib/x86_64-linux-gnu/libfdt-1.7.0.so');
+  fs.symlinkSync('libfdt-1.7.0.so', library.mapped('/usr/lib/x86_64-linux-gnu/libfdt.so.1'));
+  assert.equal((await new DtAuditInputs({ io: library.io }).trackPackageTool('/usr/lib/x86_64-linux-gnu/libfdt.so.1', library.query)).package.owner, 'libfdt1:amd64');
+  assert.equal(DT_HOST_TOOLS.length, 4);
+});
+test('unlisted tool or leaf alias is rejected before any arbitrary target metadata or bytes are read', async t => {
+  const f = packageFixture(t); fs.symlinkSync('/outside/untrusted', f.mapped('/usr/bin/unzip'));
+  await assert.rejects(new DtAuditInputs({ io: f.io }).trackPackageTool('/usr/bin/unzip', f.query),
+    e => identityRejection(e, { path: '/outside/untrusted', requested: '/usr/bin/unzip', type: 'unknown', nlink: null, size: null }));
+  await assert.rejects(new DtAuditInputs({ io: f.io }).trackPackageTool('/usr/bin/zipinfo', f.query),
+    e => identityRejection(e, { path: '/usr/bin/zipinfo', kind: 'host-package', type: 'unknown' }));
+  assert.equal(f.queries.length, 0); assert.equal(f.opens.length, 0);
+});
+test('host package resolution rejects directory symlinks and nonregular leaves without following them', async t => {
+  const f = packageFixture(t); fs.renameSync(f.mapped('/usr/bin'), f.mapped('/usr/real-bin'));
+  fs.symlinkSync('real-bin', f.mapped('/usr/bin'));
+  await assert.rejects(new DtAuditInputs({ io: f.io }).trackPackageTool('/usr/bin/unzip', f.query), e => identityRejection(e,
+    { requested: '/usr/bin/unzip', type: 'unknown' }));
+  assert.equal(f.aliases.length, 0); assert.equal(f.opens.length, 0); assert.equal(f.queries.length, 0);
+  const directory = packageFixture(t); fs.mkdirSync(directory.mapped('/usr/bin/unzip'));
+  await assert.rejects(new DtAuditInputs({ io: directory.io }).trackPackageTool('/usr/bin/unzip', directory.query),
+    e => identityRejection(e, { path: '/usr/bin/unzip', type: 'directory' }));
+  assert.equal(directory.opens.length, 0);
+});
+test('mutation through a package hardlink alias fails the real production cleanup rehash and closes the final result', async t => {
+  const f = packageFixture(t); f.put('/usr/bin/unzip'); fs.linkSync(f.mapped('/usr/bin/unzip'), f.mapped('/usr/bin/zipinfo'));
+  const inputs = new DtAuditInputs({ io: f.io }); await inputs.trackPackageTool('/usr/bin/unzip', f.query);
+  fs.writeFileSync(f.mapped('/usr/bin/zipinfo'), 'changed through the other hardlink\n');
+  const integrity = await inputs.rehash(); assert.equal(integrity[0].unchanged, false);
+  const final = finalizedDtReport({ auditCompleted: true }, [], integrity, true);
+  assert.equal(final.auditCompleted, false); assert.equal(final.allInputsUnchanged, false);
+  for (const key of Object.keys(DT_CLOSED_GATES)) assert.equal(final[key], false, key);
+});
+test('ownership changes are checked again during the same production cleanup finalizer', async t => {
+  const f = packageFixture(t); f.put('/usr/bin/unzip'); let changed = false;
+  const query = async (kind, value) => changed && kind === 'owner' ? `other: ${value}\n` : f.query(kind, value);
+  const inputs = new DtAuditInputs({ io: f.io }); await inputs.trackPackageTool('/usr/bin/unzip', query); changed = true;
+  const integrity = await inputs.rehash(); assert.equal(integrity[0].unchanged, false); assert.match(integrity[0].error, /dpkg ownership/);
+  assert.equal(integrity[0].rejection.path, '/usr/bin/unzip'); assert.equal(integrity[0].rejection.nlink, '1');
+  assert.equal(integrity[0].rejection.maximum, String(DT_LIMITS.hostToolBytes));
+  assert.equal(finalizedDtReport({ auditCompleted: true }, [], integrity, true).inputRejections.length, 1);
+});
+test('independent inputs reject nonregular leaves and an inode replaced between lstat and read-only open', async t => {
+  const f = packageFixture(t), file = path.join(f.root, 'source.txt'), replacement = path.join(f.root, 'replacement.txt');
+  fs.writeFileSync(file, f.text); fs.writeFileSync(replacement, f.text);
+  const inputs = new DtAuditInputs({ io: { ...fs, openSync: (name, flags) => { fs.renameSync(replacement, file); return fs.openSync(name, flags); } } });
+  await assert.rejects(inputs.track(file), e => identityRejection(e, { path: file, kind: 'independent', type: 'regular', nlink: '1' }));
+  const link = path.join(f.root, 'source-link.txt'); fs.symlinkSync(file, link);
+  await assert.rejects(new DtAuditInputs().track(link), e => identityRejection(e, { path: link, type: 'symlink' }));
+  await assert.rejects(new DtAuditInputs().track(f.root), e => identityRejection(e, { path: f.root, type: 'directory' }));
+});
+test('rejection diagnostics preserve every requested field and survive bounded report finalization', async t => {
+  const f = packageFixture(t); const file = path.join(f.root, 'x'.repeat(1800)); let rejection;
+  try { await new DtAuditInputs().track(file, 12); } catch (error) { rejection = error; }
+  assert.ok(rejection); identityRejection(rejection, { type: 'unknown', nlink: null, size: null, maximum: '12', pathTruncated: true });
+  assert.equal(rejection.inputIdentity.path.length, 512);
+  const final = finalizedDtReport({ auditCompleted: true }, [rejection], [{ unchanged: true }], true);
+  assert.equal(final.auditCompleted, false); assert.equal(final.inputRejections.length, 1);
+  assert.equal(final.inputRejections[0].maximum, '12');
+  const outputs = new Map(); let once = true;
+  const saved = persistDtReports(final, (name, bytes) => { outputs.set(name, bytes); if (name === 'summary.md' && once) { once = false; throw new Error('summary failed'); } });
+  assert.deepEqual(saved.inputRejections, final.inputRejections); assert.equal(JSON.parse(outputs.get('first-stage-dt-audit.json')).inputRejections.length, 1);
+});
 
 test('exact hosted guard rejects Android, other repos, workspaces, architectures and forged partial context', () => {
   assert.doesNotThrow(() => requireDtRunner(runner, 'linux', 'x64'));
@@ -232,6 +387,16 @@ test('actual small reports authenticate without reading ROM images', { skip: !pr
     process.env.FIRST_STAGE_DT_AUDIT_REPORT_ROOT, `vayu-reports-${pin.run}`, pin.file)), pin)]));
   assert.equal(validateReportSet(reports).checksum.sha256, DT_PINS.base.sha256);
   assert.ok(reports.init.proofObligations.every(p => p.proven === false));
+});
+test('actual failed hosted report preserves the unknown rejected path and unopened native/DT gates', { skip: !process.env.FIRST_STAGE_DT_AUDIT_FAILED_REPORT }, () => {
+  const bytes = fs.readFileSync(process.env.FIRST_STAGE_DT_AUDIT_FAILED_REPORT);
+  assert.equal(bytes.length, 33845); assert.equal(hash(bytes), '4f1a3ab3437dcac74d7f5ed0a680c4f27a1b1e7cc7a51b14fb21b71a864d5a12');
+  const report = JSON.parse(bytes); assert.equal(report.run, '48092842374'); assert.equal(report.commit, '4d08ce1d5d1cc971e670590ae6a87c4c59548e63');
+  assert.deepEqual(report.tools.identities.map(r => r.actual), ['/usr/bin/dtc', '/usr/bin/x86_64-linux-gnu-gcc-13']);
+  assert.deepEqual(report.errors, ['Bounded independent ordinary input required']);
+  assert.equal(Object.hasOwn(report, 'inputRejections'), false); assert.equal(Object.hasOwn(report, 'nativeControls'), false);
+  assert.equal(report.integrity.length, 34); assert.equal(report.allInputsUnchanged, true); assert.equal(report.temporaryCleanupPassed, true);
+  assert.equal(report.dtInventoryCompleted, false); assert.equal(report.readyToPackage, false);
 });
 test('actual pinned source text retains the R-first/Q-next APEX and missing-partition obligations', { skip: !process.env.FIRST_STAGE_DT_AUDIT_SOURCE_TEXT }, () => {
   const sources = Object.fromEntries(DT_PINS.sources.map(p => [p.id, fs.readFileSync(path.join(process.env.FIRST_STAGE_DT_AUDIT_SOURCE_TEXT, `${p.id}.txt`))]));

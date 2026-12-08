@@ -1,9 +1,10 @@
 # Native liblp audit of the five measured numeric allocations
 
-Status: **run `48089676135` reached harness compilation, then failed on the
-incorrect namespace qualification of the C typedef `LpMetadataGeometry`.
-The global typedef correction and real-header compile-time checks are prepared.**
-No native liblp executable or allocator result exists.
+Status: **run `48094778323` built the native executable, then the controls aborted
+with `SIGABRT` in the public reader's A/B suffix helper when given metadata slot
+2. A correction separates all raw metadata copies from the two supported public
+reader slots and preserves signal/fatal diagnostics.** No completed native
+allocator/readback result exists.
 Only the parent session publishes or dispatches this workflow. The allocation
 producer already succeeded once; this work neither repeats that run nor starts
 another AVB workflow.
@@ -283,7 +284,7 @@ replaced or excluded; no diagnostic is disabled or demoted by this correction.
 All seven source units, crypto warning scopes, integrity checks and closed gates
 remain intact. Actual compile/link and allocator controls still require Actions.
 
-### Latest harness C typedef qualification failure
+### Historical harness C typedef qualification failure
 
 Run [48089676135](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48089676135)
 at commit `d07764e87bb45977ea8423d0207dfe321aa674c8` remains **failed**. Report
@@ -316,6 +317,62 @@ text match for the corrected local variable. Clang/CMake are unavailable locally
 so these checks do not establish a successful native build. Upstream pins,
 warning/header corrections, allocator/readback/corruption controls, source
 integrity and all closed gates remain unchanged.
+
+### Latest native-control abort and metadata-slot correction
+
+Run [48094778323](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48094778323)
+at commit `7de8e56cb3366a6eb15546f8ebfa02771ee55c96` remains **failed**. Report
+SHA-256 `ec2865661add84d872ad162daffb512ef98558f26ebb54fe37dc2efe63562779`
+records `nativeLiblpControlBuilt=true`, binary SHA-256
+`0a8a29e1f72ce0321b9b780dc090cb5409947add3df55e4cc897fd5d451dbfd2`, and
+`blockedAtStage=native-controls`. The native process did not complete; the report's
+execution and assumed-allocation gates remain false, with `native=null`.
+Source/report/manifest integrity passed and zero logical-image bytes were read.
+
+The small report's `exit null` alone did not identify a cause. A read-only bounded
+review of exact evidence artifact `16184700028` (1779823 bytes) read only the ZIP
+directory, headers and two named small members, using **8000 total HTTP range
+bytes**. The complete artifact, binary, inventories and images stayed in GitHub.
+Member CRCs and sizes passed; the complete archive digest was not verified.
+
+| Actual member | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `native-controls.command.json` | 170 | `c8b2e4c69da31859391b0e419ff797f7b8893066bf698962bf3ffe464e1636d4` |
+| `native-controls.log` | 3519 | `7fe915a463481f7b13f580ce0390be0edf7a415ca908e7165786dd1e1a8badce` |
+
+The command record says `exit=null`, `signal=SIGABRT`, `error=null`. The final
+native log line is `utility.cpp:171] Check failed: slot_number == 0 || slot_number
+== 1`. This is an observed assertion abort, not evidence of a timeout. The old
+log combined stdout/stderr, so the historical channel split is unknown.
+
+Independently fetched pinned source files matched their existing anchors.
+`reader.cpp:398-399` unconditionally calls `SlotSuffixForSlotNumber(slot_number)`
+inside `AdjustMetadataForSlot`, even when no table has slot-suffixed flags;
+`ReadMetadata:471` calls that adjustment after parsing. `utility.cpp:170-172`
+accepts only slots 0 and 1 and returns `_a` or `_b`. In contrast, the geometry
+format declares the metadata copy count separately, the builder accepts nonzero
+counts, and raw `ReadPrimaryMetadata`/`ReadBackupMetadata` use offsets bounded by
+that count. A three-copy layout therefore does not establish a third public A/B
+reader slot. The harness had passed slot 2 to the public reader in its second
+scenario, which reaches the exact fatal source path retained in the log.
+
+All four geometry assumptions remain. The corrected harness reads, validates,
+imports and re-exports **both raw copies of every metadata slot**, including slot
+2 in the three-slot scenarios. It separately checks `ReadMetadata` for supported
+slots 0 and 1, preserving all overflow, invalid-index, corruption and backup
+fallback controls. Native output must identify `rawMetadataReadbackSlots`,
+`publicReadMetadataSlots`, `publicReadMetadataUnsupportedSlots` and the pinned
+public limit of two; the verifier rejects missing raw coverage or claimed public
+slot-2 support. No source CHECK is disabled and no upstream source/pin changes.
+
+The runner now includes exit code, signal, spawn error, configured timeout and
+explicit timeout-error classification in command evidence and the small failure
+report. It retains fatal `Check failed:` text as a bounded diagnostic, stdout and
+stderr byte counts/hashes, and separate GitHub-only native-control stream logs.
+A null exit code is never classified as a timeout without `ETIMEDOUT`. This
+corrects the lost diagnostic without treating a partial run as successful.
+New local checks cover the slot coverage contract and abort/timeout/other exit
+classification; actual native rerun success still requires Actions.
 
 All source trees must have exact HEAD/tree, clean working trees and matching
 anchors before build and after execution or a build failure. The compilation
@@ -364,12 +421,14 @@ and offset helpers to place primary/backup geometry and every primary/backup
 metadata slot within that file. It checks metadata ranges for overlap and for
 separation from logical extents, then fsyncs the writes.
 
-Real `ReadPrimaryGeometry`, `ReadBackupGeometry`, `ReadPrimaryMetadata`,
-`ReadBackupMetadata` and `ReadMetadata` must recover matching tables for every
-slot. `ReadMetadata` receives a read-only `IPartitionOpener` adapter that can
-open only that fixed ordinary fixture; it cannot resolve physical device paths.
-Every recovered table is imported into the actual builder, re-exported and
-compared. The supported metadata-only `WriteToImageFile(borrowed_fd, metadata)`
+Real `ReadPrimaryGeometry` and `ReadBackupGeometry` must recover matching geometry.
+`ReadPrimaryMetadata` and `ReadBackupMetadata` must recover matching tables for
+every raw metadata slot. The public `ReadMetadata` reader is checked separately
+for slots 0 and 1: its pinned A/B suffix helper does not support slot 2. It receives
+a read-only `IPartitionOpener` adapter that can open only that fixed ordinary
+fixture; it cannot resolve physical device paths. Every recovered raw/public
+table is imported into the actual builder, re-exported and compared. The
+supported metadata-only `WriteToImageFile(borrowed_fd, metadata)`
 API writes a second independent compact file, checked again by
 `ReadFromImageFile`. This compact format carries diagnostic metadata, not a
 complete ROM or installer. The liblp flash/write-to-device APIs are not called.
@@ -426,6 +485,9 @@ set `LIBLP_AUDIT_SOURCE_REPORTS` to their directory. The test labels its duplica
 manifest bytes as a fixture only; production still reads the independent
 component manifest on the runner. Local tests do not compile or execute liblp,
 make a sparse 9.1 GB file or validate actual hardware geometry.
+`LIBLP_AUDIT_CONTROL_EVIDENCE` may point to the two small real control members
+above to verify their hashes and replay diagnostic classification. This does not
+execute the historical binary or establish completion of its native controls.
 
 Initial local source verification with the actual small producer reports:
 **353 tests, 348 passed, zero failed, five existing integration skips**.

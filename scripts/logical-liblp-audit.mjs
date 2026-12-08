@@ -34,6 +34,9 @@ export const LIBLP_STOCK_ARTIFACT = Object.freeze({ id: 16140065911, name: 'vayu
 export const LIBLP_SCENARIOS = Object.freeze([65536, 262144].flatMap(metadataMaxBytes =>
   [2, 3].map(metadataSlots => ({ metadataMaxBytes, metadataSlots, alignmentBytes: MiB,
     alignmentOffsetBytes: 0, logicalBlockBytes: 4096 }))));
+// Pinned reader.cpp AdjustMetadataForSlot always asks utility.cpp for an A/B
+// suffix. Its public reader accepts only slots 0/1; raw readers cover all copies.
+export const LIBLP_PUBLIC_METADATA_SLOT_LIMIT = 2;
 export const LIBLP_CLOSED_GATES = Object.freeze({ ...ALLOCATION_CLOSED_GATES,
   stockMetadataGeometryKnown: false, hardwareGeometryValidated: false,
   flashableSuperBuilt: false, logicalImagePayloadsRead: false, stockLpdumpObtained: false,
@@ -393,11 +396,16 @@ export function validateNativeReport(report) {
     || report.logicalImagePayloadsRead !== false || report.hardwareGeometryValidated !== false
     || report.finalPartitionAllocationValidated !== false || report.scenarios?.length !== LIBLP_SCENARIOS.length) throw new Error('Actual native liblp identity, scope and complete scenario output required');
   const checks = ['builderAllocated', 'groupLimitVerified', 'extentsVerified', 'alignmentVerified', 'nonoverlapVerified',
-    'slackVerified', 'compactReadbackVerified', 'allSlotsReadbackVerified', 'importExportVerified',
+    'slackVerified', 'compactReadbackVerified', 'allSlotsReadbackVerified', 'publicReadMetadataReadbackVerified', 'importExportVerified',
     'groupOverflowRejected', 'physicalOverflowRejected', 'invalidSlotRejected', 'corruptMetadataRejected',
     'corruptGeometryRejected', 'primaryMetadataFallbackVerified', 'primaryGeometryFallbackVerified', 'independentRegularFilesVerified'];
   for (const [index, scenario] of report.scenarios.entries()) {
+    const rawSlots = Array.from({ length: LIBLP_SCENARIOS[index].metadataSlots }, (_, slot) => slot);
+    const publicSlots = rawSlots.filter(slot => slot < LIBLP_PUBLIC_METADATA_SLOT_LIMIT);
     if (!same(scenario.assumptions, LIBLP_SCENARIOS[index]) || checks.some(key => scenario[key] !== true)
+      || scenario.publicReadMetadataSlotLimit !== LIBLP_PUBLIC_METADATA_SLOT_LIMIT
+      || !same(scenario.rawMetadataReadbackSlots, rawSlots) || !same(scenario.publicReadMetadataSlots, publicSlots)
+      || !same(scenario.publicReadMetadataUnsupportedSlots, rawSlots.filter(slot => slot >= LIBLP_PUBLIC_METADATA_SLOT_LIMIT))
       || scenario.usedBytes !== LIBLP_SOURCE.totalPartitionBytes || scenario.groupSlackBytes !== LIBLP_SOURCE.groupSlackBytes
       || !safe(scenario.firstLogicalByte) || scenario.firstLogicalByte < 12288 || scenario.firstLogicalByte > ALLOCATION_LAYOUT.metadataReserveBytes
       || !safe(scenario.rawPhysicalSlackBytes) || !safe(scenario.allocatableFreeRegionBytes)
@@ -409,17 +417,30 @@ export function validateNativeReport(report) {
   return report;
 }
 
+export function describeNativeCommandResult(result, timeout) {
+  const stdout = result.stdout ?? '', stderr = result.stderr ?? '';
+  const stream = text => ({ bytes: Buffer.byteLength(text), sha256: sha(text) });
+  return { exit: result.status ?? null, signal: result.signal ?? null, error: result.error?.code ?? null,
+    timeoutMilliseconds: timeout, timedOut: result.error?.code === 'ETIMEDOUT', stdout: stream(stdout), stderr: stream(stderr),
+    diagnostics: `${stdout}${stderr}`.split('\n').filter(line => /fatal error:|error:|undefined reference|CMake Error|FAILED:|Check failed:/.test(line))
+      .slice(0, 12).map(line => line.slice(0, 1600)) };
+}
 function command(program, args, cwd, evidence, label, timeout = 600000) {
   requireLiblpRunner(); requiredLiblpInput();
   const result = spawnSync(program, args, { cwd, encoding: 'utf8', timeout, maxBuffer: 32 * MiB,
     env: { ...process.env, GH_TOKEN: '', GITHUB_TOKEN: '', GIT_TERMINAL_PROMPT: '0' } });
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+  const details = describeNativeCommandResult(result, timeout);
   write(evidence, `${label}.log`, output);
-  write(evidence, `${label}.command.json`, JSON.stringify({ program, args, exit: result.status, signal: result.signal, error: result.error?.code ?? null }, null, 2));
+  if (label === 'native-controls') {
+    write(evidence, `${label}.stdout.log`, result.stdout ?? '');
+    write(evidence, `${label}.stderr.log`, result.stderr ?? '');
+  }
+  write(evidence, `${label}.command.json`, JSON.stringify({ program, args, ...details }, null, 2));
   if (result.error || result.status !== 0 || result.signal) {
-    const diagnostics = output.split('\n').filter(line => /fatal error:|error:|undefined reference|CMake Error|FAILED:/.test(line)).slice(0, 12);
-    const error = new Error(`Native source/provider/build stage ${label} failed: ${diagnostics.join('\n') || result.error?.code || `exit ${result.status}`}`);
-    error.stage = label; error.diagnostics = diagnostics; throw error;
+    const reason = [`exit ${details.exit}`, details.signal && `signal ${details.signal}`, details.error && `spawn error ${details.error}`].filter(Boolean).join(', ');
+    const error = new Error(`Native source/provider/build stage ${label} failed: ${reason}${details.diagnostics.length ? `\n${details.diagnostics.join('\n')}` : ''}`);
+    error.stage = label; error.diagnostics = details.diagnostics; error.commandFailure = { stage: label, ...details }; throw error;
   }
   return result.stdout;
 }
@@ -505,6 +526,7 @@ async function audit() {
     failure = error;
     report.status = 'blocked-native-liblp-control-incomplete'; report.blockedAtStage = error.stage ?? stage;
     report.error = error.message.slice(0, 4000); report.providerBuildBlockers = error.diagnostics ?? [];
+    if (error.commandFailure) report.commandFailure = error.commandFailure;
   } finally {
     if (before && !integrityAttempted) {
       try {

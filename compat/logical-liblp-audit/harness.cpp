@@ -50,6 +50,10 @@ constexpr char kRun[] = "48045738217";
 constexpr char kReport[] = "70cbde0d36c6dca37a775416c70095568272065ca4814442262dd967350bc86b";
 constexpr char kCommit[] = "d85a2020329f762dea4c800ea932ad9ec13849d4";
 constexpr char kAllocator[] = "6072de17cd812daf238092695f26a552d3122f8c";
+// Pinned ReadMetadata always calls SlotSuffixForSlotNumber, even with no
+// slot-suffixed flags. That A/B helper only accepts 0 and 1. Raw metadata
+// readers separately support every copy declared by metadata_slot_count.
+constexpr uint32_t kPublicMetadataSlots = 2;
 
 void Require(bool condition, const std::string& message) {
     if (!condition) throw std::runtime_error(message);
@@ -347,16 +351,28 @@ std::string RunScenario(const Contract& contract, const Scenario& scenario, size
     Require(lp::ReadPrimaryGeometry(fixture, &read_geometry) &&
             lp::SerializeGeometry(read_geometry) == geometry_blob && lp::ReadBackupGeometry(fixture, &read_geometry) &&
             lp::SerializeGeometry(read_geometry) == geometry_blob, "Real liblp geometry readback failed");
+    std::vector<uint32_t> raw_readback_slots, public_readback_slots;
+    auto roundtrip = [&](const lp::LpMetadata* recovered) {
+        EqualMetadata(recovered, *metadata);
+        Validate(*recovered, contract, scenario);
+        auto imported = lp::MetadataBuilder::New(*recovered);
+        Require(imported != nullptr, "Real MetadataBuilder readback import failed");
+        auto exported = imported->Export(); EqualMetadata(exported.get(), *metadata);
+    };
     for (uint32_t slot = 0; slot < scenario.slots; slot++) {
         auto primary = lp::ReadPrimaryMetadata(fixture, metadata->geometry, slot);
         auto backup = lp::ReadBackupMetadata(fixture, metadata->geometry, slot);
-        auto normal = lp::ReadMetadata(opener, "super", slot);
-        EqualMetadata(primary.get(), *metadata); EqualMetadata(backup.get(), *metadata);
-        EqualMetadata(normal.get(), *metadata); Validate(*normal, contract, scenario);
-        auto imported = lp::MetadataBuilder::New(*normal);
-        Require(imported != nullptr, "Real MetadataBuilder readback import failed");
-        auto exported = imported->Export(); EqualMetadata(exported.get(), *metadata);
+        roundtrip(primary.get()); roundtrip(backup.get());
+        raw_readback_slots.push_back(slot);
+        if (slot < kPublicMetadataSlots) {
+            auto normal = lp::ReadMetadata(opener, "super", slot);
+            roundtrip(normal.get());
+            public_readback_slots.push_back(slot);
+        }
     }
+    Require(raw_readback_slots.size() == scenario.slots &&
+            public_readback_slots.size() == std::min(scenario.slots, kPublicMetadataSlots),
+            "Raw metadata/public A-B reader coverage differs");
     const std::string compact_name = "compact-" + std::to_string(index) + ".bin";
     auto compact = NewFile(compact_name);
     Require(lp::WriteToImageFile(compact, *metadata) && fsync(compact) == 0,
@@ -434,7 +450,14 @@ std::string RunScenario(const Contract& contract, const Scenario& scenario, size
                 << ",\"startSector\":" << extent.target_data << ",\"numSectors\":" << extent.num_sectors << '}';
         }
     }
-    out << "],\"builderAllocated\":true,\"groupLimitVerified\":true,\"extentsVerified\":true,"
+    out << "],\"rawMetadataReadbackSlots\":[";
+    for (size_t i = 0; i < raw_readback_slots.size(); i++) out << (i ? "," : "") << raw_readback_slots[i];
+    out << "],\"publicReadMetadataSlots\":[";
+    for (size_t i = 0; i < public_readback_slots.size(); i++) out << (i ? "," : "") << public_readback_slots[i];
+    out << "],\"publicReadMetadataUnsupportedSlots\":[";
+    for (uint32_t slot = kPublicMetadataSlots; slot < scenario.slots; slot++) out << (slot == kPublicMetadataSlots ? "" : ",") << slot;
+    out << "],\"publicReadMetadataSlotLimit\":" << kPublicMetadataSlots
+        << ",\"publicReadMetadataReadbackVerified\":true,\"builderAllocated\":true,\"groupLimitVerified\":true,\"extentsVerified\":true,"
         << "\"alignmentVerified\":true,\"nonoverlapVerified\":true,\"slackVerified\":true,"
         << "\"compactReadbackVerified\":true,\"allSlotsReadbackVerified\":true,\"importExportVerified\":true,"
         << "\"groupOverflowRejected\":true,\"physicalOverflowRejected\":true,\"invalidSlotRejected\":true,"

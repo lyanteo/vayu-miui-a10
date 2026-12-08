@@ -4,7 +4,7 @@ This is the first implementation of the reviewed
 [first-stage source design](first-stage-source-path.md). It prepares a host-only
 GitHub Actions audit, not an Android mount or boot experiment. No hosted run has
 been dispatched by this worker. The parent session
-`ses_da9d1d53dffePynGi4k9uhIJS5` owns integration, publication and dispatch.
+`ses_da9b218a7ffeV8dDPZoWzth8kT` owns integration, publication and dispatch.
 
 The owned entry point is [`scripts/first-stage-dt-audit.mjs`](../scripts/first-stage-dt-audit.mjs),
 with a [host libfdt reader](../compat/first-stage-dt-audit/inventory.c),
@@ -12,6 +12,60 @@ with a [host libfdt reader](../compat/first-stage-dt-audit/inventory.c),
 [tests](../tests/first-stage-dt-audit.test.mjs) and
 [workflow](../.github/workflows/first-stage-dt-audit.yml). Existing boot/init
 analyzers, project gates and shared assembly documents are read only.
+
+## Actual first hosted attempt and package identity correction
+
+Run [`48092842374`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48092842374)
+on `4d08ce1d5d1cc971e670590ae6a87c4c59548e63` failed before reader build,
+native controls, stock image extraction or DT inventory. Its complete small
+report is 33845 bytes, SHA-256
+`4f1a3ab3437dcac74d7f5ed0a680c4f27a1b1e7cc7a51b14fb21b71a864d5a12`.
+The six reports, archive and 15 source texts authenticated; 21 source
+observations were recorded. All 34 tracked inputs remained unchanged and
+temporary cleanup succeeded. This is source/provenance evidence only.
+
+The tool loop recorded `/usr/bin/dtc` and canonical
+`/usr/bin/x86_64-linux-gnu-gcc-13`, then reported only
+`Bounded independent ordinary input required`. `/usr/bin/unzip` is next in the
+loop, but the failed report contains neither the rejected path nor its link
+count. The exact triggering file/condition remains unproved. The original
+freeze and failed-run report remain historical evidence.
+
+The correction separates independent inputs from installed host package files.
+Independent project, source, archive, evidence and reader files still require
+`nlink=1`; exclusive outputs retain their existing protections. Only the four
+fixed host tool requests can use package tracking. Their permitted leaf alias
+chains and final canonical `/usr` filenames are checked before access. Directory
+symlinks and unlisted targets are rejected; general `realpath` traversal is not
+used for this tool lookup. The compiler stays limited to the observed GCC 13
+canonical filename. The libfdt canonical pattern covers the versioned library
+name listed by the [Noble libfdt1 package](https://packages.ubuntu.com/noble/amd64/libfdt1/filelist).
+
+Each final tool path must have one exact `dpkg-query -S` owner from its
+allowlist and an installed amd64 package identity. Accepted package tools may
+have multiple hardlinks. They are opened read only with `O_NOFOLLOW`; the same
+64 MiB cap and regular-file checks apply. Device/inode, mode, owner/group, link
+count, size and mtime/ctime must remain stable across lstat, open, hashing and
+cleanup. Cleanup also repeats alias resolution and package ownership/status
+checks. Package hashes are measured on the runner; these checks do not claim
+that a future hosted retry succeeded.
+
+Identity rejections now save bounded path, requested tool, input kind, file
+type, nlink, size, maximum and reason. `tools.pendingIdentity` identifies the
+active tool even if package verification fails. Structured rejection details
+survive integrity finalization and a report/summary retry. Nonregular and
+over-cap inputs are rejected before opening them.
+
+Regression tests call the same `DtAuditInputs.trackPackageTool` and cleanup
+methods used by the workflow, mapping only filesystem/package-query I/O to
+small text fixtures. They create a real hardlink pair for the unzip/zipinfo
+scenario, verify the read-only identity and rehash, and retain rejection of
+linked untrusted inputs, existing linked outputs, caps, unlisted paths,
+directory symlinks, wrong package membership, mutation and ownership changes.
+They do not read or execute any local native package binary. The hardlink
+scenario reproduces a possible guard failure, not the unrecorded Ubuntu file
+metadata from the failed run. Actual reader build, native controls, DT data and
+Xiaomi mount-source behavior remain unknown pending a hosted retry by the parent.
 
 ## Authenticated inputs and ordering
 
@@ -143,7 +197,8 @@ requirements remain later obligations.
 Bounds include 256 total trees, 16 MiB per FDT, 32 MiB per DT container, 16 MiB
 decoded ramdisk, 1 MiB per source, 2 MiB per source response, 48 MiB per native
 output, 160 MiB total evidence and 512 KiB per review-report file. The native
-reader limits paths, nodes and properties. No partial inventory becomes a
+reader limits paths, nodes and properties; package tool identities have a
+64 MiB file cap. No partial inventory becomes a
 successful audit after a budget failure.
 
 All consumed small inputs, source text, existing archive cache, native reader,
@@ -171,7 +226,8 @@ no device/driver access and no candidate image construction.
 Focused tests run with `node --test tests/first-stage-dt-audit.test.mjs`.
 Optional `FIRST_STAGE_DT_AUDIT_REPORT_ROOT` and
 `FIRST_STAGE_DT_AUDIT_SOURCE_TEXT` supply existing small text/report fixtures;
-they do not enable the guarded ROM/native audit. The required full suite is
+`FIRST_STAGE_DT_AUDIT_FAILED_REPORT` optionally authenticates the historical
+small failed-run report. They do not enable the guarded ROM/native audit. The required full suite is
 `node --test tests/*.test.mjs`, using the parent's supplied small relocation and
 allocation fixture directories when available. Actual DT inventory and native
 host controls require the hosted workflow and are not claimed from local tests.

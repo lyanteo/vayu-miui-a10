@@ -1659,3 +1659,64 @@ jalur SD/dual boot yang telah lulus.
   unproved. SELinux draft blocked sebelumnya sudah diteruskan dengan enam
   kewajiban konkret dan larangan fallback NDK stub. Draft lain tetap dikecualikan
   sampai freeze/review; jangan publish seluruh workspace yang sedang berubah.
+- Snapshot gabungan `6DGAGR` lulus **523/517/0/enam skip**, log
+  `vayu-6DGAGR-selected-suite.log` SHA-256
+  `e445050b0122f0f213a5d7680bf60f8209f82d39c0e279e8d98dae30927384e8`.
+  Seluruh 248 record serta 13 approved file cocok; 17 file terbit pada
+  `093186305049a5e0b0b369f49e9c137d76372330`. Dua record eksklusif
+  `vayu-reviewed-batch-6DGAGR-dispatch.json` dan `-audits-dispatch.json`
+  membuktikan masing-masing satu dispatch. Ketiga run in-progress saat ID dicatat:
+
+  | Workflow | Run | Watcher tunggal |
+  | --- | --- | --- |
+  | VINTF diagnostics | `48097646131` | `sh_256564c11001SCDiVW3KLc7135` |
+  | Relocated namespace | `48097663136` | `sh_256564c2500103gQOjLUhmSWTh` |
+  | Q0 unchanged Q baseline | `48097756829` | `sh_256567da5001f51du76lbcQd9Q` |
+
+  Jangan dispatch/watch ulang. Seluruhnya mengambil artifact laporan kecil yang
+  tepat; image/ELF/evidence lengkap tetap di GitHub. Hasil runner belum dibaca.
+- Freeze DT identity akhir diterima: manifest
+  `first-stage-dt-audit-identity-freeze-Ho4P13/freeze.json` SHA-256
+  `aac279d272a8f67a11cead973eb97ba3690bdf7330119daefdbb885acfeb051f`;
+  patch `62a48631bc89ab47c3bf33bb0e1e3fcade36e8e5df451f772c8dceda80f09964`.
+  Keenam workspace/snapshot file dan patch/log cocok. Focused42/42, workspace
+  545/539/0/enam skip dengan small fixture; bukan selected snapshot. Workflow/
+  pins/native reader unchanged, hanya script/test/doc. Parent membaca patch
+  dan menugaskan review read-only kepada `ses_da9c865f6ffebrFwNgokaiEbCS`;
+  belum boleh publish sampai review dan tes snapshot tepat. Source
+  `5ce203951bc94415e357cdd55a6ee7f005fcd85655ec0243f50cf9fbe4ba0440`, test
+  `7488506d4e8b795d138ad17dbc7cbe6b3b96d86e54c2f5276af5f7c0da096e9a`.
+- VINTF watcher `sh_256564c11001SCDiVW3KLc7135` selesai failure run48097646131;
+  report 52680 byte SHA `20ec3803ad9390a4ccf812732a20406f4a15307a6d7f546958970bc2252ea13d`
+  dibaca. Tepat satu key berbeda dynsym280 `DOCDET_1.0`, binary verdef2 versus
+  GNU ABS OBJECT tanpa suffix versi; 13 export/sisi.15 input utuh/cleanup lolos.
+  Owner `ses_da9ed1d97ffeoknlIoiHfCu9rN` kembali memiliki tiga file consumer
+  untuk diagnosis/koreksi narrow dengan GNU table/source independen. Jangan
+  mengubah native-audit atau waive equality; Q0 dependency hash harus dicatat.
+- Q0 watcher `sh_256567da5001f51du76lbcQd9Q` selesai failure run48097756829;
+  report98442 byte SHA `2c008eb9d16f70088bce178dc66c1e702a01d0fe53f035a78a39558727304996`.
+ 22unitQ asli/ABI built, static API/strong closure/locale/public13donor+rebuild
+  passed, diagnostics identik. Export donor730/711 vs rebuild1333/1327, missing
+  24/11nama dan627additional/ABI. Injected31/33 tiapABI, gagal replace-framework-
+  manifest serta models-converters-halgroup;768input/source utuh. Owner Q0
+  `ses_da9e9d895ffes1wmik0lNWSCcZ` mengerjakan diagnosis/koreksi prefix sendiri,
+  tidak boleh melemahkan exactsurface/controls atau edit consumer milik worker lain.
+- DT reviewer approved exactsix file; record SHA
+  `03724e1405e69bc0fc2147e6a2fbe3771f4385eca7a97c4a8bdf4bd8bd558994`,
+  42/42focused tanpa fullsuite repeat. Parent sudah membaca patch/record.
+- Liblp actualcommand/log2member SHA
+  `c8b2e4c69da31859391b0e419ff797f7b8893066bf698962bf3ffe464e1636d4` /
+  `7fe915a463481f7b13f580ce0390be0edf7a415ca908e7165786dd1e1a8badce`
+  membuktikanSIGABRT CHECKpublicABslot0/1 ketika harness memanggil rawslot2.
+  Hanya8000rangebytes/CRCsize, bukanarchive digest/fullbinary/inventorydownload.
+  Koreksi frozen `vayu-liblp-native-controls-48094778323-Je9XcY/freeze.json` SHA
+  `3fe188493594d9bb7339d96b0fc0bbf9f8f7013b47f52f5e325203df5fbf1cd4`:
+  allrawprimary+backupslotreadback, public0/1, empatgeometry dan semua negative
+  controls retained; diagnostics membedakan signal/spawnerror/ETIMEDOUT.
+  Focused26/26, workspace561/549/0/12skip; parent membaca patch dan reviewer
+  `ses_da9dd382effeyho180qG1WH1dg` meninjau read-only, belum publish/dispatch.
+- Worker tambahan ashmem `ses_da9a5c678ffertP323N7bMkBoF` hanya prefix BARU
+  `ashmem-implementation-audit`, menangani bukti implementasi/FD/property/kernel
+  yang diperlukan untuk tiga konflik ashmem, tidak overlap SELinux fullbuild.
+  Task tetap source/hosteddiagnostic, tidak menghapus neverallow/allow berdasarkan
+  compiler error; no phone/native-local/publication/dispatch/watchers.

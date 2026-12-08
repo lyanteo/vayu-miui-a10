@@ -9,9 +9,9 @@ import test from 'node:test';
 import { CANDIDATE_PINS, LOGICAL } from '../scripts/build-avb-candidate.mjs';
 import { ALLOCATION_LAYOUT, ALLOCATION_PINS, ALLOCATION_CLOSED_GATES } from '../scripts/logical-avb-allocation.mjs';
 import { PARTITION_INPUTS } from '../scripts/assemble-partitions.mjs';
-import { LIBLP_PINS, LIBLP_SOURCE, LIBLP_STOCK_ARTIFACT, LIBLP_SCENARIOS, LIBLP_CLOSED_GATES, requiredLiblpInput, requireLiblpRunner,
+import { LIBLP_PINS, LIBLP_SOURCE, LIBLP_STOCK_ARTIFACT, LIBLP_SCENARIOS, LIBLP_PUBLIC_METADATA_SLOT_LIMIT, LIBLP_CLOSED_GATES, requiredLiblpInput, requireLiblpRunner,
   validateAllocationRun, validateAllocationReport, authenticateAllocationPair, authenticateAllocationReport, validateStockReport, nativeContract,
-  zipEnd, zip64End, zipDirectory, zipMemberOffset, decodeZipMember, selectArtifact, rangeArchive, validateNativeReport } from '../scripts/logical-liblp-audit.mjs';
+  zipEnd, zip64End, zipDirectory, zipMemberOffset, decodeZipMember, selectArtifact, rangeArchive, validateNativeReport, describeNativeCommandResult } from '../scripts/logical-liblp-audit.mjs';
 
 const project = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -411,13 +411,16 @@ test('network failure cannot expose a signed artifact URL through sanitized rang
 
 function nativeOutputFixture() {
   const checks = ['builderAllocated', 'groupLimitVerified', 'extentsVerified', 'alignmentVerified', 'nonoverlapVerified',
-    'slackVerified', 'compactReadbackVerified', 'allSlotsReadbackVerified', 'importExportVerified', 'groupOverflowRejected',
+    'slackVerified', 'compactReadbackVerified', 'allSlotsReadbackVerified', 'publicReadMetadataReadbackVerified', 'importExportVerified', 'groupOverflowRejected',
     'physicalOverflowRejected', 'invalidSlotRejected', 'corruptMetadataRejected', 'corruptGeometryRejected',
     'primaryMetadataFallbackVerified', 'primaryGeometryFallbackVerified', 'independentRegularFilesVerified'];
   return { schema: 1, allocatorRevision: LIBLP_PINS.core.revision, allocationRun: LIBLP_SOURCE.run,
     allocationReportSha256: LIBLP_SOURCE.reportSha256, logicalImagePayloadsRead: false,
     hardwareGeometryValidated: false, finalPartitionAllocationValidated: false,
     scenarios: LIBLP_SCENARIOS.map(assumptions => ({ assumptions, ...Object.fromEntries(checks.map(key => [key, true])),
+      rawMetadataReadbackSlots: Array.from({ length: assumptions.metadataSlots }, (_, slot) => slot),
+      publicReadMetadataSlots: [0, 1], publicReadMetadataSlotLimit: 2,
+      publicReadMetadataUnsupportedSlots: assumptions.metadataSlots === 3 ? [2] : [],
       usedBytes: LIBLP_SOURCE.totalPartitionBytes, groupSlackBytes: LIBLP_SOURCE.groupSlackBytes,
       firstLogicalByte: 1048576, rawPhysicalSlackBytes: 100, allocatableFreeRegionBytes: 0,
       allocatedFileBytes: 8192, logicalFileBytes: ALLOCATION_LAYOUT.superBytes,
@@ -436,6 +439,63 @@ test('native output must contain every executed control and may only validate ex
   }
   assert.equal(Object.values(LIBLP_CLOSED_GATES).every(value => value === false), true);
 });
+
+test('three-copy scenarios require all raw slot readbacks without claiming a third public A-B slot', () => {
+  const report = nativeOutputFixture();
+  validateNativeReport(report);
+  assert.equal(LIBLP_PUBLIC_METADATA_SLOT_LIMIT, 2);
+  assert.deepEqual(report.scenarios.map(scenario => scenario.rawMetadataReadbackSlots), [[0, 1], [0, 1, 2], [0, 1], [0, 1, 2]]);
+  for (const mutate of [
+    r => { r.scenarios[1].rawMetadataReadbackSlots = [0, 1]; },
+    r => { r.scenarios[1].rawMetadataReadbackSlots = [0, 0, 1]; },
+    r => { r.scenarios[1].publicReadMetadataSlots = [0, 1, 2]; },
+    r => { r.scenarios[1].publicReadMetadataUnsupportedSlots = []; },
+    r => { r.scenarios[0].publicReadMetadataUnsupportedSlots = [2]; },
+    r => { r.scenarios[1].publicReadMetadataSlotLimit = 3; },
+    r => { r.scenarios[0].publicReadMetadataReadbackVerified = false; },
+    r => { delete r.scenarios[0].rawMetadataReadbackSlots; },
+  ]) {
+    const invalid = structuredClone(report); mutate(invalid);
+    assert.throws(() => validateNativeReport(invalid), /Incomplete or failed actual native scenario/);
+  }
+});
+
+test('command evidence distinguishes abort signal timeout spawn error and normal exit while retaining fatal CHECK text', () => {
+  const diagnostic = 'logical-liblp-audit F utility.cpp:171] Check failed: slot_number == 0 || slot_number == 1';
+  const abort = describeNativeCommandResult({ status: null, signal: 'SIGABRT', stdout: '', stderr: `${diagnostic}\n` }, 120000);
+  assert.equal(abort.exit, null); assert.equal(abort.signal, 'SIGABRT'); assert.equal(abort.error, null);
+  assert.equal(abort.timedOut, false); assert.equal(abort.timeoutMilliseconds, 120000);
+  assert.deepEqual(abort.diagnostics, [diagnostic]);
+  assert.deepEqual(abort.stderr, { bytes: Buffer.byteLength(`${diagnostic}\n`), sha256: hash(`${diagnostic}\n`) });
+  const timeout = describeNativeCommandResult({ status: null, signal: 'SIGTERM', error: { code: 'ETIMEDOUT' } }, 120000);
+  assert.equal(timeout.timedOut, true); assert.equal(timeout.error, 'ETIMEDOUT'); assert.equal(timeout.signal, 'SIGTERM');
+  const spawn = describeNativeCommandResult({ status: null, signal: null, error: { code: 'ENOENT' } }, 120000);
+  assert.equal(spawn.error, 'ENOENT'); assert.equal(spawn.timedOut, false);
+  const exit = describeNativeCommandResult({ status: 1, signal: null, stdout: '', stderr: 'native audit error: rejected\n' }, 120000);
+  assert.equal(exit.exit, 1); assert.equal(exit.signal, null); assert.equal(exit.timedOut, false);
+  assert.deepEqual(exit.diagnostics, ['native audit error: rejected']);
+  const unknown = describeNativeCommandResult({ status: null, signal: null }, 120000);
+  assert.equal(unknown.timedOut, false); assert.deepEqual(unknown.diagnostics, []);
+  const bounded = describeNativeCommandResult({ status: 1, stderr: Array(20).fill(`Check failed: ${'x'.repeat(2000)}`).join('\n') }, 120000);
+  assert.equal(bounded.diagnostics.length, 12); assert.ok(bounded.diagnostics.every(line => line.length === 1600));
+});
+
+test('available actual bounded native-control evidence preserves the SIGABRT cause rather than guessing from exit null',
+  { skip: !process.env.LIBLP_AUDIT_CONTROL_EVIDENCE }, () => {
+    const root = process.env.LIBLP_AUDIT_CONTROL_EVIDENCE;
+    const commandBytes = fs.readFileSync(path.join(root, 'native-controls.command.json'));
+    const logBytes = fs.readFileSync(path.join(root, 'native-controls.log'));
+    assert.equal(hash(commandBytes), 'c8b2e4c69da31859391b0e419ff797f7b8893066bf698962bf3ffe464e1636d4');
+    assert.equal(hash(logBytes), '7fe915a463481f7b13f580ce0390be0edf7a415ca908e7165786dd1e1a8badce');
+    const record = JSON.parse(commandBytes);
+    assert.equal(record.exit, null); assert.equal(record.signal, 'SIGABRT'); assert.equal(record.error, null);
+    // The old log concatenated stdout/stderr, so this parser replay claims no
+    // historical stream split. The new runner records each stream separately.
+    const details = describeNativeCommandResult({ status: record.exit, signal: record.signal, stdout: logBytes.toString() }, 120000);
+    assert.equal(details.timedOut, false);
+    assert.equal(details.diagnostics.length, 1);
+    assert.match(details.diagnostics[0], /utility\.cpp:171\] Check failed: slot_number == 0 \|\| slot_number == 1/);
+  });
 
 test('hosted guard and CLI reject local Android self-hosted and other repositories before API build or fixture writes', () => {
   const env = { GITHUB_ACTIONS: 'true', RUNNER_OS: 'Linux', RUNNER_ENVIRONMENT: 'github-hosted',

@@ -16,7 +16,7 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const uint = n => Number.isSafeInteger(n) && n >= 0;
 export const DT_LIMITS = Object.freeze({ trees: 256, treeBytes: 16 * MiB, dtbBytes: 32 * MiB,
   cpioBytes: 16 * MiB, nativeBytes: 48 * MiB, evidenceBytes: 160 * MiB, reportBytes: 512 * 1024,
-  sourceBytes: MiB, responseBytes: 2 * MiB, archiveBytes: 8 * 1024 ** 3 });
+  sourceBytes: MiB, responseBytes: 2 * MiB, archiveBytes: 8 * 1024 ** 3, hostToolBytes: 64 * MiB });
 export const DT_CLOSED_GATES = Object.freeze({ actualDtSelectionKnown: false, overlaysApplied: false,
   actualFstabSelectionKnown: false, xiaomiBinaryEquivalenceProven: false,
   firstStageHandoffProven: false, donorEntryDispatchProven: false,
@@ -367,40 +367,129 @@ export function sourceContractObservations(sources) {
 function canonical(directory) {
   if (fs.realpathSync(directory) !== directory || !fs.lstatSync(directory).isDirectory()) throw new Error('Canonical ordinary directory required');
 }
-function safeAncestors(filename) {
+function safeAncestors(filename, io = fs) {
   for (let at = path.dirname(filename); ; at = path.dirname(at)) {
-    if (fs.lstatSync(at).isSymbolicLink()) throw new Error('Input/output ancestor symlink rejected');
+    if (io.lstatSync(at).isSymbolicLink()) throw new Error('Input/output ancestor symlink rejected');
     if (at === path.dirname(at)) break;
   }
 }
-async function fileIdentity(filename, maximum = DT_LIMITS.sourceBytes) {
-  safeAncestors(filename);
-  const fd = fs.openSync(filename, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+function fileType(st) {
+  if (!st) return 'unknown';
+  for (const [name, check] of [['regular', 'isFile'], ['directory', 'isDirectory'], ['symlink', 'isSymbolicLink'],
+    ['fifo', 'isFIFO'], ['socket', 'isSocket'], ['character-device', 'isCharacterDevice'], ['block-device', 'isBlockDevice']]) {
+    if (st[check]()) return name;
+  }
+  return 'other';
+}
+function identityError(filename, maximum, st, kind, reason, requested = null) {
+  const diagnostic = { path: String(filename).slice(0, 512), pathTruncated: String(filename).length > 512,
+    requested: requested === null ? null : String(requested).slice(0, 512), kind, type: fileType(st),
+    nlink: st ? String(st.nlink) : null, size: st ? String(st.size) : null, maximum: String(maximum), reason: String(reason).slice(0, 512) };
+  const error = new Error(`Input identity rejected: ${JSON.stringify(diagnostic)}`);
+  error.inputIdentity = diagnostic;
+  return error;
+}
+function boundedOrdinary(st, maximum, kind) {
+  if (!st.isFile()) throw new Error('Ordinary regular file required before read');
+  if (!uint(maximum) || st.size < 0n || st.size > BigInt(maximum)) throw new Error('Input size cap exceeded');
+  if (st.nlink < 1n || (kind === 'independent' && st.nlink !== 1n)) throw new Error('Independent input requires nlink=1');
+}
+const stableFields = ['dev', 'ino', 'mode', 'uid', 'gid', 'nlink', 'size', 'mtimeNs', 'ctimeNs'];
+function sameFileMetadata(a, b) { return stableFields.every(k => a[k] === b[k]); }
+async function fileIdentity(filename, maximum, kind, io, requested = null) {
+  let before, fd;
   try {
-    const before = fs.fstatSync(fd, { bigint: true });
-    if (!before.isFile() || before.nlink !== 1n || before.size > BigInt(maximum)) throw new Error('Bounded independent ordinary input required');
+    safeAncestors(filename, io);
+    before = io.lstatSync(filename, { bigint: true });
+    boundedOrdinary(before, maximum, kind); // Never open a symlink, directory, device or over-cap file.
+    fd = io.openSync(filename, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const opened = io.fstatSync(fd, { bigint: true });
+    boundedOrdinary(opened, maximum, kind);
+    if (!sameFileMetadata(before, opened)) throw new Error('Input replaced between lstat and open');
     const hash = createHash('sha256'), md5 = createHash('md5'); let bytes = 0;
-    for await (const chunk of fs.createReadStream('', { fd, autoClose: false, highWaterMark: MiB })) {
+    for await (const chunk of io.createReadStream('', { fd, autoClose: false, highWaterMark: MiB })) {
       bytes += chunk.length; if (bytes > maximum) throw new Error('Input size budget exceeded');
       hash.update(chunk); md5.update(chunk);
     }
-    const after = fs.fstatSync(fd, { bigint: true });
-    if (before.size !== after.size || before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs || BigInt(bytes) !== before.size) throw new Error('Input changed while hashing');
-    return { bytes, sha256: hash.digest('hex'), md5: md5.digest('hex') };
-  } finally { fs.closeSync(fd); }
+    const after = io.fstatSync(fd, { bigint: true }), named = io.lstatSync(filename, { bigint: true });
+    if (!sameFileMetadata(before, after) || !sameFileMetadata(before, named) || BigInt(bytes) !== before.size) throw new Error('Input identity changed while hashing');
+    return { bytes, sha256: hash.digest('hex'), md5: md5.digest('hex'), type: 'regular',
+      ...Object.fromEntries(stableFields.map(k => [k, String(before[k])])) };
+  } catch (error) {
+    throw identityError(filename, maximum, before, kind, error.message, requested);
+  } finally { if (fd !== undefined) io.closeSync(fd); }
 }
-class Inputs {
+const hostPackageTools = Object.freeze({
+  '/usr/bin/dtc': { aliases: [], canonical: /^\/usr\/bin\/dtc$/, owners: ['device-tree-compiler'] },
+  '/usr/bin/cc': { aliases: ['/etc/alternatives/cc', '/usr/bin/gcc', '/usr/bin/gcc-13'],
+    canonical: /^\/usr\/bin\/x86_64-linux-gnu-gcc-13$/, owners: ['gcc-13', 'gcc-13-x86-64-linux-gnu'] },
+  '/usr/bin/unzip': { aliases: [], canonical: /^\/usr\/bin\/unzip$/, owners: ['unzip'] },
+  '/usr/lib/x86_64-linux-gnu/libfdt.so.1': { aliases: [], canonical: /^\/usr\/lib\/x86_64-linux-gnu\/libfdt-1\.[0-9]+\.[0-9]+\.so$/, owners: ['libfdt1'] },
+});
+export const DT_HOST_TOOLS = Object.freeze(Object.keys(hostPackageTools));
+function resolvePackageTool(requested, io) {
+  const rule = Object.hasOwn(hostPackageTools, requested) ? hostPackageTools[requested] : null;
+  let filename = requested, st;
+  try {
+    if (!rule) throw new Error('Host package tool is not allowlisted');
+    const seen = new Set();
+    for (let count = 0; count < 8; count++) {
+      if (seen.has(filename)) throw new Error('Host package alias loop');
+      seen.add(filename);
+      if (filename !== requested && !rule.aliases.includes(filename) && !rule.canonical.test(filename)) throw new Error('Host package alias target is not allowlisted');
+      safeAncestors(filename, io); // Resolve permitted leaf aliases only, never directory symlinks.
+      st = io.lstatSync(filename, { bigint: true });
+      if (!st.isSymbolicLink()) {
+        if (!rule.canonical.test(filename)) throw new Error('Host package canonical filename is not allowlisted');
+        return { filename, rule, st };
+      }
+      const target = io.readlinkSync(filename);
+      if (target.length > 512 || !/^[A-Za-z0-9_+./-]+$/.test(target)) throw new Error('Unsupported host package alias text');
+      filename = path.resolve(path.dirname(filename), target); st = undefined;
+    }
+    throw new Error('Host package alias depth cap exceeded');
+  } catch (error) { throw identityError(filename, DT_LIMITS.hostToolBytes, st, 'host-package', error.message, requested); }
+}
+async function packageMembership(filename, rule, query) {
+  const ownership = String(await query('owner', filename));
+  if (ownership.length > 4096) throw new Error('Package ownership response cap exceeded');
+  const rows = ownership.trimEnd().split('\n');
+  const match = rows.length === 1 && rows[0].match(/^([a-z0-9][a-z0-9+.-]*(?::amd64)?): (\/[^\r\n]+)$/);
+  if (!match || match[2] !== filename || !rule.owners.includes(match[1].replace(/:amd64$/, ''))) throw new Error('Canonical tool lacks exact allowlisted dpkg ownership');
+  const status = String(await query('status', match[1]));
+  if (status.length > 4096) throw new Error('Package status response cap exceeded');
+  const details = status.trimEnd().split('\t');
+  if (details.length !== 4 || details[0].replace(/:amd64$/, '') !== match[1].replace(/:amd64$/, '')
+    || !/^[A-Za-z0-9:.+~_-]{1,128}$/.test(details[1]) || details[2] !== 'amd64' || details[3] !== 'install ok installed') {
+    throw new Error('Installed amd64 package identity required for host tool');
+  }
+  return { owner: match[1], binaryPackage: details[0], version: details[1], architecture: details[2], status: details[3], canonicalFile: filename };
+}
+export class DtAuditInputs {
   records = new Map();
-  async track(filename, maximum = DT_LIMITS.sourceBytes) {
-    const identity = await fileIdentity(filename, maximum);
+  constructor({ io = fs } = {}) { this.io = io; } // Tests map logical package paths to ordinary text fixtures; main supplies no override.
+  #record(filename, maximum, identity, context) {
     const previous = this.records.get(filename);
-    if (previous && previous.identity.sha256 !== identity.sha256) throw new Error('Tracked input changed before reuse');
-    this.records.set(filename, { filename, maximum, identity });
+    if (previous && (previous.kind !== context.kind || JSON.stringify(previous.identity) !== JSON.stringify(identity))) throw new Error('Tracked input identity changed before reuse');
+    this.records.set(filename, { filename, maximum, identity, ...context });
     return identity;
+  }
+  async track(filename, maximum = DT_LIMITS.sourceBytes) {
+    const identity = await fileIdentity(filename, maximum, 'independent', this.io);
+    return this.#record(filename, maximum, identity, { kind: 'independent' });
+  }
+  async trackPackageTool(requested, query) {
+    const resolved = resolvePackageTool(requested, this.io), maximum = DT_LIMITS.hostToolBytes;
+    let membership;
+    try { membership = await packageMembership(resolved.filename, resolved.rule, query); }
+    catch (error) { throw identityError(resolved.filename, maximum, resolved.st, 'host-package', error.message, requested); }
+    const identity = await fileIdentity(resolved.filename, maximum, 'host-package', this.io, requested);
+    this.#record(resolved.filename, maximum, identity, { kind: 'host-package', requested, query, membership });
+    return { requested, actual: resolved.filename, package: membership, ...identity };
   }
   async read(filename, maximum = DT_LIMITS.sourceBytes) {
     const identity = await this.track(filename, maximum);
-    const bytes = fs.readFileSync(filename);
+    const bytes = this.io.readFileSync(filename);
     if (bytes.length !== identity.bytes || sha(bytes) !== identity.sha256) throw new Error('Tracked read changed');
     return bytes;
   }
@@ -408,15 +497,26 @@ class Inputs {
     const results = [];
     for (const record of this.records.values()) {
       const label = path.relative(project, record.filename);
+      let currentFilename = record.filename, currentStat;
       try {
-        const after = await fileIdentity(record.filename, record.maximum);
-        results.push({ path: label, ...record.identity, unchanged: JSON.stringify(after) === JSON.stringify(record.identity) });
-      } catch (error) { results.push({ path: label, ...record.identity, unchanged: false, error: error.message }); }
+        if (record.kind === 'host-package') {
+          const resolved = resolvePackageTool(record.requested, this.io);
+          currentFilename = resolved.filename; currentStat = resolved.st;
+          const membership = await packageMembership(resolved.filename, resolved.rule, record.query);
+          if (resolved.filename !== record.filename || JSON.stringify(membership) !== JSON.stringify(record.membership)) throw new Error('Host package resolution or ownership changed before cleanup');
+        }
+        const after = await fileIdentity(record.filename, record.maximum, record.kind, this.io, record.requested);
+        results.push({ path: label, kind: record.kind, maximum: record.maximum, ...record.identity, unchanged: JSON.stringify(after) === JSON.stringify(record.identity) });
+      } catch (error) {
+        const rejected = error.inputIdentity ? error : identityError(currentFilename, record.maximum, currentStat, record.kind, error.message, record.requested);
+        results.push({ path: label, kind: record.kind, maximum: record.maximum, ...record.identity, unchanged: false,
+          error: rejected.message, rejection: rejected.inputIdentity });
+      }
     }
     return results;
   }
 }
-function exclusiveWrite(filename, bytes, maximum) {
+export function exclusiveWrite(filename, bytes, maximum) {
   if (Buffer.byteLength(bytes) > maximum) throw new Error('Output size budget exceeded');
   safeAncestors(filename);
   const fd = fs.openSync(filename, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
@@ -490,8 +590,11 @@ async function fetchSource(pin) {
 }
 
 export function finalizedDtReport(report, failures, integrity, cleanupPassed) {
+  const rejections = [...(report.inputRejections ?? []), ...failures.flatMap(e => e.inputIdentity ? [e.inputIdentity] : []),
+    ...integrity.flatMap(row => row.rejection ? [row.rejection] : [])];
   const result = { ...report, ...DT_CLOSED_GATES, integrity, inputRehashCompleted: true,
     allInputsUnchanged: integrity.length > 0 && integrity.every(r => r.unchanged), temporaryCleanupPassed: cleanupPassed,
+    inputRejections: [...new Map(rejections.map(row => [JSON.stringify(row), row])).values()].slice(0, 32),
     errors: failures.slice(0, 32).map(e => String(e.message ?? e).slice(0, 4096)) };
   const completed = result.auditCompleted === true && result.errors.length === 0 && result.allInputsUnchanged && cleanupPassed;
   result.auditCompleted = completed;
@@ -550,7 +653,7 @@ export async function main() {
   const reportsDir = path.join(project, 'first-stage-dt-audit-reports');
   const evidenceDir = path.join(project, 'first-stage-dt-audit-evidence');
   fs.mkdirSync(reportsDir, { mode: 0o700 }); // New owned paths only; never reuse another audit output.
-  const inputs = new Inputs(), failures = [], report = { schema: 1, run: process.env.GITHUB_RUN_ID,
+  const inputs = new DtAuditInputs(), failures = [], report = { schema: 1, run: process.env.GITHUB_RUN_ID,
     commit: process.env.GITHUB_SHA, scope: 'Pinned stock boot DTB/DTBO inventory and authenticated AOSP source-text observations',
     ...DT_CLOSED_GATES, auditCompleted: false, dtInventoryCompleted: false, sources: [], evidence: [],
     unresolved: ['Bootloader DT/overlay selection, IDs and mutations are unknown; no board/index is selected',
@@ -618,10 +721,12 @@ export async function main() {
     evidence('source-observations.json', JSON.stringify(report.sourceContract, null, 2));
     report.tools = { packages: host('/usr/bin/dpkg-query', ['-W', '-f=${binary:Package}\t${Version}\t${Architecture}\n',
       'device-tree-compiler', 'libfdt1', 'libfdt-dev', 'gcc', 'libc6', 'unzip'], work, { encoding: 'utf8', maxBuffer: 65536 }), identities: [] };
-    for (const tool of ['/usr/bin/dtc', '/usr/bin/cc', '/usr/bin/unzip', '/usr/lib/x86_64-linux-gnu/libfdt.so.1']) {
-      const filename = fs.realpathSync(tool);
-      if (!filename.startsWith('/usr/')) throw new Error('Unexpected host tool package location');
-      report.tools.identities.push({ requested: tool, actual: filename, ...await inputs.track(filename, 64 * MiB) });
+    const packageQuery = (kind, value) => host('/usr/bin/dpkg-query', kind === 'owner' ? ['-S', value]
+      : ['-W', '-f=${binary:Package}\t${Version}\t${Architecture}\t${Status}\n', value], work, { encoding: 'utf8', maxBuffer: 65536 });
+    for (const requested of DT_HOST_TOOLS) {
+      report.tools.pendingIdentity = { requested, maximum: DT_LIMITS.hostToolBytes };
+      report.tools.identities.push(await inputs.trackPackageTool(requested, packageQuery));
+      delete report.tools.pendingIdentity;
     }
     const reader = buildDtReader(work);
     await inputs.track(reader, 4 * MiB);

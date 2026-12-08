@@ -550,10 +550,60 @@ hash dicocokkan ulang oleh parent penerus:
 | Diagnostik VINTF | Manifest `60d94f3d…bd9e5`, review `44566c98…7426`, focused 35/34/0/satu GNU skip | Strict full-key equality, parser/header/version/provider tidak berubah. Empat sample per sisi dan batas 24/64 KiB hanya bukti mismatch; penyebab libdoc_photo belum terbukti. |
 | Baseline Q0 penuh | Manifest owned `435815e2…e9a59`, review `371d008a…f3b4`, focused 15/15 | Seluruh 22 unit Q asli, client/API dan kontrol tetap wajib; finalisasi output fail-closed. Import parser terikat hash `305f253d…763d3d`. Belum ada build/control Android Q0 aktual. |
 
-Snapshot tepat gabungan masih harus diuji sebelum publikasi/dispatch. Draft
-SELinux, DT guard, power, vibrator, init proof dan recovery dikecualikan sampai
-freeze/review masing-masing selesai. Audit stock `48092829879` masih berjalan
-dengan watcher tunggal yang sudah ada. Seluruh gate kesiapan tetap false.
+Snapshot tepat gabungan 17 file `6DGAGR` lulus **523 tes, 517 pass, nol fail,
+enam skip**. Seluruh 248 record sumber dan 13 hash approved cocok. Batch terbit
+pada `093186305049a5e0b0b369f49e9c137d76372330`; HEAD/run diperiksa sebelum
+tiga dispatch unik: [VINTF 48097646131](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48097646131),
+[namespace 48097663136](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48097663136),
+dan [Q0 48097756829](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48097756829).
+Hasil aktual belum diterima. Satu watcher per run mengambil laporan kecil saja.
+Draft SELinux, DT guard, power, vibrator, init proof dan recovery dikecualikan
+sampai freeze/review masing-masing selesai. Audit stock `48092829879` masih
+berjalan dengan watcher tunggal yang sudah ada. Seluruh gate kesiapan tetap false.
+
+Koreksi identitas tool DT kini frozen di `first-stage-dt-audit-identity-freeze-Ho4P13`,
+manifest `aac279d2…b051f`, patch `62a48631…f09964`. Parent mencocokkan keenam
+file/snapshot/log dan membaca patch. Focused **42/42**, workspace **545/539/0/enam
+skip**; perubahan hanya script/test/doc. Empat tool paket memakai canonical path,
+exact dpkg owner/installed amd64 serta hash/metadata stabil; `nlink=1` input
+independen dan output eksklusif tetap wajib. Path/nlink kegagalan lama tetap
+unproved. Review independen masih berjalan; native/libfdt/stock DT belum ada.
+
+Tiga hasil baru pada `0931863` harus dibedakan dari persetujuan source:
+
+- [VINTF diagnostics 48097646131](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48097646131)
+  selesai failure strict. Report 52.680 byte SHA-256
+  `20ec3803ad9390a4ccf812732a20406f4a15307a6d7f546958970bc2252ea13d` menyimpan
+  tepat satu binary-only/GNU-only key pada dynsym 280 `DOCDET_1.0`: binary
+  `GLOBAL OBJECT DEFAULT ABS`, size 0, verdef/versym 2; GNU menampilkan nama
+  tanpa suffix versi sehingga parser teks memberi null. Kedua sisi 13 export.
+  Tujuh Hexagon/1.299 ARM tetap tercatat, 15 input utuh dan cleanup lolos. Ini
+  bukti mismatch presentasi yang kini konkret; aturan GNU independen dan koreksi
+  parser masih ditelusuri, tanpa skip ARM atau pelemahan equality.
+- [Q0 48097756829](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48097756829)
+  selesai failure baseline sesudah **22/22 unit asli Q dibangun kedua ABI**.
+  Report 98.442 byte SHA-256
+  `2c008eb9d16f70088bce178dc66c1e702a01d0fe53f035a78a39558727304996` dibaca.
+  API static Q asli hadir, strong closure dan locale lolos, 13 kontrol publik
+  donor/rebuild per ABI lolos dengan status/error identik. Export donor 730/711
+  versus rebuild 1.333/1.327: 24/11 nama donor hilang dan 627 baris tambahan per
+  ABI. Dari 33 kontrol injected, 31 lolos tiap ABI; `replace-framework-manifest`
+  dan `models-converters-halgroup` gagal. Seluruh 768 input dan source utuh.
+  Weak gaps tetap dilaporkan; full ABI/drop-in, baseline dan VINTF ROM false.
+  Owner menelusuri kegagalan kontrol/surface tanpa menghapus gate.
+- Namespace `48097663136` masih menunggu watcher tunggal; belum ada klaim runtime.
+
+Investigasi liblp `48094778323` memperoleh dua member kecil via total 8.000 byte
+HTTP range. CRC/size cocok; digest seluruh artifact tidak diverifikasi dan
+binary/image/inventaris tidak diunduh. Actual command `SIGABRT`, error null,
+dengan fatal `utility.cpp:171 CHECK slot_number == 0 || slot_number == 1`.
+Source pinned membedakan semua raw metadata copy dari dua slot pembaca A/B;
+harness lama mengirim raw slot 2 ke public `ReadMetadata`. Koreksi frozen
+`3fe18849…fbf1cd4` mempertahankan empat skenario dan mewajibkan round-trip
+primary+backup **setiap** raw slot, public reader hanya 0/1 serta kontrol lama
+byte-identik. Focused 26/26, review independen berjalan; native baru belum lolos.
+Review DT identity selesai approved, record `03724e14…8994`, focused reviewer
+42/42. Kedua koreksi memerlukan snapshot terpilih dan satu retry masing-masing.
 
 Pengguna kemudian memberikan izin umum baru: **"kamu sudah  boleh menulis
 partisi"**, diteruskan dari sesi sebelumnya ke sole parent
