@@ -2408,6 +2408,85 @@ jalur SD/dual boot yang telah lulus.
   `c0f9c2699195a55d482164733f67e6e88d2d4e12f433b80f7c408101a49aff69`,
   `review-independent-oEosJw/verdict.md` SHA
   `bdea1d5d3df2c4fddfa659c0ef8b7104d8c1226a1e7cea42925ffeea3e00e7bd`.
-  Focused47/47 dan independent24/24; satu perubahan Buffer boundary tepat,
-  tujuh protectedblocks/77priorboundarycontrols preserved, bukan fresh rerun77.
-  Stock belum termasuk C4XO10/publikasi/retry; snapshot terpilih berikut wajib.
+   Focused47/47 dan independent24/24; satu perubahan Buffer boundary tepat,
+   tujuh protectedblocks/77priorboundarycontrols preserved, bukan fresh rerun77.
+   Stock belum termasuk C4XO10/publikasi/retry; snapshot terpilih berikut wajib.
+
+## Kelanjutan sole integrator ses_da91a5299ffe5UYn0PV0F7LaHJ
+
+- Continuity registry menyerahkan sole integrator/publisher/dispatcher dari
+  `ses_da93b3390ffeIJeZl2bRfMDBMe`; predecessor tidak di-resume. Remote HEAD saat
+  takeover `cb97b5552d66584f0f3f51523113484cecf592be`. Sebelum persiapan integrasi,
+  Actions dicek: tidak ada run queued atau in progress. Run consumer/fstab
+  `48129366223`/`48129382363` dan watcher keduanya sudah selesai; tidak ada retry
+  duplikat.
+- Fstab `48129382363` sukses hanya untuk replay source AOSP dengan I/O host mock.
+  Laporan 481.337 byte SHA-256
+  `4b2a280b5bb4e8dca6377474164fbb2cea5ee303cbbfe1d447b2147ce695e5`: 13 source
+  pin, tujuh proyeksi AOSP, 144 evidence records, 98 kontrol, 11 skenario,
+  373 integrity records, errors kosong, rehash dan cleanup lolos. Actual Xiaomi
+  DT/fstab selection, overlays, mount, equivalence binary, first-stage mount/root
+  switch, `/apex`, fallback, init dan seluruh device gates tetap unproved.
+- Consumer `48129366223` gagal `blocked-incomplete-consumer-audit`; report 54.202
+  byte SHA-256
+  `caa90791d107bfbdcfb419a9eb8149f51c6294aa151a002b3fda6e4a8a29e6cb`.
+  1.299 tabel ARM dibaca, tujuh Hexagon dikecualikan. Stop pada
+  `/system/lib64/libdoc_photo.so`, SHA `bf2bf4773c586843c63508218b9b72d18931837defc008bb22db480a7351f1a0`:
+  satu raw binary key dan satu GNU key berbeda pada `DOCDET_1.0` ABS OBJECT
+  dynsym 280; punca discrepancy belum diketahui. Nol GNU version labels diterima,
+  satu `pthread_once@LIBC` row terpisah tak punya inventory entry, full audit
+  false. Jangan waive equality, infer cause atau ulang workflow sebelum diagnosis,
+  source correction/review baru dan pengecekan Actions. Seluruh 15 input tetap
+  sama dan cleanup mount lolos.
+- Independent init interpretation menerima raw static observations run
+  `48127701380` saja: record SHA
+  `cfd3f14fb01e8e29787f48c665ba7ac199339504969629b9ac80a22b2df3b06c`, verdict
+  SHA `e9bac5ac3d967d8178e6698d15f99f027374a97c2b678a115c4ddb05529272a1`.
+  518 words diredecode; tujuh source hashes cocok. Callback relasi kondisional
+  `0xb5250 -> 0x752c4`; destructor slot 0xb5240 RET satu kata, alternate
+  0xb5248 -> 0xb10d0 belum diperiksa. argv/envp no-clobber dan donor dispatch
+  belum terbukti; helper policy 1.531/1.787 words belum dikumpulkan. Lanjutkan
+  koleksi reader 0x9ba24..0x9bc5c, setup 0x72690..0x72bd0, donor startup/dispatch,
+  lalu helper tail. Tidak ada gate naik.
+- Power yOl7TK mendapat independent source-only approval untuk exact 22 files
+  dan tujuh read-only dependencies. Freeze manifest
+  `3f7d0268d0d5368fee9f46385da6ed394a44966e7db50e22505e238d0c66a7f6`, seal
+  `0eabd20f58e524b710246ec77398ae75370bff52c481f2542122c3a19fe57864`, review
+  `124fb089822b7657ae09bd81f48cc7bef96cafb8d94dea9bfe2b9712a4d2113b`. Ini tidak
+  memberi native/ABI/provider/service/HAL/ROM/boot approval. Stock z9PpZW juga
+  hanya source-approved: freeze
+  `31b188b5cfa10fe4f40c4cfb150e23fc4918b57bad3aba110a11c9b24d612cb9`, review
+  `c0f9c2699195a55d482164733f67e6e88d2d4e12f433b80f7c408101a49aff69`. Arsip OTA
+  belum terautentikasi dan geometri stock belum terbukti.
+- Snapshot pertama tepat `vayu-reviewed-batch-kuhKeM` menggabungkan hanya 22
+  Power + tujuh stock source files dan empat metadata files di atas HEAD cb97b55;
+  292 remote records dan seluruh frozen/dependency hashes diverifikasi. Lulus
+  747/740/0/7, log SHA
+  `1841f1ad177a8fc7d618e35cf6e9596d3a66a5caec38e38fc07514af5f746abe`. Metadata
+  plan/assembly/handoff kemudian diperbarui untuk hasil yang baru; karena perubahan
+  tersebut, buat snapshot baru dan rerun suite terpilih sebelum publikasi.
+  Publikasi/dispatch belum terjadi.
+- Review SELinux `8QTY0N` BLOCKED, source false; exact record
+  `1688e0587cf7bc030e52e23a6667a2943865ec5ecfa9034317504c06f43c3479`, verdict
+  `087a50da16ad8c5d379d6de15f8f6970e15402baf9fad1ea32ed46fcbec350ce`. Tiga
+  temuan output ownership compiler, PT_LOAD version table mapping, dan parent
+  ancestor identity/inode sudah diteruskan kepada exclusive successor
+  `ses_da953dbd5ffeIjx9Od1FOoopHS`; tidak reassign reviewer yang selesai.
+- Review vibrator `V6MjI1` BLOCKED oleh ledger integrity tidak mencatat
+  `scripts/audit.mjs` yang dikonsumsi cache extractor. Review record
+  `cacc33d7784ece1a3bb12d681ad175d3dcc624f4f6e9ce9e730cd021120d3665`; koreksi
+  concrete sudah dikirim kepada exclusive successor `ses_da92ddcbbffeWwduJhi6pSXSc9`.
+  Freeze tetap rejected.
+- Ashmem `LytaHZ` masih punya R2 check-then-unlink foreign deletion, C1 escaped
+  diagnostic cap yang melewati fallback, dan H1 import rejection yang melewati
+  rehash ledger. Temuan sudah dikirim ke owner `ses_da9a5c678ffertP323N7bMkBoF`;
+  consumer execution pin null dan helper closure empty/blocked wajib dipertahankan.
+- Framework `mwGVxw` tetap empat blocker; sole exclusive successor
+  `ses_da91d6ed6ffeNyMX2oPLfsCBVs` sedang mengerjakan koreksi; tidak mengulang
+  review atau membangunkan owner lama. Power/vibrator/SELinux review masing-masing
+  telah selesai, reviewer tidak direassign. Q0 `CdLZku` masih menunggu review
+  exact-byte dari successor `ses_da9176770ffeVBX5RnUxxgwz4Y`; Q0 tidak didispatch.
+- Status semua readiness gates tetap false; SELinux neverallow **5350/16/8**
+  belum terselesaikan. Tidak ada partisi HP ditulis, flash/format/erase, driver,
+  ROM init/updater, reboot, data HP atau SELinux aktif disentuh. ROM besar, image,
+  ELF penuh, inventory dan native execution tetap di GitHub Actions.

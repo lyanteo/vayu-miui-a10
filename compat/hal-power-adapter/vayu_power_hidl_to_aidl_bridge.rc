@@ -1,0 +1,8 @@
+# Offline review only; no image includes this file. Select ONE ABI after review.
+# Preserve the existing vayu AIDL power service and its AIDL manifest fragment.
+service vendor.power-hidl-bridge /vendor/bin/hw/vayu.power-hidl-bridge64
+    class hal
+    user system
+    group system
+    disabled
+    interface android.hardware.power@1.3::IPower default

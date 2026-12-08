@@ -1,0 +1,24 @@
+// Source-only diagnostic recipe; not added to PRODUCT_PACKAGES or any image.
+cc_binary {
+    name: "vayu.power-hidl-bridge",
+    vendor: true,
+    relative_install_path: "hw",
+    compile_multilib: "both",
+    multilib: {
+        lib32: { stem: "vayu.power-hidl-bridge32" },
+        lib64: { stem: "vayu.power-hidl-bridge64" },
+    },
+    srcs: ["core.cpp", "android.cpp", "service.cpp"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cpp_std: "c++17",
+    arch: { arm64: { cflags: ["-march=armv8-a", "-mno-outline-atomics"] } },
+    shared_libs: [
+        "android.hardware.power@1.0",
+        "android.hardware.power@1.1",
+        "android.hardware.power@1.2",
+        "android.hardware.power@1.3",
+        "android.hardware.power-V1-ndk_platform",
+        "libbinder_ndk", "libhidlbase", "liblog", "libutils",
+    ],
+    // Deliberately no init_rc/vintf_fragments install wiring before guest review.
+}

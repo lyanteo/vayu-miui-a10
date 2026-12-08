@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createGunzip, crc32 } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as wait } from 'node:timers/promises';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const harness = path.join(project, 'compat/stock-liblp-geometry-audit');
@@ -26,6 +27,9 @@ export const STOCK_LIMITS = Object.freeze({
   logBytes: 8 * MiB, evidenceBytes: 96 * MiB, reportBytes: 256 * 1024,
   diskMarginBytes: 2 * GiB,
 });
+export const STOCK_TRANSFER = Object.freeze({ rangeBytes: 16 * MiB, attemptsPerRange: 3, retries: 32,
+  requests: 2048, wholeMs: 45 * 60 * 1000, requestMs: 3 * 60 * 1000,
+  headersMs: 30000, idleMs: 60000, cleanupMs: 1000, retryDelayMs: 1000 });
 export const STOCK_PINS = Object.freeze(JSON.parse(fs.readFileSync(path.join(harness, 'pins.json'))));
 export const STOCK_CLOSED_GATES = Object.freeze({
   stockMetadataGeometryKnown: false, hardwareGeometryValidated: false, liblpGeometryValidated: false,
@@ -91,11 +95,56 @@ function diskSpace(root, requested) {
   const st = fs.statfsSync(root, { bigint: true });
   if (st.bavail * st.bsize < BigInt(requested + STOCK_LIMITS.diskMarginBytes)) throw new Error('Resource blocker: insufficient runner disk space for next bounded stage plus margin');
 }
-export function validateDownloadHeaders(response, source = STOCK_SOURCE) {
+export function validateDownloadHeaders(response, source = STOCK_SOURCE, head = false) {
   if (response.status !== 200 || response.headers.get('content-length') !== String(source.bytes)
     || response.headers.has('content-range')
-    || ![null, 'identity'].includes(response.headers.get('content-encoding')) || !response.body) {
+    || ![null, 'identity'].includes(response.headers.get('content-encoding')) || !head && !response.body) {
     throw new Error('Exact complete HTTP 200 archive length, identity encoding and body required');
+  }
+}
+function transferError(code, message, retryable = false) {
+  return Object.assign(new Error(message), { code, retryable, stockTransferError: true });
+}
+function errorDetails(error) {
+  const causes = [], seen = new Set();
+  for (let current = error; current && causes.length < 6 && !seen.has(current); current = current.cause) {
+    seen.add(current); causes.push({ name: String(current.name ?? 'Error').slice(0, 60),
+      code: typeof current.code === 'string' ? current.code.slice(0, 80) : null,
+      message: String(current.message ?? current).slice(0, 200) });
+  }
+  return { code: error?.code, message: String(error?.message ?? error).slice(0, 300), ...(causes.length ? { causes } : {}) };
+}
+function transportError(error) {
+  if (error?.stockTransferError) return error;
+  const details = errorDetails(error), codes = (details.causes ?? []).map(c => c.code).filter(Boolean);
+  const transient = new Set(['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH',
+    'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'UND_ERR_SOCKET']);
+  const permanent = codes.some(code => /CERT|TLS|SSL|ERR_OSSL/.test(code));
+  return Object.assign(transferError(permanent ? 'TRANSPORT_PERMANENT' : codes.some(code => transient.has(code))
+    ? 'TRANSPORT_TRANSIENT' : 'TRANSPORT_UNCLASSIFIED', details.message, !permanent && codes.some(code => transient.has(code))),
+  { cause: error });
+}
+function httpDate(value) {
+  return /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(value)
+    && Number.isFinite(Date.parse(value)) && new Date(value).toUTCString() === value;
+}
+function transferBudget(policy, now) {
+  const started = now(), deadline = started + policy.wholeMs;
+  const earliest = (...limits) => [{ at: deadline, code: 'WHOLE_BUDGET' }, ...limits.filter(Boolean)].reduce((a, b) => b.at < a.at ? b : a);
+  const expired = limit => transferError(limit.code, `Archive transfer ${limit.code.toLowerCase()} expired`,
+    ['HEADERS_TIMEOUT', 'IDLE_TIMEOUT', 'REQUEST_TIMEOUT'].includes(limit.code));
+  return { started, deadline, earliest, expired,
+    check(...limits) { const limit = earliest(...limits); if (now() >= limit.at) throw expired(limit); } };
+}
+export function validateRangeHeaders(response, start, end, source, validator) {
+  if (response.status !== 206 || response.headers.get('content-range') !== `bytes ${start}-${end}/${source.bytes}`
+    || response.headers.get('content-length') !== String(end - start + 1)
+    || ![null, 'identity'].includes(response.headers.get('content-encoding')) || !response.body) {
+    throw transferError('RANGE_HEADERS', 'Exact HTTP 206 range, total, length, identity encoding and body required; whole-200 fallback is forbidden');
+  }
+  if (response.headers.get('etag') !== validator.etag
+    || validator.lastModified && response.headers.get('last-modified') !== validator.lastModified) {
+    throw transferError('IDENTITY_CHANGED', 'Archive response validator changed or disappeared');
   }
 }
 export function validateArchiveIdentity(identity, reviewedSha256 = '', source = STOCK_SOURCE) {
@@ -117,32 +166,288 @@ async function hashFile(filename, maximum = STOCK_LIMITS.memberBytes, withCrc32 
     return { bytes, md5: md5.digest('hex'), sha256: hash.digest('hex'), ...(withCrc32 ? { crc32: crc } : {}) };
   } finally { fs.closeSync(fd); }
 }
-async function download(filename, reviewedSha256) {
-  requireStockRunner(); diskSpace(path.dirname(filename), STOCK_SOURCE.bytes);
-  let url = new URL(STOCK_SOURCE.url), response;
-  for (let redirects = 0; redirects <= 3; redirects++) {
-    // No mirror fallback, credentials, query string, or arbitrary redirect host.
-    if (url.href !== STOCK_SOURCE.url) throw new Error('Unexpected archive redirect origin/path; only the exact pinned public URL is accepted');
-    response = await fetch(url, { redirect: 'manual', headers: { 'accept-encoding': 'identity' }, signal: AbortSignal.timeout(45 * 60 * 1000) });
-    if (![301, 302, 303, 307, 308].includes(response.status)) break;
-    const location = response.headers.get('location'); await response.body?.cancel();
-    if (!location || redirects === 3) throw new Error('Archive redirect ceiling exceeded');
-    url = new URL(location, url);
-  }
-  try { validateDownloadHeaders(response); } catch (error) { await response.body?.cancel(); throw error; }
-  const fd = exclusive(filename), md5 = createHash('md5'), hash = createHash('sha256'); let bytes = 0;
-  try {
-    for await (const chunk of response.body) {
-      bytes += chunk.length;
-      if (bytes > STOCK_SOURCE.bytes) throw new Error('Archive response exceeds exact byte ceiling');
-      md5.update(chunk); hash.update(chunk); put(fd, chunk);
+// The guarded downloader supplies the fixed source and ordinary-file sink.
+// Tests supply small invented sources and request/sink functions explicitly;
+// there is no CLI option for arbitrary URLs, input reuse or a local download.
+export async function transferArchiveRanges(source, reviewedSha256, sink, { request, summary, records,
+  policy = STOCK_TRANSFER, now = () => performance.now(), pause = wait, progress = () => {},
+  timers = { setTimeout, clearTimeout }, hashFactory = createHash, budget = transferBudget(policy, now) }) {
+  const { started, deadline } = budget, md5 = hashFactory('md5'), hash = hashFactory('sha256');
+  Object.assign(summary, { schema: 1, strategy: 'exact-http-ranges', status: 'transferring', phase: 'headers',
+    expectedBytes: source.bytes, policy, requests: 0, redirects: 0, retries: 0, rangesCompleted: 0,
+    receivedBytes: 0, committedBytes: 0, discardedBytes: 0, elapsedMs: 0, errors: {}, observedCompleteIdentity: null,
+    authenticated: false, partialFileTrusted: false, cleanupFailures: 0, expectedCleanupRejections: 0 });
+  const elapsed = () => Math.max(0, Math.round(now() - started));
+  const emit = event => { summary.elapsedMs = elapsed(); progress({ event, phase: summary.phase, elapsedMs: summary.elapsedMs,
+    requests: summary.requests, retries: summary.retries, receivedBytes: summary.receivedBytes, committedBytes: summary.committedBytes }); };
+  const bounded = (operation, controller, limits, cleanup = false) => new Promise((resolve, reject) => {
+    const limit = budget.earliest(...limits), remaining = limit.at - now();
+    if (remaining <= 0 && !cleanup) { const error = budget.expired(limit); controller.abort(error); reject(error); return; }
+    const timer = timers.setTimeout(() => { const error = budget.expired(limit); controller.abort(error); reject(error); }, Math.max(0, remaining));
+    Promise.resolve().then(operation).then(value => {
+      timers.clearTimeout(timer);
+      try { if (!cleanup) budget.check(limit); resolve(value); } catch (error) { reject(error); }
+    }, error => { timers.clearTimeout(timer); reject(error); });
+  });
+  const countError = (error, row) => {
+    const detail = errorDetails(error); summary.errors[error.code] = (summary.errors[error.code] ?? 0) + 1;
+    summary.lastError = { phase: row?.phase ?? summary.phase, ...detail };
+    if (row) row.error = detail;
+  };
+  const cancel = async (response, reader, controller, row, attemptLimit, primary, readError) => {
+    if (row?.cleanup) { controller.abort(); return; }
+    if (!response?.body) { controller.abort(); if (row) row.cleanup = { status: 'not-needed' }; return; }
+    const abortedBefore = controller.signal.aborted, reason = controller.signal.reason;
+    try {
+      await bounded(() => reader ? reader.cancel() : response.body.cancel(), new AbortController(),
+        [attemptLimit, { at: now() + policy.cleanupMs, code: 'CLEANUP_TIMEOUT' }], true);
+      if (row) row.cleanup = { status: 'confirmed', elapsedMs: elapsed() };
+    } catch (error) {
+      const expected = readError !== undefined && error === readError || abortedBefore && (error === reason
+        || error?.name === 'AbortError' && primary?.stockTransferError && /TIMEOUT|WHOLE_BUDGET/.test(primary.code));
+      if (expected) {
+        summary.expectedCleanupRejections++;
+        if (row) row.cleanup = { status: 'expected-stream-rejection', ...errorDetails(error) };
+      } else {
+        summary.cleanupFailures++;
+        const failure = Object.assign(transferError('CLEANUP_FAILED', 'Archive request cancellation was not confirmed'), { cause: error });
+        if (row) row.cleanup = { status: 'unconfirmed', ...errorDetails(failure) };
+        countError(failure);
+        controller.abort(); throw failure;
+      }
+    } finally { controller.abort(); }
+  };
+  const headers = response => Object.fromEntries(['content-length', 'content-range', 'content-encoding', 'accept-ranges', 'etag', 'last-modified', 'retry-after']
+    .map(name => [name, response.headers.get(name)]).filter(([, value]) => value !== null).map(([name, value]) => [name, value.slice(0, 200)]));
+  const one = async (start, end, validator, attempt) => {
+    const method = start === null ? 'HEAD' : 'GET', attemptLimit = { at: now() + policy.requestMs, code: 'REQUEST_TIMEOUT' };
+    let row, response, reader, received = 0, result, failure, readError;
+    let controller = new AbortController();
+    try {
+      for (let redirects = 0; ; redirects++) {
+        budget.check(attemptLimit);
+        if (summary.requests >= policy.requests || records.length >= policy.requests) throw transferError('REQUEST_CEILING', 'Bounded archive request ceiling exceeded');
+        row = { method, start, end, attempt, phase: 'headers', elapsedStartMs: elapsed(), status: null, receivedBytes: 0 };
+        records.push(row); summary.lastRequest = row; summary.requests++; summary.phase = 'headers';
+        response = await bounded(async () => {
+          try { return await request(source.url, { method, redirect: 'manual', signal: controller.signal,
+            headers: { 'accept-encoding': 'identity', ...(method === 'GET' ? { Range: `bytes=${start}-${end}`, 'If-Match': validator.etag } : {}) } }); }
+          catch (error) { throw transportError(error); }
+        }, controller, [attemptLimit, { at: now() + policy.headersMs, code: 'HEADERS_TIMEOUT' }]);
+        row.status = response.status; row.headers = headers(response); row.headersElapsedMs = elapsed();
+        if (response.url && response.url !== source.url) throw transferError('ORIGIN_CHANGED', 'Response URL differs from the exact reviewed source');
+        if (![301, 302, 303, 307, 308].includes(response.status)) break;
+        const location = response.headers.get('location');
+        let target;
+        try { target = location && new URL(location, source.url); } catch {}
+        row.redirectAllowed = Boolean(target && target.href === source.url);
+        // Preserve the original exact-URL rule; a HEAD observation never adds
+        // mirrors, origins, credentials, query strings or redirect exceptions.
+        if (!row.redirectAllowed || redirects === 3) throw transferError('REDIRECT_BLOCKED', 'Unreviewed archive redirect or redirect ceiling exceeded');
+        await cancel(response, null, controller, row, attemptLimit);
+        budget.check(attemptLimit); response = undefined; controller = new AbortController();
+        row.phase = 'redirect'; row.elapsedEndMs = elapsed(); summary.redirects++;
+      }
+      if ([408, 429, 500, 502, 503, 504].includes(response.status)) throw transferError('HTTP_TRANSIENT', `Archive HTTP ${response.status}`, true);
+      if (method === 'HEAD') {
+        try { validateDownloadHeaders(response, source, true); }
+        catch (error) { throw transferError('HEAD_HEADERS', error.message); }
+        const etag = response.headers.get('etag'), lastModified = response.headers.get('last-modified');
+        if (!etag || !/^"[\x21\x23-\x7e]{1,160}"$/.test(etag) || lastModified !== null && !httpDate(lastModified)) {
+          throw transferError('VALIDATOR_REQUIRED', 'Bounded strong ETag and a valid optional Last-Modified are required before ranged transfer');
+        }
+        result = { etag, lastModified };
+      } else {
+        validateRangeHeaders(response, start, end, source, validator);
+        summary.phase = row.phase = 'body'; reader = response.body.getReader();
+        const chunks = [], length = end - start + 1;
+        for (;;) {
+          budget.check(attemptLimit);
+          const next = await bounded(async () => {
+            try { return await reader.read(); }
+            catch (error) { readError = error; throw transportError(error); }
+          }, controller, [attemptLimit, { at: now() + policy.idleMs, code: 'IDLE_TIMEOUT' }]);
+          if (next.done) break;
+          if (!ArrayBuffer.isView(next.value) || next.value.BYTES_PER_ELEMENT !== 1) throw transferError('BODY_CHUNK_TYPE', 'Archive body yielded a non-byte chunk');
+          const bytes = Buffer.from(next.value); budget.check(attemptLimit);
+          received += bytes.length; summary.receivedBytes += bytes.length; row.receivedBytes = received;
+          if (received > length) throw transferError('RANGE_OVERFLOW', 'Range body exceeds its exact declared byte count');
+          chunks.push(bytes);
+        }
+        if (received !== length) throw transferError('RANGE_TRUNCATED', 'Range body ended before its exact declared byte count', true);
+        result = { bytes: Buffer.concat(chunks, length), attemptLimit }; budget.check(attemptLimit);
+      }
+    } catch (error) {
+      failure = error?.stockTransferError ? error : Object.assign(transferError('LOCAL_RESPONSE_ERROR', String(error?.message ?? error).slice(0, 300)), { cause: error });
+      countError(failure, row);
     }
-    fs.fsyncSync(fd); fs.fchmodSync(fd, 0o400);
-    return { ...validateArchiveIdentity({ bytes, md5: md5.digest('hex'), sha256: hash.digest('hex') }, reviewedSha256),
-      finalOrigin: url.origin, finalPath: url.pathname, retrievedAt: new Date().toISOString(),
-      publishedMd5Matched: true, reviewedSha256Matched: reviewedSha256 ? true : null,
-      sha256IsNewObservation: !reviewedSha256, oemSignatureVerified: false };
+    try { await cancel(response, reader, controller, row, attemptLimit, failure, readError); }
+    catch (error) { failure ??= error; }
+    try { budget.check(attemptLimit); } catch (error) { if (!failure) { failure = error; countError(error, row); } }
+    if (row) { row.elapsedEndMs = elapsed(); if (!failure) row.phase = 'complete'; }
+    if (failure) { summary.discardedBytes += received; throw failure; }
+    return result;
+  };
+  const retried = async (start, end, validator) => {
+    for (let attempt = 1; ; attempt++) {
+      try { return await one(start, end, validator, attempt); }
+      catch (error) {
+        if (!error.retryable || summary.cleanupFailures || attempt >= policy.attemptsPerRange || summary.retries >= policy.retries) throw error;
+        summary.retries++; summary.phase = 'retry-delay'; emit('retry');
+        const delay = policy.retryDelayMs * attempt;
+        if (now() + delay >= deadline) throw transferError('WHOLE_BUDGET', 'Archive retry would exceed whole-transfer budget');
+        await pause(delay);
+        budget.check();
+      }
+    }
+  };
+  try {
+    emit('start'); budget.check(); summary.validator = await retried(null, null, null);
+    let finalAttempt;
+    while (summary.committedBytes < source.bytes) {
+      const start = summary.committedBytes, end = Math.min(start + policy.rangeBytes, source.bytes) - 1;
+      const { bytes, attemptLimit } = await retried(start, end, summary.validator); finalAttempt = attemptLimit;
+      budget.check(attemptLimit); summary.phase = 'ordinary-file-write'; await sink(bytes, start); budget.check(attemptLimit);
+      summary.phase = 'range-hashing'; md5.update(bytes); budget.check(attemptLimit); hash.update(bytes); budget.check(attemptLimit);
+      summary.committedBytes += bytes.length; summary.rangesCompleted++; emit('range-committed');
+      budget.check(attemptLimit);
+    }
+    summary.phase = 'complete-archive-authentication';
+    budget.check(finalAttempt);
+    const completeMd5 = md5.digest('hex'); budget.check(finalAttempt);
+    const completeSha256 = hash.digest('hex'); budget.check(finalAttempt);
+    const identity = { bytes: summary.committedBytes, md5: completeMd5, sha256: completeSha256 };
+    summary.observedCompleteIdentity = identity;
+    try { validateArchiveIdentity(identity, reviewedSha256, source); }
+    catch (error) { throw transferError('ARCHIVE_IDENTITY', error.message); }
+    budget.check(finalAttempt);
+    summary.authenticated = true; summary.status = 'complete-authenticated'; emit('authenticated'); budget.check(finalAttempt);
+    budget.completionLimit = finalAttempt;
+    return identity;
+  } catch (error) {
+    const failure = error?.stockTransferError ? error : Object.assign(transferError('LOCAL_OUTPUT_ERROR', String(error?.message ?? error).slice(0, 300)), { cause: error });
+    summary.status = 'failed'; summary.authenticated = false; summary.partialFileTrusted = false;
+    summary.failure = { phase: summary.phase, ...errorDetails(failure) };
+    if (summary.lastError?.code !== summary.failure.code) summary.errors[summary.failure.code] = (summary.errors[summary.failure.code] ?? 0) + 1;
+    try { emit('failed'); } catch (secondary) { summary.progressError = String(secondary?.message ?? secondary).slice(0, 300); }
+    throw failure;
+  } finally { summary.elapsedMs = elapsed(); }
+}
+
+function createTransferDetail(filename, bytes, created) {
+  canonical(path.dirname(filename));
+  if (path.basename(filename) !== 'archive-transfer.json' || Buffer.byteLength(bytes) > 2 * MiB) throw new Error('Bounded fixed transfer-evidence path required');
+  const retained = fs.readdirSync(path.dirname(filename)).reduce((n, member) => {
+    const st = fs.lstatSync(path.join(path.dirname(filename), member));
+    if (!st.isFile() || st.nlink !== 1) throw new Error('Evidence directory contains a nonordinary entry');
+    return n + st.size;
+  }, 0);
+  if (retained + Buffer.byteLength(bytes) > STOCK_LIMITS.evidenceBytes) throw new Error('Aggregate transfer evidence ceiling exceeded');
+  const fd = fs.openSync(filename, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+  try {
+    const st = ordinary(fd, 2 * MiB); created({ dev: st.dev, ino: st.ino });
+    put(fd, Buffer.from(bytes, 'utf8')); fs.fsyncSync(fd);
   } finally { fs.closeSync(fd); }
+}
+function removeTransferDetail(filename, identity) {
+  canonical(path.dirname(filename));
+  const st = fs.lstatSync(filename, { throwIfNoEntry: false });
+  if (!st) return;
+  if (path.basename(filename) !== 'archive-transfer.json' || !st.isFile() || st.nlink !== 1 || st.size > 2 * MiB
+    || st.dev !== identity.dev || st.ino !== identity.ino) throw new Error('Unconfirmed transfer evidence is not the owned ordinary file');
+  fs.unlinkSync(filename);
+}
+export function persistTransferEvidence(summary, records, evidence, failure, { writeDetail = createTransferDetail,
+  removeDetail = removeTransferDetail, diagnostic = message => console.error(message), checkBudget = () => {} } = {}) {
+  const filename = path.join(evidence, 'archive-transfer.json');
+  let finalFailure = failure;
+  const fail = (operation, error, attempt) => {
+    const issue = typeof error?.message === 'string' ? error : transferError('LOCAL_EVIDENCE_ERROR', String(error).slice(0, 300));
+    (summary.evidenceOutputFailures ??= []).push({ operation, attempt, ...errorDetails(issue) });
+    finalFailure ??= issue;
+    summary.status = 'failed'; summary.authenticated = false; summary.partialFileTrusted = false;
+    summary.failure ??= { phase: 'transfer-evidence-finalization', ...errorDetails(finalFailure) };
+    delete summary.evidence;
+  };
+  const warn = message => {
+    try { diagnostic(message.slice(0, 600)); }
+    catch (error) { fail('diagnostic', error, 2); }
+  };
+  if (failure) { summary.status = 'failed'; summary.authenticated = false; summary.partialFileTrusted = false; }
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    let owned;
+    try {
+      if (!finalFailure) checkBudget();
+      const { evidence: omitted, ...state } = summary;
+      const bytes = JSON.stringify({ summary: state, requests: records }, null, 2);
+      if (Buffer.byteLength(bytes) > 2 * MiB) throw new Error('Transfer evidence ceiling exceeded');
+      writeDetail(filename, bytes, identity => { owned = identity; });
+      const digest = sha(bytes);
+      if (!finalFailure) checkBudget();
+      summary.evidence = { filename: path.basename(filename), confirmed: true, status: summary.status,
+        bytes: Buffer.byteLength(bytes), sha256: digest };
+      return finalFailure;
+    } catch (error) {
+      fail('write/flush/close-or-budget', error, attempt);
+      if (owned) {
+        try { removeDetail(filename, owned); }
+        catch (removal) {
+          fail('removal', removal, attempt);
+          warn('Transfer evidence output was not confirmed; a partial or stale file may remain because removal of the owned file failed. Run remains blocked.');
+          summary.evidence = { filename: path.basename(filename), confirmed: false, status: 'unconfirmed-possibly-stale' };
+          return finalFailure;
+        }
+      }
+      if (attempt === 2) {
+        warn(`Transfer evidence output was not confirmed after two exclusive write attempts; ${owned ? 'the owned partial or stale file was removed' : 'no newly created file was confirmed; no unowned path was removed'}. Run remains blocked.`);
+      }
+    }
+  }
+  return finalFailure;
+}
+
+// Only the fixed-source guarded caller uses defaults. Small tests inject all
+// external boundaries explicitly; no CLI flag changes the source or guard.
+export async function downloadStockArchiveFile(filename, reviewedSha256, { summary = {}, evidence } = {}, overrides = {}) {
+  if (!Object.keys(overrides).length) requireStockRunner();
+  const { source = STOCK_SOURCE, io = fs, request = fetch, checkDisk = diskSpace, createFile = exclusive,
+    fileInfo = ordinary, append = put, validatePaths = () => { canonical(path.dirname(filename)); canonical(evidence); },
+    now = () => performance.now(), policy = STOCK_TRANSFER, progress = value => console.error(`STOCK_ARCHIVE_TRANSFER ${JSON.stringify(value)}`),
+    transferOptions = {}, evidenceOptions = {} } = overrides;
+  const budget = transferBudget(policy, now), checkBudget = () => {
+    summary.elapsedMs = Math.max(0, Math.round(now() - budget.started)); budget.check(budget.completionLimit);
+  };
+  const records = []; let fd, identity, failure;
+  try {
+    Object.assign(summary, { status: 'not-started', expectedBytes: source.bytes, policy,
+      authenticated: false, partialFileTrusted: false, observedCompleteIdentity: null, phase: 'disk-preflight' });
+    validatePaths(); checkDisk(path.dirname(filename), source.bytes); checkBudget();
+    summary.phase = 'ordinary-file-open';
+    fd = createFile(filename); checkBudget();
+    identity = await transferArchiveRanges(source, reviewedSha256, (bytes, start) => {
+      if (fileInfo(fd, source.bytes).size !== start || start + bytes.length > source.bytes) throw new Error('Exclusive partial archive length changed');
+      append(fd, bytes);
+    }, { request, summary, records, now, policy, progress, ...transferOptions, budget });
+    checkBudget(); summary.phase = 'ordinary-file-finalization'; io.fsyncSync(fd); checkBudget(); io.fchmodSync(fd, 0o400); checkBudget();
+  } catch (error) { failure = error; }
+  finally {
+    if (fd !== undefined) {
+      try { summary.localFileBytes = fileInfo(fd, source.bytes).size; checkBudget(); }
+      catch (error) { failure ??= error; }
+      try { io.closeSync(fd); checkBudget(); } catch (error) { failure ??= error; }
+    }
+    if (failure) { summary.status = 'failed'; summary.authenticated = false; summary.failure ??= { phase: summary.phase, message: String(failure?.message ?? failure).slice(0, 300) }; }
+    summary.partialFileTrusted = !failure;
+    failure = persistTransferEvidence(summary, records, evidence, failure, { ...evidenceOptions, checkBudget });
+  }
+  if (failure) throw failure;
+  return { ...identity, finalOrigin: new URL(source.url).origin, finalPath: new URL(source.url).pathname,
+    retrievedAt: new Date().toISOString(), publishedMd5Matched: true, reviewedSha256Matched: reviewedSha256 ? true : null,
+    sha256IsNewObservation: !reviewedSha256, oemSignatureVerified: false };
+}
+
+async function download(filename, reviewedSha256, options) {
+  requireStockRunner(); return downloadStockArchiveFile(filename, reviewedSha256, options);
 }
 
 // The tar parser never passes archive paths to the filesystem. It consumes all
@@ -604,6 +909,8 @@ function stockSummary(report) {
   return '# Stock archive liblp geometry audit\n\n'
     + `Status: ${report.status}.\n\n`
     + `Archive authenticated: ${report.archiveAuthenticated}. Inventory SHA-256: ${report.inventory?.sha256 ?? 'unavailable'}.\n\n`
+    + `Transfer: ${report.archiveTransfer?.status ?? 'not-started'}; requests=${report.archiveTransfer?.requests ?? 0}, retries=${report.archiveTransfer?.retries ?? 0}, received bytes=${report.archiveTransfer?.receivedBytes ?? 0}, committed bytes=${report.archiveTransfer?.committedBytes ?? 0}, elapsed ms=${report.archiveTransfer?.elapsedMs ?? 0}.\n\n`
+    + `Final integrity evidence: archive/members=${report.integrityEvidence?.archiveAndMembers.status ?? 'not-performed'}, native sources=${report.integrityEvidence?.nativeSources.status ?? 'not-performed'}. False unchanged flags without a completed comparison do not establish mutation.\n\n`
     + `Archive-defined geometry known: ${report.archiveDefinedGeometryKnown}. Selected OTA link, hardware, final allocation and ROM readiness remain false.\n\n`
     + `${report.error ?? ''}\n\n` + report.blockers.slice(0, 16).map(b => `- ${b}`).join('\n') + '\n';
 }
@@ -651,7 +958,10 @@ export function initialStockReport(env) {
   return { schema: 1, run: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT, commit: env.GITHUB_SHA,
     ...STOCK_CLOSED_GATES, source: STOCK_SOURCE, limits: STOCK_LIMITS, sourcePins: STOCK_PINS,
     archiveAuthenticated: false, archiveDefinedGeometryKnown: false, nativeReaderBuilt: false, nativeReaderExecuted: false,
-    sourceFilesUnchanged: false, originalArchiveAndMembersUnchanged: false, candidates: [], blockers: [
+    sourceFilesUnchanged: false, originalArchiveAndMembersUnchanged: false,
+    integrityEvidence: { archiveAndMembers: { status: 'not-performed', reason: 'No complete authenticated archive is available for a final comparison' },
+      nativeSources: { status: 'not-performed', reason: 'No complete verified native-source baseline is available for a final comparison' } },
+    archiveTransfer: {}, candidates: [], blockers: [
       'Archive-defined geometry does not measure the phone, its hardware variant, runtime alignment or current metadata',
       'Selected recovery OTA binding requires actual component comparison and further build/logical evidence; version strings are insufficient',
       'GPT/LUN placement, final allocation, AVB, first-stage, Binder, VINTF, SELinux and boot remain separate unvalidated requirements',
@@ -671,7 +981,7 @@ export async function auditStockInputs(report, { root, evidence, reports, inputs
   const archive = path.join(inputs, STOCK_SOURCE.filename), originalMembers = [];
   let stage = 'archive-download', failure, sourcesBefore, compileBefore, binaryHash, binary, aosp, build;
   try {
-    report.archive = await download(archive, process.env.STOCK_LIBLP_ARCHIVE_SHA256 ?? ''); report.archiveAuthenticated = true;
+    report.archive = await download(archive, process.env.STOCK_LIBLP_ARCHIVE_SHA256 ?? '', { summary: report.archiveTransfer, evidence }); report.archiveAuthenticated = true;
     stage = 'complete-gzip-tar-inventory';
     const comparisons = [];
     const inventory = await gzipPass(archive, {
@@ -831,24 +1141,40 @@ export async function auditStockInputs(report, { root, evidence, reports, inputs
     failure = error; report.status ??= 'blocked-stock-geometry-audit'; report.blockedAtStage = stage; report.error = error.message.slice(0, 2000);
   } finally {
     stage = 'final-input-source-integrity';
-    try {
-      if (report.archiveAuthenticated) {
+    if (report.archiveAuthenticated) {
+      try {
+        report.integrityEvidence.archiveAndMembers = { status: 'incomplete', reason: 'Final ordinary archive/member hash comparison started' };
         const after = await hashFile(archive, STOCK_SOURCE.bytes); validateArchiveIdentity(after, report.archive.sha256);
         for (const member of originalMembers) {
           const afterMember = await hashFile(member.filename);
           if (afterMember.bytes !== member.bytes || afterMember.sha256 !== member.sha256) throw new Error('Original archive/member changed after inspection');
         }
         report.originalArchiveAndMembersUnchanged = true;
+        report.integrityEvidence.archiveAndMembers = { status: 'unchanged', comparedMembers: originalMembers.length };
+      } catch (error) {
+        failure ??= error; report.integrityError = String(error?.message ?? error).slice(0, 1000);
+        report.originalArchiveAndMembersUnchanged = false;
+        report.integrityEvidence.archiveAndMembers = { status: 'comparison-failed', reason: report.integrityError,
+          scope: 'A failed or incomplete comparison alone does not establish actual input mutation' };
       }
-      if (sourcesBefore) {
+    }
+    if (sourcesBefore) {
+      try {
+        report.integrityEvidence.nativeSources = { status: 'incomplete', reason: 'Final native-source/compile/binary comparison started' };
         const after = checkSources(aosp, root, evidence, 'after');
         report.sourceFilesUnchanged = JSON.stringify(after) === JSON.stringify(sourcesBefore)
           && (!compileBefore || JSON.stringify(compiledSources(build, aosp)) === JSON.stringify(compileBefore))
           && (!binaryHash || (await hashFile(binary)).sha256 === binaryHash);
         if (!report.sourceFilesUnchanged) throw new Error('Pinned native source, compile input or binary changed');
         write(path.join(evidence, 'verified-source-pins.json'), JSON.stringify(after, null, 2));
+        report.integrityEvidence.nativeSources = { status: 'unchanged' };
+      } catch (error) {
+        failure ??= error; report.integrityError ??= String(error?.message ?? error).slice(0, 1000);
+        report.sourceFilesUnchanged = false;
+        report.integrityEvidence.nativeSources = { status: 'comparison-failed', reason: String(error?.message ?? error).slice(0, 1000),
+          scope: 'A failed or incomplete comparison alone does not establish actual source mutation' };
       }
-    } catch (error) { failure ??= error; report.integrityError = error.message.slice(0, 1000); report.originalArchiveAndMembersUnchanged = false; }
+    }
     report.extractedMembers = originalMembers.filter(m => !m.normalizedOnly).map(m => ({ name: m.name, bytes: m.bytes, sha256: m.sha256, format: m.format ?? null }));
     if (failure || !report.originalArchiveAndMembersUnchanged || report.nativeReaderExecuted && !report.sourceFilesUnchanged) report.archiveDefinedGeometryKnown = false;
     try { report.githubEvidenceBytes = evidenceSize(evidence); }

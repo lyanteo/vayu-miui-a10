@@ -851,18 +851,72 @@ kedua ZIP utuh dan cleanup lolos. Nomor execve/SVC adalah observasi raw; init,
 syscall dan kernel tidak dijalankan. Window helper policy donor masih tidak
 lengkap dan seluruh proof global handoff/dataflow/kernel-policy tetap false.
 
-Fstab 0f61Xp kini mendapat source approval independen; semua 98 observasi native
-belum dijalankan. Pemilihan consumer Y03xtC dapat diteruskan dengan tujuh file Q0
-historis dipertahankan, sehingga Q0 menolak pin decoder baru sampai adopsinya
-direview terpisah. Framework mwGVxw kembali ditahan empat blocker source;
-Power yOl7TK dan SELinux 8QTY0N baru masuk review, belum native atau siap paket.
+Fstab 0f61Xp mendapat limited exact-source approval; hasil Actions baru di bawah
+menyelesaikan 98 kontrol source mock, tetapi tidak memilih DT/fstab Xiaomi atau
+menjalankan mount. Pemilihan consumer Y03xtC diterbitkan dengan tujuh file Q0
+historis dipertahankan; Q0 tetap berhenti pada hash consumer sebelum evaluasi
+decoder. Framework mwGVxw ditahan empat blocker source. Power yOl7TK kini mendapat
+persetujuan source independen untuk tepat 22 file dan tujuh dependensi baca-saja;
+snapshot terpilih berikut lulus. Vibrator V6MjI1 kembali ditahan karena ledger
+integritas menghilangkan `scripts/audit.mjs`. SELinux 8QTY0N ditahan tiga blocker
+source. Tidak satu pun hasil ini membuktikan native ABI, HAL, SELinux, ROM atau boot.
 
 Snapshot consumer+fstab **C4XO10** lulus **681 tes, 674 pass, nol fail, tujuh
 skip**, dengan seluruh270records dan13sourcefrozen tetap identik. Log SHA
 `9276488c0c955edc3332172d53af56fdfd398b1fab6aea8e95c012d84e396a4c`.
 Ini masih validasi source/replay kecil sebelum hasil audit ROM dan native fstab.
-Koreksi stock z9PpZW juga mendapat source approval independen, tetapi belum
-dipilih/dipublikasikan atau dipakai untuk retry arsip/geometri.
+Koreksi stock z9PpZW mendapat source approval independen dan kini tercakup dalam
+snapshot terpilih parent di bawah; arsip OTA belum terautentikasi dan geometri
+native tetap tidak diketahui.
+
+Run [fstab 48129382363](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48129382363)
+pada `cb97b5552d66584f0f3f51523113484cecf592be` selesai sukses dengan status
+`completed-native-source-mocks-only-actual-selection-unknown`. Laporan kecil
+481.337 byte SHA-256
+`4b2a280b5bb4e8dca6377474164fbb2cea5ee303cbbfe1d447b2147ce695e5` mencatat 13
+sumber pinned, tujuh proyeksi AOSP, 144 rekaman bukti, 98 kontrol, 11 skenario
+dan 373 rekaman integritas; error kosong, rehash input dan cleanup lolos. Parser
+dan selector AOSP berjalan pada fungsi sumber terproyeksi, tetapi filesystem,
+property dan directory I/O dimock. Pemilihan DT/fstab Xiaomi, overlay, perilaku
+mount, equivalence binary Xiaomi, first-stage mount loop/root switch, `/apex` dan
+fallback Q tetap tidak terbukti. Tidak ada init, mount atau device yang dijalankan.
+
+Run [consumer 48129366223](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48129366223)
+pada commit yang sama gagal sebagai `blocked-incomplete-consumer-audit`.
+Laporan 54.202 byte SHA-256
+`caa90791d107bfbdcfb419a9eb8149f51c6294aa151a002b3fda6e4a8a29e6cb` memuat
+1.299 tabel ARM yang diparse dan tujuh ELF Hexagon yang dikecualikan secara
+eksplisit. Pemindaian berhenti pada
+`/system/lib64/libdoc_photo.so` (ELF64 EM_AARCH64 DYN, SHA-256
+`bf2bf4773c586843c63508218b9b72d18931837defc008bb22db480a7351f1a0`): strict
+GNU export cross-check menemukan satu key binary-only dan satu GNU-only untuk
+ABS OBJECT `DOCDET_1.0` dynsym 280. Penyebab discrepancy belum dipastikan;
+tidak ada label versi GNU yang diterima dan tabel ELF tetap ditolak. Baris
+`pthread_once@LIBC` terpisah juga tidak ada di inventory. Semua 15 input tidak
+berubah, cleanup mount lolos dan error cleanup kosong. Audit lengkap, cakupan
+seluruh ELF serta kompatibilitas konsumen tetap tidak terbukti; jangan
+melonggarkan kesetaraan atau mengasumsikan penyebab. Retry menunggu diagnosis
+terbatas, review source baru dan pemeriksaan Actions.
+
+Review statis independen init menerima hanya observasi baru dari run 48127701380.
+Analisis ulang 518 kata instruksi cocok dengan tujuh hash source. Relasi callback
+bersyarat `0xb5250 -> 0x752c4` tercatat; destructor `0xb5240` menuju RET satu
+kata, sedangkan slot alternatif `0xb5248 -> 0xb10d0` belum diperiksa. Pelestarian
+argv/envp dan dispatch entry donor masih belum terbukti; helper policy memiliki
+1.531 kata yang belum dikumpulkan. Prioritas adalah melengkapi reader
+`0x9ba24..0x9bc5c` dan setup `0x72690..0x72bd0`, kemudian dispatch donor dan ekor
+helper. Tidak ada kewajiban proof global atau gate yang naik.
+
+Snapshot integrasi parent `kuhKeM` menggabungkan tepat 22 file Power yOl7TK dan
+tujuh file stock z9PpZW di atas remote HEAD `cb97b5552d66584f0f3f51523113484cecf592be`.
+Seluruh 292 rekaman sumber remote dipatok; tujuh dependensi Power hanya dibaca.
+Snapshot tepat lulus **747 tes, 740 pass, nol fail, tujuh skip**, log SHA-256
+`1841f1ad177a8fc7d618e35cf6e9596d3a66a5caec38e38fc07514af5f746abe`. Belum
+dipublikasikan atau didispatch pada saat catatan ini dibuat. Review Power
+`124fb089822b7657ae09bd81f48cc7bef96cafb8d94dea9bfe2b9712a4d2113b` menyetujui
+source exact untuk integrasi saja; review itu tidak mencakup ABI native, provider,
+service, HAL, SELinux, VINTF, ROM atau boot. Persetujuan stock juga hanya source;
+arsip OTA belum terautentikasi dan geometri native tetap tidak diketahui.
 
 ## Batas hasil saat ini
 

@@ -1,11 +1,68 @@
 # Bounded stock archive liblp geometry audit
 
-Status on 2026-12-08: **source implementation for parent review; never dispatched
-or published by this task**. The large archive has not been downloaded here.
+Status on 2026-12-09: the original seven-file implementation was published by
+the parent at `4d08ce1d5d1cc971e670590ae6a87c4c59548e63`. Its unique run
+[48092829879](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48092829879)
+failed during archive download. This transfer correction is source work for
+the current sole parent `ses_da93b3390ffeIJeZl2bRfMDBMe`; it has not been
+published or dispatched by this worker. The large archive has not been
+downloaded to the phone.
 No stock archive member name, stock geometry, successful stock native build or
 device result is asserted. The existing [source proposal](stock-liblp-geometry-path.md), selected
 ROM pair, existing workflows/caches and project readiness records are unchanged.
-Only the parent publishes or dispatches this new workflow.
+Only the current parent publishes or dispatches this workflow.
+
+The prior transfer freeze `VJh12p` (module SHA-256
+`583f81ef30dae98e5c2e45e65f1be2269734fea4c1315e68c4869a30ce813397`)
+is blocked and excluded from publication/dispatch. Independent review record
+SHA-256 `d39867f61fab7a462e310a8dee016ee219ab5b8ef8a7ddbb4abd9a0176c6e1a4`
+identified cancellation, deadline, detail-output and retry-classification defects.
+The corrected final reproductions are the review evidence; initial private
+extraction rows that omitted `validateDownloadHeaders` were harness failures,
+not findings. Historical freezes, reviews and reproductions are retained.
+
+The subsequent `JZ8l0l` review passed 77 other transfer-boundary cases but
+requested one remaining correction: transfer detail was a JavaScript string
+passed to the existing Buffer-offset write loop. A successful short string
+write used the string overload's file-position semantics on the next call,
+corrupting retained JSON despite a confirmed intended length/hash. Review record
+SHA-256 `748b7e46d7ab72ebd42577934ef62d675001b8e6e0c2da83623f0f6f0cb37d8d`
+and both independent reproductions remain historical evidence. The detail
+writer now converts its payload to a UTF-8 Buffer at that call boundary; the
+protected generic writer and other transfer behavior are unchanged. A new
+regression calls the real exported detail helper and downloader with a first
+successful 32-byte write followed by the normal filesystem write, then verifies
+retained JSON, exact UTF-8 bytes, length, digest and confirmation/trust fields.
+Its directories and payloads are newly created tiny synthetic fixtures, not
+stock archive or native evidence. This corrected source still requires fresh
+independent review and parent-selected snapshot validation before a hosted retry.
+
+## Observed failed transfer and limits of the diagnosis
+
+The actual small report is 8,695 bytes, SHA-256
+`e273c1782ae4a0ff31f4e7b4f5dd5723bd9611e71e5d1d1b252bd1906e2c0df2`.
+It reports `blocked-stock-geometry-audit`, stage `archive-download`, with
+`The operation was aborted due to timeout`. Archive authentication, archive
+geometry and native build/execution are false; candidates and extracted members
+are empty. `githubEvidenceBytes=0` means no command/transfer evidence was produced.
+The false unchanged flags indicate no completed integrity evidence; they do not
+show that an input was mutated.
+
+Job `147570817514` log SHA-256
+`52c37aba854c613a1fa05650466c40665fe884dd370fbd0553958b4bc791fb94`
+records command start at `15:23:16.8849837Z` and the timeout message at
+`16:08:16.9402055Z` on 2026-12-08, about 45 minutes later. The old per-request
+absolute 45-minute fetch signal covers both headers and body. Neither the log
+nor report retains response headers, received bytes or progress, so the failing
+phase and throughput are unknown. There is no basis to infer that no bytes were
+received or that a slow body rather than headers caused the timeout.
+
+A separate public HEAD observation on the phone returned HTTP 200, expected
+Content-Length `4886405744`, `Accept-Ranges: bytes`, strong ETag
+`"8FF29A541EF755168B7F6174F3831348-400"` and Last-Modified
+`Thu, 29 Apr 2021 08:21:47 GMT`. It retained no body and followed no redirect.
+That metadata is a reason to test exact ranges on the hosted runner, not an
+observed archive digest, proof that ranges work, or a hosted throughput result.
 
 The new files are:
 
@@ -43,11 +100,78 @@ local CLI execution mode. Repository permissions are `contents: read` only.
 
 All work lives under the exclusive canonical directory
 `RUNNER_TEMP/stock-liblp-geometry-audit-RUN-ATTEMPT`, created without reuse.
-Archive GETs accept only the exact pinned HTTPS origin/path, identity encoding,
-HTTP 200, an exact Content-Length and an exact streamed byte count. Partial
-responses, length drift, extra bytes, MD5 mismatch, a supplied SHA mismatch or
-any different redirect URL stop the audit. There is no mirror/range/resume
-fallback. Fetch has a 45-minute ceiling; the whole job has a 150-minute ceiling.
+The downloader retains the exact pinned HTTPS origin/path and redirect rules.
+No mirror, query, credential or different redirect URL is accepted. A fresh HEAD
+must return HTTP 200, exact complete Content-Length, identity encoding, a bounded
+strong ETag and a canonical HTTP-date Last-Modified when present; empty values
+and JavaScript date shorthands such as `0` are rejected. Every GET sends `If-Match`
+and requests one exact absolute range of at most 16 MiB. It requires HTTP 206,
+exact Content-Range start/end/total, exact Content-Length, identity encoding and
+the same validators. A whole HTTP 200 fallback, overflow, encoding/identity drift
+or unreviewed redirect is rejected. Range support advertised by HEAD alone is
+never enough.
+
+Only a complete verified-length range is appended to the newly and exclusively
+created ordinary partial file. A retry discards its incomplete in-memory range
+and resumes at the last committed range boundary; it never reuses prior-run
+partials or caches, concatenates unvalidated prefixes, or treats a partial hash
+as an archive identity. Global exact byte count, published MD5 and computed
+SHA-256, plus an optional reviewed SHA-256, still authenticate the entire file
+before gzip/tar or native work. Response validators are transport consistency
+checks, not cryptographic archive authentication. Partial files remain untrusted
+and stay on the runner.
+
+The whole transfer retains its 45-minute budget, within the unchanged 150-minute
+job ceiling. Header wait is bounded at 30 seconds, body idle time at 60 seconds,
+and each range attempt at three minutes, all clipped by the whole budget. Each
+range/HEAD gets at most three attempts; there are at most 32 retries and 2,048
+requests overall. Only explicitly recognized transient transport causes,
+header/idle/attempt timeouts, truncation and HTTP 408/429/500/502/503/504 are
+retried with bounded delay. Transport classification is limited to fetch/read
+boundaries and bounded cause chains: reset/refused/timed-out connections,
+temporary DNS/network reachability, broken pipes and the selected Undici socket/
+timeout codes. Permanent certificate/TLS errors, unknown causes, local byte
+conversion/parser/output errors, malformed headers, changed identity and
+complete-file checksum mismatches are terminal. No extra timeout
+or retry is assumed to solve the historical unmeasured failure.
+
+Timeout attribution uses the actual earliest absolute deadline, including when
+both attempt and whole deadlines fall within an idle window. Reads returning
+`done`, cancellation, buffered-range construction, sink writes, hash updates,
+complete authentication, progress, file flush/close and successful evidence
+persistence are followed by deadline checks. Synchronous work cannot be
+preempted; crossing a deadline prevents trusted completion afterward. Cleanup
+waits are clipped to the existing attempt/whole budget, including an immediate
+confirmation check when a failed attempt has already expired. There is no extra
+one-second extension after a deadline.
+
+The small report retains bounded request/redirect/retry/error counters, the last
+response headers/status, phases, received/discarded/committed bytes, elapsed time
+and complete identity only if actually computed. A bounded `archive-transfer.json`
+in GitHub evidence contains every request/redirect result (maximum 2 MiB).
+Progress lines are written at start, retries, committed ranges and completion or
+failure. Request evidence distinguishes confirmed cancellation, an expected
+rejection from that same errored read or known abort, and genuine unconfirmed
+cleanup. Genuine cancellation rejection/timeout increments a blocking counter
+and retains the request's primary failure; it cannot lead to a trusted partial
+or successful transfer. Expected stream rejection does not suppress a permitted
+transport retry. A late progress failure also clears the helper's authentication
+state. Cancellation and file/evidence finalization failures are reported;
+failed transfer cannot bypass the existing blocked JSON/summary finalizer.
+Separate integrity statuses distinguish `not-performed`, incomplete or failed
+comparison, and completed `unchanged` evidence while preserving the conservative
+existing boolean gates. These are observations from the next run, not invented
+measurements of the failed run.
+
+Full transfer detail has its own persistence confirmation. A write/flush/close
+or post-write deadline failure clears trusted flags, removes only the newly
+created owned ordinary file, and makes one exclusive blocked retry. All detail
+writes retain canonical-parent, no-follow, exclusive-create, single-link and
+per-file/aggregate bounds. Exhaustion removes unconfirmed owned bytes where
+possible; failed removal emits a bounded explicit possibly-stale diagnostic.
+The small report references a digest/status only for confirmed detail bytes;
+possibly stale output is marked unconfirmed without a claimed digest. The
+separate existing small-report/summary finalizer remains strict.
 
 ## Inventory before extraction
 
@@ -98,6 +222,7 @@ operation lists, transfer lists, assumed reserves or `lpmake` defaults.
 | Resource | Maximum |
 | --- | ---: |
 | Compressed input | Exactly 4,886,405,744 bytes |
+| One range payload / transfer evidence | 16 MiB / 2 MiB |
 | Decompressed tar / ordinary member | 32 GiB / 16 GiB |
 | Extracted candidates | Four members, 32 GiB total |
 | Normalized sparse outputs | 16 GiB per image and aggregate |
@@ -141,6 +266,10 @@ standard `<algorithm>` declaration. This stock CMake supplies `-include
 algorithm` only for that C++ translation unit, preserving its upstream hash and
 all warning policies. This is a host build correction, not a successful native
 result; the separate core audit remains owned by its parent and worker.
+The later core run `48100473375` at
+`2d2499ed5100a9fc521801f4b3a7241df140d963` passed controls across four assumed
+geometries. That separate result provides no stock geometry, archive transfer
+or stock-native-reader result; this task does not change the core prefix.
 
 Core revision is `6072de17cd812daf238092695f26a552d3122f8c`, complete tree
 `a8c5c6b5144cb27cd55cb602c231840dd3d1905e`. All provider revisions, trees and
@@ -256,7 +385,17 @@ corruption fixtures stay in the runner's `inputs` directory.
 Local verification uses small invented in-memory fixtures and temporary report
 text. The same production orchestration runs with replaced external I/O/native
 boundaries to exercise both ambiguity cases, partial writes, write-then-throw,
-retry exhaustion and cleanup exceptions. The CLI guard remains unchanged:
+retry exhaustion and cleanup exceptions. Transfer tests use only tiny invented
+responses and one loopback HTTP server with real fetch; no public archive GET
+or native execution is involved. They cover exact range framing, partial-body
+resume, response/validator drift, terminal malformed input, time budgets,
+conservative retries, checksum failure and persisted transfer diagnostics.
+Additional review regressions exercise standard stream cancellation failures,
+virtual-clock final read/sink/hash/cleanup/file/evidence overruns, the earlier
+attempt deadline with a valid idle cadence, fetch-shaped permanent/transient
+cause chains, and late detail write/flush/close recovery and exhaustion. These
+checks establish local behavior only and do not authenticate the stock archive.
+The CLI guard remains unchanged:
 
 ```text
 node --test tests/stock-liblp-geometry-audit.test.mjs

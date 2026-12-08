@@ -1,0 +1,13 @@
+<!-- Offline review only: donor advertises 1.2; proprietary caller review and
+     both real managers must pass before choosing 1.3 registration. -->
+<manifest version="1.0" type="device">
+    <hal format="hidl">
+        <name>android.hardware.power</name>
+        <transport>hwbinder</transport>
+        <version>1.3</version>
+        <interface>
+            <name>IPower</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+</manifest>

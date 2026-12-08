@@ -1,0 +1,100 @@
+name: Power Q HIDL to R AIDL offline diagnostic
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hal-power-adapter-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  contracts-and-both-abi-build:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require exact hosted repository and workspace before operational I/O
+        run: node --input-type=module -e 'import {assertHosted} from "./scripts/hal-power-adapter-cross-build.mjs"; assertHosted();'
+      - name: Install host controls and read-only ELF tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++ git binutils e2fsprogs
+      - name: Require exact NDK 27.2.12479018
+        shell: bash
+        run: |
+          set -euo pipefail
+          power_sdk="${ANDROID_HOME-${ANDROID_SDK_ROOT-/usr/local/lib/android/sdk}}"
+          power_ndk="$power_sdk/ndk/27.2.12479018"
+          if [[ "$power_sdk" != /* || ! -d "$power_sdk" ]]; then
+            printf '%s\n' '::error::Absolute existing Android SDK root required.' >&2
+            exit 1
+          fi
+          if [[ -f "$power_ndk/source.properties" && -x "$power_ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++" ]] && grep -Eq '^Pkg\.Revision[[:space:]]*=[[:space:]]*27\.2\.12479018[[:space:]]*$' "$power_ndk/source.properties"; then
+            exit 0
+          fi
+          power_sdk_manager=''
+          for candidate in "$power_sdk/cmdline-tools/latest/bin/sdkmanager" "$power_sdk"/cmdline-tools/*/bin/sdkmanager "$power_sdk/tools/bin/sdkmanager"; do
+            if [[ -f "$candidate" && -x "$candidate" ]]; then
+              power_sdk_manager="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$power_sdk_manager" ]]; then
+            printf '%s\n' '::error::Exact NDK and SDK manager missing.' >&2
+            exit 1
+          fi
+          "$power_sdk_manager" "--sdk_root=$power_sdk" --install 'ndk;27.2.12479018'
+      - name: Identify unchanged selected ROM cache keys
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - name: Restore existing real R runtime and Q bionic providers
+        uses: actions/cache/restore@v4
+        with:
+          path: .compat-input/
+          key: ${{ runner.os }}-miui-runtime-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-runtime-inputs.mjs') }}
+          fail-on-cache-miss: false
+      - name: Restore existing Q std::__1 provider
+        uses: actions/cache/restore@v4
+        with:
+          path: .vintf-input/
+          key: ${{ runner.os }}-miui-vintf-v1-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-vintf-inputs.mjs') }}
+          fail-on-cache-miss: false
+      - name: Restore fixed vayu vendor for actual Power service closure
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.base_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ runner.os }}-miui-vendor-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.extractor }}
+          fail-on-cache-miss: false
+      - name: JavaScript validation; native Power core is compiled separately below
+        run: node --test tests/*.test.mjs
+      - name: Verify pinned contracts and run actual host and both-ABI compile checks
+        run: node scripts/hal-power-adapter-runner.mjs
+      - name: Preserve both bounded blocked outputs after an earlier prerequisite failure
+        id: final_report_confirmation
+        if: always()
+        run: node scripts/hal-power-adapter-runner.mjs ensure-reports
+      - name: Retain only small reports; no native binary or image artifact
+        if: always() && steps.final_report_confirmation.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-hal-power-adapter-reports
+          path: ${{ runner.temp }}/hal-power-adapter-reports/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 9
+      - name: Summarize source/build boundary
+        if: always() && steps.final_report_confirmation.outcome == 'success'
+        shell: bash
+        run: |
+          if [[ -f "$RUNNER_TEMP/hal-power-adapter-reports/summary.md" ]]; then
+            cat "$RUNNER_TEMP/hal-power-adapter-reports/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi

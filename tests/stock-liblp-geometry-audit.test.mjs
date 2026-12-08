@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import fsDefault from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { Readable } from 'node:stream';
+import { createServer } from 'node:http';
 import { createGunzip, gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { syncBuiltinESMExports } from 'node:module';
 import test from 'node:test';
-import { STOCK_SOURCE, STOCK_LIMITS, STOCK_PINS, STOCK_CLOSED_GATES, OTA_COMPONENTS, requireStockRunner,
+import { STOCK_SOURCE, STOCK_LIMITS, STOCK_TRANSFER, STOCK_PINS, STOCK_CLOSED_GATES, OTA_COMPONENTS, requireStockRunner,
   validateDownloadHeaders, validateArchiveIdentity, safeTarName, parsePax, scanTar, imageMember, selectCandidates,
   componentBinding, classifyImage, geometryBounds, metadataBounds, verifySerializedChecksums, sparseHeader,
   sparseChunk, validateTopology, validateDecodedReport, auditStockInputs, initialStockReport,
-  writeFinalStockOutputs } from '../scripts/stock-liblp-geometry-audit.mjs';
+  writeFinalStockOutputs, transferArchiveRanges, downloadStockArchiveFile, persistTransferEvidence } from '../scripts/stock-liblp-geometry-audit.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -91,6 +94,446 @@ test('complete archive identity rejects short extra wrong-MD5 and unreviewed cha
   validateDownloadHeaders(response());
   for (const r of [response(206), response(200, { 'content-length': '7' }), response(200, { 'content-encoding': 'gzip' }),
     response(200, { 'content-range': `bytes 0-6/${STOCK_SOURCE.bytes}` })]) assert.throws(() => validateDownloadHeaders(r));
+});
+
+function transferFixture({ modify, policy: changes, request: customRequest, sink: customSink, transferOptions = {} } = {}) {
+  const bytes = Buffer.from('0123456789abcdef0123456789abcdef'), source = { url: 'https://fixture.invalid/exact.tgz', bytes: bytes.length,
+    md5: createHash('md5').update(bytes).digest('hex') };
+  const summary = {}, records = [], calls = [], writes = [], progress = [], counts = new Map();
+  const policy = { ...STOCK_TRANSFER, rangeBytes: 8, retryDelayMs: 0, ...changes };
+  const etag = '"fixture-v1"', modified = 'Thu, 29 Apr 2021 08:21:47 GMT';
+  const request = async (url, options) => {
+    assert.equal(url, source.url); assert.equal(options.redirect, 'manual'); assert.equal(options.headers['accept-encoding'], 'identity');
+    const match = options.headers.Range?.match(/^bytes=(\d+)-(\d+)$/), start = match ? Number(match[1]) : null, end = match ? Number(match[2]) : null;
+    const key = `${options.method}:${start}`, attempt = (counts.get(key) ?? 0) + 1; counts.set(key, attempt);
+    calls.push({ method: options.method, start, end });
+    if (start !== null) assert.equal(options.headers['If-Match'], etag);
+    const response = options.method === 'HEAD'
+      ? new Response(null, { status: 200, headers: { 'content-length': String(bytes.length), etag, 'last-modified': modified } })
+      : new Response(bytes.subarray(start, end + 1), { status: 206, headers: { 'content-length': String(end - start + 1),
+        'content-range': `bytes ${start}-${end}/${bytes.length}`, etag, 'last-modified': modified } });
+    return modify ? modify({ response, start, end, attempt, options, bytes, source }) : response;
+  };
+  return { source, bytes, summary, records, calls, writes, progress,
+    run: reviewedSha => transferArchiveRanges(source, reviewedSha ?? '', customSink ?? ((data, start) => writes.push({ bytes: Buffer.from(data), start })),
+      { request: customRequest ?? request, summary, records, policy, progress: row => progress.push(row), ...transferOptions }) };
+}
+
+test('range transfer authenticates complete ordered bytes and retains bounded header/request/progress evidence', async () => {
+  const fixture = transferFixture(), result = await fixture.run(hash(fixture.bytes));
+  assert.equal(result.sha256, hash(fixture.bytes)); assert.equal(result.md5, fixture.source.md5);
+  assert.deepEqual(fixture.writes.map(w => w.start), [0, 8, 16, 24]);
+  assert.deepEqual(Buffer.concat(fixture.writes.map(w => w.bytes)), fixture.bytes);
+  assert.equal(fixture.summary.authenticated, true); assert.equal(fixture.summary.status, 'complete-authenticated');
+  assert.equal(fixture.summary.requests, 5); assert.equal(fixture.summary.committedBytes, 32);
+  assert.equal(fixture.summary.receivedBytes, 32); assert.equal(fixture.summary.retries, 0);
+  assert.equal(fixture.records[1].headers['content-range'], 'bytes 0-7/32');
+  assert.deepEqual(fixture.progress.map(p => p.event), ['start', ...Array(4).fill('range-committed'), 'authenticated']);
+});
+
+test('truncated and failed range bodies discard uncommitted bytes then resume at the same exact offset', async () => {
+  for (const boundary of ['truncated', 'network']) {
+    const fixture = transferFixture({ modify: ({ response, start, attempt }) => {
+      if (start !== 8 || attempt !== 1) return response;
+      return new Response(new ReadableStream({ start(controller) { controller.enqueue(Buffer.from('89a')); },
+        pull(controller) { if (boundary === 'network') controller.error(Object.assign(new TypeError('injected socket reset'), { code: 'ECONNRESET' })); else controller.close(); } }),
+      { status: 206, headers: response.headers });
+    } });
+    const result = await fixture.run(); assert.equal(result.sha256, hash(fixture.bytes));
+    assert.deepEqual(fixture.calls.filter(c => c.method === 'GET').map(c => c.start), [0, 8, 8, 16, 24]);
+    assert.deepEqual(fixture.writes.map(w => w.start), [0, 8, 16, 24]);
+    assert.equal(fixture.summary.discardedBytes, 3); assert.equal(fixture.summary.retries, 1);
+    assert.equal(fixture.summary.receivedBytes, 35); assert.equal(fixture.summary.committedBytes, 32);
+  }
+});
+
+test('ranged transfer rejects whole-200 fallback wrong spans lengths encoding overflow and changing identity without retrying', async () => {
+  const cases = [
+    ['status', r => new Response('bad', { status: 200, headers: r.headers })],
+    ['content-range', r => { r.headers.set('content-range', 'bytes 1-8/32'); return r; }],
+    ['total', r => { r.headers.set('content-range', 'bytes 0-7/33'); return r; }],
+    ['content-length', r => { r.headers.set('content-length', '7'); return r; }],
+    ['encoding', r => { r.headers.set('content-encoding', 'gzip'); return r; }],
+    ['etag', r => { r.headers.set('etag', '"changed"'); return r; }],
+    ['modified', r => { r.headers.set('last-modified', 'Fri, 30 Apr 2021 08:21:47 GMT'); return r; }],
+    ['response-url', r => { Object.defineProperty(r, 'url', { value: 'https://mirror.invalid/changed' }); return r; }],
+    ['overflow', r => new Response('012345678', { status: 206, headers: r.headers })],
+  ];
+  for (const [label, change] of cases) {
+    const fixture = transferFixture({ modify: ({ response, start }) => start === 0 ? change(response) : response });
+    await assert.rejects(fixture.run(), /Exact HTTP 206|validator changed|exceeds|exact reviewed source/);
+    assert.equal(fixture.summary.authenticated, false, label); assert.equal(fixture.summary.committedBytes, 0, label);
+    assert.equal(fixture.summary.retries, 0, label); assert.equal(fixture.summary.requests, 2, label);
+  }
+});
+
+test('metadata/redirect rejection cancels bodies and never follows an unreviewed origin or accepts a weak validator', async () => {
+  for (const location of ['https://mirror.invalid/exact.tgz', `${STOCK_SOURCE.url}?token=unreviewed`]) {
+    let cancelled = false;
+    const fixture = transferFixture({ modify: () => new Response(new ReadableStream({ cancel() { cancelled = true; } }), { status: 302, headers: { location } }) });
+    await assert.rejects(fixture.run(), /Unreviewed archive redirect/);
+    assert.equal(cancelled, true); assert.equal(fixture.summary.requests, 1); assert.equal(fixture.summary.committedBytes, 0);
+    assert.equal(fixture.records[0].redirectAllowed, false);
+    assert.equal(JSON.stringify(fixture.records).includes('token='), false);
+  }
+  const weak = transferFixture({ modify: ({ response }) => { response.headers.set('etag', 'W/"weak"'); return response; } });
+  await assert.rejects(weak.run(), /strong ETag/); assert.equal(weak.calls.length, 1);
+  const loop = transferFixture({ modify: ({ source }) => new Response(null, { status: 302, headers: { location: source.url } }) });
+  await assert.rejects(loop.run(), /redirect ceiling/); assert.equal(loop.summary.redirects, 3); assert.equal(loop.calls.length, 4);
+});
+
+test('transient HTTP and idle failures retry conservatively while header/request/whole budgets stay distinct and bounded', async () => {
+  const transient = transferFixture({ modify: ({ response, start, attempt }) => start === 0 && attempt === 1 ? new Response(null, { status: 503 }) : response });
+  await transient.run(); assert.equal(transient.summary.errors.HTTP_TRANSIENT, 1); assert.equal(transient.summary.retries, 1);
+  for (const [label, changes, request] of [
+    ['HEADERS_TIMEOUT', { headersMs: 10, attemptsPerRange: 2 }, () => new Promise(() => {})],
+    ['WHOLE_BUDGET', { wholeMs: 10, headersMs: 1000, attemptsPerRange: 2 }, () => new Promise(() => {})],
+    ['IDLE_TIMEOUT', { idleMs: 10, attemptsPerRange: 2 }, null],
+    ['REQUEST_TIMEOUT', { requestMs: 10, idleMs: 1000, attemptsPerRange: 2 }, null],
+  ]) {
+    const clock = virtualClock();
+    const fixture = transferFixture({ policy: changes, request, transferOptions: { now: clock.now, timers: clock.timers, pause: async () => {} },
+      modify: ({ response, start }) => start === null ? response
+      : new Response(new ReadableStream({ start() {} }), { status: 206, headers: response.headers }) });
+    await assert.rejects(fixture.run(), /expired|whole-transfer budget|budget exhausted/);
+    assert.equal(fixture.summary.failure.code, label); assert.equal(fixture.summary.authenticated, false);
+    assert.equal(fixture.summary.committedBytes, 0); assert.ok(fixture.records.length <= 3);
+  }
+  const ceiling = transferFixture({ policy: { requests: 1 } });
+  await assert.rejects(ceiling.run(), /request ceiling/); assert.equal(ceiling.summary.requests, 1);
+});
+
+test('archive checksum and local sink failures stay unauthenticated even after complete body receipt', async () => {
+  const wrongMd5 = transferFixture(); wrongMd5.source.md5 = '0'.repeat(32);
+  await assert.rejects(wrongMd5.run(), /published MD5/); assert.equal(wrongMd5.summary.authenticated, false);
+  assert.equal(wrongMd5.summary.observedCompleteIdentity.sha256, hash(wrongMd5.bytes));
+  const wrongSha = transferFixture(); await assert.rejects(wrongSha.run('0'.repeat(64)), /reviewed SHA-256/);
+  assert.equal(wrongSha.summary.authenticated, false);
+  const sink = transferFixture({ sink() { throw new Error('injected ordinary sink failure'); } });
+  await assert.rejects(sink.run(), /ordinary sink failure/); assert.equal(sink.summary.committedBytes, 0); assert.equal(sink.summary.retries, 0);
+});
+
+function virtualClock() {
+  const clock = { value: 0, now: () => clock.value };
+  clock.timers = { setTimeout(callback, ms) {
+    return setImmediate(() => { clock.value += Math.max(0, ms); callback(); });
+  }, clearTimeout: clearImmediate };
+  return clock;
+}
+
+function readerReply(response, read, cancel = async () => {}) {
+  return { status: response.status, url: response.url, headers: response.headers, body: { getReader: () => ({ read, cancel }) } };
+}
+
+test('genuine cancellation rejection/timeout blocks completion and keeps primary HTTP cause with request-attributed cleanup', async () => {
+  for (const boundary of ['reject', 'undefined-rejection', 'timeout']) {
+    const clock = virtualClock(), fixture = transferFixture({ transferOptions: { now: clock.now, timers: clock.timers },
+      modify: ({ response, start }) => start === null ? response : new Response(new ReadableStream({ cancel() {
+        if (boundary === 'reject') throw new Error('genuine cancellation rejection');
+        if (boundary === 'undefined-rejection') return Promise.reject(undefined);
+        return new Promise(() => {});
+      } }), { status: 503 }) });
+    await assert.rejects(fixture.run(), /HTTP 503/);
+    assert.equal(fixture.summary.failure.code, 'HTTP_TRANSIENT'); assert.equal(fixture.summary.cleanupFailures, 1);
+    assert.equal(fixture.summary.retries, 0); assert.equal(fixture.summary.authenticated, false);
+    assert.equal(fixture.summary.partialFileTrusted, false); assert.equal(fixture.summary.errors.CLEANUP_FAILED, 1);
+    assert.equal(fixture.records.at(-1).cleanup.status, 'unconfirmed');
+    assert.equal(fixture.records.at(-1).error.code, 'HTTP_TRANSIENT');
+  }
+});
+
+test('expected errored-reader cancellation rejection retains transport retry and does not count as unresolved cleanup', async () => {
+  const failure = new TypeError('terminated', { cause: Object.assign(new Error('reset'), { code: 'ECONNRESET' }) });
+  const fixture = transferFixture({ modify: ({ response, start, attempt }) => start === 0 && attempt === 1
+    ? new Response(new ReadableStream({ start(c) { c.error(failure); } }), { status: 206, headers: response.headers }) : response });
+  await fixture.run(); assert.equal(fixture.summary.authenticated, true);
+  assert.equal(fixture.summary.cleanupFailures, 0); assert.equal(fixture.summary.expectedCleanupRejections, 1);
+  assert.equal(fixture.summary.retries, 1); assert.equal(fixture.records[1].cleanup.status, 'expected-stream-rejection');
+  const clock = virtualClock(), aborted = transferFixture({ policy: { requestMs: 10, idleMs: 1000, wholeMs: 200 },
+    transferOptions: { now: clock.now, timers: clock.timers },
+    modify: ({ response, start, attempt }) => start === 0 && attempt === 1
+      ? readerReply(response, () => new Promise(() => {}), async () => { throw new DOMException('already aborted', 'AbortError'); }) : response });
+  await aborted.run(); assert.equal(aborted.summary.authenticated, true); assert.equal(aborted.summary.retries, 1);
+  assert.equal(aborted.summary.expectedCleanupRejections, 1); assert.equal(aborted.summary.cleanupFailures, 0);
+});
+
+test('actual earliest attempt deadline at 180 permits retry before the whole deadline at 200 with valid idle cadence', async () => {
+  const clock = virtualClock(); let reads = 0;
+  const fixture = transferFixture({ policy: { rangeBytes: 32, wholeMs: 200, requestMs: 180, headersMs: 30, idleMs: 60 },
+    transferOptions: { now: clock.now, timers: clock.timers, pause: async () => {} },
+    modify: ({ response, start, attempt, bytes }) => {
+      if (start === null) return response;
+      if (attempt === 1) return readerReply(response, async () => {
+        const times = [50, 100, 155];
+        if (reads < times.length) { clock.value = times[reads++]; return { done: false, value: bytes.subarray(reads - 1, reads) }; }
+        return new Promise(() => {});
+      });
+      let n = 0;
+      return readerReply(response, async () => { clock.value = 181 + n; return n++ === 0 ? { done: false, value: bytes } : { done: true }; });
+    } });
+  await fixture.run();
+  assert.equal(fixture.records[1].error.code, 'REQUEST_TIMEOUT'); assert.equal(fixture.records[1].elapsedEndMs, 180);
+  assert.equal(fixture.summary.retries, 1); assert.equal(fixture.summary.authenticated, true);
+  assert.ok(fixture.summary.elapsedMs < 200); assert.equal(fixture.summary.errors.WHOLE_BUDGET, undefined);
+});
+
+test('final read, cleanup, sink, hashing and progress cannot authenticate after a whole/attempt boundary', async () => {
+  for (const boundary of ['read', 'cleanup', 'sink', 'update', 'digest', 'progress', 'whole-read', 'whole-sink']) {
+    const clock = virtualClock();
+    const wholeOnly = boundary.startsWith('whole-'), wholeEnd = wholeOnly ? STOCK_TRANSFER.wholeMs : 200;
+    const fixture = transferFixture({ policy: { rangeBytes: 32, wholeMs: wholeEnd, requestMs: wholeOnly ? wholeEnd + 1000 : 180,
+      headersMs: 30, idleMs: wholeOnly ? wholeEnd + 1000 : 60 },
+      sink: boundary === 'sink' || boundary === 'whole-sink' ? () => { clock.value = wholeEnd + 1; } : undefined,
+      transferOptions: { now: clock.now, timers: clock.timers, pause: async () => {},
+        hashFactory: name => {
+          const inner = createHash(name);
+          return { update(bytes) { inner.update(bytes); if (boundary === 'update') clock.value = 201; },
+            digest(format) { const value = inner.digest(format); if (boundary === 'digest') clock.value = 201; return value; } };
+        }, progress: event => { if (boundary === 'progress' && event.event === 'authenticated') clock.value = 201; } },
+      modify: ({ response, start, bytes }) => {
+        if (start === null) return response;
+        let n = 0;
+        return readerReply(response, async () => {
+          if (n++ === 0) return { done: false, value: bytes };
+          if (boundary === 'read' || boundary === 'whole-read') clock.value = wholeEnd + 1;
+          return { done: true };
+        }, async () => { if (boundary === 'cleanup') clock.value = 201; });
+      } });
+    await assert.rejects(fixture.run(), /expired|whole-transfer budget/);
+    assert.equal(fixture.summary.authenticated, false, boundary); assert.equal(fixture.summary.partialFileTrusted, false, boundary);
+    assert.equal(fixture.summary.status, 'failed', boundary);
+    if (wholeOnly) assert.equal(fixture.summary.failure.code, 'WHOLE_BUDGET', boundary);
+  }
+  const lateProgress = transferFixture({ transferOptions: { progress(event) {
+    if (event.event === 'authenticated' || event.event === 'failed') throw new Error('late progress failure');
+  } } });
+  await assert.rejects(lateProgress.run(), /late progress failure/); assert.equal(lateProgress.summary.authenticated, false);
+  assert.equal(lateProgress.summary.partialFileTrusted, false); assert.match(lateProgress.summary.progressError, /late progress failure/);
+});
+
+test('cleanup wait is clipped by the actual attempt/whole deadline without an independent extra budget', async () => {
+  for (const kind of ['whole', 'attempt']) {
+    const clock = virtualClock(), end = kind === 'whole' ? 200 : 180;
+    const fixture = transferFixture({ policy: { rangeBytes: 32, wholeMs: 200, requestMs: kind === 'whole' ? 1000 : 180, idleMs: 1000 },
+      transferOptions: { now: clock.now, timers: clock.timers }, modify: ({ response, start, bytes }) => {
+        if (start === null) return response;
+        let n = 0;
+        return readerReply(response, async () => { clock.value = end - 5; return n++ ? { done: true } : { done: false, value: bytes }; }, () => new Promise(() => {}));
+      } });
+    await assert.rejects(fixture.run(), /cancellation was not confirmed/);
+    assert.equal(clock.value, end); assert.equal(fixture.summary.cleanupFailures, 1); assert.equal(fixture.summary.authenticated, false);
+    assert.equal(fixture.records.at(-1).cleanup.causes[1].code, kind === 'whole' ? 'WHOLE_BUDGET' : 'REQUEST_TIMEOUT');
+  }
+});
+
+test('only recognized fetch/read transient cause chains retry; permanent TLS, unknown errors and non-byte chunks are terminal', async () => {
+  for (const code of ['CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID', 'UNREVIEWED_CODE']) {
+    const failure = new TypeError('fetch failed', { cause: Object.assign(new Error('underlying cause'), { code }) });
+    const fixture = transferFixture({ request: async () => { throw failure; } });
+    await assert.rejects(fixture.run(), /fetch failed/); assert.equal(fixture.summary.retries, 0);
+    assert.equal(fixture.summary.requests, 1); assert.equal(fixture.records[0].error.causes[2].code, code);
+    assert.equal(fixture.records[0].error.code, code === 'UNREVIEWED_CODE' ? 'TRANSPORT_UNCLASSIFIED' : 'TRANSPORT_PERMANENT');
+  }
+  const local = transferFixture({ modify: ({ response, start }) => start === null ? response
+    : readerReply(response, async () => ({ done: false, value: {} })) });
+  await assert.rejects(local.run(), /non-byte chunk/); assert.equal(local.summary.retries, 0);
+  assert.equal(local.records.at(-1).error.code, 'BODY_CHUNK_TYPE');
+  const transient = transferFixture({ modify: ({ response, start, attempt }) => {
+    if (start === 0 && attempt === 1) throw new TypeError('fetch failed', { cause: Object.assign(new Error('reset'), { code: 'ECONNRESET' }) });
+    return response;
+  } });
+  await transient.run(); assert.equal(transient.summary.retries, 1); assert.equal(transient.summary.errors.TRANSPORT_TRANSIENT, 1);
+});
+
+test('optional Last-Modified must be an actual canonical HTTP date, not a JavaScript date shorthand', async () => {
+  for (const value of ['', '0', '2021-04-29', 'Fri, 29 Apr 2021 08:21:47 GMT']) {
+    const fixture = transferFixture({ modify: ({ response }) => { response.headers.set('last-modified', value); return response; } });
+    await assert.rejects(fixture.run(), /valid optional Last-Modified/); assert.equal(fixture.summary.requests, 1);
+  }
+});
+
+function downloadFileFixture({ lateDetail, exhaustDetail = false, removalFails = false, cancellationFails = false, crossDeadline } = {}) {
+  const bytes = Buffer.from('tiny'), source = { url: 'https://fixture.invalid/tiny', bytes: bytes.length, md5: createHash('md5').update(bytes).digest('hex') };
+  const summary = {}, detailFiles = new Map(), diagnostics = [], clock = virtualClock();
+  let file = Buffer.alloc(0), detailAttempts = 0;
+  const run = () => downloadStockArchiveFile('/fixture/inputs/partial', hash(bytes), { summary, evidence: '/fixture/evidence' }, {
+    source, now: clock.now, policy: { ...STOCK_TRANSFER, wholeMs: 200, requestMs: 180 },
+    transferOptions: { timers: clock.timers, pause: async () => {} },
+    validatePaths() {}, checkDisk() {}, createFile: () => 1, fileInfo: () => ({ size: file.length }),
+    append(fd, data) { file = Buffer.concat([file, data]); }, progress() {},
+    io: { fsyncSync() { if (crossDeadline === 'fsync') clock.value = 201; }, fchmodSync() {},
+      closeSync() { if (crossDeadline === 'file-close') clock.value = 201; } },
+    request: async (url, options) => {
+      assert.equal(url, source.url);
+      if (options.method === 'GET' && cancellationFails) return new Response(new ReadableStream({ cancel() { throw new Error('genuine cancellation rejection'); } }), { status: 503 });
+      return new Response(options.method === 'HEAD' ? null : bytes, { status: options.method === 'HEAD' ? 200 : 206,
+        headers: { 'content-length': String(bytes.length), etag: '"fixture"', ...(options.method === 'GET' ? { 'content-range': 'bytes 0-3/4' } : {}) } });
+    },
+    evidenceOptions: { writeDetail(filename, text, created) {
+      detailAttempts++; assert.ok(Buffer.byteLength(text) <= 2 * 1024 ** 2);
+      assert.equal(detailFiles.has(filename), false, 'every recovery write must exclusively create a fresh file');
+      detailFiles.set(filename, text); created({ dev: 1, ino: detailAttempts });
+      if (crossDeadline === 'evidence-write' && detailAttempts === 1) clock.value = 201;
+      if (lateDetail && (detailAttempts === 1 || exhaustDetail)) throw new Error(`injected detail ${lateDetail} failure`);
+    }, removeDetail(filename) {
+      if (removalFails) throw new Error('injected detail removal failure '.repeat(1000));
+      detailFiles.delete(filename);
+    }, diagnostic: message => diagnostics.push(message) },
+  });
+  return { summary, detailFiles, diagnostics, run, attempts: () => detailAttempts };
+}
+
+test('production downloader rejects genuine cancellation failure and never returns a trusted partial', async () => {
+  const fixture = downloadFileFixture({ cancellationFails: true });
+  await assert.rejects(fixture.run(), /HTTP 503/);
+  assert.equal(fixture.summary.authenticated, false); assert.equal(fixture.summary.partialFileTrusted, false);
+  const detail = JSON.parse([...fixture.detailFiles.values()][0]);
+  assert.equal(detail.summary.status, 'failed'); assert.equal(detail.summary.cleanupFailures, 1);
+  assert.equal(detail.requests.at(-1).cleanup.status, 'unconfirmed');
+});
+
+test('production detail write/flush/close failures replace retained success with confirmed failed detail and matching hash', async () => {
+  for (const lateDetail of ['write-then-throw', 'flush', 'close']) {
+    const fixture = downloadFileFixture({ lateDetail });
+    await assert.rejects(fixture.run(), /injected detail/);
+    assert.equal(fixture.attempts(), 2); assert.equal(fixture.summary.status, 'failed');
+    assert.equal(fixture.summary.authenticated, false); assert.equal(fixture.summary.partialFileTrusted, false);
+    const text = [...fixture.detailFiles.values()][0], detail = JSON.parse(text);
+    assert.equal(detail.summary.status, 'failed'); assert.equal(detail.summary.authenticated, false);
+    assert.equal(detail.summary.partialFileTrusted, false); assert.equal(fixture.summary.evidence.confirmed, true);
+    assert.equal(fixture.summary.evidence.status, detail.summary.status); assert.equal(fixture.summary.evidence.sha256, hash(text));
+    assert.equal(fixture.summary.evidence.bytes, Buffer.byteLength(text));
+  }
+});
+
+test('unconfirmed exhausted detail is removed or explicitly marked possibly stale without a claimed digest', async () => {
+  for (const removalFails of [false, true]) {
+    const fixture = downloadFileFixture({ lateDetail: 'close', exhaustDetail: true, removalFails });
+    await assert.rejects(fixture.run(), /injected detail close/);
+    assert.equal(fixture.summary.authenticated, false); assert.equal(fixture.summary.partialFileTrusted, false);
+    assert.equal(fixture.detailFiles.size, removalFails ? 1 : 0); assert.equal(fixture.diagnostics.length, 1);
+    assert.ok(fixture.diagnostics[0].length <= 600);
+    if (removalFails) {
+      assert.equal(fixture.summary.evidence.confirmed, false); assert.equal(fixture.summary.evidence.sha256, undefined);
+      assert.match(fixture.diagnostics[0], /partial or stale file may remain/);
+      assert.equal(fixture.summary.evidenceOutputFailures.at(-1).operation, 'removal');
+    } else {
+      assert.equal(fixture.summary.evidence, undefined); assert.match(fixture.diagnostics[0], /owned partial or stale file was removed/);
+    }
+    assert.ok(fixture.summary.evidenceOutputFailures.every(f => f.message.length <= 300));
+  }
+});
+
+test('file finalization and evidence completion crossing the deadline remain blocked and persist failed detail', async () => {
+  for (const crossDeadline of ['fsync', 'file-close', 'evidence-write']) {
+    const fixture = downloadFileFixture({ crossDeadline });
+    await assert.rejects(fixture.run(), /expired/); assert.equal(fixture.summary.authenticated, false);
+    assert.equal(fixture.summary.partialFileTrusted, false);
+    const text = [...fixture.detailFiles.values()][0]; assert.equal(JSON.parse(text).summary.status, 'failed');
+    assert.equal(fixture.summary.evidence.status, 'failed'); assert.equal(fixture.summary.evidence.sha256, hash(text));
+    if (crossDeadline === 'evidence-write') assert.equal(fixture.attempts(), 2);
+  }
+});
+
+test('default detail persistence enforces canonical ordinary exclusive no-follow single-link bounded output', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'stock-detail-output-'));
+  const fresh = () => ({ status: 'complete-authenticated', authenticated: true, partialFileTrusted: true });
+  const options = { diagnostic() {} };
+  try {
+    const directory = path.join(root, 'evidence'); fs.mkdirSync(directory);
+    const state = fresh(); assert.equal(persistTransferEvidence(state, [], directory, undefined, options), undefined);
+    const filename = path.join(directory, 'archive-transfer.json'), text = fs.readFileSync(filename);
+    assert.equal(state.evidence.sha256, hash(text)); assert.equal(fs.statSync(filename).nlink, 1);
+    fs.unlinkSync(filename);
+    const outside = path.join(root, 'untouched.txt'); fs.writeFileSync(outside, 'untouched');
+    fs.symlinkSync(outside, filename);
+    assert.ok(persistTransferEvidence(fresh(), [], directory, undefined, options));
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'untouched'); assert.equal(fs.lstatSync(filename).isSymbolicLink(), true);
+    fs.unlinkSync(filename); fs.linkSync(outside, filename);
+    assert.ok(persistTransferEvidence(fresh(), [], directory, undefined, options));
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'untouched'); fs.unlinkSync(filename);
+    const alias = path.join(root, 'alias'); fs.symlinkSync(directory, alias);
+    assert.ok(persistTransferEvidence(fresh(), [], alias, undefined, options)); assert.equal(fs.existsSync(filename), false);
+    const oversized = { ...fresh(), diagnostic: 'x'.repeat(2 * 1024 ** 2) };
+    assert.ok(persistTransferEvidence(oversized, [], directory, undefined, options)); assert.equal(fs.existsSync(filename), false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('successful short detail write followed by normal write retains exact UTF-8 JSON through both real exported helpers', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'stock-positive-short-write-')), results = [];
+  try {
+    for (const mode of ['persistTransferEvidence', 'downloadStockArchiveFile']) {
+      const directory = path.join(root, mode), evidence = path.join(directory, 'evidence'), inputs = path.join(directory, 'inputs');
+      fs.mkdirSync(evidence, { recursive: true }); fs.mkdirSync(inputs);
+      const summary = mode === 'persistTransferEvidence'
+        ? { status: 'complete-authenticated', authenticated: true, partialFileTrusted: true, fixtureNote: 'UTF-8: é 漢字' } : {};
+      const originalWrite = fsDefault.writeSync, calls = [];
+      let intended, injected = false, returned;
+      fsDefault.writeSync = function(fd, data, offset, length, position) {
+        const text = typeof data === 'string' ? data : Buffer.isBuffer(data) ? data.toString('utf8') : '';
+        if (!text.includes('"summary"') || !text.includes('"requests"')) return originalWrite(fd, data, offset, length, position);
+        let count;
+        if (!injected) {
+          injected = true; intended = Buffer.from(data, 'utf8');
+          count = originalWrite(fd, intended, 0, 32, typeof data === 'string' ? offset : position);
+        } else count = originalWrite(fd, data, offset, length, position);
+        calls.push({ buffer: Buffer.isBuffer(data), offset, suppliedLength: length, returned: count }); return count;
+      };
+      syncBuiltinESMExports();
+      try {
+        if (mode === 'persistTransferEvidence') returned = persistTransferEvidence(summary, [], evidence, undefined, { diagnostic() {} });
+        else {
+          const bytes = Buffer.from('ordinary-tiny'), source = { url: 'https://fixture.invalid/ordinary.txt', bytes: bytes.length,
+            md5: createHash('md5').update(bytes).digest('hex') };
+          returned = await downloadStockArchiveFile(path.join(inputs, 'ordinary.txt'), hash(bytes), { summary, evidence }, {
+            source, now: () => 0, policy: { ...STOCK_TRANSFER, retryDelayMs: 0 }, checkDisk() {}, progress() {},
+            request: async (url, options) => {
+              assert.equal(url, source.url);
+              return new Response(options.method === 'HEAD' ? null : bytes, { status: options.method === 'HEAD' ? 200 : 206,
+                headers: { etag: '"positive-short-write"', 'content-length': String(bytes.length),
+                  ...(options.method === 'GET' ? { 'content-range': `bytes 0-${bytes.length - 1}/${bytes.length}` } : {}) } });
+            },
+          });
+          assert.equal(returned.sha256, hash(bytes)); assert.deepEqual(fs.readFileSync(path.join(inputs, 'ordinary.txt')), bytes);
+        }
+      } finally { fsDefault.writeSync = originalWrite; syncBuiltinESMExports(); }
+      if (mode === 'persistTransferEvidence') assert.equal(returned, undefined);
+      assert.equal(injected, true); assert.equal(calls.length, 2); assert.equal(calls[0].returned, 32);
+      assert.equal(calls[1].offset, 32); assert.equal(calls[1].returned, intended.length - 32);
+      assert.ok(calls.every(call => call.buffer));
+      const actual = fs.readFileSync(path.join(evidence, 'archive-transfer.json')), detail = JSON.parse(actual);
+      assert.deepEqual(actual, intended); assert.equal(summary.evidence.bytes, actual.length);
+      assert.equal(summary.evidence.sha256, hash(actual)); assert.equal(summary.evidence.confirmed, true);
+      for (const state of [summary, detail.summary]) {
+        assert.equal(state.status, 'complete-authenticated'); assert.equal(state.authenticated, true); assert.equal(state.partialFileTrusted, true);
+      }
+      assert.equal(summary.evidence.status, detail.summary.status);
+      if (mode === 'persistTransferEvidence') assert.equal(detail.summary.fixtureNote, 'UTF-8: é 漢字');
+      results.push({ mode, sourceBodiesUnmodified: true, shortWriteBytes: 32, calls, intendedBytes: intended.length,
+        actualBytes: actual.length, claimedBytes: summary.evidence.bytes, actualSha256: hash(actual), claimedSha256: summary.evidence.sha256,
+        retainedJsonValid: true, exactBytesMatched: true, trustedFixtureConfirmed: true });
+    }
+    t.diagnostic(`STOCK_SHORT_WRITE_REGRESSION ${JSON.stringify({ scope: 'Tiny invented ordinary bytes only; no archive GET/native/device result', results })}`);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('tiny loopback HTTP fixture exercises actual fetch range framing without any archive network access', async () => {
+  const data = Buffer.from('tiny-network-fixture'), etag = '"tiny-identity"';
+  const server = createServer((req, res) => {
+    if (req.method === 'HEAD') { res.writeHead(200, { 'content-length': data.length, etag }); res.end(); return; }
+    const [, a, b] = req.headers.range.match(/^bytes=(\d+)-(\d+)$/), start = Number(a), end = Number(b);
+    assert.equal(req.headers['if-match'], etag);
+    res.writeHead(206, { 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${data.length}`, etag });
+    res.end(data.subarray(start, end + 1));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const source = { url: `http://127.0.0.1:${server.address().port}/fixture`, bytes: data.length, md5: createHash('md5').update(data).digest('hex') };
+    const summary = {}, chunks = [];
+    await transferArchiveRanges(source, hash(data), bytes => chunks.push(Buffer.from(bytes)), { request: fetch, summary, records: [],
+      policy: { ...STOCK_TRANSFER, rangeBytes: 7, headersMs: 1000, requestMs: 1000, wholeMs: 5000 } });
+    assert.deepEqual(Buffer.concat(chunks), data); assert.equal(summary.authenticated, true);
+  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });
 
 test('safe tar inventory consumes all members records raw/resolved names and hashes exact bounded JSONL', async () => {
@@ -259,7 +702,7 @@ test('host compiler corrections are anchored and limited to the unchanged affect
 // Run production orchestration/finalization unchanged, replacing only external
 // I/O and the native boundary with bounded invented in-memory responses. These
 // fixture success fields establish no actual archive or native result.
-function orchestrationFixture({ extra, mode = () => 'ok', removalFails = false, diagnosticFails = false, closeFails = false, inspectFails = false } = {}) {
+function orchestrationFixture({ extra, mode = () => 'ok', removalFails = false, diagnosticFails = false, closeFails = false, inspectFails = false, downloadFails = false } = {}) {
   const root = '/in-memory-stock-audit', locations = { root, inputs: `${root}/inputs`, evidence: `${root}/evidence`, reports: `${root}/reports` };
   const report = initialStockReport({ GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1', GITHUB_SHA: 'a'.repeat(40) });
   const compact = Buffer.concat([geometry(), metadata()]);
@@ -281,7 +724,12 @@ function orchestrationFixture({ extra, mode = () => 'ok', removalFails = false, 
     io: { mkdirSync() {}, fsyncSync() {}, fchmodSync() {}, closeSync(fd) {
       if (closeFails && typeof fd === 'string' && !closeFailed) { closeFailed = true; throw new Error('injected input-close cleanup failure'); }
     } },
-    download: async () => ({ bytes: STOCK_SOURCE.bytes, md5: STOCK_SOURCE.md5, sha256: 'b'.repeat(64) }),
+    download: async (filename, reviewedSha, { summary }) => {
+      if (downloadFails) return transferArchiveRanges({ url: 'https://fixture.invalid/stock.tgz', bytes: 8, md5: '0'.repeat(32) }, '',
+        () => assert.fail('failed metadata request must not write archive bytes'), { summary, records: [],
+          request: async () => new Response(null, { status: 503 }), policy: { ...STOCK_TRANSFER, attemptsPerRange: 1 } });
+      return { bytes: STOCK_SOURCE.bytes, md5: STOCK_SOURCE.md5, sha256: 'b'.repeat(64) };
+    },
     gzipPass: async (filename, callbacks) => {
       for (const row of entries) {
         const state = await callbacks.begin?.(row);
@@ -396,6 +844,21 @@ test('production coverage records a failed native inspection call without claimi
   assert.equal(coverage.reason, 'injected native inspection failure'); assert.equal(fixture.report.candidates.length, 0);
 });
 
+test('production download failure persists transfer evidence and unperformed integrity without inferring mutation', async () => {
+  const fixture = orchestrationFixture({ downloadFails: true });
+  await assert.rejects(fixture.run(), /HTTP 503/); assertBlocked(fixture);
+  const persisted = JSON.parse(fixture.outputs.get(fixture.reportPath));
+  assert.equal(persisted.blockedAtStage, 'archive-download'); assert.equal(persisted.archiveAuthenticated, false);
+  assert.equal(persisted.archiveTransfer.status, 'failed'); assert.equal(persisted.archiveTransfer.requests, 1);
+  assert.equal(persisted.archiveTransfer.lastRequest.status, 503); assert.equal(persisted.archiveTransfer.committedBytes, 0);
+  assert.equal(persisted.archiveTransfer.observedCompleteIdentity, null);
+  assert.equal(persisted.integrityEvidence.archiveAndMembers.status, 'not-performed');
+  assert.equal(persisted.integrityEvidence.nativeSources.status, 'not-performed');
+  assert.equal(persisted.originalArchiveAndMembersUnchanged, false); assert.equal(persisted.sourceFilesUnchanged, false);
+  assert.deepEqual(persisted.extractedMembers, []); assert.equal(fixture.nativeCalls.length, 0);
+  assert.match(fixture.outputs.get(fixture.summaryPath), /do not establish mutation/);
+});
+
 test('default bounded output writer replaces stale ordinary text after existing failure', () => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'stock-final-output-'));
   try {
@@ -452,7 +915,9 @@ test('hosted guard rejects Android self-hosted repository/path/input drift and l
   const moduleUrl = new URL('../scripts/stock-liblp-geometry-audit.mjs', import.meta.url).href;
   for (const args of [[path.join(project, 'scripts/stock-liblp-geometry-audit.mjs')], ['--input-type=module', '-e',
     `import { auditStockInputs, initialStockReport } from ${JSON.stringify(moduleUrl)};
-     auditStockInputs(initialStockReport(process.env), {}).catch(error => { console.error(error.message); process.exitCode = 1; });`]]) {
+     auditStockInputs(initialStockReport(process.env), {}).catch(error => { console.error(error.message); process.exitCode = 1; });`],
+    ['--input-type=module', '-e', `import { downloadStockArchiveFile } from ${JSON.stringify(moduleUrl)};
+     downloadStockArchiveFile('/unselected-local-file', '').catch(error => { console.error(error.message); process.exitCode = 1; });`]]) {
     const result = spawnSync(process.execPath, args, { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'false' }, timeout: 10000 });
     assert.equal(result.status, 1); assert.match(result.stderr, /GitHub-hosted/);
   }
