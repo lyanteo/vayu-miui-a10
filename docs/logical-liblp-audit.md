@@ -1,9 +1,9 @@
 # Native liblp audit of the five measured numeric allocations
 
-Status: **run `48082084590` authenticated inputs and reached the pinned BoringSSL
-build, then failed on `t_x509.c`'s unused-but-set variable after the earlier
-array-parameter correction. A source-scoped warning demotion is prepared and
-awaits parent review.** No native liblp executable or allocator result exists.
+Status: **run `48084868141` reached pinned liblp `utility.cpp` after the crypto
+warning corrections, then failed because `std::find` lacked its standard header.
+A source-only forced include of `<algorithm>` is prepared for parent review.**
+No native liblp executable or allocator result exists.
 Only the parent session publishes or dispatches this workflow. The allocation
 producer already succeeded once; this work neither repeats that run nor starts
 another AVB workflow.
@@ -203,7 +203,7 @@ to Android R's Clang 11. This bounded source review does not establish
 that the new native build or allocator executes; those results require a parent
 reviewed Actions run. Run `48071528930` remains failed.
 
-### Latest unused-but-set failure and translation-unit scope
+### Historical unused-but-set failure and translation-unit scope
 
 Run [48082084590](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48082084590)
 at commit `343041294dfae8939e2269fcff291c3ce51e4b9b` remains **failed**. Its
@@ -240,6 +240,48 @@ validation; this bounded correction changes neither the workflow nor its source
 set. Neither historical warning failure is rewritten as success. Native compile,
 link, readback and allocator controls still require the parent's reviewed Actions
 run, and no readiness gate changes.
+
+### Latest liblp standard-header failure and host inclusion correction
+
+Run [48084868141](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48084868141)
+at commit `ac3976b3ccdc846fee55abd9437a28dc328d958b` remains **failed**. Report
+SHA-256 `8b82579190ba4cc4b968a599b224fdd2b37eb7bb03a6dafb34ef74055a0ceec6`
+records `utility.cpp:266:19: error: no matching function for call to 'find'`.
+Inputs authenticated by bounded HTTP 206 ranges, zero logical-image bytes were
+downloaded, and source/report integrity passed. Native build, execution and
+assumed allocation validation remain false.
+
+At the exact pinned core revision, `utility.cpp:266-267` calls `std::find` with
+iterators into `std::vector<LpMetadataPartitionGroup*>` and a pointer to an element
+of `metadata->groups`. Those arguments match the standard generic algorithm.
+The source includes `<map>`, `<string>` and `<vector>` at lines 28-30 but omits
+`<algorithm>`; its private `utility.h` also omits it. Their existing SHA-256 anchors
+are respectively `776f5c2436596b21d49a187f5683cc88f08bd0cba14cdf5d39fd32e790c49ee3`
+and `c1fe7b3805e3c5e6d4a2672bb562f5dd04dfa3bac9e1676b8c2f9e7dc62778cc`.
+The snapshot-update function containing the call is compiled on hosts as well.
+
+Pinned `fs_mgr/liblp/Android.bp:26-42` declares `host_supported: true`, includes
+all seven liblp translation units and uses `fs_mgr_defaults`. The parent
+`fs_mgr/Android.bp:17-27`, now anchored as
+`5d996c15a7d39c0e5f778c7d47d97a07020001931d6253450b4558c9f9ef3d35`, supplies
+`-Wall` and `-Werror` without forcing a standard header. Android R's pinned
+[Soong STL selection](https://android.googlesource.com/platform/build/soong/+/02d76b9cd64d752d7a8cdd74afaad55db0d67040/cc/stl.go#114)
+defaults to libc++ for this host module. Its
+[Android R `<vector>`](https://android.googlesource.com/platform/external/libcxx/+/5079702d8612d82256c17d59776d76246b99347a/include/vector#282)
+includes `<algorithm>` at line 282 (header SHA-256
+`478cae6126d9390c876610f8084a0679224a5f157c8fdea2a9e32b55c7ff0857`).
+This establishes the transitive include in the original STL. The standalone
+control selects Ubuntu `clang++` without selecting Android's libc++; that
+transitive dependency is not portable. The small failure report retains the
+compiler diagnostic, but not the exact Clang/STL package versions or overload
+notes. No local compiler reproduction is claimed.
+
+The correction appends `-include algorithm` only to the source property of
+`fs_mgr/liblp/utility.cpp`. The real standard library supplies `std::find` before
+the unchanged source is parsed. No source, function or translation unit is
+replaced or excluded; no diagnostic is disabled or demoted by this correction.
+All seven source units, crypto warning scopes, integrity checks and closed gates
+remain intact. Actual compile/link and allocator controls still require Actions.
 
 All source trees must have exact HEAD/tree, clean working trees and matching
 anchors before build and after execution or a build failure. The compilation
@@ -386,3 +428,11 @@ That full workspace includes other workers' current drafts and is not a frozen
 publication snapshot. Local Clang and CMake are unavailable; these checks cover
 source pins, warning-policy scope and provenance rejection. Native BoringSSL/liblp
 compile, link, readback and allocator controls remain pending Actions.
+
+Standard-header correction verification with both supplied small-report fixture
+roots: **22/22 liblp tests passed; full workspace 468 tests, 462 passed, zero
+failed and six existing environment/tool integrations skipped**. The regression
+checks exact source/default anchors, source-only header scope and the unchanged
+seven-unit liblp list. The full workspace includes other workers' current drafts;
+it is not a frozen publication snapshot. Clang and CMake remain unavailable
+locally, so this result does not establish native compile, link or execution.

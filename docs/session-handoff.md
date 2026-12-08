@@ -1470,3 +1470,17 @@ jalur SD/dual boot yang telah lulus.
   Reviewer yang sama melanjutkan review read-only VINTF scope. Parent menyiapkan
   snapshot gabungan yang hanya memilih enam file VINTF/namespace dan tiga catatan
   bersama; draft liblp algorithm, stock, SELinux, Q0 dan DT dikecualikan.
+- Review VINTF scope diterima tanpa blocker, hash frozen tetap cocok. Snapshot
+  gabungan `kRh4IR` lulus 442/436/0/enam skip dan dipublish pada
+  `2fad4a3b43574a4be7cefc444f327da595786fe2`. Scope `vintf-namespace` didispatch
+  sekali. Watcher VINTF `sh_2562b0b2e001fkiSUXmekD8Lgk` dan namespace
+  `sh_2562b0b2f001KE8zT4xRPuNHt1` aktif; jangan dibuat duplikat.
+- Koreksi liblp header diserahkan frozen di
+  `vayu-liblp-algorithm-evidence-iToY1w/freeze.json`, hash manifest
+  `f0308f445e0568d8a5780727ea5e60ee114b3d6051c79c7e69a01dc5a640106e`.
+  Parent membaca diff/source rationale dan menerima `-include algorithm` hanya
+  untuk unit unchanged `utility.cpp`; CMake hash
+  `f565af69493429bd25954c7f22335624bc1aa279184c718757f77d005171e371`.
+  Focused 22/22 pass; workspace 468/462/0/enam skip mencakup draft lain.
+  Native/allocator belum tervalidasi; hanya snapshot terpilih berikut boleh
+  dipublish setelah tes. Script/workflow/harness liblp tetap byte-identik.

@@ -416,6 +416,16 @@ focused tests serta hash tiga file. Review independen scope ELF VINTF sedang
 berjalan pada byte frozen; publikasi gabungan tetap menunggu review tersebut
 dan suite snapshot tepat. Tidak ada init/policy yang akan diulang untuk batch ini.
 
+Review independen VINTF menerima byte scope ELF yang sama tanpa blocker.
+Snapshot gabungan sembilan file `kRh4IR` lulus **442 tes, 436 pass, nol fail,
+enam skip**, lalu dipublish pada `2fad4a3b43574a4be7cefc444f327da595786fe2`.
+VINTF dan namespace masing-masing didispatch sekali; dua watcher mengambil
+laporan kecil saja. Hasil runner masih menunggu. Native liblp mendapat koreksi
+terpisah yang direview: `<algorithm>` dipaksa hanya pada unit `utility.cpp`
+yang source-nya tetap identik, untuk menyediakan deklarasi `std::find` dari
+standard library host. Tes khusus 22/22 lolos; compile/link/allocator baru belum
+terbukti dan seluruh kegagalan lama tetap dipertahankan.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.

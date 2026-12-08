@@ -5,6 +5,7 @@
     "revision": "6072de17cd812daf238092695f26a552d3122f8c",
     "tree": "a8c5c6b5144cb27cd55cb602c231840dd3d1905e",
     "anchors": {
+      "fs_mgr/Android.bp": "5d996c15a7d39c0e5f778c7d47d97a07020001931d6253450b4558c9f9ef3d35",
       "fs_mgr/liblp/Android.bp": "5832804ddc9d7b9c770a5edefe277475cd37600ddcf27cef2770c7c3232af302",
       "fs_mgr/liblp/builder.cpp": "76fa481eadb5f0348f0cf6dabc032c5caad5ef2c42b201cdcae05dc8b2353b90",
       "fs_mgr/liblp/images.cpp": "a660617ddd8f2c689158339ad2a3380be94762194d1ae740d45ae45ad9e6fecf",

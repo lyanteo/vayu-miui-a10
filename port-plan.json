@@ -1176,6 +1176,15 @@
       "focusedTestsPassed": 21,
       "nativeBuildValidated": false
     },
+    "preparedAlgorithmHeaderFix": {
+      "status": "source-scoped-standard-header-correction-reviewed-awaiting-selected-snapshot-and-hosted-build",
+      "scope": "Force the real standard algorithm header only for unchanged fs_mgr/liblp/utility.cpp; no source omission or diagnostic demotion",
+      "cmakeSha256": "f565af69493429bd25954c7f22335624bc1aa279184c718757f77d005171e371",
+      "testSha256": "929ed072008fb46afdff8032cf4c4e6c7c6abf2d26664a05a25504e5d998bd60",
+      "sourceAnchorSha256": "776f5c2436596b21d49a187f5683cc88f08bd0cba14cdf5d39fd32e790c49ee3",
+      "focusedTestsPassed": 22,
+      "nativeBuildValidated": false
+    },
     "preparedCryptoProviderFix": {
       "status": "pinned-android-r-boringssl-source-prepared-awaiting-actions",
       "sourceSha256": "484b15d25676e8d59a2a8d5f6150225d83fe77c04911c4d69bb9f5318b5fc78b",

@@ -94,6 +94,11 @@ add_library(aosp_lp STATIC
   "${core}/fs_mgr/liblp/partition_opener.cpp" "${core}/fs_mgr/liblp/property_fetcher.cpp"
   "${core}/fs_mgr/liblp/reader.cpp" "${core}/fs_mgr/liblp/utility.cpp"
   "${core}/fs_mgr/liblp/writer.cpp")
+# utility.cpp uses std::find without including <algorithm>. Android R's libc++
+# <vector> supplies it transitively; the Linux host STL need not. Supply only
+# the standard header to this translation unit, keeping its source unchanged.
+set_property(SOURCE "${core}/fs_mgr/liblp/utility.cpp" APPEND PROPERTY
+  COMPILE_OPTIONS -include algorithm)
 target_link_libraries(aosp_lp PUBLIC aosp_base aosp_log aosp_crypto_utils aosp_sparse
   aosp_ext4_utils aosp_boringssl_crypto ZLIB::ZLIB)
 add_executable(logical-liblp-audit harness.cpp)

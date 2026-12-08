@@ -79,6 +79,19 @@ test('liblp source pins bind the requested complete R commit/tree and every actu
   }
 });
 
+test('liblp host standard header inclusion is confined to the unchanged utility translation unit', () => {
+  assert.equal(LIBLP_PINS.core.anchors['fs_mgr/Android.bp'], '5d996c15a7d39c0e5f778c7d47d97a07020001931d6253450b4558c9f9ef3d35');
+  assert.equal(LIBLP_PINS.core.anchors['fs_mgr/liblp/Android.bp'], '5832804ddc9d7b9c770a5edefe277475cd37600ddcf27cef2770c7c3232af302');
+  assert.equal(LIBLP_PINS.core.anchors['fs_mgr/liblp/utility.cpp'], '776f5c2436596b21d49a187f5683cc88f08bd0cba14cdf5d39fd32e790c49ee3');
+  assert.equal(LIBLP_PINS.core.anchors['fs_mgr/liblp/utility.h'], 'c1fe7b3805e3c5e6d4a2672bb562f5dd04dfa3bac9e1676b8c2f9e7dc62778cc');
+  const cmake = fs.readFileSync(new URL('../compat/logical-liblp-audit/CMakeLists.txt', import.meta.url), 'utf8');
+  assert.match(cmake, /set_property\(SOURCE "\$\{core\}\/fs_mgr\/liblp\/utility\.cpp" APPEND PROPERTY\s+COMPILE_OPTIONS -include algorithm\)/);
+  assert.equal((cmake.match(/-include\b/g) ?? []).length, 1);
+  const sources = cmake.match(/add_library\(aosp_lp STATIC([\s\S]*?)\)/)?.[1] ?? '';
+  assert.deepEqual([...sources.matchAll(/"\$\{core\}\/fs_mgr\/liblp\/([^"\n]+)"/g)].map(match => match[1]),
+    ['builder.cpp', 'images.cpp', 'partition_opener.cpp', 'property_fetcher.cpp', 'reader.cpp', 'utility.cpp', 'writer.cpp']);
+});
+
 test('dispatch has no guessed/default source result and requires both actual pinned inputs', () => {
   const valid = { LIBLP_ALLOCATION_RUN: LIBLP_SOURCE.run, LIBLP_ALLOCATION_REPORT_SHA256: LIBLP_SOURCE.reportSha256 };
   assert.equal(requiredLiblpInput(valid).run, '48045738217');
