@@ -44,13 +44,13 @@ export function gates() {
 
 export function prepareLocalReportOutput(destination, approvedRoot = APPROVED_LOCAL_TEMP) {
   const root = path.resolve(approvedRoot);
-  const stat = fs.lstatSync(root);
-  if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Approved local temporary root must be a regular directory');
   if (destination !== undefined && (typeof destination !== 'string' || !path.isAbsolute(destination)
     || path.resolve(destination) !== destination || path.dirname(destination) !== root
     || !/^vayu-policy-domain-adaptation-[A-Za-z0-9_-]{1,100}$/.test(path.basename(destination)))) {
     throw new Error('Text-only output must be a fresh domain report directory directly inside approved local temporary storage');
   }
+  const stat = fs.lstatSync(root);
+  if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Approved local temporary root must be a regular directory');
   const directory = destination === undefined ? fs.mkdtempSync(path.join(root, 'vayu-policy-domain-adaptation-')) : destination;
   if (destination !== undefined) fs.mkdirSync(directory, { mode: 0o700 }); // EEXIST rejects files, directories and symlinks.
   return authorizeReportDirectory(directory);

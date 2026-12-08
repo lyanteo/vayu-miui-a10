@@ -308,6 +308,23 @@ target stock. Ini tidak membuktikan binary memerlukan grant tersebut. Tidak ada
 domain alias, relabel, penghapusan allow atau overlay migrasi dibuat; seluruh
 5350/16/8 historis tetap berlaku. Kontrol native belum dijalankan.
 
+Batch 17 file permission VINTF/policy/catatan `93XipI` lulus **402 tes,
+395 pass, nol fail, tujuh skip lokal** dan dipublish pada
+`ae78386360b6a9e94e1d57a70e5945632681d002`. Dua dispatch unik telah selesai:
+
+| Run | Hasil terukur | Batas hasil |
+| --- | --- | --- |
+| [VINTF permission retry 48064476892](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48064476892) | Kontrol GNU ELF pada runner lolos; suite 402 tes menghasilkan 395 pass, satu fail dan enam skip. | Tes CLI text-only policy gagal sebelum restore cache/audit ROM. Root scan dan permission fix belum teruji pada image aktual. Tidak ada artifact laporan; log job `147470778077` SHA-256 `5e18a38ffd0c984338bed313857b5bc8df8ef1508dafb596a433d47991d9201b` telah dibaca. |
+| [Policy domain 48064488738](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48064488738) | Gagal pada tes CLI yang sama; 395 pass, satu fail dan enam skip dari 402 tes. | Restore ROM dan 19 kontrol native belum dijalankan. Tidak ada artifact laporan; log job `147470817068` SHA-256 `288ad15e316510dce7a28037d0d470d73273af28e4b12d072d0ea2229e59015a` telah dibaca. |
+
+Penyebab konkret: `prepareLocalReportOutput` melakukan `lstat` pada direktori
+temporary Termux sebelum menolak path output di luar direktori itu. Pada Ubuntu,
+direktori tersebut tidak tersedia sehingga tes mendapat ENOENT sebelum pesan
+penolakan path yang diwajibkan. Koreksi parent memindahkan validasi path sebelum
+akses root dan menambah fixture root yang tidak tersedia, tanpa melonggarkan
+batas output. Kedua run gagal tetap dipertahankan sebagai hasil historis;
+belum ada audit ROM/native baru yang dapat menggantikannya.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.

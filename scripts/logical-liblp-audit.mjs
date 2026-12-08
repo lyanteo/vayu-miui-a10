@@ -446,7 +446,7 @@ function compiledSources(build, aosp) {
   return records.map(item => {
     const filename = path.resolve(item.file);
     const parent = Object.entries({ core: path.join(aosp, 'core'), extras: path.join(aosp, 'extras'),
-      fmtlib: path.join(aosp, 'fmtlib'), harness: sourceRoot }).find(([, root]) => filename.startsWith(`${root}/`));
+      fmtlib: path.join(aosp, 'fmtlib'), boringssl: path.join(aosp, 'boringssl'), harness: sourceRoot }).find(([, root]) => filename.startsWith(`${root}/`));
     if (!parent) throw new Error('Unexpected generated or external native source provider');
     const [provider, root] = parent, member = path.relative(root, filename);
     return { provider, member, sha256: sha(fs.readFileSync(confinedAvbInput(root, member))) };
@@ -486,7 +486,7 @@ async function audit() {
     report.nativeLiblpControlBuilt = true;
     const binary = confinedAvbInput(build, 'logical-liblp-audit'); binarySha256 = sha(fs.readFileSync(binary));
     command('ldd', [binary], work, evidence, 'native-shared-providers');
-    command('dpkg-query', ['-W', 'clang', 'cmake', 'ninja-build', 'libssl-dev', 'zlib1g-dev'], work, evidence, 'host-package-versions');
+    command('dpkg-query', ['-W', 'clang', 'cmake', 'ninja-build', 'zlib1g-dev'], work, evidence, 'host-package-versions');
     stage = 'native-execution';
     const fixture = path.join(work, 'fixture'); fs.mkdirSync(fixture);
     write(fixture, 'contract.txt', nativeContract(authenticated.images));

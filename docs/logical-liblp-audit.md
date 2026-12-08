@@ -1,8 +1,9 @@
 # Native liblp audit of the five measured numeric allocations
 
-Status: **run `48051350989` failed before native tools; an absolute-range fix
-is prepared and supported by a bounded report-artifact probe**. No native liblp
-build or execution result exists yet.
+Status: **absolute ranges authenticated the inputs in run `48054672050`, then
+native build failed on the OpenSSL/BoringSSL provider mismatch. The pinned
+BoringSSL fix passed source review and awaits Actions**. No native liblp build
+or execution result exists yet.
 Only the parent session publishes or dispatches this workflow. The allocation
 producer already succeeded once; this work neither repeats that run nor starts
 another AVB workflow.
@@ -130,15 +131,43 @@ sources have additional SHA-256 anchors.
 | `platform/system/core` | `6072de17cd812daf238092695f26a552d3122f8c` | `a8c5c6b5144cb27cd55cb602c231840dd3d1905e` |
 | `platform/system/extras` | `8524862f32a1a7d6023659fb38e9e51d4a8c6dea` | `0b035ddca802cb37fd548a6d3d7c55e7a621aac5` |
 | `platform/external/fmtlib` | `a46ac709e714389344613e6df54e60d7656a2804` | `e1fd7ad0e6a928ed5514b4571494e7a9fb924d88` |
+| `platform/external/boringssl` | `0b4ad5e5d41c6ad91df11cdd414d2040644380b8` | `114480b59ffab1949f4e86e057fc54b35d047282` |
 
-The latter two commits were resolved and verified from `android-11.0.0_r1`;
-runtime fetching uses only the exact commits. Source definitions came from
-those revisions, not moving branches. `CMakeLists.txt` compiles the Linux host
-translation units named by the pinned `Android.bp` files for liblp, libbase,
-liblog, libsparse, libcrypto_utils, ext4_utils and fmtlib. OpenSSL and zlib are
-real Ubuntu development packages; their installed versions and the executable's
-dynamic provider listing are retained. They are host cryptographic/compression
-providers, not Android binary replacements.
+The extras, fmtlib and BoringSSL commits were resolved and verified from
+`android-11.0.0_r1`; runtime fetching uses only exact commits. Source definitions
+came from those revisions, not moving branches. `CMakeLists.txt` compiles the
+Linux host translation units named by the pinned `Android.bp` files for liblp,
+libbase, liblog, libsparse, libcrypto_utils, ext4_utils and fmtlib. It also uses
+the unchanged BoringSSL `android-sources.cmake` lists for the complete Android R
+crypto source and Linux x86_64 assembly sets. That provider backs both the AOSP
+crypto utility and liblp; Ubuntu OpenSSL is not used. Ubuntu zlib remains the
+real compression provider.
+
+### Historical crypto provider failure and scoped fix
+
+Run `48054672050` at commit `70bf155352fc98d29e24ece4a4a1483fa48ae4e1`
+(failure report SHA-256
+`e238834dc152c1f6757ae497dcbb72f987a3f4ff252180b2c4b9fed1771d9668`)
+authenticated the allocation report, independent component manifest and stock
+report with absolute HTTP 206 ranges. It recorded zero logical-image bytes
+downloaded. The native build then failed compiling the exact AOSP
+`system/core/libcrypto_utils/android_pubkey.c`: Ubuntu OpenSSL 3 headers hid
+`struct rsa_st` fields and lacked `BN_bn2bin_padded`. This is a crypto provider
+mismatch, not a liblp allocator result. The run remains failed; native execution
+and geometry gates remain false.
+
+The scoped fix pins Android R BoringSSL commit
+`0b4ad5e5d41c6ad91df11cdd414d2040644380b8`, tree
+`114480b59ffab1949f4e86e057fc54b35d047282`. Its `Android.bp`, generated
+`android-sources.cmake`, complete generated `sources.bp`, RSA header, error data
+and critical crypto sources have SHA-256 anchors. The host build uses the pinned
+`crypto_sources` plus `crypto_sources_linux_x86_64` lists from that unchanged
+manifest and links the unchanged AOSP crypto utility and liblp to the resulting
+real provider. It does not remove or stub crypto calls, alter AOSP code or
+suppress API errors. The complete provider source set matches the declared
+Android crypto module; a reduced incomplete provider is not claimed. This fix
+is source-only pending the parent's review and a new Actions run. It does not
+rewrite the failed run as success.
 
 All source trees must have exact HEAD/tree, clean working trees and matching
 anchors before build and after execution or a build failure. The compilation
@@ -264,5 +293,8 @@ Absolute-range revision verification with the supplied real small reports:
 374 tests: 368 passed, one failed and five skipped. Its only failure was in
 another owner's `tests/vintf-consumer-closure.test.mjs:119`: the local `readelf`
 rejects `--wide`. That file and host tool were not changed by this task; the
-workspace suite cannot be reported as fully passing. The range revision has no
-Actions retry result yet.
+failure remains historical. A later full-suite run found 393 tests, 387 passed,
+zero failed and six skipped; the `readelf` integration was skipped because GNU
+readelf is unavailable in that shell. The crypto-provider revision is covered
+by this latest run. Native BoringSSL compilation, link, readback and allocator
+controls remain unexecuted pending the parent's reviewed Actions retry.

@@ -231,6 +231,8 @@
     "selinuxSystemExtBackportInitial": "48061377975",
     "halLightProviderAtomicsRetry": "48061397603",
     "vintfConsumerClosureInitial": "48061411154",
+    "vintfConsumerClosurePermissionRetry": "48064476892",
+    "policyDomainAdaptationInitial": "48064488738",
     "diagnosticZip": "48009966565",
     "recoveryAudit": "48007731929",
     "avbSignatureAudit": "48011532177",
@@ -511,7 +513,11 @@
     "readyToPackage": false
   },
   "policyDomainAdaptation": {
-    "status": "reviewed-vps-perf-effective-obligations-and-strict-controls-awaiting-actions",
+    "status": "blocked-shared-text-output-fixture-before-native-controls",
+    "latestAttempt": { "run": "48064488738", "commit": "ae78386360b6a9e94e1d57a70e5945632681d002", "status": "failed-shared-text-output-test-before-rom-and-native-controls" },
+    "latestAttemptReportAvailable": false,
+    "latestAttemptJobLogSha256": "288ad15e316510dce7a28037d0d470d73273af28e4b12d072d0ea2229e59015a",
+    "reportedError": "The shared text-only CLI fixture expected path rejection but encountered ENOENT for the phone-only approved temporary root on Ubuntu; no ROM caches or native controls were reached",
     "workflow": "policy-domain-adaptation.yml",
     "sourceAuditRun": "48029499436",
     "historicalCandidateRun": "47925278802",
@@ -693,6 +699,25 @@
     "configSelectionAndSubsetExecutionValidated": false,
     "fullRomNamespaceValidated": false,
     "readyToPackage": false,
+    "deviceBootTested": false
+  },
+  "relocatedNamespaceAudit": {
+    "status": "reviewed-five-image-conditional-linker-audit-awaiting-actions",
+    "workflow": "relocated-namespace-audit.yml",
+    "sourceAllocationRun": "48045738217",
+    "sourceAllocationReportSha256": "70cbde0d36c6dca37a775416c70095568272065ca4814442262dd967350bc86b",
+    "sourceVendorRun": "48009325230",
+    "historicalOriginalSystemRun": "48046733908",
+    "candidateSku": "unknown",
+    "conditionalSkuScenarios": ["absent", "vayu"],
+    "currentPhoneSkuIsCandidateProof": false,
+    "limitedRelocatedSubsetDiagnosticsCompleted": false,
+    "actualInitPropertySelectionValidated": false,
+    "namespaceValidated": false,
+    "fullRomNamespaceValidated": false,
+    "optionSelected": false,
+    "readyToPackage": false,
+    "readyToFlash": false,
     "deviceBootTested": false
   },
   "avbCandidate": {
@@ -977,8 +1002,12 @@
     "deviceBootTested": false
   },
   "vintfConsumerClosure": {
-    "status": "blocked-read-only-image-directory-access-before-consumer-scan",
-    "latestAttempt": { "run": "48061411154", "commit": "d5c602e630efff63b2f266ca232fb6f64e4d8115", "status": "failed-nonroot-scandir-eacces" },
+    "status": "blocked-shared-text-output-fixture-before-consumer-scan",
+    "latestAttempt": { "run": "48064476892", "commit": "ae78386360b6a9e94e1d57a70e5945632681d002", "status": "failed-shared-text-output-test-before-rom-scan" },
+    "previousAttempt": { "run": "48061411154", "commit": "d5c602e630efff63b2f266ca232fb6f64e4d8115", "status": "failed-nonroot-scandir-eacces" },
+    "latestAttemptReportAvailable": false,
+    "latestAttemptJobLogSha256": "5e18a38ffd0c984338bed313857b5bc8df8ef1508dafb596a433d47991d9201b",
+    "latestAttemptError": "The shared policy text-only CLI test failed on the missing phone-only temp root on Ubuntu; GNU ELF controls passed but actual root ROM scan was not reached",
     "reportSha256": "76ad4f34b798873e63257ef912208d81d72e6964a5213e12f964f6a29f01ca2d",
     "reportedError": "EACCES reading preserved Android system/bin from the mounted read-only donor image as the normal runner user",
     "treesScanned": 0,
@@ -1020,6 +1049,12 @@
     "componentManifestIndependentlyRead": true,
     "logicalImageBytesDownloaded": 0,
     "sourceFilesUnchanged": true,
+    "preparedCryptoProviderFix": {
+      "status": "pinned-android-r-boringssl-source-prepared-awaiting-actions",
+      "sourceSha256": "484b15d25676e8d59a2a8d5f6150225d83fe77c04911c4d69bb9f5318b5fc78b",
+      "boringsslRevision": "0b4ad5e5d41c6ad91df11cdd414d2040644380b8",
+      "nativeBuildWithFixedProviderCompleted": false
+    },
     "workflow": "logical-liblp-audit.yml",
     "sourceAllocationRun": "48045738217",
     "sourceAllocationReportSha256": "70cbde0d36c6dca37a775416c70095568272065ca4814442262dd967350bc86b",

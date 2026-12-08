@@ -280,6 +280,10 @@ test('local report writes require a fresh bounded destination and reject existin
     assert.throws(() => prepareLocalReportOutput(destination, root), /EEXIST/);
     assert.throws(() => prepareLocalReportOutput(path.join(root, 'arbitrary-file'), root), /Text-only output/);
     assert.throws(() => prepareLocalReportOutput(path.join(root, 'nested/vayu-policy-domain-adaptation-bad'), root), /Text-only output/);
+    const missingRoot = path.join(root, 'unavailable-approved-root');
+    assert.throws(() => prepareLocalReportOutput(path.join(root, 'arbitrary-project-path'), missingRoot), /Text-only output/);
+    assert.equal(fs.existsSync(missingRoot), false);
+    assert.throws(() => prepareLocalReportOutput(undefined, missingRoot), { code: 'ENOENT' });
     assert.throws(() => writeBoundedReportFile(context, '../other', 'bad'), /filename or size/);
     assert.throws(() => writeBoundedReportFile(context, 'error.json', 'x'.repeat(32769)), /filename or size/);
     const victim = path.join(root, 'victim'); fs.writeFileSync(victim, 'keep');

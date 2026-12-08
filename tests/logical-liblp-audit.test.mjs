@@ -51,7 +51,15 @@ test('liblp source pins bind the requested complete R commit/tree and every actu
   }
   for (const provider of ['base/logging.cpp', 'libsparse/sparse.cpp', 'liblog/logger_write.cpp', 'libcrypto_utils/android_pubkey.c']) assert.ok(cmake.includes(provider));
   assert.ok(cmake.includes('ext4_utils/ext4_utils.cpp')); assert.ok(cmake.includes('src/format.cc'));
-  for (const pin of [LIBLP_PINS.core, LIBLP_PINS.extras, LIBLP_PINS.fmtlib]) {
+  assert.ok(cmake.includes('aosp_boringssl_crypto')); assert.ok(cmake.includes('android-sources.cmake'));
+  assert.doesNotMatch(cmake, /find_package\(OpenSSL|OpenSSL::Crypto/);
+  assert.match(cmake, /target_link_libraries\(aosp_crypto_utils PUBLIC aosp_boringssl_crypto\)/);
+  assert.match(cmake, /crypto_sources_linux_x86_64/);
+  assert.match(fs.readFileSync(new URL('../scripts/logical-liblp-audit.mjs', import.meta.url), 'utf8'), /fmtlib: path\.join\(aosp, 'fmtlib'\), boringssl: path\.join\(aosp, 'boringssl'\)/);
+  assert.equal(LIBLP_PINS.boringssl.revision, '0b4ad5e5d41c6ad91df11cdd414d2040644380b8');
+  assert.equal(LIBLP_PINS.boringssl.tree, '114480b59ffab1949f4e86e057fc54b35d047282');
+  assert.equal(LIBLP_PINS.boringssl.anchors['src/include/openssl/rsa.h'], '0407e890e52fe146002f8ea3b01bea0f5105b96b2bfad977ffa6a8c0abb643cd');
+  for (const pin of [LIBLP_PINS.core, LIBLP_PINS.extras, LIBLP_PINS.fmtlib, LIBLP_PINS.boringssl]) {
     assert.match(pin.revision, /^[a-f0-9]{40}$/); assert.match(pin.tree, /^[a-f0-9]{40}$/);
     for (const value of Object.values(pin.anchors)) assert.match(value, /^[a-f0-9]{64}$/);
   }
@@ -65,6 +73,7 @@ test('dispatch has no guessed/default source result and requires both actual pin
   const workflow = fs.readFileSync(new URL('../.github/workflows/logical-liblp-audit.yml', import.meta.url), 'utf8');
   assert.equal((workflow.match(/required: true/g) ?? []).length, 2);
   assert.doesNotMatch(workflow, /default:|actions\/download-artifact|super\.img|workflow_run:/);
+  assert.doesNotMatch(workflow, /libssl-dev/);
   assert.ok(workflow.indexOf('id: guard') < workflow.indexOf('actions/checkout'));
   assert.ok(workflow.indexOf('logical-liblp-audit.mjs prepare') < workflow.indexOf('sudo apt-get'));
 });

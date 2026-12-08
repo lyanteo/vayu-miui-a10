@@ -52,7 +52,7 @@ jobs:
       - name: Install real Linux host build and crypto providers after source authentication
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends git clang cmake ninja-build libssl-dev zlib1g-dev
+          sudo apt-get install -y --no-install-recommends git clang cmake ninja-build zlib1g-dev
       - name: Compile all pinned native liblp host sources and real dependencies then execute allocation serialization readback and negative controls
         run: node scripts/logical-liblp-audit.mjs audit
       - name: Show native evidence and still-closed hardware and ROM gates

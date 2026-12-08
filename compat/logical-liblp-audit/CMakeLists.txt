@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(logical_liblp_audit LANGUAGES C CXX)
+project(logical_liblp_audit LANGUAGES C CXX ASM)
 
 # This builds every Linux-host source listed by the pinned Android.bp files.
 # There is no substitute allocator, generated Android provider or ROM payload.
@@ -11,19 +11,33 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_compile_definitions(_GNU_SOURCE _FILE_OFFSET_BITS=64 _LARGEFILE64_SOURCE)
 add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations)
-find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 find_package(ZLIB REQUIRED)
 find_package(Threads REQUIRED)
 
 set(core "${AOSP_ROOT}/core")
 set(extras "${AOSP_ROOT}/extras")
 set(fmtlib "${AOSP_ROOT}/fmtlib")
+set(boringssl "${AOSP_ROOT}/boringssl")
 include_directories(
   "${core}/base/include" "${core}/liblog/include" "${core}/libcutils/include"
   "${core}/libutils/include" "${core}/include" "${core}/libsystem/include"
   "${core}/libsparse/include" "${core}/libcrypto_utils/include"
   "${core}/fs_mgr/liblp/include" "${core}/fs_mgr/liblp"
-  "${extras}/ext4_utils/include" "${fmtlib}/include")
+  "${extras}/ext4_utils/include" "${fmtlib}/include" "${boringssl}/src/include")
+
+# AOSP's generated Android source manifest supplies the real libcrypto C and
+# matching Linux x86_64 assembly files for this Ubuntu-hosted control. It avoids
+# the upstream all-target test build while keeping the implementation and
+# compile unit list on the exact Android R source tree.
+set(BORINGSSL_ROOT "${boringssl}/")
+include("${boringssl}/android-sources.cmake")
+add_library(aosp_boringssl_crypto STATIC ${crypto_sources} ${crypto_sources_linux_x86_64})
+target_include_directories(aosp_boringssl_crypto PRIVATE "${boringssl}/src/crypto")
+target_compile_definitions(aosp_boringssl_crypto PRIVATE BORINGSSL_IMPLEMENTATION
+  BORINGSSL_SHARED_LIBRARY BORINGSSL_ANDROID_SYSTEM OPENSSL_SMALL _XOPEN_SOURCE=700)
+target_compile_options(aosp_boringssl_crypto PRIVATE -fvisibility=hidden -Werror -Wno-unused-parameter)
+set_target_properties(aosp_boringssl_crypto PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+target_link_libraries(aosp_boringssl_crypto PUBLIC Threads::Threads)
 
 add_library(aosp_fmt STATIC "${fmtlib}/src/format.cc")
 target_compile_options(aosp_fmt PRIVATE -fno-exceptions -UNDEBUG)
@@ -54,14 +68,14 @@ add_library(aosp_ext4_utils STATIC
 target_compile_options(aosp_ext4_utils PRIVATE -fno-strict-aliasing)
 target_link_libraries(aosp_ext4_utils PUBLIC aosp_base ZLIB::ZLIB)
 add_library(aosp_crypto_utils STATIC "${core}/libcrypto_utils/android_pubkey.c")
-target_link_libraries(aosp_crypto_utils PUBLIC OpenSSL::Crypto)
+target_link_libraries(aosp_crypto_utils PUBLIC aosp_boringssl_crypto)
 add_library(aosp_lp STATIC
   "${core}/fs_mgr/liblp/builder.cpp" "${core}/fs_mgr/liblp/images.cpp"
   "${core}/fs_mgr/liblp/partition_opener.cpp" "${core}/fs_mgr/liblp/property_fetcher.cpp"
   "${core}/fs_mgr/liblp/reader.cpp" "${core}/fs_mgr/liblp/utility.cpp"
   "${core}/fs_mgr/liblp/writer.cpp")
 target_link_libraries(aosp_lp PUBLIC aosp_base aosp_log aosp_crypto_utils aosp_sparse
-  aosp_ext4_utils OpenSSL::Crypto ZLIB::ZLIB)
+  aosp_ext4_utils aosp_boringssl_crypto ZLIB::ZLIB)
 add_executable(logical-liblp-audit harness.cpp)
 target_link_libraries(logical-liblp-audit PRIVATE aosp_lp)
 target_link_options(logical-liblp-audit PRIVATE "-Wl,-Map=${CMAKE_BINARY_DIR}/native-link.map")

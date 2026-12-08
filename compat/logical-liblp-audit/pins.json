@@ -51,5 +51,20 @@
       "src/format.cc": "067a0e241e2eadc9ed6ef78e4b40025d37062f7c16a4cbea4803df8cac95f961",
       "include/fmt/format.h": "bf415210486c28992dd74ae0fd0122f0b76bf1778693acd3faac79813e3038f3"
     }
+  },
+  "boringssl": {
+    "repository": "https://android.googlesource.com/platform/external/boringssl",
+    "revision": "0b4ad5e5d41c6ad91df11cdd414d2040644380b8",
+    "tree": "114480b59ffab1949f4e86e057fc54b35d047282",
+    "anchors": {
+      "Android.bp": "0d3981b5298e6aa25ae0952115740e04db91e7599c1a76b24bbfa3fa11c7aa33",
+      "android-sources.cmake": "d8d107b33cc03a27dc538db049edfacd6edcf59f52048ca50dd7ff71c639e9a4",
+      "sources.bp": "2cd6f6bc502a18e72f2a74d25198e979c6547457dfc5caa99750af14cfe9eba7",
+      "src/include/openssl/rsa.h": "0407e890e52fe146002f8ea3b01bea0f5105b96b2bfad977ffa6a8c0abb643cd",
+      "err_data.c": "cfa191c7770078cded3406eb1d6e1d122e6154a3a78054f375898a722c46e451",
+      "src/crypto/CMakeLists.txt": "a3908d1eafa3d654ffee030964d080a276d6da92985b7d782d4c937323d4c5fa",
+      "src/crypto/crypto.c": "f046405cb70049b0a9995a46d1db1f6b5f250a51314bb4a0296b8d4b446d79a8",
+      "src/crypto/fipsmodule/bcm.c": "ecb4a2fad5e23a18b3afe0c3e0fc1b9c1981f230fbed8131f97f9e0c75e06747"
+    }
   }
 }

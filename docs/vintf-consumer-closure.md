@@ -1,7 +1,18 @@
 # Actual VINTF consumer closure supplement
 
-Status: **runner permission fix frozen for parent review; changed-source retry
-undispatched**. The first actual supplement run
+Status: **permission retry failed before ROM scanning on a shared policy CLI
+test; root scan remains unvalidated**. Run
+[48064476892](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48064476892)
+at commit `ae78386360b6a9e94e1d57a70e5945632681d002` passed the GNU ELF controls,
+then failed the text-output fixture before restoring ROM caches. The fixture
+received ENOENT for the phone-only approved temp root on Ubuntu instead of the
+required arbitrary-path rejection. No report artifact was generated; job log
+`147470778077` SHA-256
+`5e18a38ffd0c984338bed313857b5bc8df8ef1508dafb596a433d47991d9201b`
+was reviewed. Parent corrected the path validation order and added a missing-root
+regression; actual root image access still needs a changed-source run.
+
+The first actual supplement run
 [48061411154](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48061411154) at
 `d5c602e630efff63b2f266ca232fb6f64e4d8115` failed with
 `blocked-incomplete-consumer-audit`: the normal runner process received `EACCES`
@@ -212,8 +223,9 @@ readelf skip, zero failures. The final shared-workspace run had 411 tests,
 `tests/relocated-namespace-audit.test.mjs` expected the not-yet-present
 `.github/workflows/relocated-namespace-audit.yml`. Those files were left to their
 owner. Syntax checks passed for the changed script and the workflow's sudo shell
-block. The five task files are frozen; source pins are unchanged. The fix has
-not been dispatched or tested against ROM images locally.
+block. Source pins are unchanged. The permission fix was subsequently dispatched
+as recorded at the top, but did not reach image inspection. No ROM image was
+inspected locally.
 
 The sole parent publishes and dispatches after review. This owner changes only
 the five new task files, leaves existing VINTF/backport files frozen, and does

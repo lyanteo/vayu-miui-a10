@@ -243,6 +243,17 @@ node scripts/policy-domain-adaptation.mjs --text-only \
 Command mencetak direktori temporary report baru yang unik; tidak menimpa hasil
 historis.
 
+Run awal [48064488738](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48064488738)
+pada commit `ae78386360b6a9e94e1d57a70e5945632681d002` gagal sebelum restore
+cache/inspeksi ROM dan 19 kontrol native. Shared suite menghasilkan 402 tes:
+395 pass, satu fail, enam skip. Tes output text-only menerima ENOENT karena
+validasi mengakses root temporary Termux yang tidak ada di Ubuntu sebelum
+menolak path output arbitrer. Log job `147470817068` SHA-256
+`288ad15e316510dce7a28037d0d470d73273af28e4b12d072d0ea2229e59015a`
+telah dibaca; artifact laporan tidak dibuat. Koreksi parent memvalidasi path
+terlebih dahulu dan menguji root yang tidak tersedia. Batas output tetap sama;
+native controls dan migrasi tetap belum terbukti.
+
 `strictCandidateEligibility`, `assemblyEligible`, `readyToPackage`, `readyToFlash`,
 `safeBootPathValidated`, `devicePolicyLoaded`, `policyLoadValidated`,
 `serviceFunctionValidated`, `runtimeValidated` dan `deviceBootTested` tetap

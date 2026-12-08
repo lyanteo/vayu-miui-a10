@@ -1,0 +1,161 @@
+name: Audit bounded namespace subsets after private runtime relocation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: relocated-namespace-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Guard the selected hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$GITHUB_REPOSITORY" = lyanteo/vayu-miui-a10
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(sudo -n id -u)" = 0
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$GITHUB_WORKSPACE" = "$PWD"
+          test "$RUNNER_TEMP" = "$(realpath -e "$RUNNER_TEMP")"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install hosted image readers and static userspace emulators
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user-static binutils e2fsprogs util-linux coreutils unzip
+      - name: Verify exact host tools before downloading source inputs
+        run: |
+          sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_RUN_ID=$GITHUB_RUN_ID" \
+            "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "RUNNER_OS=$RUNNER_OS" \
+            "GITHUB_WORKSPACE=$GITHUB_WORKSPACE" "GITHUB_SHA=$GITHUB_SHA" "RUNNER_TEMP=$RUNNER_TEMP" \
+            "ANDROID_HOME=$ANDROID_HOME" "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" \
+            "ANDROID_NDK_LATEST_HOME=$ANDROID_NDK_LATEST_HOME" \
+            node scripts/relocated-namespace-audit.mjs --host-prerequisites-only
+      - name: Run source-only fixture suite before artifacts
+        run: node --test tests/*.test.mjs
+      - name: Verify every source workflow run and exact report/image artifacts
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const runs = [
+              { id: 48045738217, sha: 'd85a2020329f762dea4c800ea932ad9ec13849d4', path: '.github/workflows/logical-avb-allocation.yml', conclusion: 'success', artifacts: ['vayu-a10-partition-assembly-reports', 'vayu-a10-partition-components-not-flashable'] },
+              { id: 48037592728, sha: 'c63667a329592b33430b3c6e06a4d178f84534c7', path: '.github/workflows/system-ext-runtime-relocation.yml', conclusion: 'success', artifacts: ['vayu-a10-system-ext-runtime-relocation-reports', 'vayu-a10-system-ext-runtime-relocation-components-not-flashable'] },
+              { id: 48008314146, sha: 'bee48ad6f54bf93cb0e08035e0a5eb7dc7e59712', path: '.github/workflows/system-assembly.yml', conclusion: 'success', artifacts: ['vayu-a10-system-assembly-reports'] },
+              { id: 48009325230, sha: '6885e205f2992da68fe0bb55ddb46fe58a54ddfb', path: '.github/workflows/vendor-assembly.yml', conclusion: 'success', artifacts: ['vayu-a10-vendor-assembly-reports'] },
+              { id: 48046733908, sha: '825c674c3e5d810229f67c9d80b40584ae2af103', path: '.github/workflows/rom-namespace-audit.yml', conclusion: 'failure', artifacts: ['vayu-a10-rom-namespace-audit-reports'] },
+            ];
+            for (const expected of runs) {
+              const { data: run } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: expected.id });
+              if (run.head_repository?.full_name !== 'lyanteo/vayu-miui-a10' || run.head_sha !== expected.sha
+                  || run.path !== expected.path || run.status !== 'completed' || run.conclusion !== expected.conclusion
+                  || run.event !== 'workflow_dispatch' || run.run_attempt !== 1) throw new Error(`Pinned workflow provenance differs for ${expected.id}`);
+              const { data } = await github.rest.actions.listWorkflowRunArtifacts({ ...context.repo, run_id: expected.id, per_page: 100 });
+              for (const name of expected.artifacts) {
+                const matches = data.artifacts.filter(item => item.name === name && !item.expired && item.size_in_bytes > 0);
+                if (matches.length !== 1) throw new Error(`Expected one live artifact ${name} from run ${expected.id}`);
+              }
+            }
+      - name: Download pinned allocation and integrity reports
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-partition-assembly-reports
+          run-id: '48045738217'
+          path: relocated-namespace-audit-input/allocation/
+          github-token: ${{ github.token }}
+      - name: Download the successful relocation report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-system-ext-runtime-relocation-reports
+          run-id: '48037592728'
+          path: relocated-namespace-audit-input/relocation/
+          github-token: ${{ github.token }}
+      - name: Download the original 586-provider assembly report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-system-assembly-reports
+          run-id: '48008314146'
+          path: relocated-namespace-audit-input/system/
+          github-token: ${{ github.token }}
+      - name: Download the combined graphics media and fstab report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-vendor-assembly-reports
+          run-id: '48009325230'
+          path: relocated-namespace-audit-input/vendor/
+          github-token: ${{ github.token }}
+      - name: Download the historical failed actual-SKU replay report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-rom-namespace-audit-reports
+          run-id: '48046733908'
+          path: relocated-namespace-audit-input/baseline/
+          github-token: ${{ github.token }}
+      - name: Check the real pinned small reports without downloading images
+        env:
+          RELOCATED_NAMESPACE_AUDIT_INPUT: ${{ github.workspace }}/relocated-namespace-audit-input
+        run: node --test tests/relocated-namespace-audit.test.mjs
+      - name: Identify the checksum-verified stock runtime cache
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - uses: actions/cache/restore@v4
+        with:
+          path: .compat-input/
+          key: ${{ runner.os }}-miui-runtime-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-runtime-inputs.mjs') }}
+          fail-on-cache-miss: true
+      - name: Download the exact five-image allocation, manifest and unchanged inputs
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-partition-components-not-flashable
+          run-id: '48045738217'
+          path: relocated-namespace-audit-input/components/
+          github-token: ${{ github.token }}
+      - name: Run read-only relocated linker subset diagnostics and controls
+        env:
+          HYPOTHETICAL_BOOT_SKU: vayu
+        run: |
+          ulimit -c 0
+          sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_RUN_ID=$GITHUB_RUN_ID" \
+            "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "RUNNER_OS=$RUNNER_OS" \
+            "GITHUB_WORKSPACE=$GITHUB_WORKSPACE" "GITHUB_SHA=$GITHUB_SHA" "RUNNER_TEMP=$RUNNER_TEMP" \
+            "ANDROID_HOME=$ANDROID_HOME" "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" \
+            "ANDROID_NDK_LATEST_HOME=$ANDROID_NDK_LATEST_HOME" "HYPOTHETICAL_BOOT_SKU=$HYPOTHETICAL_BOOT_SKU" \
+            node scripts/relocated-namespace-audit.mjs
+      - name: Publish bounded summary
+        if: always()
+        run: |
+          if [ -f relocated-namespace-audit-reports/summary.md ]; then
+            cat relocated-namespace-audit-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-relocated-namespace-reports
+          path: relocated-namespace-audit-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-relocated-namespace-evidence
+          path: relocated-namespace-audit-evidence/*.gz
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 0
