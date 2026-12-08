@@ -388,3 +388,7 @@ jalur SD/dual boot yang telah lulus.
   ld.config.30 tambahan belum dieksekusi sebagai namespace ROM. Seluruh 64 tes
   lokal lolos; image nyata menunggu Actions. Jangan menganggap file placement
   sama dengan kompatibilitas namespace atau boot.
+- Run system awal `48003938526` gagal sebelum pemrosesan image karena sudo
+  menghapus environment `GITHUB_ACTIONS`. Pengaman berjalan sesuai maksud;
+  workflow diperbaiki untuk meneruskan `GITHUB_ACTIONS` dan `GITHUB_RUN_ID`
+  secara eksplisit. Jangan menganggap ini kegagalan library atau filesystem.

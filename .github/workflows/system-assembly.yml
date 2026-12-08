@@ -55,7 +55,7 @@ jobs:
       - name: Assemble runtime into a private donor image copy
         env:
           RUNTIME_BUNDLE_RUN_ID: ${{ inputs.runtime_bundle_run }}
-        run: sudo env "PATH=$PATH" "RUNTIME_BUNDLE_RUN_ID=$RUNTIME_BUNDLE_RUN_ID" node scripts/assemble-system.mjs
+        run: sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_RUN_ID=$GITHUB_RUN_ID" "RUNTIME_BUNDLE_RUN_ID=$RUNTIME_BUNDLE_RUN_ID" node scripts/assemble-system.mjs
       - name: Publish summary
         if: always()
         run: |
