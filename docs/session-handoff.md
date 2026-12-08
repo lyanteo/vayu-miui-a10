@@ -160,9 +160,37 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   Seluruh 38 test lokal lulus. Verifikasi ARM32/ARM64 nyata masih menunggu run
   Actions baru; perbaikan ini tetap hanya salinan diagnostik.
 
+## Kelanjutan setelah sesi ses_dad2dbb13ffexxhObOVRg8m5wO
+
+- Run `47950428318` pada commit `9ebcd48d51e02ed3a13bef1f316e8bd7b79b740d`
+  timeout QEMU 60 detik pada kedua ABI; kontrol negatif keduanya lolos.
+  Laporan berada di `vayu-reports-47950428318/` pada temporary OpenCode.
+- Redesign patch merelokasi seluruh tabel `.dynamic` dan `.dynstr` setelah
+  BSS, memindahkan metadata akhir file/section headers dan menjaga GOT serta
+  BSS asli. Commit `6e961bf0f908141bf732a908b99974009e9f5945` juga
+  mempublish perubahan runtime review, failure diagnostics dan dokumentasi
+  policy/VINTF yang sebelumnya masih lokal. Tes lokal saat itu 39/39 lolos.
+- Run `47966613991` dari commit tersebut **gagal**, laporan sudah dibaca.
+  Kedua ABI exit 20 saat memuat libc++: `invalid shdr offset/size`, masing-masing
+  `608187/1080` dan `824471/1728`. Kontrol negatif libc++ stock lolos.
+  Bukan timeout atau hasil eksekusi exception; linker belum menerima patched ELF.
+  Bundle native tidak diterbitkan. Laporan dan salinan ELF kecil ada di
+  `vayu-reports-47966613991/` pada temporary OpenCode.
+- Perbaikan alignment kini menjaga `e_shoff` pada alignment 4/8 byte dengan
+  mempertahankan remainder offset tail asli saat direlokasi. Test synthetic
+  mencakup tail aligned dan tidak aligned serta korupsi section header.
+  Seluruh **41/41 tes lokal lolos**. Salinan libc++ nyata ARM32/ARM64 lolos
+  pelestarian data termuat, BSS nol dan alignment; source asli tidak berubah.
+- `patchCxxUnwind()` kini memasukkan `loadedDataPreserved` dan
+  `zeroFillPreserved` ke provenance. Verifier native dan runtime review
+  mewajibkan keduanya. Builder menyimpan laporan patch sebelum gate QEMU,
+  sehingga provenance tetap ada ketika kontrol gagal.
+- Pengguna mengulangi izin **melihat partisi**, tetap hanya baca. Tidak ada
+  flash, format, erase atau penulisan partisi yang diizinkan.
+
 ## Langkah berikutnya
 
-1. Jalankan ulang `node --test tests/*.test.mjs` setelah perubahan patch ELF.
+1. Jalankan ulang `node --test tests/*.test.mjs` setelah perubahan skrip.
 2. Publish perubahan kode dan dokumentasi melalui sinkronisasi GitHub; jangan
    dispatch sebelum status Actions terbaru diperiksa.
 3. Setelah publish, periksa job aktif dan dispatch `native-runtime-bundle.yml`
@@ -171,7 +199,9 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
 4. Baca laporan run baru. Jika QEMU kedua ABI lolos, verifikasi bundle lalu
    jalankan `test-native-runtime.mjs` tanpa preload seperti sebelumnya. Jangan
    mengubah `namespaceValidated`, `readyToPackage` atau status boot menjadi true.
-5. Audit gabungan `47914885796`, VINTF dan policy tetap merupakan hasil terpisah;
+5. Jika bundle patched sudah lolos, jalankan audit gabungan dengan input
+   `runtime_bundle_run` serta overlay grafis/media yang sudah terverifikasi.
+6. Audit gabungan `47914885796`, VINTF dan policy tetap merupakan hasil terpisah;
    jangan menganggap patch ELF menyelesaikan SELinux, VINTF, HAL, IPC driver atau boot.
 
 ## Orkestrasi lokal

@@ -50,7 +50,8 @@ function elfLayout(bytes) {
   const shoff = read(wide ? 40 : 32);
   const shentsize = bytes.readUInt16LE(wide ? 58 : 46);
   const shnum = bytes.readUInt16LE(wide ? 60 : 48);
-  if (!shoff || !shnum || shentsize !== (wide ? 64 : 40) || shoff + shnum * shentsize > bytes.length) {
+  if (!shoff || shoff % (wide ? 8 : 4) || !shnum || shentsize !== (wide ? 64 : 40)
+    || shoff + shnum * shentsize > bytes.length) {
     throw new Error('ELF section headers required for metadata relocation');
   }
   const sections = Array.from({ length: shnum }, (_, index) => {
@@ -182,7 +183,14 @@ export function addDynamicNeededInPlace(filename, name) {
       : entry.tag === DT_STRSZ ? appendedStrings.length : entry.value;
     writeDynamic((index + 1) * entrySize, entry.tag, value);
   });
-  const tailOffset = align(appendedStringOffset + appendedStrings.length, wide ? 8 : 4);
+  const sectionAlignment = wide ? 8 : 4;
+  const tailEnd = appendedStringOffset + appendedStrings.length;
+  // Preserve the original section-header alignment when moving the
+  // nonallocated tail.  The tail starts immediately after a BSS section and
+  // is not necessarily aligned itself; aligning only the new tail would make
+  // e_shoff misaligned by the same remainder. Android's linker rejects that
+  // ELF even though the loadable bytes are otherwise valid.
+  const tailOffset = tailEnd + ((tailStart - tailEnd) % sectionAlignment + sectionAlignment) % sectionAlignment;
   const tailShift = tailOffset - tailStart;
   bytes = Buffer.alloc(tailOffset + original.length - tailStart);
   original.copy(bytes, 0, 0, tailStart);

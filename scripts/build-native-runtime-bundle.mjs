@@ -167,6 +167,11 @@ async function main() {
     frameworkDependencies: framework?.files, cxxUnwindDependencyPatched: patchCxx, cxxPatches,
     installedInRom: false, deviceBootTested: false };
   fs.writeFileSync(path.join(staging, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  if (patchCxx) {
+    fs.writeFileSync(path.join(output, 'cxx-unwind-patches.json'), JSON.stringify({ schema: 1, source: source.source,
+      patches: cxxPatches, namespaceQemuResults: namespaceResults, scope: 'diagnostic-file-copy-only',
+      nativeTestsPassed: false, installedInRom: false, readyToPackage: false }, null, 2));
+  }
   if (includeNamespace) {
     fs.writeFileSync(path.join(output, 'namespace-execution.json'), JSON.stringify({ schema: 1,
       results: namespaceResults, qemuIsolationTestsPassed: namespaceResults.every(item => item.passed),
@@ -184,9 +189,6 @@ async function main() {
     + `Includes the original Android 10 donor linker/libc and vayu libc++, controls and candidate exception tests for both ABIs.${includeBinder ? ' Also includes local Binder/Parcel tests and their verified dependencies; no service is registered or contacted.' : ''}${includeNamespace ? ' Isolated namespace load, negative controls and unwind passed QEMU; native namespace Parcel execution is still pending.' : ''} No native test of this bundle or device boot has yet been performed.\n`);
   fs.rmSync(staging, { recursive: true, force: true });
   if (patchCxx) {
-    fs.writeFileSync(path.join(output, 'cxx-unwind-patches.json'), JSON.stringify({ schema: 1, source: source.source,
-      patches: cxxPatches, namespaceQemuResults: namespaceResults, scope: 'diagnostic-file-copy-only',
-      nativeTestsPassed: false, installedInRom: false, readyToPackage: false }, null, 2));
     fs.rmSync(path.join(output, 'cxx-patched'), { recursive: true, force: true });
   }
 }
