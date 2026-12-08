@@ -420,3 +420,28 @@ jalur SD/dual boot yang telah lulus.
   bukan `androidboot.selinux=` yang dibaca Android init. `DEVELOP=y` dan cmdline
   belum membuktikan permissive diterapkan. Tidak perlu merakit ulang boot hanya
   untuk koreksi deskripsi; byte image run `48000222985` tetap bukti yang berlaku.
+- Run system `48008314146` pada commit
+  `bee48ad6f54bf93cb0e08035e0a5eb7dc7e59712` **sukses**. Laporan kecil telah
+  dibaca: 586 provider, e2fsck lolos, framework/cache asli terjaga; image
+  4.429.185.024 byte, SHA-256
+  `9fcf7c5e5423f0fe7405f3d791e8af05bf02d782e0cf315c103589c5b23c548f`.
+  Source VNDK tidak memiliki bionic yang dikecualikan (daftar aktual kosong);
+  penolakan run sebelumnya dipastikan pada karakter `@`, bukan bionic.
+- Audit recovery `48007731929` juga sukses: signature TeamWin dan hash image
+  cocok; 246 ELF dibaca. Updater stock tidak menunjukkan PT_INTERP/DT_NEEDED,
+  closure satu ELF/nol gap. Tidak ada recovery dipatch atau updater dijalankan;
+  Android 10 mount dan pemasangan dynamic partitions belum tervalidasi.
+- Pengguna mengulangi jangan berhenti sebelum ada ZIP ROM dan menanyakan patch
+  recovery. Jawaban: recovery tidak dipatch; audit alternatif resmi dijalankan.
+  Builder `candidate-zip.yml` disiapkan sebagai arsip tiga image kandidat dengan
+  daftar komponen akhir yang masih hilang, tanpa installer/firmware/recovery.
+  Ini tidak membuka gate installer/readyToPackage. Buat ZIP setelah vendor run
+  selesai dan ukuran/hash kedua hasil assembly dipin dalam plan; baca laporannya.
+- Task vendor sudah handoff siap pada empat file baru. Suite gabungan sempat
+  gagal pada fixture null VINTF yang masih draft; parent menambahkan null guard
+  setelah memberitahu agen, kemudian **110/110 tes lokal lolos**. Agen init
+  telah menyelesaikan 15 tes spesifiknya tetapi balasan final tertahan error
+  provider; kode/workflow/docs dapat diintegrasikan setelah review parent.
+- Task AVB signature offline tambahan:
+  `ses_dab862401ffeaLOZTLagMdhf16`; hanya verifikasi matematis dengan key embedded
+  dan ikatan chain, bukan sign kandidat atau bukti key dipercayai bootloader.

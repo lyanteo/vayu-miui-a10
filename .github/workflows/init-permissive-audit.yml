@@ -1,0 +1,86 @@
+name: Audit init permissive control flow without executing ROM code
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: init-permissive-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Install host static inspection tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends llvm-18 e2fsprogs binutils unzip
+          dpkg-query -W llvm-18 e2fsprogs binutils unzip
+      - name: Identify fixed source ROM caches
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.donor_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.donor_md5 }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.base_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.base_md5 }}
+          fail-on-cache-miss: true
+      - name: Read fixed verified profile report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-experimental-profile
+          path: init-profile-input/
+          run-id: '47998854348'
+          github-token: ${{ github.token }}
+      - name: Read fixed successful boot candidate report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-boot-candidate-reports
+          path: init-boot-input/
+          run-id: '48000222985'
+          github-token: ${{ github.token }}
+      - name: Read checksum-verified stock layout report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-layout-reports
+          path: init-layout-input/
+          run-id: '47996562939'
+          github-token: ${{ github.token }}
+      - name: Extract and statically inspect source init binaries
+        run: node scripts/init-permissive-audit.mjs
+      - name: Publish static findings and unresolved proof obligations
+        if: always()
+        run: |
+          if [ -f init-permissive-reports/summary.md ]; then
+            cat init-permissive-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-init-permissive-reports
+          path: init-permissive-reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-init-permissive-static-evidence
+          path: init-permissive-evidence/
+          if-no-files-found: warn
+          retention-days: 7

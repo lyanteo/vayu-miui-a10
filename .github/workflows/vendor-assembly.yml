@@ -1,0 +1,98 @@
+name: Assemble graphics media and unencrypted fstab into a private vendor image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: vendor-assembly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GRAPHICS_OVERLAY_RUN_ID: '47877393918'
+      MEDIA_OVERLAY_RUN_ID: '47914015130'
+      PROFILE_RUN_ID: '47998854348'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Identify the selected stock vendor cache
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - name: Restore stock vayu vendor without saving any modified cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.base_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ runner.os }}-miui-vendor-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.extractor }}
+          fail-on-cache-miss: true
+      - name: Download the reviewed graphics overlay inside GitHub
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-vendor-graphics-overlay
+          path: vendor-assembly-input/graphics/
+          run-id: ${{ env.GRAPHICS_OVERLAY_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Download the reviewed media overlay inside GitHub
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-vendor-media-overlay
+          path: vendor-assembly-input/media/
+          run-id: ${{ env.MEDIA_OVERLAY_RUN_ID }}
+          github-token: ${{ github.token }}
+      # This historical artifact contains candidate/vendor/etc/fstab.qcom as well
+      # as experimental-profile.json. Later profile workflows split these outputs.
+      - name: Download the pinned unencrypted profile inside GitHub
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-experimental-profile
+          path: vendor-assembly-input/profile/
+          run-id: ${{ env.PROFILE_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Install offline filesystem and ELF inspection tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends e2fsprogs binutils attr util-linux
+      - name: Assemble and verify one independent vendor image without running ROM code
+        run: |
+          sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "RUNNER_OS=$RUNNER_OS" \
+            "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "GITHUB_RUN_ID=$GITHUB_RUN_ID" "GITHUB_SHA=$GITHUB_SHA" \
+            "GITHUB_WORKSPACE=$GITHUB_WORKSPACE" "RUNNER_TEMP=$RUNNER_TEMP" \
+            "GRAPHICS_OVERLAY_RUN_ID=$GRAPHICS_OVERLAY_RUN_ID" "MEDIA_OVERLAY_RUN_ID=$MEDIA_OVERLAY_RUN_ID" \
+            "PROFILE_RUN_ID=$PROFILE_RUN_ID" node scripts/assemble-vendor.mjs
+      - name: Publish the assembly summary
+        if: always()
+        run: |
+          if [ -f vendor-assembly-reports/summary.md ]; then
+            cat vendor-assembly-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Publish small reports separately from binary images
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-vendor-assembly-reports
+          path: |
+            vendor-assembly-reports/*.json
+            vendor-assembly-reports/*.txt
+            vendor-assembly-reports/*.md
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Publish the verified candidate image only inside GitHub
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: vayu-a10-vendor-assembly-image
+          path: vendor-assembly-image/vendor.img
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7

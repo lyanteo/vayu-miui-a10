@@ -1,0 +1,96 @@
+name: Archive verified diagnostic ROM components without an installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      system_run:
+        description: Reviewed successful system assembly run
+        type: string
+        required: true
+      vendor_run:
+        description: Reviewed successful combined vendor assembly run
+        type: string
+        required: true
+      boot_run:
+        description: Reviewed diagnostic boot run
+        type: string
+        required: true
+        default: '48000222985'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: candidate-zip-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-system-component-not-flashable
+          path: candidate-zip-input/system/
+          run-id: ${{ inputs.system_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-system-assembly-reports
+          path: candidate-zip-input/system/
+          run-id: ${{ inputs.system_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-vendor-assembly-image
+          path: candidate-zip-input/vendor/
+          run-id: ${{ inputs.vendor_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-vendor-assembly-reports
+          path: candidate-zip-input/vendor/
+          run-id: ${{ inputs.vendor_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-boot-diagnostic-not-flashable
+          path: candidate-zip-input/boot/
+          run-id: ${{ inputs.boot_run }}
+          github-token: ${{ github.token }}
+      - name: Verify source identities and archive diagnostic components only
+        env:
+          SYSTEM_RUN_ID: ${{ inputs.system_run }}
+          VENDOR_RUN_ID: ${{ inputs.vendor_run }}
+          BOOT_RUN_ID: ${{ inputs.boot_run }}
+        run: node scripts/build-candidate-zip.mjs
+      - name: Publish the small archive report
+        if: always()
+        run: |
+          if [ -f candidate-zip-reports/summary.md ]; then
+            cat candidate-zip-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-candidate-zip-reports
+          path: candidate-zip-reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: vayu-a10-candidate-zip-DO-NOT-FLASH
+          path: candidate-zip-output/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7

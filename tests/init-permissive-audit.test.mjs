@@ -1,0 +1,231 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { INPUTS, REFERENCES, parseElf64, decodeAarch64, parseObjdump, parseFrameRanges, markerAddresses,
+  mapPlt, localFacts, syntacticPath, analyzeStatic, assessKernelConfig } from '../scripts/init-permissive-audit.mjs';
+
+// Small synthetic ELF, not a ROM executable. Virtual/file addresses are equal.
+function fixture() {
+  const bytes = Buffer.alloc(0x1400);
+  Buffer.from('7f454c4602010100', 'hex').copy(bytes);
+  bytes.writeUInt16LE(3, 16);
+  bytes.writeUInt16LE(183, 18);
+  bytes.writeUInt32LE(1, 20);
+  bytes.writeBigUInt64LE(0x200n, 24);
+  bytes.writeBigUInt64LE(64n, 32);
+  bytes.writeBigUInt64LE(0x1000n, 40);
+  for (const [offset, value] of [[52, 64], [54, 56], [56, 1], [58, 64], [60, 8], [62, 7]]) bytes.writeUInt16LE(value, offset);
+  bytes.writeUInt32LE(1, 64);
+  bytes.writeUInt32LE(5, 68);
+  bytes.writeBigUInt64LE(BigInt(bytes.length), 96);
+  bytes.writeBigUInt64LE(BigInt(bytes.length), 104);
+  bytes.writeBigUInt64LE(4096n, 112);
+  const names = Buffer.from('\0.text\0.plt\0.rodata\0.dynstr\0.dynsym\0.rela.plt\0.shstrtab\0');
+  names.copy(bytes, 0x900);
+  function section(index, name, type, flags, offset, size, link = 0, entrySize = 0) {
+    const p = 0x1000 + index * 64;
+    bytes.writeUInt32LE(names.indexOf(Buffer.from(`${name}\0`)), p);
+    bytes.writeUInt32LE(type, p + 4);
+    bytes.writeBigUInt64LE(BigInt(flags), p + 8);
+    bytes.writeBigUInt64LE(BigInt(offset), p + 16);
+    bytes.writeBigUInt64LE(BigInt(offset), p + 24);
+    bytes.writeBigUInt64LE(BigInt(size), p + 32);
+    bytes.writeUInt32LE(link, p + 40);
+    bytes.writeBigUInt64LE(BigInt(entrySize), p + 56);
+  }
+  section(1, '.text', 1, 6, 0x200, 0x80);
+  section(2, '.plt', 1, 6, 0x300, 0x10);
+  section(3, '.rodata', 1, 2, 0x400, 0x80);
+  const strings = Buffer.from('\0security_setenforce\0security_getenforce\0execv\0');
+  section(4, '.dynstr', 3, 2, 0x500, strings.length);
+  section(5, '.dynsym', 11, 2, 0x600, 4 * 24, 4, 24);
+  section(6, '.rela.plt', 4, 2, 0x680, 24, 5, 24);
+  section(7, '.shstrtab', 3, 0, 0x900, names.length);
+  strings.copy(bytes, 0x500);
+  ['security_setenforce', 'security_getenforce', 'execv'].forEach((name, index) => {
+    bytes.writeUInt32LE(strings.indexOf(Buffer.from(`${name}\0`)), 0x600 + (index + 1) * 24);
+    bytes[0x600 + (index + 1) * 24 + 4] = 0x12;
+  });
+  bytes.writeBigUInt64LE(0x800n, 0x680);
+  bytes.writeBigUInt64LE((1n << 32n) | 1026n, 0x688);
+  Buffer.from('androidboot.selinux\0permissive\0selinux_setup\0/system/bin/init\0').copy(bytes, 0x400);
+  const words = new Map([[0x200, 0x90000001], [0x204, 0x91100021], // x1 = key address
+    [0x208, 0x52800000], [0x20c, 0x9400003d], [0x210, 0xd65f03c0],
+    [0x300, 0x90000010], [0x304, 0xf9440211], [0x308, 0x91200210], [0x30c, 0xd61f0220]]);
+  for (const [address, word] of words) bytes.writeUInt32LE(word, address);
+  return { bytes, words };
+}
+
+function ins(words) {
+  return [...words].sort(([a], [b]) => a - b).map(([address, word]) => ({ address, word,
+    text: `${address.toString(16)}: synthetic`, ...decodeAarch64(word, address) }));
+}
+
+test('ELF parser checks ABI, address mappings, symbols and relocation indexes', () => {
+  const { bytes } = fixture(), elf = parseElf64(bytes);
+  assert.equal(elf.entry, 0x200);
+  assert.equal(elf.offsetFor(0x200, 4), 0x200);
+  assert.equal(elf.offsetFor(0x13ff, 8), null);
+  assert.equal(elf.relocations[0].symbol, 'security_setenforce');
+  assert.deepEqual(markerAddresses(elf, 'androidboot.selinux'), [0x400]);
+  assert.deepEqual(markerAddresses(elf, 'not-present'), []);
+  const wrongAbi = Buffer.from(bytes);
+  wrongAbi.writeUInt16LE(40, 18);
+  assert.throws(() => parseElf64(wrongAbi), /AArch64/);
+  const wrongSymbol = Buffer.from(bytes);
+  wrongSymbol.writeBigUInt64LE((99n << 32n) | 1026n, 0x688);
+  assert.throws(() => parseElf64(wrongSymbol), /symbol index/);
+  const truncated = bytes.subarray(0, 100);
+  assert.throws(() => parseElf64(truncated), /Truncated/);
+});
+
+test('ELF parser rejects ambiguous virtual mappings and executable file/VA disagreement', () => {
+  const { bytes } = fixture();
+  const ambiguous = Buffer.from(bytes);
+  ambiguous.writeUInt16LE(2, 56);
+  ambiguous.copy(ambiguous, 120, 64, 120);
+  assert.throws(() => parseElf64(ambiguous), /Ambiguous/);
+  const unmapped = Buffer.from(bytes);
+  unmapped.writeBigUInt64LE(0x201n, 0x1000 + 64 + 16);
+  assert.throws(() => parseElf64(unmapped), /executable section/);
+});
+
+test('raw AArch64 decoder handles signed branches and PC-relative addressing', () => {
+  assert.deepEqual(decodeAarch64(0x17ffffff, 0x200), { kind: 'branch', target: 0x1fc });
+  assert.deepEqual(decodeAarch64(0x94000002, 0x200), { kind: 'call', target: 0x208 });
+  assert.equal(decodeAarch64(0xb4ffffe0, 0x200).target, 0x1fc); // cbz x0, previous
+  assert.equal(decodeAarch64(0x54000040, 0x200).target, 0x208); // b.eq next + 4
+  assert.equal(decodeAarch64(0x90000001, 0x2345).value, 0x2000);
+  assert.equal(decodeAarch64(0x90ffffe1, 0x2345).value, -0x2000); // large negative page immediate
+  assert.deepEqual(decodeAarch64(0xd63f0200, 0), { kind: 'indirect-call', rn: 16 });
+  assert.deepEqual(decodeAarch64(0xd4000001, 0), { kind: 'svc', immediate: 0 });
+  assert.equal(decodeAarch64(0xffffffff, 0).kind, 'unknown');
+});
+
+test('objdump parser validates code addresses and reads encodings from ELF bytes', () => {
+  const elf = parseElf64(fixture().bytes);
+  const parsed = parseObjdump('0000000000000200 <function>:\n 200: adrp x1, 0x0\n 204: add x1, x1, #0x400\n', elf);
+  assert.equal(parsed[0].kind, 'constant');
+  assert.equal(parsed[1].value, 0x400);
+  assert.throws(() => parseObjdump('400: ret\n', elf), /disassembly address/);
+  assert.throws(() => parseObjdump('200: nop\n200: nop\n', elf), /duplicate/);
+  assert.throws(() => parseObjdump('200: 01 00 00 90 adrp x1, 0\n', elf), /raw-byte/);
+  assert.equal(parseObjdump('200: dc cvau, x0\n', elf)[0].mnemonic, 'dc');
+  assert.throws(() => parseObjdump('not disassembly', elf), /No AArch64/);
+});
+
+test('unwind grouping accepts validated FDE ranges and rejects non-code/truncated ranges', () => {
+  const elf = parseElf64(fixture().bytes);
+  assert.deepEqual(parseFrameRanges('00000018 0000001c FDE cie=00000000 pc=00000200..00000214', elf),
+    [{ start: 0x200, end: 0x214, source: 'readelf-FDE' }]);
+  assert.throws(() => parseFrameRanges('FDE cie=0 pc=00000400..00000420', elf), /unwind code range/);
+  assert.throws(() => parseFrameRanges('FDE cie=0 pc=00000200..00000213', elf), /unwind code range/);
+});
+
+test('PLT proof binds the exact GOT relocation and rejects inconsistent ADD displacement', () => {
+  const { bytes, words } = fixture(), elf = parseElf64(bytes);
+  const binding = mapPlt(elf, ins(words)).get(0x300);
+  assert.equal(binding.symbol, 'security_setenforce');
+  assert.equal(binding.got, 0x800);
+  words.set(0x308, 0x91202210); // wrong x16 add immediate (0x808)
+  assert.equal(mapPlt(elf, ins(words)).size, 0);
+});
+
+test('local constant proof records an address xref and x0=0 at a relocation-bound call', () => {
+  const { bytes, words } = fixture(), elf = parseElf64(bytes), instructions = ins(words);
+  const facts = localFacts(elf, instructions, mapPlt(elf, instructions));
+  assert.equal(facts.xrefs.find(item => item.marker === 'androidboot.selinux').address, 0x204);
+  const call = facts.calls.find(item => item.symbol === 'security_setenforce');
+  assert.equal(call.arguments[0].value, 0);
+  assert.deepEqual(call.arguments[0].instructions, [0x208]);
+  assert.equal(call.arguments[1].value, 0x400);
+});
+
+test('unknown instructions and incoming branch targets invalidate stale x0 facts', () => {
+  for (const extra of [new Map([[0x208, 0x52800000], [0x20c, 0xffffffff], [0x210, 0x9400003c]]),
+    new Map([[0x208, 0x52800000], [0x20c, 0xd503201f], [0x210, 0x9400003c], [0x240, 0x17fffff4]])]) {
+    const { bytes, words } = fixture(), elf = parseElf64(bytes);
+    for (const [address, word] of extra) words.set(address, word);
+    const instructions = ins(words), facts = localFacts(elf, instructions, mapPlt(elf, instructions));
+    assert.equal(facts.calls.find(item => item.symbol === 'security_setenforce').arguments[0], null);
+  }
+});
+
+test('calls clobber caller-saved registers; zero register and SP have distinct meanings', () => {
+  const { bytes, words } = fixture(), elf = parseElf64(bytes);
+  words.set(0x210, 0x9400003c); // second call without redefining x0
+  let instructions = ins(words);
+  let calls = localFacts(elf, instructions, mapPlt(elf, instructions)).calls.filter(item => item.symbol === 'security_setenforce');
+  assert.equal(calls[0].arguments[0].value, 0);
+  assert.equal(calls[1].arguments[0], null);
+  words.set(0x208, 0x910003e0); // add x0, sp, #0: cannot infer zero
+  instructions = ins(words);
+  calls = localFacts(elf, instructions, mapPlt(elf, instructions)).calls.filter(item => item.symbol === 'security_setenforce');
+  assert.equal(calls[0].arguments[0], null);
+  words.set(0x208, 0x2a1f03e0); // mov w0, wzr: can infer zero
+  instructions = ins(words);
+  calls = localFacts(elf, instructions, mapPlt(elf, instructions)).calls.filter(item => item.symbol === 'security_setenforce');
+  assert.equal(calls[0].arguments[0].value, 0);
+});
+
+test('syntactic CFG path follows branch edges and never assumes predicate feasibility', () => {
+  const words = new Map([[0x200, 0x14000003], [0x204, 0xd503201f], [0x208, 0xd65f03c0],
+    [0x20c, 0x54000040], [0x210, 0xd65f03c0], [0x214, 0xd65f03c0]]);
+  const instructions = ins(words);
+  assert.deepEqual(syntacticPath(instructions, 0x200, 0x214), [0x200, 0x20c, 0x214]);
+  assert.equal(syntacticPath(instructions, 0x200, 0x204), null);
+  assert.equal(syntacticPath(instructions, 0x200, 0x214, 1), null);
+});
+
+test('positive local argument evidence leaves complete permissive proof and execution false', () => {
+  const { bytes, words } = fixture(), elf = parseElf64(bytes);
+  const result = analyzeStatic(elf, ins(words), [{ start: 0x200, end: 0x214, source: 'readelf-FDE' }]);
+  assert.equal(result.report.setenforceCalls[0].localX0IsZero, true);
+  assert.equal(result.report.permissiveControlFlowProven, false);
+  assert.equal(result.report.executed, false);
+  assert.equal(result.report.completeDisassemblyCoverage, false);
+});
+
+test('PC-relative addresses include an unknown load bias and cannot prove a literal zero argument', () => {
+  const { bytes, words } = fixture(), elf = parseElf64(bytes);
+  words.set(0x208, 0x90000000); // adrp x0, virtual page zero, actual PIE load bias unknown
+  const result = analyzeStatic(elf, ins(words));
+  assert.equal(result.report.setenforceCalls[0].arguments[0].kind, 'address');
+  assert.equal(result.report.setenforceCalls[0].arguments[0].value, 0);
+  assert.equal(result.report.setenforceCalls[0].localX0IsZero, false);
+});
+
+test('LDR literal preserves its instruction PC and loads a readonly integer constant', () => {
+  const { bytes, words } = fixture();
+  const word = 0x580013c0; // ldr x0, 0x480 from PC 0x208
+  bytes.writeUInt32LE(word, 0x208);
+  words.set(0x208, word);
+  const elf = parseElf64(bytes);
+  const parsed = parseObjdump('208: ldr x0, 0x480\n', elf);
+  assert.equal(parsed[0].address, 0x208);
+  assert.equal(parsed[0].loadAddress, 0x480);
+  const result = analyzeStatic(elf, ins(words));
+  assert.equal(result.report.setenforceCalls[0].localX0IsZero, true);
+});
+
+test('DEVELOP permits configured userspace toggling independently of BOOTPARAM enable/disable', () => {
+  const result = assessKernelConfig({ found: true, options: { CONFIG_SECURITY_SELINUX: 'y',
+    CONFIG_SECURITY_SELINUX_DEVELOP: 'y', CONFIG_SECURITY_SELINUX_BOOTPARAM: 'n' } });
+  assert.equal(result.userspaceEnforcementToggleConfigured, true);
+  assert.equal(result.implementationMatchedToReference, false);
+  assert.equal(result.policyAllowsSetenforceProven, false);
+  assert.equal(result.permissiveBootValidated, false);
+  assert.equal(assessKernelConfig({ found: false }).userspaceEnforcementToggleConfigured, false);
+  assert.equal(assessKernelConfig({ found: true, options: { CONFIG_SECURITY_SELINUX: 'y',
+    CONFIG_SECURITY_SELINUX_DEVELOP: 'n' } }).userspaceEnforcementToggleConfigured, false);
+});
+
+test('source identities and immutable source reference digests are fixed', () => {
+  assert.equal(INPUTS.profileRun, '47998854348');
+  assert.equal(INPUTS.bootRun, '48000222985');
+  assert.equal(INPUTS.donor.bytes, 771760);
+  assert.equal(INPUTS.base.bytes, 1778624);
+  for (const reference of REFERENCES) {
+    assert.match(reference.revision, /^[a-f0-9]{40}$/);
+    assert.match(reference.sha256, /^[a-f0-9]{64}$/);
+  }
+});

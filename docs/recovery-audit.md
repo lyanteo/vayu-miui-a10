@@ -1,6 +1,6 @@
 # Audit kandidat recovery resmi vayu
 
-Status: **metadata resmi dan source referensi diperiksa; kompatibilitas recovery
+Status: **image/signature resmi dan source referensi diperiksa; kompatibilitas recovery
 dan pemasangan belum tervalidasi**. Recovery yang sedang terpasang pada HP masih
 belum diketahui build/hash-nya. Kandidat di bawah adalah alternatif untuk diteliti,
 bukan identifikasi recovery aktif atau rekomendasi untuk memasangnya sekarang.
@@ -27,9 +27,10 @@ Metadata kecil dari halaman resmi diperiksa pada 8 Desember 2026:
 | SHA-256 public key TeamWin, 3075 byte | `078362f72f87a2ed496e24014a738bdeb5f77eebdd147cf500c6cd20b345abca` |
 | Fingerprint primary key TeamWin | `95707D42307C9D41D09BF7091D8597D7891A43DF` |
 
-SHA-256/MD5 terbitan sudah cocok dengan pin. Hash signature dan public key sudah
-dicocokkan. **Isi image belum diunduh atau di-hash, dan signature atas image belum
-diverifikasi dalam sesi ini.** Fingerprint/key dipin dari situs resmi melalui
+SHA-256/MD5 isi image sudah cocok dengan pin pada run
+[48007731929](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48007731929),
+dan signature TeamWin atas image berhasil diverifikasi di runner. Hash signature
+dan public key juga cocok. Fingerprint/key dipin dari situs resmi melalui
 HTTPS; signature PGP ini juga tidak membuktikan bahwa bootloader perangkat
 mempercayai AVB recovery tersebut.
 
@@ -83,8 +84,8 @@ data/SELinux HP.
 [script audit](../scripts/recovery-audit.mjs). Input `inspect_image=true`
 menggunakan runner GitHub-hosted Linux; guard menolak mode image di HP, lokal,
 atau self-hosted runner. Input `false` hanya membaca metadata/source kecil dan
-tidak memerlukan ROM cache. Workflow belum dipublish atau didispatch oleh sesi
-ini; belum ada run ID hasil image audit.
+tidak memerlukan ROM cache. Run `48007731929` selesai sukses dan laporan kecilnya
+telah ditinjau; image besar tidak diunduh ke HP.
 
 Pada mode image, script akan:
 
@@ -117,6 +118,15 @@ Hasil lokal saat penambahan audit: metadata dan seluruh source pin cocok, semua
 audit recovery. Tes menggunakan fixture kecil; bukan image recovery atau hasil
 eksekusi updater nyata. Jumlah tes dapat bertambah saat pekerjaan paralel lain
 diintegrasikan.
+
+Hasil image nyata run `48007731929`: 246 ELF ramdisk diperiksa; updater stock
+ARM64 berukuran 2.358.200 byte memiliki SHA-256
+`791bc2108417397730ca8fa8d1e5d5ae6f89d6797366cab469d6db03042725d9`.
+Tidak ada PT_INTERP atau DT_NEEDED teramati, sehingga model closure hanya satu
+ELF dan menghasilkan nol gap. String fungsi dynamic partitions/Brotli ditemukan,
+tetapi sebagian string fungsi dasar installer tidak teramati. Keberadaan atau
+ketiadaan string tidak membuktikan registrasi fungsi. Updater dan recovery tidak
+dijalankan; recovery tidak dipatch. Input cache dan image resmi tetap utuh.
 
 ## Gate dan bukti yang masih diperlukan
 
