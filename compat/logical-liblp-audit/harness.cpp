@@ -16,6 +16,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include <android-base/file.h>
@@ -31,6 +32,14 @@ using android::base::unique_fd;
 namespace fs = std::filesystem;
 
 namespace {
+// The pinned C geometry typedef is global; the C++ aggregate and APIs use it.
+// Compile these interface checks against the genuine headers on the runner.
+static_assert(std::is_same_v<decltype(lp::LpMetadata::geometry), ::LpMetadataGeometry>);
+static_assert(std::is_same_v<decltype(&lp::ReadPrimaryGeometry), bool (*)(int, ::LpMetadataGeometry*)>);
+static_assert(std::is_same_v<decltype(&lp::ReadBackupGeometry), bool (*)(int, ::LpMetadataGeometry*)>);
+static_assert(std::is_same_v<decltype(&lp::ParseGeometry), bool (*)(const void*, ::LpMetadataGeometry*)>);
+static_assert(std::is_same_v<decltype(&lp::SerializeGeometry), std::string (*)(const ::LpMetadataGeometry&)>);
+
 constexpr uint64_t kSuperBytes = 9126805504;
 constexpr uint64_t kGroupBytes = 9122611200;
 constexpr uint64_t kReserveBytes = 4194304;
@@ -334,7 +343,7 @@ std::string RunScenario(const Contract& contract, const Scenario& scenario, size
     }
     Nonoverlap(metadata_regions);
     Require(fsync(fixture) == 0, "Ordinary slot fixture fsync failed");
-    lp::LpMetadataGeometry read_geometry {};
+    ::LpMetadataGeometry read_geometry {};
     Require(lp::ReadPrimaryGeometry(fixture, &read_geometry) &&
             lp::SerializeGeometry(read_geometry) == geometry_blob && lp::ReadBackupGeometry(fixture, &read_geometry) &&
             lp::SerializeGeometry(read_geometry) == geometry_blob, "Real liblp geometry readback failed");

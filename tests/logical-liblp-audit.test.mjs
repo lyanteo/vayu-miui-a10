@@ -79,6 +79,24 @@ test('liblp source pins bind the requested complete R commit/tree and every actu
   }
 });
 
+test('native geometry interface checks bind the exact real format aggregate reader and writer headers', () => {
+  // The harness checks C++ types/signatures with static_assert on the runner.
+  // This test binds those real headers; optional small source text is hashed,
+  // never compiled against a replacement declaration or local header stub.
+  const headers = {
+    'fs_mgr/liblp/include/liblp/metadata_format.h': '5214bd291f5a7ea14b7ff110195e884d377fbbae87ba44d9e1513a1e7481c470',
+    'fs_mgr/liblp/include/liblp/liblp.h': 'e49ca6766881990223410a73d505fe104a1376d8e3a94b736da456f3bc830cad',
+    'fs_mgr/liblp/reader.h': 'c9477ff9a0d3237bedfc84bb6ddef1c2d2a652d45c556b12d83af4ff203586cb',
+    'fs_mgr/liblp/writer.h': '62e314ebcf8da2be19622662b6592df91a5edcd1fe22255f85ef4bba1eae7cd5',
+  };
+  for (const [member, expected] of Object.entries(headers)) {
+    assert.equal(LIBLP_PINS.core.anchors[member], expected);
+    if (process.env.LIBLP_AUDIT_HEADER_ROOT) {
+      assert.equal(hash(fs.readFileSync(path.join(process.env.LIBLP_AUDIT_HEADER_ROOT, member))), expected);
+    }
+  }
+});
+
 test('liblp host standard header inclusion is confined to the unchanged utility translation unit', () => {
   assert.equal(LIBLP_PINS.core.anchors['fs_mgr/Android.bp'], '5d996c15a7d39c0e5f778c7d47d97a07020001931d6253450b4558c9f9ef3d35');
   assert.equal(LIBLP_PINS.core.anchors['fs_mgr/liblp/Android.bp'], '5832804ddc9d7b9c770a5edefe277475cd37600ddcf27cef2770c7c3232af302');

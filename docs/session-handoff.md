@@ -1567,3 +1567,46 @@ jalur SD/dual boot yang telah lulus.
   SHA-256 `a6581b5ebafc4f7a2c521f6a59a263b916151e39e7890d9740cb7fca77870a19`.
   Parent menyiapkan snapshot gabungan 13 file stock/DT dan tiga catatan bersama;
   Q0/SELinux serta koreksi liblp/namespace/VINTF aktif dikecualikan.
+- Snapshot gabungan `YsIUQs` (16 file terpilih, 241 source record) lulus
+  **498/492/0/enam skip** memakai kedua fixture relocation/allocation dan
+  `FIRST_STAGE_DT_AUDIT_REPORT_ROOT`/`FIRST_STAGE_DT_AUDIT_SOURCE_TEXT` aktual.
+  Log `vayu-YsIUQs-selected-suite.log`; seluruh manifest dan 13 hash freeze cocok.
+  HEAD/run diperiksa lalu batch dipublish pada
+  `4d08ce1d5d1cc971e670590ae6a87c4c59548e63`.
+- Scope `stock,dt` didispatch masing-masing sekali melalui helper baru. Record
+  `vayu-reviewed-batch-YsIUQs-audits-dispatch.json`. Stock `48092829879` watcher
+  `sh_256406b400018ojrmTBwGUFFxf`, DT `48092842374` watcher
+  `sh_256406b42001GjZzObB9L50Io6`. Jangan duplikat atau retry; hasil belum dibaca.
+- Namespace netd worker selesai/frozen pada tiga file di
+  `vayu-relocated-netd-freeze-VOpvCQ/freeze.json`, manifest SHA-256
+  `2c55ac401ef60e9198e8277481d2c679b896560f028b6e7fcf8053a41c98ab1c`.
+  Source `076cae87acde0357c6542017d797ef7717b2ed35bc83ac208855064cdb5f8d2b`,
+  test `8332363f7d7680e813634fb5c847cddc3b3a4d71ab8f7e5484db0a65577f665e`.
+  Koreksi memakai namespace pemanggil libc untuk dlopen netd opsional terpisah
+  dari required closure, mencatat miss default/direct routing dan melanjutkan
+  analisis kedua ABI setelah satu role gagal. Reference source Q r47 bukan proof
+  source donor. Focused 33/33, workspace 524/516/0/delapan skip; reviewer
+  `ses_da9dd382effeyho180qG1WH1dg` kini memeriksa byte itu read-only.
+- DT watcher selesai `48092842374`: failure sebelum native reader/control dan
+  ekstraksi boot/DTBO, `Bounded independent ordinary input required` sesudah
+  identitas dtc/gcc. Report 33.845 byte SHA-256
+  `4f1a3ab3437dcac74d7f5ed0a680c4f27a1b1e7cc7a51b14fb21b71a864d5a12` dibaca.
+  Arsip/enam report/15 source cocok, 21source observations, 34 input identik dan
+  temporary cleanup true. Exact rejected tool path/nlink tidak disimpan; jangan
+  klaim penyebab hardlink sudah terbukti. Owner DT yang sama menerima task fix
+  guard identitas package tool dengan diagnostics/regression khusus; tidak boleh
+  melonggarkan nlink input ROM/project/evidence/output. Stock watcher tetap satu.
+- Core liblp worker menyerahkan freeze
+  `vayu-liblp-interface-evidence-WaHFKb/freeze.json` SHA-256
+  `45fccd26de233870edc4a3f18b5f599c91623997a6253a31f241fb638825dce1`.
+  Parent membaca diff/actual header, menghash semua lima owned file dan
+  memulihkan baseline harness secara tepat setelah melepas compile-time checks
+  dan membalik qualification. Diterima untuk selected snapshot; focused 23/23,
+  workspace 524/516/0/delapan skip. Harness
+  `a1a1b289834daaa11768570eccff93f52c7726eef6040ccb990d4cdafe2b75e7`, test
+  `c9a7300e357888a1e60d50e318e0f1b74cdf0f3deafea7ba726b38ee9592dc84`.
+  CMake/pins/script/workflow tetap sama, native build/execution belum terbukti.
+- Parent memberi review pra-freeze draft SELinux pada guard symlink output,
+  transitive/version/provider/export ABI checks, actual source list, mandatory
+  failure status dan before/after integrity/output finalization. Draft belum
+  workflow/docs/freeze dan tetap dikecualikan; historical5350/16/8 tidak berubah.

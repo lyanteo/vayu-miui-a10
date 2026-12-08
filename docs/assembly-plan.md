@@ -500,6 +500,35 @@ menyiapkan snapshot gabungan stock/DT, tanpa draft Q0/SELinux atau koreksi
 namespace/liblp/VINTF yang sedang dikerjakan. Bukti native kedua audit menunggu
 Actions dan seluruh proof/gate ROM tetap false.
 
+Snapshot gabungan 16 file stock/DT/catatan `YsIUQs` lulus **498 tes, 492 pass,
+nol fail, enam skip** dengan fixture laporan/source kecil aktual. Seluruh 241
+record snapshot dan 13 source file freeze cocok. Batch dipublish pada
+`4d08ce1d5d1cc971e670590ae6a87c4c59548e63`, lalu audit
+[stock 48092829879](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48092829879)
+dan [DT 48092842374](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48092842374)
+masing-masing didispatch sekali. Satu watcher per run mengambil laporan kecil
+saja; hasil native/geometri/DT masih menunggu, semua gate ROM tetap false.
+
+[DT 48092842374](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48092842374)
+kini selesai **failure**, report 33.845 byte SHA-256
+`4f1a3ab3437dcac74d7f5ed0a680c4f27a1b1e7cc7a51b14fb21b71a864d5a12` telah
+dibaca. Cache arsip/six report dan 15 source text cocok; 21 observasi source
+tercatat. Sesudah identitas dtc dan gcc berhasil, guard identitas tool menolak
+`Bounded independent ordinary input required`. Path/link count yang ditolak
+belum tercatat, jadi hardlink tool Ubuntu masih hipotesis diagnosis. Build
+reader libfdt, kontrol native, ekstraksi boot/DTBO dan inventaris stock belum
+dijalankan. Seluruh 34 input tercatat tetap identik dan cleanup temporary lolos.
+Owner memeriksa koreksi khusus tool paket host, tanpa melonggarkan input ROM.
+
+Koreksi liblp berikut frozen dan diterima review parent: deklarasi geometry
+menjadi `::LpMetadataGeometry`, sesuai typedef C global header pinned. Lima
+static_assert memeriksa member aggregate serta signature reader/parser/serializer
+terhadap header asli di build runner. Setelah menghapus checks kompilasi dan
+membalik satu qualification, seluruh byte runtime harness cocok baseline.
+Manifest SHA-256 `45fccd26de233870edc4a3f18b5f599c91623997a6253a31f241fb638825dce1`,
+harness `a1a1b289834daaa11768570eccff93f52c7726eef6040ccb990d4cdafe2b75e7`;
+23/23 focused lolos. Build/link/allocator menunggu snapshot terpilih dan Actions.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.

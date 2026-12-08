@@ -253,6 +253,8 @@
     "vintfConsumerElfScopeRetry": "48087991382",
     "relocatedNamespaceHidlPathRetry": "48088006545",
     "logicalLiblpAlgorithmHeaderRetry": "48089676135",
+    "stockLiblpGeometryInitial": "48092829879",
+    "firstStageDtAuditInitial": "48092842374",
     "diagnosticZip": "48009966565",
     "recoveryAudit": "48007731929",
     "avbSignatureAudit": "48011532177",
@@ -1234,6 +1236,16 @@
       "focusedTestsPassed": 22,
       "nativeBuildValidated": false
     },
+    "preparedGeometryInterfaceFix": {
+      "status": "global-c-typedef-qualification-and-real-header-assertions-reviewed-awaiting-selected-snapshot-and-hosted-build",
+      "freezeSha256": "45fccd26de233870edc4a3f18b5f599c91623997a6253a31f241fb638825dce1",
+      "harnessSha256": "a1a1b289834daaa11768570eccff93f52c7726eef6040ccb990d4cdafe2b75e7",
+      "testSha256": "c9a7300e357888a1e60d50e318e0f1b74cdf0f3deafea7ba726b38ee9592dc84",
+      "focusedTestsPassed": 23,
+      "otherHarnessRuntimeControlBytesUnchanged": true,
+      "upstreamSourceAndPriorCompilerCorrectionsUnchanged": true,
+      "nativeBuildValidated": false
+    },
     "preparedCryptoProviderFix": {
       "status": "pinned-android-r-boringssl-source-prepared-awaiting-actions",
       "sourceSha256": "484b15d25676e8d59a2a8d5f6150225d83fe77c04911c4d69bb9f5318b5fc78b",
@@ -1257,11 +1269,15 @@
     "deviceBootTested": false
   },
   "stockLiblpGeometryAudit": {
-    "status": "corrected-source-independently-reviewed-awaiting-selected-snapshot-and-hosted-audit",
+    "status": "reviewed-source-published-selected-snapshot-passed-hosted-result-pending",
+    "activeAttempt": { "run": "48092829879", "commit": "4d08ce1d5d1cc971e670590ae6a87c4c59548e63", "status": "dispatched-result-not-yet-reviewed" },
     "workflow": "stock-liblp-geometry-audit.yml",
     "freezeSha256": "480cde03abe93bc4a709cd8de93e07bc4e6d28006225013efbc0d43966757ef8",
     "independentReviewSha256": "8aaaa533da9354e2a86aeb262e11bbfaa74458ddf8f56253fbe503ad206757fe",
     "focusedTestsPassed": 26,
+    "selectedSnapshotTests": 498,
+    "selectedSnapshotPassed": 492,
+    "selectedSnapshotSkipped": 6,
     "selectedArchive": {
       "filename": "vayu_global_images_V12.0.6.0.RJUMIXM_20210416.0000.00_11.0_global_b91dae13bb.tgz",
       "expectedBytes": 4886405744,
@@ -1283,13 +1299,24 @@
     "phonePartitionsWritten": false
   },
   "firstStageDtAudit": {
-    "status": "source-frozen-independently-reviewed-awaiting-selected-snapshot-and-hosted-audit",
+    "status": "blocked-host-tool-ordinary-file-identity-before-native-build-and-stock-dt-inventory",
+    "latestAttempt": { "run": "48092842374", "commit": "4d08ce1d5d1cc971e670590ae6a87c4c59548e63", "status": "failed-bounded-independent-ordinary-input-before-native-build" },
+    "reportSha256": "4f1a3ab3437dcac74d7f5ed0a680c4f27a1b1e7cc7a51b14fb21b71a864d5a12",
+    "reportedError": "Bounded independent ordinary input required during host tool identity collection after dtc and gcc; rejected path/link count not retained, exact cause unproved",
     "workflow": "first-stage-dt-audit.yml",
     "freezeSha256": "29bf70ae3197caa3b86ec736cc78fbaa34dbc2d7476fe81fd1d1156ede10b0cc",
     "independentReviewSha256": "a6581b5ebafc4f7a2c521f6a59a263b916151e39e7890d9740cb7fca77870a19",
     "focusedTestsPassed": 29,
+    "selectedSnapshotTests": 498,
+    "selectedSnapshotPassed": 492,
+    "selectedSnapshotSkipped": 6,
     "smallReportsAuthenticatedLocally": 6,
     "sourceTextFilesAuthenticatedLocally": 15,
+    "smallReportsAuthenticatedInHostedRun": 6,
+    "sourceTextFilesAuthenticatedInHostedRun": 15,
+    "sourceTextObservationsInHostedRun": 21,
+    "trackedInputsUnchanged": 34,
+    "temporaryCleanupPassed": true,
     "nativeLibfdtBuilt": false,
     "nativeLibfdtControlsExecuted": false,
     "stockDtInventoryCompleted": false,

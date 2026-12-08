@@ -1,8 +1,8 @@
 # Native liblp audit of the five measured numeric allocations
 
-Status: **run `48084868141` reached pinned liblp `utility.cpp` after the crypto
-warning corrections, then failed because `std::find` lacked its standard header.
-A source-only forced include of `<algorithm>` is prepared for parent review.**
+Status: **run `48089676135` reached harness compilation, then failed on the
+incorrect namespace qualification of the C typedef `LpMetadataGeometry`.
+The global typedef correction and real-header compile-time checks are prepared.**
 No native liblp executable or allocator result exists.
 Only the parent session publishes or dispatches this workflow. The allocation
 producer already succeeded once; this work neither repeats that run nor starts
@@ -241,7 +241,7 @@ set. Neither historical warning failure is rewritten as success. Native compile,
 link, readback and allocator controls still require the parent's reviewed Actions
 run, and no readiness gate changes.
 
-### Latest liblp standard-header failure and host inclusion correction
+### Historical liblp standard-header failure and host inclusion correction
 
 Run [48084868141](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48084868141)
 at commit `ac3976b3ccdc846fee55abd9437a28dc328d958b` remains **failed**. Report
@@ -282,6 +282,40 @@ the unchanged source is parsed. No source, function or translation unit is
 replaced or excluded; no diagnostic is disabled or demoted by this correction.
 All seven source units, crypto warning scopes, integrity checks and closed gates
 remain intact. Actual compile/link and allocator controls still require Actions.
+
+### Latest harness C typedef qualification failure
+
+Run [48089676135](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48089676135)
+at commit `d07764e87bb45977ea8423d0207dfe321aa674c8` remains **failed**. Report
+SHA-256 `ec43f1be23c19fd1a69a06c833a5fc5a1400071ce3896fb00a33ea5743556736`
+records `harness.cpp:337:5`: no `LpMetadataGeometry` type exists in
+`android::fs_mgr`. Core source, report and manifest integrity passed; no native
+binary, execution, assumed allocation result or logical-image payload read exists.
+
+The unchanged, already anchored
+[`metadata_format.h`](https://android.googlesource.com/platform/system/core/+/6072de17cd812daf238092695f26a552d3122f8c/fs_mgr/liblp/include/liblp/metadata_format.h#116)
+declares `LpMetadataGeometry` globally under `extern "C"` (lines 27-29 and
+116-144). The C++ `android::fs_mgr::LpMetadata` aggregate includes that header
+before entering its namespace and stores this global type in `geometry`.
+The correction changes only the local declaration to
+`::LpMetadataGeometry read_geometry {}`; it adds no alias to upstream headers.
+
+Seven small pinned format, aggregate, builder, opener, reader, writer and utility
+headers were independently fetched and matched their existing SHA-256 anchors.
+The full harness review found no further namespace/signature mismatch in its
+calls to these interfaces. Geometry readers take `(int, ::LpMetadataGeometry*)`;
+the parser takes `(const void*, ::LpMetadataGeometry*)`, and the serializer takes
+`const ::LpMetadataGeometry&`. The selected core `unique_fd.h` supplies the implicit
+integer and borrowed-fd conversions used by the real reader and compact writer.
+
+The harness now checks the aggregate member type and four geometry API signatures
+with `static_assert` against the genuine headers in its normal Actions build.
+Local tests bind those exact header identities and optionally hash supplied small
+header texts through `LIBLP_AUDIT_HEADER_ROOT`. They use no stub declarations or
+text match for the corrected local variable. Clang/CMake are unavailable locally,
+so these checks do not establish a successful native build. Upstream pins,
+warning/header corrections, allocator/readback/corruption controls, source
+integrity and all closed gates remain unchanged.
 
 All source trees must have exact HEAD/tree, clean working trees and matching
 anchors before build and after execution or a build failure. The compilation
