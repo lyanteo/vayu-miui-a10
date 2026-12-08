@@ -545,3 +545,19 @@ jalur SD/dual boot yang telah lulus.
   focused raw-word regions untuk menelusuri alias callback ke stack enforcement.
   Callback write-zero, first-stage handoff dan policy/kernel acceptance belum
   terbukti. Verifikasi agen: 157 tes, 156 pass/0 fail/1 skip; 20 tes init lolos.
+- Kedua perbaikan dipublish commit `85b99d30f13a6c90b60a8eb016ccd72ccc3779cf`.
+  Suite penuh parent mengonfirmasi 157/156/0/1. VINTF `48013824405` berhenti
+  sebelum build: `sdkmanager` tidak di PATH (log kecil sudah disimpan).
+  Init `48013855567` berhenti pada fetch linux-kconfig HTTP 429 sebelum analisis.
+  Kedua watcher `sh_254a06e94001XPfDWpKikn7sRF` dan
+  `sh_254a06e94002VdcUBNtXIXKn7V` selesai. Agen masing-masing diminta memperbaiki
+  path SDK / ketahanan source checksum tanpa mengganti versi atau melemahkan gate.
+- Partition assembly handoff siap pada empat file baru (`assemble-partitions.mjs`,
+  tes, workflow, dokumen). Menyiapkan system/vendor/product/odm parsial dan
+  merelokasi donor product setelah verifikasi metadata; system_ext tidak diisi
+  placeholder. Full inventories tetap artifact terpisah di GitHub. Kontrak AVB
+  dipertukarkan dengan agen AVB; partitionSize/reserve AVB masih null.
+- Inspeksi tambahan HP hanya metadata dan properti recovery: proses UID 10277
+  tidak dapat membaca partisi recovery atau log `/cache/recovery`; properti TWRP/
+  OrangeFox kosong. Identitas recovery aktif belum diperoleh. Tidak mencoba su,
+  membuka driver atau menulis partisi.

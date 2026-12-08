@@ -181,6 +181,8 @@
     "initPermissiveAuditInitial": "48009325161",
     "initPermissiveAudit": "48010356550",
     "vintfBackportInitial": "48010439368",
+    "vintfBackportToolchainRetry": "48013824405",
+    "initPermissiveAuditReferenceRetry": "48013855567",
     "romNamespaceAuditInitial": "48012662439",
     "policyServiceAuditInitial": "48012690574",
     "diagnosticZip": "48009966565",
@@ -571,6 +573,10 @@
   "vintfBackport": {
     "status": "initial-build-blocked-libcxx-q-fallback-versus-ndk30-ctype-definitions",
     "run": "48010439368",
+    "latestAttempt": {
+      "run": "48013824405",
+      "status": "blocked-before-build-sdkmanager-not-in-path"
+    },
     "donorControlPassedBothAbis": true,
     "xmlFixturesPerAbi": 71,
     "fullLibraryBuilt": false,
