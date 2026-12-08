@@ -1,0 +1,22 @@
+cc_binary {
+    name: "vayu.light-hidl-bridge",
+    vendor: true,
+    relative_install_path: "hw",
+    srcs: [
+        "core.cpp",
+        "android.cpp",
+        "service.cpp",
+    ],
+    local_include_dirs: ["."],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    shared_libs: [
+        "android.hardware.light@2.0",
+        "android.hardware.light-V1-ndk_platform",
+        "libbinder_ndk",
+        "libhidlbase",
+        "liblog",
+        "libutils",
+    ],
+    init_rc: ["vayu_light_hidl_to_aidl_bridge.rc"],
+    vintf_fragments: ["vayu_light_hidl_to_aidl_bridge.xml"],
+}

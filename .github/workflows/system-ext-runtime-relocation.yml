@@ -1,0 +1,109 @@
+name: Assess or build the provisional private runtime relocation to system_ext
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Static provenance only by default; build requires parent review
+        type: choice
+        required: true
+        default: static-plan
+        options:
+          - static-plan
+          - build-offline-candidate
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: system-ext-runtime-relocation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  relocation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Read the exact successful small partition reports
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-partition-assembly-reports
+          run-id: '48017428758'
+          path: system-ext-runtime-relocation-input/partitions/
+          github-token: ${{ github.token }}
+      - name: Read the exact 586-provider source report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-system-assembly-reports
+          run-id: '48008314146'
+          path: system-ext-runtime-relocation-input/system/
+          github-token: ${{ github.token }}
+      - name: Keep the four pinned input images on the hosted runner
+        if: inputs.mode == 'build-offline-candidate'
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-partition-components-not-flashable
+          run-id: '48017428758'
+          path: system-ext-runtime-relocation-input/partitions/
+          github-token: ${{ github.token }}
+      - name: Verify provenance against the actual patched bundle inside GitHub
+        if: inputs.mode == 'build-offline-candidate'
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-native-runtime-diagnostics
+          run-id: '47976240956'
+          path: system-ext-runtime-relocation-input/runtime/
+          github-token: ${{ github.token }}
+      - name: Install host filesystem and static ELF inspection tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends e2fsprogs attr util-linux coreutils binutils python3 curl tar
+      - name: Validate provenance and optionally build independent offline images
+        id: relocation
+        env:
+          RELOCATION_MODE: ${{ inputs.mode }}
+        run: |
+          sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "RUNNER_OS=$RUNNER_OS" \
+            "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" \
+            "GITHUB_RUN_ID=$GITHUB_RUN_ID" "GITHUB_SHA=$GITHUB_SHA" "GITHUB_OUTPUT=$GITHUB_OUTPUT" \
+            "GITHUB_WORKSPACE=$GITHUB_WORKSPACE" "RUNNER_TEMP=$RUNNER_TEMP" \
+            "RELOCATION_MODE=$RELOCATION_MODE" node scripts/system-ext-runtime-relocation.mjs
+      - name: Show option status and unresolved compatibility gates
+        if: always()
+        run: |
+          if [ -f system-ext-runtime-relocation-reports/summary.md ]; then
+            cat system-ext-runtime-relocation-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Publish bounded reports separately from inventories and images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-system-ext-runtime-relocation-reports
+          path: system-ext-runtime-relocation-reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Keep complete inode, dynamic and path evidence inside GitHub
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-system-ext-runtime-relocation-inventories
+          path: system-ext-runtime-relocation-evidence/*.gz
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Retain only fully verified provisional components inside GitHub
+        if: success() && steps.relocation.outputs.candidate_built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-system-ext-runtime-relocation-components-not-flashable
+          path: system-ext-runtime-relocation-output/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7

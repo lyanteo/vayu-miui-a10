@@ -1,0 +1,32 @@
+{
+  "evidenceRun": "47820846419",
+  "reportFile": "inventory.json",
+  "reportSha256": "7c21a6180ea4ffcc7d81eca00fcb3990f0b9ec5cb48b80f9e8d40106db32e2f3",
+  "sourceVersions": {
+    "donor": "V12.0.6.0.QFKMIXM",
+    "base": "V12.0.6.0.RJUMIXM"
+  },
+  "path": "/vendor/bin/hw/android.hardware.lights-service.qti",
+  "abi": "ELF64-machine183",
+  "soname": null,
+  "needed": [
+    "libbase.so",
+    "liblog.so",
+    "libhardware.so",
+    "libbinder_ndk.so",
+    "android.hardware.light-V1-ndk_platform.so",
+    "libc++.so",
+    "libc.so",
+    "libm.so",
+    "libdl.so"
+  ],
+  "strongImportCount": 53,
+  "exportedSymbolCount": 7,
+  "aidlBinding": {
+    "dependencyReviewRun": "47858948335",
+    "path": "/vayu/system/apex/com.android.vndk.current.apex!/lib64/android.hardware.light-V1-ndk_platform.so",
+    "requiredImport": "AIBinder_markVintfStability@LIBBINDER_NDK30"
+  },
+  "rawElfDownloaded": false,
+  "runtimeCompatibilityProven": false
+}

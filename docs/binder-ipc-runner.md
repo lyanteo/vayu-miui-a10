@@ -1,9 +1,48 @@
 # Runner Binder IPC antarproses
 
-Status: **source dan workflow disiapkan; belum dipublikasikan atau di-dispatch oleh agen ini**.
-Belum ada hasil kernel guest atau Binder IPC baru. Hasil Parcel lokal lama tetap
-tidak dihitung sebagai IPC. Parent tunggal menerbitkan perubahan, menjalankan
-workflow, membaca laporan, dan memperbarui rencana port setelah ada bukti.
+Status: **run pertama membangun kernel, lalu gagal pada compile guest-init;
+perbaikan urutan include menunggu retry runner parent**. Belum ada eksekusi
+guest atau hasil Binder IPC baru. Hasil Parcel lokal lama tetap tidak dihitung
+sebagai IPC. Parent tunggal menerbitkan perubahan, menjalankan workflow,
+membaca laporan, dan memperbarui rencana port setelah ada bukti.
+
+## Run pertama dan perbaikan guest-init
+
+[Run `48029532974`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48029532974)
+attempt 1 pada commit `68543c8e2512b60ffb62e72967ea197ed6df12da` selesai gagal
+dengan `status: blocked-diagnostic-endpoint-build`. Laporan `binder-ipc.json`,
+ringkasan dan tail build sudah dibaca. Artifact laporan kecil
+`16153394487` (50.727 byte) cocok dengan digest SHA-256 yang diterbitkan GitHub:
+`0b0210cd001df3efd2179ad9e7fcb7ca8728724487771babed67dcde47156e05`.
+
+Kernel Android common terpilih berhasil dibangun menjadi ARM64 Image
+34.030.080 byte, SHA-256
+`a7097603c19944de0f4ec4303fac902c8dfc30c2c32ff7c7b3360b626e5a8a1b`.
+SHA-256 konfigurasi yang dicatat laporan:
+`ec08d6342fd38bb19caa8c2e49efabda3e5dbc73c4efec9e7571fce6b582f5de`.
+Ini bukti build kernel diagnostik, belum bukti bahwa kernel guest telah boot.
+
+Tail log kemudian mencatat perintah endpoint NDK ARM32, endpoint NDK ARM64,
+dan akhirnya compiler statis `aarch64-linux-gnu-gcc` untuk guest-init. Jalur
+generator menjalankan perintah dan pemeriksaan endpoint berurutan sebelum
+compiler guest; pencapaian tahap akhir itu mendukung bahwa kedua build
+endpoint telah lewat. Namun `report.build` masih `null`: `buildEndpoints()`
+melempar sebelum mengembalikan objek build gabungan, sehingga hash/impor
+endpoint baru tidak tersimpan sebagai laporan terpisah. Jangan menyatakan
+hasil eksekusi endpoint dari urutan log tersebut.
+
+Kegagalan tepat ada pada pinned UAPI `linux/android/binder.h:347`:
+`error: unknown type name 'uid_t'` untuk field `sender_euid`. Source guest
+menyertakan header Binder sebelum `<sys/types.h>`. Perbaikannya memindahkan
+`<sys/types.h>` sebelum kedua header UAPI Binder; tidak ada perubahan ioctl,
+protokol, pemeriksaan negatif atau gate. Tes source khusus menegakkan urutan
+ini dan sudah dibuktikan gagal pada urutan lama sebelum source diperbaiki.
+
+Laporan tetap memiliki `results: []`, `guestKernelExecutionTested: false`,
+`binderDriverIpcTested: false`, serta seluruh gate kesiapan false. Build
+guest-init sesudah perbaikan, boot kernel guest dan IPC nyata harus dibuktikan
+oleh retry Actions sesudah review/publikasi parent. Agen ini tidak melakukan
+publish/dispatch atau menjalankan binary diagnostik di HP.
 
 Workflow [`binder-ipc-runner.yml`](../.github/workflows/binder-ipc-runner.yml)
 menjalankan [`binder-ipc-runner.mjs`](../scripts/binder-ipc-runner.mjs) hanya pada
@@ -74,7 +113,8 @@ Source kernel konkret:
 Pin seluruh source menggunakan identitas commit/tree Git SHA-1 dan pemeriksaan
 objek Git; checksum SHA-256 tambahan mematok file kritis. Tidak ada klaim bahwa
 SHA-256 arsip seluruh source atau image kernel prebuilt sudah diketahui.
-SHA-256 image kernel dan `.config` hasil build akan dicatat oleh runner.
+SHA-256 image kernel dan `.config` hasil build dicatat oleh runner; run pertama
+dan batas buktinya tercantum di atas.
 
 Konfigurasi memakai Binder/binderfs built-in, ABI driver 64-bit protokol 8,
 `CONFIG_COMPAT=y` untuk ARM32, initramfs, proc, devtmpfs, tmpfs dan serial PL011.
@@ -163,7 +203,8 @@ yang sudah ada di Actions digunakan.
 Artifact keluaran `vayu-a10-binder-ipc-reports` hanya berisi `binder-ipc.json`,
 ringkasan, konfigurasi kernel, serial per ABI dan maksimum 64 KiB tail log build
 jika gagal. Image kernel, initramfs, tar runtime, tree kernel dan ELF baru tidak
-diunggah. Tidak ada output runtime baru yang diunduh ke HP oleh agen ini.
+diunggah. Review run pertama memakai laporan kecil yang sudah diunduh parent;
+tidak ada image kernel, initramfs, ELF runtime atau tree source besar dibawa ke HP.
 
 `blocked-*` berarti prasyarat, pin, compiler, source kernel atau build tidak
 tersedia. `guest-binder-driver-ipc-failed` berarti bukti guest belum lengkap;
@@ -184,12 +225,13 @@ Tidak ada partisi HP ditulis, diformat atau diflash.
 
 Validasi source lokal mencakup penolakan `entered` + `SIGABRT` tanpa sebab fatal
 driver dan fixture setup SDK yang hanya menulis file teks kecil, tanpa
-menjalankan SDK Manager, compiler, ELF ROM atau guest. Hasil tes akhir setelah
-perbaikan review: 16 tes Binder lolos; full `node --test tests/*.test.mjs`
-mencatat 229 tes, 228 lolos, nol gagal dan satu tes AVB lama dilewati karena
+menjalankan SDK Manager, compiler, ELF ROM atau guest. Tes urutan include baru
+terlebih dahulu gagal pada source lama, lalu lolos sesudah `<sys/types.h>`
+dipindahkan. Hasil tes akhir sesudah perbaikan ini: 17 tes Binder lolos; full
+`node --test tests/*.test.mjs` mencatat 259 tes, 258 lolos, nol gagal dan satu tes AVB lama dilewati karena
 tool signature eksternal tidak tersedia. Parser juga menerima
 arsip fixture yang dibuat GNU tar nyata. YAML workflow berhasil diparse memakai
 source `js-yaml` 4.1.1 yang arsipnya diverifikasi dengan integrity SHA-512 registry,
-tanpa memasang paket. Compiler C/C++/NDK tidak tersedia lokal, sehingga build
-kedua endpoint dan guest init, boot guest serta IPC nyata belum dijalankan;
-semuanya tetap menjadi pekerjaan workflow parent di GitHub runner.
+tanpa memasang paket. Compiler C/C++/NDK tidak tersedia lokal. Run pertama
+memberi bukti build kernel dan kemajuan tahap endpoint yang dijelaskan di atas;
+guest-init yang diperbaiki, boot guest serta IPC nyata masih menunggu runner.

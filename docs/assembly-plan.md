@@ -92,8 +92,30 @@ lain cocok; compare persisted yang ketat tetap menjadi syarat penerimaan.
 
 Run AVB `48016474027`, namespace `48016451372` dan policy `48016463860` pada
 commit `d931ffe…` semuanya gagal sebelum dapat memvalidasi ROM. Source fixes untuk
-AVB/namespace dan guard listing root policy sudah direview; hasil baru tetap
-memerlukan eksekusi runner. Hasil run gagal tidak dibuka kembali oleh test lokal.
+AVB/namespace dan guard listing root policy sudah dijalankan pada commit
+`68543c8`; hasil aktual dicatat di bawah. Hasil run gagal historis tetap berlaku
+untuk commit masing-masing.
+
+## Hasil run aktual pada commit `68543c8e2512b60ffb62e72967ea197ed6df12da`
+
+Kelima run selesai dan laporan kecilnya telah dibaca. Tidak ada dispatch ulang.
+
+| Run | Hasil terukur | Batas hasil |
+| --- | --- | --- |
+| [Namespace 48029486907](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48029486907) | ODM stock diproyeksikan dengan hash/ukuran yang sama seperti laporan partisi. `ro.vndk.version=30` dibaca dari `/vendor/default.prop:4`. | Replay berhenti pada dua import yang memerlukan `ro.boot.product.hardware.sku` di vendor/build.prop:573 dan odm/etc/build.prop:70. Closure, fixture linker dan QEMU belum dieksekusi; pemilihan konfigurasi aktual belum terbukti. |
+| [Policy 48029499436](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48029499436) | Audit statis selesai: 28 native file dan 501 manifest APK dibaca, kontrol strict berjalan, ZIP/cache utuh; 5.350 neverallow dan 16 konflik/delapan allow direproduksi. | Tiga konflik registrasi layanan, tiga ashmem dan dua capability recovery masih memerlukan adaptasi implementasi/domain. Loader Q belum menyediakan penemuan policy/context system_ext yang diperlukan. Tidak ada policy atau layanan ROM dijalankan. |
+| [AVB boot-only 48029508314](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48029508314) | Self-test sembilan metadata signed/45 kontrol korupsi lolos. Output diagnostik boot, dtbo dan vbmeta dibangun; kontrol payload/key, pelestarian prefix, input dan penghapusan key privat lolos. | Hanya subset boot-only dengan key eksperimen. Lima logical image dan vbmeta_system tidak ada pada chain ini; trust perangkat, rollback, AVB-ready dan boot tetap false. |
+| [VINTF 48029521627](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48029521627) | Kontrol locale/layout/perilaku FqInstance Q/R serta helper dependency lolos kedua ABI. Library penuh dan parser dibangun. | Delapan method RuntimeInfo per ABI belum memiliki provider dalam parser closure; 0/71 fixture dan 0 model control dijalankan. Library penuh kehilangan 57/44 export donor dan API statis Q; belum drop-in atau bukti HAL kompatibel. |
+| [Binder 48029532974](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48029532974) | Kernel diagnostik Android common 5.10 ARM64 dibangun, 34.030.080 byte, SHA-256 `a7097603c19944de0f4ec4303fac902c8dfc30c2c32ff7c7b3360b626e5a8a1b`. Log mencapai compile guest-init setelah perintah endpoint berurutan. | Compile guest-init gagal pada `uid_t` sebelum sys/types.h. `report.build=null`, sehingga hasil endpoint mandiri belum tercatat. Guest/QEMU dan IPC belum berjalan. Include-order fix sudah direview untuk satu retry; kernel ini bukan kernel stock vayu. |
+
+Parent kelanjutan meninjau 18 file lights dan empat file relokasi runtime.
+Suite workspace saat pengambilalihan: **259 tes, 258 pass, nol fail, satu skip
+integrasi AVB**. Source init/VINTF/namespace yang masih dikerjakan pemilik tidak
+otomatis termasuk batch publish. Workflow lights akan menguji core host serta
+compile/link Android; relokasi akan mencoba image provisional offline dengan
+perbandingan inode/xattr/hardlink/empat timestamp mentah yang ketat. Belum ada
+hasil runner dari kedua opsi tersebut, dan opsi relokasi belum dipilih sebagai
+layout ROM akhir.
 
 ## Keputusan system_ext setelah laporan partisi
 
@@ -101,9 +123,11 @@ Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.
 Sumber calon `product_services` terbukti tidak ada, jadi tidak ada image
 system_ext berisi, placeholder, atau wholesale Android 11 yang dapat dibuat dari
 subtree tersebut. Opsi lain yang sedang dinilai adalah relokasi 586 provider
-runtime nyata dari system donor ke partisi system_ext. Ini **belum** candidate:
-report lama tidak menyimpan seluruh metadata inode/xattr/link/timestamp yang
-diperlukan untuk copy ketat, dan canonical path baru memerlukan audit namespace,
+runtime nyata dari system donor ke partisi system_ext. Builder provisional telah
+direview tetapi **belum menghasilkan candidate**: report lama tidak menyimpan
+seluruh metadata inode/xattr/link/timestamp yang diperlukan untuk copy ketat,
+sehingga builder wajib mengambil inventory image aktual di runner. Canonical
+path baru memerlukan audit namespace,
 SELinux serta konsumen linker terhadap layout final. Pin linker Q
 `linker_config.cpp` mengharuskan search path dikanonisasi sementara permitted
 path tetap literal; simulasi path harus mempertahankan perbedaan ini. AVB reserve,

@@ -3,6 +3,8 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+// Pinned Binder UAPI uses the userspace uid_t typedef.
+#include <sys/types.h>
 #include <linux/android/binder.h>
 #include <linux/android/binderfs.h>
 #include <poll.h>
@@ -19,7 +21,6 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
-#include <sys/types.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include <time.h>

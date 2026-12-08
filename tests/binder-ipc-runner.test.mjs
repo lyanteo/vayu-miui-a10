@@ -12,6 +12,18 @@ const nonce = '0123456789abcdef0123456789abcdef';
 const wideBinder = '0cc7a65ba916d9c8b474bfbcdb4ccaaad36fbfdbb87e925c35d95e98d247f9b7';
 const narrowBinder = '226d303392fbbe92812af19b3f7bfd05d8d0b1e55b1cd4c5e969acc3bfaaffe7';
 
+test('static guest defines uid_t through sys/types.h before the pinned Binder UAPI headers', () => {
+  // Run 48029532974: pinned binder.h uses uid_t in sender_euid and does not
+  // provide the userspace typedef. Check source only; never execute guest init.
+  const source = fs.readFileSync(new URL('./binder-ipc-guest.c', import.meta.url), 'utf8');
+  const includes = [...source.matchAll(/^#\s*include\s*<([^>]+)>\s*$/gm)].map(match => match[1]);
+  const types = includes.indexOf('sys/types.h');
+  assert.ok(types >= 0, 'Static guest must explicitly include sys/types.h');
+  for (const name of ['linux/android/binder.h', 'linux/android/binderfs.h']) {
+    assert.ok(includes.indexOf(name) > types, `sys/types.h must precede ${name} so uid_t is declared`);
+  }
+});
+
 function manifestFixture() {
   const manifest = { schema: 1, files: [], tests: [], source: Object.fromEntries(roms.map(rom => [rom.role, rom])),
     binderTestsIncluded: true, namespaceTestsIncluded: true, cxxUnwindDependencyPatched: true, cxxPatches: [], namespaceQemuResults: [] };

@@ -1,0 +1,5 @@
+service vendor.light-hidl-bridge /vendor/bin/hw/vayu.light-hidl-bridge
+    class hal
+    user system
+    group system
+    interface android.hardware.light@2.0::ILight default

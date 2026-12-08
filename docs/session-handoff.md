@@ -816,3 +816,49 @@ jalur SD/dual boot yang telah lulus.
   Hanya lima workflow pemeriksaan pertama yang perlu didispatch sesudah publish;
   jangan menjalankan mode default system_ext untuk mengulang bukti source absen.
   Seluruh gate kesiapan tetap false; tidak ada operasi partisi/boot/driver HP.
+
+- Batch 30 file tersebut sudah dipublish pada commit
+  `68543c8e2512b60ffb62e72967ea197ed6df12da`; HEAD diverifikasi sebelum
+  lima dispatch berurutan, masing-masing sekali. Run dan watcher sesi ini:
+
+  | Workflow | Run | Watcher | Artifact laporan kecil |
+  | --- | --- | --- | --- |
+  | Namespace | `48029486907` | `sh_254fac990001v25BcpVUpouw64` | `vayu-a10-rom-namespace-audit-reports` |
+  | Policy | `48029499436` | `sh_254fac991001379VtZuaUQydX8` | `vayu-a10-policy-service-reports` |
+  | AVB boot-only | `48029508314` | `sh_254faca740015d5lV9NxHZkHF2` | `vayu-a10-avb-candidate-reports` |
+  | VINTF helper | `48029521627` | `sh_254faca74002okUaqLSrQZkzUe` | `vayu-a10-vintf-backport-reports` |
+  | Binder IPC guest | `48029532974` | `sh_254faca780014oQrhueBcAroYz` | `vayu-a10-binder-ipc-reports` |
+
+  Kelimanya sudah selesai: namespace gagal pada dua import properti SKU; policy
+  sukses sebagai audit statis; AVB sukses hanya untuk boot-only; VINTF gagal
+  pada delapan dependency RuntimeInfo per ABI; Binder gagal pada include uid_t
+  sebelum guest-init dapat dibangun. Laporan kecil sudah dibaca dan hasil
+  terukur dicatat pada assembly plan. Jangan dispatch ulang kelima run ini.
+
+## Kelanjutan sesi ses_daae460deffeUgd9LYJsih8Fzb
+
+- Sesi `ses_dab0aa0e0ffe5L8yl46R5TM709` sudah idle. Parent sesi ini satu-satunya
+  publisher/dispatcher. HEAD awal tetap `68543c8e2512b60ffb62e72967ea197ed6df12da`;
+  15 run terbaru selesai. Riwayat sesi lama, handoff lights/Binder/relokasi dan
+  seluruh ringkasan laporan lima run di atas sudah dibaca.
+- Suite lokal saat pengambilalihan: 259 total, 258 pass, 0 fail, 1 skip AVB
+  karena tool signature eksternal tidak tersedia. Hash 18 file lights dan empat
+  relokasi cocok dengan freeze owner. Tiga file Binder berubah: guest
+  include-order, tes dan dokumen; script/protokol tidak berubah.
+- Klaim endpoint Binder diperketat: log berurutan mendukung kemajuan compile,
+  tetapi `report.build=null` dan belum ada hasil endpoint mandiri. Kernel guest
+  yang dibangun bukan kernel stock vayu. Tidak ada guest boot/IPC.
+- Review parent mengizinkan satu build `build-offline-candidate` relokasi sebagai
+  eksperimen offline. `optionSelected=false`; belum ada image, hash output atau
+  bukti copy persisted. Build harus gagal tertutup bila metadata/cleanup/hash
+  berbeda; tidak boleh menambahkan placeholder atau wholesale A11 system_ext.
+- Owner VINTF `ses_dabafef7cffe71bD3fjGSUuf8x`, init
+  `ses_dabaf812cffe7A3qdefT1Ck5uN` dan namespace
+  `ses_dab8dd832ffesYqivKhVNXXCEY` menerima alamat parent baru. VINTF meninjau
+  ketergantungan dump RuntimeInfo yang bukan parser; init tetap NOT READY sampai
+  review/freeze final; namespace meninjau import SKU sesuai source Q tanpa
+  menyebut nilai hipotetis sebagai properti boot aktual. Draft mereka tidak
+  disertakan pada publish batch lights/Binder/relokasi.
+- Gate package/flash/device boot, SELinux, VINTF/HAL, namespace, AVB trust,
+  permissive dan plaintext-data tetap false. Semua kerja besar tetap di GitHub;
+  tidak ada partisi/driver/init ROM/SELinux aktif HP disentuh.
