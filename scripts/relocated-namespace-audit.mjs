@@ -165,8 +165,10 @@ function realDirectory(root) {
 }
 
 export function confinedInput(root, member) {
-  if (typeof member !== 'string' || !/^[A-Za-z0-9_./+-]+$/.test(member) || member.includes('\n')
-    || member.split('/').some(part => !part || ['.', '..'].includes(part))) throw new Error('Unsafe confined input path');
+  if (typeof member !== 'string' || !/^[A-Za-z0-9_./+@-]+$/.test(member) || member.includes('\n')
+    || member.split('/').some(part => !part || ['.', '..'].includes(part))) {
+    throw new Error(`Unsafe confined input path: ${typeof member === 'string' ? JSON.stringify(member.slice(0, 240)) : '<non-string>'}`);
+  }
   realDirectory(root);
   let current = root;
   const parts = member.split('/');
@@ -327,12 +329,17 @@ export function readOnlyMountEvidence(text, views, expectedImages, backingFile =
   });
 }
 
+export function validateControlManifestPaths(root, manifest) {
+  if (!Array.isArray(manifest?.files) || manifest.files.length > 2000) throw new Error('Bounded stock-control inventory required');
+  for (const item of manifest.files) confinedInput(root, item?.path);
+  return manifest;
+}
+
 async function verifiedControlInputs() {
   const manifestFile = confinedInput(runtimeRoot, 'manifest.json');
   if (fs.statSync(manifestFile).size > 2 * MiB) throw new Error('Oversized stock-control manifest');
   const manifest = JSON.parse(fs.readFileSync(manifestFile));
-  if (!Array.isArray(manifest.files) || manifest.files.length > 2000) throw new Error('Bounded stock-control inventory required');
-  for (const item of manifest.files) confinedInput(runtimeRoot, item.path);
+  validateControlManifestPaths(runtimeRoot, manifest);
   return verifiedRuntimeInputs();
 }
 

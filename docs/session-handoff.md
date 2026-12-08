@@ -1439,3 +1439,34 @@ jalur SD/dual boot yang telah lulus.
   menyiapkan audit DT/fstab offline. Keduanya tidak boleh mengedit shared plan,
   menjalankan init/driver, mempublikasikan atau mendispatch. Draft dikecualikan
   dari snapshot sampai freeze/review; semua gate ROM tetap false.
+- Laporan namespace `48083691800` kini dibaca: 16.178 byte SHA-256
+  `5ef827b43f07300ebd880c1276e56914e7bce9d739b451f8f5de7470b7561ca2`.
+  Host dan dua belas input lolos; gagal `Unsafe confined input path` sebelum
+  work/mount/probe, lima fsck lolos, dua belas hash utuh, cleanup tanpa mount.
+  Parent memperbaiki acceptance `@` pada nama HIDL dan diagnostik invalid path
+  bounded, mempertahankan traversal/link checks. 28/28 focused tests lolos.
+  Reviewer read-only `ses_da9dd382effeyho180qG1WH1dg` sedang memeriksa tiga file.
+- VINTF scope worker freeze tiga file pada
+  `vintf-consumer-scope-freeze-U5YPeD/manifest.json`; parent meninjau header-only
+  EM_HEXAGON exclusion, evidence/count terpisah dan penolakan ARM/unknown rusak.
+  Source `7e8d70ee78d943bcd2406387705b08b3fd1d1bbc91690c4c824248461c571f1e`,
+  test `6ccf4f7f128d0f23f2c2f218f9ede1fdd75b093daaa27ba9b38dadfe39401807`.
+  Actual RFSA header tetap belum terbukti, workflow GNU wajib tidak berubah.
+- Batch liblp `dnKEwh` lulus 434/428/0/enam skip lalu terbit pada
+  `ac3976b3ccdc846fee55abd9437a28dc328d958b`; scope liblp didispatch sekali.
+  Watcher `sh_2561cccff00102TFVCPxpslMRa` selesai dengan run `48084868141`
+  gagal compile `utility.cpp:266:19`, `std::find` tidak tersedia. Report 17.887
+  byte SHA-256 `8b82579190ba4cc4b968a599b224fdd2b37eb7bb03a6dafb34ef74055a0ceec6`
+  telah dibaca. Source/report/manifest utuh, native build/execution tetap false.
+  Worker core liblp yang sama meninjau direct standard header tanpa mengedit
+  source upstream atau menonaktifkan error. Tidak ada retry tanpa perubahan.
+- Stock review tiga blocker diterima; reviewer `ses_da9ef7dacfferTCYMeE0hNuZtm`
+  sekarang memiliki tujuh file prefix stock untuk memperbaiki aggregate gate
+  ambiguity, reporting failure dan compiler. Freeze awal tetap historical dan
+  belum boleh dipublish. Worker lama stock sudah frozen; tidak diberi task duplikat.
+- Namespace path correction disetujui reviewer `ses_da9dd382effeyho180qG1WH1dg`
+  pada source `32a6eec628a20ca799576524f4ec600e6109f79306b839c0f35345c326f9cb33`
+  dan test `599048c04c7532e5c0d3b175db9188958b132f3b06cf52f83020ba33f24ffb2d`.
+  Reviewer yang sama melanjutkan review read-only VINTF scope. Parent menyiapkan
+  snapshot gabungan yang hanya memilih enam file VINTF/namespace dan tiga catatan
+  bersama; draft liblp algorithm, stock, SELinux, Q0 dan DT dikecualikan.

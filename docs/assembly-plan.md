@@ -397,6 +397,25 @@ digest pada plan dan tabel: nilai sebenarnya adalah SHA-256 64 digit
 `25513386fe49ba342be9132b86bf4c4515725cf9998e8f57229a8f073e10473d`.
 Ini koreksi catatan, tanpa run policy baru atau perubahan hasil 5350/16/8.
 
+| Follow-up aktual | Hasil yang dibaca | Batas hasil |
+| --- | --- | --- |
+| [Namespace 48083691800](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48083691800) | Host preflight dan dua belas source input lolos; berhenti pada `Unsafe confined input path` sebelum work directory, mount audit dan probe. Semua input tetap identik, lima fsck read-only lolos, cleanup tidak menyisakan mount. JSON/summary sama-sama blocked. Report SHA-256 `5ef827b43f07300ebd880c1276e56914e7bce9d739b451f8f5de7470b7561ca2`. | Validator menolak `@` yang digunakan nama HIDL, tetapi path persis yang gagal tidak disimpan oleh run ini. Koreksi scoped dan diagnostik path bounded baru menunggu review/runner; tidak ada subset linker yang diuji. |
+| [liblp 48084868141](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48084868141) | Batch `dnKEwh` lulus 434/428/0/enam skip lalu terbit pada `ac3976b3ccdc846fee55abd9437a28dc328d958b`. Retry unik melewati blocker crypto lalu gagal compile `fs_mgr/liblp/utility.cpp:266:19`: `no matching function for call to find`. Source/report/manifest utuh, nol payload logical dibaca. Report SHA-256 `8b82579190ba4cc4b968a599b224fdd2b37eb7bb03a6dafb34ef74055a0ceec6`. | Dependency standard header host sedang ditinjau; belum ada native binary, allocator atau geometri tervalidasi. |
+
+VINTF telah menyiapkan klasifikasi header machine/type yang eksplisit, hanya
+mengecualikan ELF32 little-endian EM_HEXAGON EXEC/DYN dengan hitungan dan evidence
+terpisah. Unknown machine/header rusak dan tabel ARM rusak tetap fatal. Header
+RFSA aktual belum terbukti; all-ELF coverage dan seluruh gate ROM tetap false.
+Review stock geometry meminta koreksi tiga blocker sebelum publikasi: compiler
+BoringSSL yang sama, kandidat arsip ambigu/unrecognized tidak boleh coexist
+dengan aggregate geometry sukses, dan kegagalan output harus menurunkan report
+sukses. Draft tetap di luar batch sampai koreksi serta freeze/review selesai.
+
+Reviewer independen menyetujui koreksi namespace HIDL dan mengonfirmasi 28/28
+focused tests serta hash tiga file. Review independen scope ELF VINTF sedang
+berjalan pada byte frozen; publikasi gabungan tetap menunggu review tersebut
+dan suite snapshot tepat. Tidak ada init/policy yang akan diulang untuk batch ini.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.

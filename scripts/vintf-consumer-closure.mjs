@@ -33,7 +33,7 @@ export const SYSTEM_TREES = ['bin', 'xbin', 'sbin', 'lib', 'lib64', 'product/bin
   'system_ext/bin', 'system_ext/xbin', 'system_ext/lib', 'system_ext/lib64', 'product_services/bin', 'product_services/lib', 'product_services/lib64', 'apex'];
 export const VENDOR_TREES = ['bin', 'xbin', 'lib', 'lib64'];
 export const GATES = Object.freeze({ ...CLOSED_GATES, integrationGatePassed: false, romCodeExecuted: false,
-  dynamicLookupTargetsValidated: false, inlineAccessValidated: false, vtableLayoutValidated: false });
+  dynamicLookupTargetsValidated: false, inlineAccessValidated: false, vtableLayoutValidated: false, allElfCoverageComplete: false });
 const safeName = /^[A-Za-z0-9_+@.,=:-]+$/;
 const setEqual = (a, b) => a.size === b.size && [...a].every(value => b.has(value));
 const symbolKey = symbol => JSON.stringify([symbol.name, symbol.version]);
@@ -66,6 +66,40 @@ export function createReportDirectories(root) {
   return { reports, evidence };
 }
 
+// Raw observations remain useful when classification fails. Never infer a
+// machine from a filename, rfsa location, suffix, or a failed ARM table parse.
+export function elfHeaderEvidence(bytes) {
+  const elfClass = bytes[4] ?? null, dataEncoding = bytes[5] ?? null;
+  const integer = (offset, width) => {
+    if (bytes.length < offset + width || ![1, 2].includes(dataEncoding)) return null;
+    return bytes[`${width === 2 ? 'readUInt16' : 'readUInt32'}${dataEncoding === 1 ? 'LE' : 'BE'}`](offset);
+  };
+  return { capturedBytes: Math.min(bytes.length, 64), hex: bytes.subarray(0, 64).toString('hex'),
+    magic: bytes.subarray(0, 4).toString('hex'), elfClass, dataEncoding, identVersion: bytes[6] ?? null,
+    type: integer(16, 2), machine: integer(18, 2), elfVersion: integer(20, 4),
+    declaredHeaderBytes: [1, 2].includes(elfClass) ? integer(elfClass === 2 ? 52 : 40, 2) : null };
+}
+
+export function classifyElfScope(bytes) {
+  const header = elfHeaderEvidence(bytes);
+  if (bytes.length < 16) throw new Error('ELF header exceeds input bounds (truncated identification)');
+  if (header.magic !== '7f454c46' || ![1, 2].includes(header.elfClass) || header.dataEncoding !== 1 || header.identVersion !== 1) {
+    throw new Error('Expected valid little-endian ELF identification and class');
+  }
+  const expectedHeaderBytes = header.elfClass === 2 ? 64 : 52;
+  if (bytes.length < expectedHeaderBytes) throw new Error('ELF header exceeds input bounds (truncated file header)');
+  if (header.elfVersion !== 1 || header.declaredHeaderBytes !== expectedHeaderBytes) throw new Error('Invalid ELF header version or size');
+  if (![2, 3].includes(header.type)) throw new Error('Unexpected ELF file type; only ET_EXEC and ET_DYN are classified');
+  const machineName = ({ 40: 'EM_ARM', 183: 'EM_AARCH64', 164: 'EM_HEXAGON' })[header.machine];
+  if (!machineName) throw new Error(`Unexpected ELF ABI machine ${header.machine}; no known non-target classification`);
+  if (header.elfClass !== (header.machine === 183 ? 2 : 1)) throw new Error(`Unexpected ELF ABI class for ${machineName}`);
+  const excluded = header.machine === 164;
+  return { classification: excluded ? 'excluded-non-target' : 'target-arm', machine: header.machine, machineName,
+    elfClass: header.elfClass, dataEncoding: header.dataEncoding, type: header.type, elfType: header.type === 2 ? 'EXEC' : 'DYN',
+    abi: excluded ? null : `ELF${header.elfClass === 2 ? 64 : 32}-machine${header.machine}`, headerValidated: true,
+    reason: excluded ? 'Known EM_HEXAGON machine is outside ARM32/ARM64 consumer scope; firmware tables are not audited' : null };
+}
+
 // Read the actual ELF tables instead of guessing version-provider indices from
 // readelf whitespace. GNU readelf remains independent evidence and is cross-checked
 // against the repository's corrected symbolParser:2 for strong name/version rows.
@@ -73,11 +107,9 @@ export function parseElf(bytes) {
   const bounds = (offset, length, limit = bytes.length) => {
     if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 0 || offset + length > limit) throw new Error('ELF table exceeds input bounds');
   };
-  bounds(0, 52);
-  if (bytes.subarray(0, 4).toString('hex') !== '7f454c46' || ![1, 2].includes(bytes[4]) || bytes[5] !== 1 || bytes[6] !== 1) throw new Error('Expected little-endian ARM ELF');
-  const wide = bytes[4] === 2, machine = bytes.readUInt16LE(18), type = bytes.readUInt16LE(16);
-  if (machine !== (wide ? 183 : 40) || ![2, 3].includes(type)) throw new Error('Unexpected ELF ABI or file type');
-  bounds(0, wide ? 64 : 52);
+  const scope = classifyElfScope(bytes);
+  if (scope.classification !== 'target-arm') throw new Error('Unexpected ELF ABI for ARM consumer table parser');
+  const wide = scope.elfClass === 2, { machine, type } = scope;
   const word = offset => { bounds(offset, wide ? 8 : 4); const n = wide ? bytes.readBigUInt64LE(offset) : BigInt(bytes.readUInt32LE(offset));
     if (n > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('ELF integer exceeds safe range'); return Number(n); };
   const phoff = word(wide ? 32 : 28), phsize = bytes.readUInt16LE(wide ? 54 : 42), phcount = bytes.readUInt16LE(wide ? 56 : 44), programHeaders = [];
@@ -430,25 +462,40 @@ export async function checkTrackedFiles(tracked) {
   return { files: results, unchanged: results.length > 0 && results.every(item => item.unchanged && item.pinMatched) };
 }
 
-function inspect(filename, logical, role, evidence) {
+function readelfOutput(filename) {
+  return execFileSync('readelf', ['--wide', '--file-header', '--program-headers', '--dynamic', '--dyn-syms', '--version-info', filename],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 60000, env: { ...process.env, LC_ALL: 'C' } });
+}
+export function inspectElf(filename, logical, role, evidence, { readelf = readelfOutput } = {}) {
   const stat = fs.lstatSync(filename); if (!stat.isFile() || stat.size > 512 * 1024 * 1024) throw new Error('Target ELF is not bounded regular input');
   const bytes = fs.readFileSync(filename), id = hash(`${role}:${logical}`), readelfName = `${id}-readelf.txt.gz`;
-  const output = execFileSync('readelf', ['--wide', '--file-header', '--program-headers', '--dynamic', '--dyn-syms', '--version-info', filename],
-    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 60000, env: { ...process.env, LC_ALL: 'C' } });
-  fs.writeFileSync(path.join(evidence, readelfName), gzipSync(output));
   const identity = { role, path: logical, bytes: bytes.length, sha256: hash(bytes), mode: stat.mode & 0o7777, uid: stat.uid, gid: stat.gid, inode: stat.ino,
-    readelfEvidence: readelfName, sourceMetadataModified: false };
-  let parsed;
-  try { parsed = parseElf(bytes); crossCheckReadelf(parsed, output); }
-  catch (error) { fs.writeFileSync(path.join(evidence, `${id}-parser-failure.json`), JSON.stringify({ ...identity, message: error.message }));
-    throw new Error(`ELF evidence rejected at ${role}:${logical}: ${error.message}`); }
+    header: elfHeaderEvidence(bytes), headerEvidence: `${id}-header.json`, sourceMetadataModified: false };
+  fs.writeFileSync(path.join(evidence, identity.headerEvidence), JSON.stringify(identity));
+  let parsed, elfScope, phase = 'header-classification';
+  try {
+    elfScope = classifyElfScope(bytes);
+    fs.writeFileSync(path.join(evidence, identity.headerEvidence), JSON.stringify({ ...identity, elfScope }));
+    if (elfScope.classification === 'excluded-non-target') return { ...identity, elfScope, armTablesParsed: false };
+    phase = 'gnu-readelf';
+    const output = readelf(filename);
+    fs.writeFileSync(path.join(evidence, readelfName), gzipSync(output)); identity.readelfEvidence = readelfName;
+    phase = 'arm-tables'; parsed = parseElf(bytes);
+    phase = 'gnu-cross-check'; crossCheckReadelf(parsed, output);
+  } catch (error) {
+    const diagnostic = { ...identity, elfScope: elfScope ?? null, phase, failureEvidence: `${id}-parser-failure.json`,
+      message: String(error?.message ?? 'ELF inspection failed').slice(0, 2048) };
+    fs.writeFileSync(path.join(evidence, diagnostic.failureEvidence), JSON.stringify(diagnostic));
+    const failure = new Error(`ELF evidence rejected at ${role}:${logical}: ${diagnostic.message}`);
+    failure.elfDiagnostic = diagnostic; throw failure;
+  }
   const lookupImports = parsed.imports.filter(item => /^(dlsym|dlvsym|dlopen|android_dlopen_ext)$/.test(item.name));
   const hints = [];
   // Only NUL-delimited printable strings; absence never establishes no dlsym use.
   for (const match of bytes.toString('latin1').matchAll(/(?:^|\x00)([\x20-\x7e]{4,2048})\x00/g)) {
     if (/libvintf|VintfObject|CheckCompatibility|_Z[^\s]*vintf/.test(match[1]) && hints.length < 64) hints.push({ offset: match.index + (match[0][0] === '\0' ? 1 : 0), text: match[1] });
   }
-  return { ...identity, ...parsed, dynamicLookup: { imports: lookupImports, vintfStringHints: hints, hintLimit: 64,
+  return { ...identity, elfScope, armTablesParsed: true, ...parsed, dynamicLookup: { imports: lookupImports, vintfStringHints: hints, hintLimit: 64,
     targetBindingProven: false, computedNamesOrOtherLookupMechanismsExcluded: false }, parsedEvidence: `${id}-elf.json.gz` };
 }
 function demangleConsumers(result) {
@@ -459,7 +506,9 @@ function demangleConsumers(result) {
   const mapped = new Map(names.map((name, index) => [name, lines[index]]));
   for (const consumer of result.consumers) for (const request of consumer.requests) request.demangled = mapped.get(request.name);
 }
-function saveElf(item, evidence, index, consumers, providers) {
+function saveElf(item, evidence, index, consumers, providers, exclusions) {
+  if (item.elfScope.classification === 'excluded-non-target') { exclusions.push(item); return false; }
+  if (item.elfScope.classification !== 'target-arm' || !item.armTablesParsed) throw new Error('Unvalidated ELF cannot enter ARM consumer inventory');
   fs.writeFileSync(path.join(evidence, item.parsedEvidence), gzipSync(JSON.stringify(item)));
   const { imports, exports, symbols, versionNeeds, versionDefinitions, ...small } = item;
   index.push({ ...small, importCount: imports.length, exportCount: exports.length,
@@ -468,9 +517,58 @@ function saveElf(item, evidence, index, consumers, providers) {
   const names = new Set(providers.filter(provider => provider.abi === item.abi).flatMap(provider => provider.exports.filter(symbol => /vintf/.test(symbol.name)).map(symbol => symbol.name)));
   if (item.role !== 'candidate' && (item.needed.includes('libvintf.so') || imports.some(symbol => /vintf/.test(symbol.name) || names.has(symbol.name))
       || item.dynamicLookup.imports.length && item.dynamicLookup.vintfStringHints.length)) consumers.push(item);
+  return true;
 }
 function loadElf(item, evidence) {
   return JSON.parse(gunzipSync(fs.readFileSync(path.join(evidence, item.parsedEvidence)), { maxOutputLength: 64 * 1024 * 1024 }));
+}
+
+export function scanElfTree(root, tree, logicalRoot, role,
+  { evidence, index, relevant, providers, packages, exclusions, omissions, trees, progress = () => {}, readelf }) {
+  const omitted = [], result = { role, tree, logicalRoot, status: 'scanning', regularFiles: 0,
+    observedElfFiles: 0, elfFiles: 0, excludedElfFiles: 0, rejectedElfFiles: 0, omittedEntries: 0 };
+  trees.push(result);
+  try {
+    progress({ stage: 'scan-started', role, tree, logicalRoot });
+    walkTree(root, tree, (filename, relative) => {
+      ++result.regularFiles;
+      const header = Buffer.alloc(4), fd = fs.openSync(filename, 'r'); let n;
+      try { n = fs.readSync(fd, header, 0, 4, 0); } finally { fs.closeSync(fd); }
+      const logical = `${logicalRoot}/${relative}`;
+      if (relative.endsWith('.apex')) packages.push({ filename, logical, role });
+      if (n !== 4 || header.toString('hex') !== '7f454c46') return;
+      ++result.observedElfFiles;
+      let item, included;
+      try {
+        item = inspectElf(filename, logical, role, evidence, { readelf });
+        included = saveElf(item, evidence, index, relevant, providers, exclusions);
+      } catch (error) { ++result.rejectedElfFiles; throw error; }
+      if (included) ++result.elfFiles;
+      else {
+        ++result.excludedElfFiles;
+        progress({ stage: 'excluded-non-target-elf', role, path: logical, sha256: item.sha256, elfScope: item.elfScope, headerEvidence: item.headerEvidence });
+      }
+    }, omitted);
+    result.status = 'completed';
+  } catch (error) { result.status = 'failed'; throw error; }
+  finally {
+    result.omittedEntries = omitted.length;
+    omissions.push(...omitted.map(item => ({ role, logicalRoot, ...item })));
+    progress({ stage: result.status === 'completed' ? 'scan-completed' : 'scan-failed', ...result });
+  }
+  return result;
+}
+
+export function summarizeElfScope(index, exclusions) {
+  const sampleLimit = 8;
+  return { schema: 1, targetAbis: ABI_PINS.map(item => item.abi),
+    method: 'Validate ELF identification, complete header, class/machine, version and EXEC/DYN type before ARM table parsing; path does not select scope',
+    parsedArmElfFiles: index.length, excludedElfFiles: exclusions.length,
+    excludedMachines: [{ machine: 164, name: 'EM_HEXAGON', files: exclusions.filter(item => item.elfScope.machine === 164).length }],
+    excludedSamples: exclusions.slice(0, sampleLimit).map(item => ({ role: item.role, path: item.path, bytes: item.bytes, sha256: item.sha256,
+      ...item.elfScope, headerEvidence: item.headerEvidence, armTablesParsed: false })),
+    sampleLimit, excludedSamplesOmitted: Math.max(0, exclusions.length - sampleLimit), exclusionsEvidence: 'excluded-elfs.json.gz',
+    nonTargetTablesAudited: false, allElfCoverageComplete: false };
 }
 
 export function summarizeConsumers(items, original, candidate) {
@@ -494,9 +592,9 @@ export async function run() {
   const report = { schema: 1, status: 'blocked-prerequisite', run: process.env.GITHUB_RUN_ID, revision: process.env.GITHUB_SHA,
     inputPins: { roms: ROM_PINS, backportReport: INPUT_PINS.report, backportBinaries: INPUT_PINS.binaries, abis: ABI_PINS, helperSha256: HELPER_PINS },
     priorReviewedResult: PRIOR_RESULT, execution: { effectiveUid: process.geteuid(), generatedDirectoryMode: '0755', generatedRegularFileMode: '0644',
-      sourceMetadataModified: false }, auditCompleted: false, ...GATES };
+      sourceMetadataModified: false }, trees: [], auditCompleted: false, ...GATES };
   const tracked = [], mounts = [], index = [], relevant = [], providers = [], candidateProviders = [], packages = [];
-  const omissions = [], progress = event => fs.appendFileSync(path.join(evidence, 'progress.jsonl'), `${JSON.stringify(event)}\n`);
+  const omissions = [], exclusions = [], progress = event => fs.appendFileSync(path.join(evidence, 'progress.jsonl'), `${JSON.stringify(event)}\n`);
   const track = async (filename, label, expected) => {
     if (!fs.lstatSync(filename).isFile()) throw new Error(`Regular input required: ${label}`);
     const before = await fileHash(filename); tracked.push({ filename, label, before, expected });
@@ -511,22 +609,8 @@ export async function run() {
     progress({ stage: 'mounted-read-only', image: name, options: [...options] }); return target;
   };
   const unmount = target => { execFileSync('umount', [target], { timeout: 60000 }); mounts.splice(mounts.indexOf(target), 1); };
-  const inspectTree = (root, tree, logicalRoot, role) => {
-    progress({ stage: 'scan-started', role, tree, logicalRoot });
-    const omitted = []; let regular = 0, elfs = 0;
-    walkTree(root, tree, (filename, relative) => {
-      ++regular;
-      const header = Buffer.alloc(4), fd = fs.openSync(filename, 'r'); let n;
-      try { n = fs.readSync(fd, header, 0, 4, 0); } finally { fs.closeSync(fd); }
-      const logical = `${logicalRoot}/${relative}`;
-      if (relative.endsWith('.apex')) packages.push({ filename, logical, role });
-      if (n !== 4 || header.toString('hex') !== '7f454c46') return;
-      const item = inspect(filename, logical, role, evidence); saveElf(item, evidence, index, relevant, providers); ++elfs;
-    }, omitted);
-    omissions.push(...omitted.map(item => ({ role, logicalRoot, ...item })));
-    const result = { role, tree, logicalRoot, regularFiles: regular, elfFiles: elfs, omittedEntries: omitted.length };
-    report.trees.push(result); progress({ stage: 'scan-completed', ...result });
-  };
+  const inspectTree = (root, tree, logicalRoot, role) => scanElfTree(root, tree, logicalRoot, role,
+    { evidence, index, relevant, providers, packages, exclusions, omissions, trees: report.trees, progress });
   try {
     report.librarySource = await verifyLibrarySources({ cacheRoot: path.join(work, 'sources') });
     report.callerSource = await verifyCallerSources();
@@ -563,7 +647,7 @@ export async function run() {
     const system = path.join(systemMount, 'system');
     if (!fs.lstatSync(system).isDirectory() || !fs.lstatSync(path.join(system, 'build.prop')).isFile()) throw new Error('Expected pinned system-as-root donor layout');
     for (const pin of ABI_PINS) {
-      const filename = path.join(system, pin.directory, 'libvintf.so'), item = inspect(filename, pin.donor, 'donorSystem', evidence);
+      const filename = path.join(system, pin.directory, 'libvintf.so'), item = inspectElf(filename, pin.donor, 'donorSystem', evidence);
       if (item.sha256 !== pin.donorSha256 || item.abi !== pin.abi || item.soname !== 'libvintf.so' || !item.exports.some(symbol => symbol.name === STATIC_Q_API)) throw new Error('Actual original VINTF provider differs');
       providers.push(item);
     }
@@ -578,21 +662,20 @@ export async function run() {
         const filename = path.join(work, `${pin.directory}-${name}`);
         fs.writeFileSync(filename, verifyBytes(member(binaryArchive, `${pin.directory}/${name}`), expected, name), { flag: 'wx', mode: 0o644 });
         await track(filename, `candidate:${pin.directory}/${name}`, expected);
-        const item = inspect(filename, `/candidate/${pin.directory}/${name}`, 'candidate', evidence);
+        const item = inspectElf(filename, `/candidate/${pin.directory}/${name}`, 'candidate', evidence);
         if (item.abi !== pin.abi || item.soname !== name) throw new Error('Candidate ABI or SONAME differs');
-        candidateProviders.push(item); saveElf(item, evidence, index, relevant, providers);
+        candidateProviders.push(item); saveElf(item, evidence, index, relevant, providers, exclusions);
       }
       const candidate = candidateProviders.find(item => item.abi === pin.abi && item.soname === 'libvintf_backport_full.so');
       const missing = [...new Set(providers[i].exports.map(item => item.name))].filter(name => !candidate.exports.some(item => item.name === name));
       if (missing.length !== pin.missingExports || !setEqual(new Set(missing), new Set(old.fullBuild.missingDonorExports))) throw new Error('Fresh original/R export gap set differs');
     }
-    report.trees = [];
     for (const tree of SYSTEM_TREES) inspectTree(system, tree, '/system', 'donorSystem');
     // Root init aliases are kept as evidence; never follow Android absolute links.
     const rootInit = fs.lstatSync(path.join(systemMount, 'init'), { throwIfNoEntry: false });
     report.rootInit = !rootInit ? { observed: false } : rootInit.isSymbolicLink() ? { observed: true, kind: 'symlink', target: fs.readlinkSync(path.join(systemMount, 'init')), followed: false }
       : { observed: true, kind: rootInit.isFile() ? 'regular-file' : 'other', followed: false };
-    if (rootInit?.isFile()) { const item = inspect(path.join(systemMount, 'init'), '/init', 'donorSystem', evidence); saveElf(item, evidence, index, relevant, providers); }
+    if (rootInit?.isFile()) { const item = inspectElf(path.join(systemMount, 'init'), '/init', 'donorSystem', evidence); saveElf(item, evidence, index, relevant, providers, exclusions); }
     const apexPackages = [...packages];
     for (const [i, item] of apexPackages.entries()) {
       const image = path.join(work, `apex-${i}.img`);
@@ -635,12 +718,15 @@ export async function run() {
       }
       report.results.push({ ...small, consumerEvidence: filename, closures: closureSummaries });
     }
-    report.coverage = { actualElfs: index.length, roles: Object.fromEntries(['donorSystem', 'donorVendor', 'baseVendor', 'candidate'].map(role => [role, index.filter(item => item.role === role).length])),
+    report.coverage = { actualElfs: index.length, actualElfsMeaning: 'Parsed ARM32/ARM64 files only; excludes non-target firmware and rejected evidence',
+      excludedElfFiles: exclusions.length, allElfCoverageComplete: false,
+      roles: Object.fromEntries(['donorSystem', 'donorVendor', 'baseVendor', 'candidate'].map(role => [role, index.filter(item => item.role === role).length])),
       perAbi: Object.fromEntries(ABI_PINS.map(pin => [pin.abi, index.filter(item => item.abi === pin.abi).length])),
       weakUndefinedRows: index.reduce((sum, item) => sum + item.weakImportCount, 0), globalAndWeakUndefinedRecorded: true,
       elfsWithoutDynamicSymbolVisibility: index.filter(item => !item.dynamicSymbolsAvailable).length,
       absentDynamicSymbolTableProvesNoCallerUse: false,
-      symbolTypesSizesVersionsProvidersRecorded: true, treesCompleted: report.trees.length, omittedEntries: omissions.length,
+      symbolTypesSizesVersionsProvidersRecorded: true, treesCompleted: report.trees.filter(item => item.status === 'completed').length,
+      treesAttempted: report.trees.length, omittedEntries: omissions.length,
       indexEvidence: 'elf-index.json.gz', omissionsEvidence: 'omitted-entries.json.gz',
       nonDirectConsumerFilter: 'VINTF namespace imports or lookup imports plus VINTF string hints; unrelated compiler/template-only intersections excluded from consumer summary, retained in full per-ELF evidence',
       outsideDeclaredTreesInspected: false, embeddedApkNativeLibrariesInspected: false, symlinkAliasesResolved: false, dynamicLookupTargetsValidated: false };
@@ -652,6 +738,7 @@ export async function run() {
     report.status = report.results.some(item => item.strongNameVersionGapCount) ? 'blocked-required-consumer-imports' : 'blocked-object-layout-semantics-and-runtime-bindings';
   } catch (error) {
     report.error = String(error?.message ?? 'Consumer closure prerequisite failed').slice(0, 2048);
+    if (error.elfDiagnostic) report.elfFailure = error.elfDiagnostic;
     report.status = 'blocked-incomplete-consumer-audit';
   } finally {
     report.cleanupErrors = [];
@@ -664,6 +751,8 @@ export async function run() {
     if (tracked.length && !report.inputIntegrity.unchanged || !report.mountCleanupPassed) { report.status = 'blocked-input-integrity-or-cleanup'; report.auditCompleted = false; }
     fs.writeFileSync(path.join(evidence, 'partial-elf-index.json.gz'), gzipSync(JSON.stringify(index)));
     fs.writeFileSync(path.join(evidence, 'partial-omissions.json.gz'), gzipSync(JSON.stringify(omissions)));
+    fs.writeFileSync(path.join(evidence, 'excluded-elfs.json.gz'), gzipSync(JSON.stringify(exclusions)));
+    report.elfScope = summarizeElfScope(index, exclusions);
     let json = JSON.stringify(report, null, 2);
     if (Buffer.byteLength(json) > 256 * 1024) {
       fs.writeFileSync(path.join(evidence, 'full-conclusions.json.gz'), gzipSync(json));
@@ -676,9 +765,11 @@ export async function run() {
     if (Buffer.byteLength(json) > 256 * 1024) throw new Error('Small report metadata exceeds 256 KiB bound');
     fs.writeFileSync(path.join(reports, 'vintf-consumer-closure.json'), json);
     const summary = '# VINTF consumer closure supplement\n\n' + `Status: ${report.status}. Bounded static audit completed: ${report.auditCompleted}.\n\n`
+      + `ARM table evidence retained: ${report.elfScope.parsedArmElfFiles} files. Header-classified non-target ELF exclusions: ${report.elfScope.excludedElfFiles}. All-ELF coverage complete: false. Full exclusion paths/machines/reasons remain in excluded-elfs.json.gz on GitHub.\n\n`
       + (Array.isArray(report.results) ? report.results : []).map(item => `- ${item.abi}: ${item.directConsumers.length} observed direct consumers; ${item.strongNameVersionGapCount} strong name/version gaps; ${item.weakNameVersionGapCount} weak gaps; ${item.typeOrDataSizeObligationCount} separate type/data-size obligations.`).join('\n')
       + '\n\nActual GLOBAL/WEAK undefined and exported type/size/version/provider evidence is retained separately on GitHub. DT_NEEDED and verneed are static obligations; runtime provider selection, weak use, dlsym targets, Q model ownership/inline/vtable layout and semantics remain unproved. No ROM executable is run. Full VINTF, namespace, HAL, package, flash and device gates remain false.\n'
-      + (report.error ? `\nBlocked input/audit: ${report.error}\n` : '');
+      + (report.error ? `\nBlocked input/audit: ${report.error}\n` : '')
+      + (report.elfFailure ? `\nRejected ELF header observation: class=${report.elfFailure.header.elfClass}, encoding=${report.elfFailure.header.dataEncoding}, machine=${report.elfFailure.header.machine}, type=${report.elfFailure.header.type}; phase=${report.elfFailure.phase}. This is bounded diagnostic evidence, not an accepted ARM file.\n` : '');
     fs.writeFileSync(path.join(reports, 'summary.md'), summary); console.log(summary);
     // Keep failed mounted directories for inspection; never recursively remove
     // a tree that still contains a mounted source image.

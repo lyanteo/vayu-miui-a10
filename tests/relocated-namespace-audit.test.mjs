@@ -9,7 +9,7 @@ import { parseLdConfig, namespaceAccessible, RomTree } from '../scripts/rom-name
 import { CLOSED_GATES, OVERLAY_HASHES, RELOCATED_PINS, canonicalModel, compareProvider, conditionalScenarios,
   confinedInput, decodeSourceReports, finalizeRelocatedReport, fixturePassed, historicalExpectation, initialRelocatedReport, inputSpecs, mutationPath,
   readOnlyMountEvidence, relocatedPath, requireRelocatedRunner, validateIdenticalManifest, validatePinnedReportBytes,
-  validateSources, writeFinalRelocatedOutputs } from '../scripts/relocated-namespace-audit.mjs';
+  validateControlManifestPaths, validateSources, writeFinalRelocatedOutputs } from '../scripts/relocated-namespace-audit.mjs';
 
 const sku = 'ro.boot.product.hardware.sku';
 const workspace = path.resolve('.');
@@ -125,6 +125,32 @@ test('all five image identities and the allocation evidence pin eleven distinct 
     const changed = structuredClone(sources); mutate(changed);
     assert.throws(() => validateSources(changed));
   }
+});
+
+test('production stock-control path validation accepts HIDL names on both ABIs and still rejects unsafe or linked inputs', () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'relocated-hidl-control-'));
+  try {
+    const members = ['lib', 'lib64'].map(abi => `vndk30/${abi}/android.frameworks.automotive.display@1.0.so`);
+    for (const member of members) {
+      fs.mkdirSync(path.dirname(path.join(work, member)), { recursive: true });
+      fs.writeFileSync(path.join(work, member), 'ordinary text fixture');
+    }
+    const manifest = { files: members.map(member => ({ path: member })) };
+    assert.equal(validateControlManifestPaths(work, manifest), manifest);
+    for (const member of ['../outside@1.0.so', '/absolute@1.0.so', 'vndk30/lib/../outside@1.0.so',
+      'vndk30//lib/file@1.0.so', 'vndk30/lib/./file@1.0.so', 'vndk30/lib/file@1.0.so\n',
+      'vndk30/lib/file@1.0.so\\escape', 'vndk30/lib/file@1.0.so:stream']) {
+      assert.throws(() => validateControlManifestPaths(work, { files: [{ path: member }] }), /Unsafe confined input path:/);
+    }
+    assert.throws(() => validateControlManifestPaths(work, { files: [{}] }), /<non-string>/);
+    assert.throws(() => validateControlManifestPaths(work, { files: Array(2001).fill({ path: members[0] }) }), /Bounded stock-control inventory/);
+    const linked = 'vndk30/lib/linked@1.0.so';
+    fs.symlinkSync(path.basename(members[0]), path.join(work, linked));
+    assert.throws(() => validateControlManifestPaths(work, { files: [{ path: linked }] }), /Independent regular input/);
+    fs.unlinkSync(path.join(work, linked));
+    fs.linkSync(path.join(work, members[0]), path.join(work, linked));
+    assert.throws(() => validateControlManifestPaths(work, manifest), /Independent regular input/);
+  } finally { fs.rmSync(work, { recursive: true, force: true }); }
 });
 
 test('pinned JSON bytes are bounded, manifests must be byte-identical and report drift fails closed', () => {

@@ -8,6 +8,24 @@ as a nested object, causing `Cannot read properties of undefined (reading
 report artifact was produced. The corrected production report factory is now
 tested before any host preflight; the failed run remains failed.
 
+The corrected retry [48083691800](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48083691800)
+at `71837f8e6b21f16e393125d86bf4df1337a94ed8` passed host prerequisites and
+authenticated the twelve pinned inputs, then failed with `Unsafe confined input
+path` before creating the audit work directory or running linker probes. All
+twelve input hashes remained identical, all five read-only filesystem checks
+passed and cleanup reported no retained image mounts. Its report SHA-256 is
+`5ef827b43f07300ebd880c1276e56914e7bce9d739b451f8f5de7470b7561ca2`;
+both final JSON and summary correctly report the blocked result.
+
+The path validator rejected `@`, which is part of ordinary versioned HIDL
+library names in runtime inputs. The report did not retain the rejected member,
+so that particular runtime path remains unobserved. The revised validator
+accepts this character while retaining the relative-segment, traversal, symlink,
+ancestor and independent-file checks. Invalid path diagnostics now include a
+bounded escaped member. A regression exercises the same stock-control manifest
+validation used by production with HIDL names for both ABIs and unsafe/linked
+inputs. This correction still requires a hosted retry.
+
 This workflow checks the linker subset around the provisional five-image
 layout. It uses the exact images from allocation run
 [48045738217](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48045738217)

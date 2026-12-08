@@ -1,7 +1,28 @@
 # Actual VINTF consumer closure supplement
 
-Status: **reserved-version-index correction prepared; changed-source retry
-undispatched**. Run
+Status: **machine/type scope correction prepared; hosted retry pending parent
+review**. Latest run
+[48082071939](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48082071939)
+at published commit `343041294dfae8939e2269fcff291c3ce51e4b9b` advanced past
+the reserved-version-index blocker, then failed at
+`donorSystem:/system/lib/rfsa/adsp/libdsp_streamer_qvrcam_receiver.so` with
+`Unexpected ELF ABI or file type`. It completed donor `bin` (179 ARM ELF),
+`xbin` (8 ARM ELF), and absent `sbin` before this partial `lib` scan failed.
+All 15 tracked inputs remained unchanged and mount cleanup passed. The
+40975-byte small report SHA-256 is
+`6c37d2e31a69c20ec933df9bb3266b7fe5052be45d38acc3edcf91327b35b1d1`.
+The supplied small report and summary contain no machine, class, or file-type
+header for that library. **Its actual machine/type remains unproved.** An rfsa
+path alone does not establish Hexagon, and this correction does not reclassify
+the failed run as successful.
+
+The correction below validates the observed header before choosing ARM table
+parsing or an explicit known non-target exclusion. The parent's next source
+retry will retain bounded raw header diagnostics even if the observed machine
+or type differs from the expected firmware case. No actual ELF, ROM/image, or
+full native inventory was downloaded locally for this correction.
+
+The preceding run
 [48071507057](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48071507057)
 at `9ced87705ea2a0d5c3d981b1f0ef6604cb9174f8` passed the GNU suite and root
 read-only scan, then stopped on the first real bionic DSO at
@@ -43,7 +64,8 @@ required arbitrary-path rejection. No report artifact was generated; job log
 `147470778077` SHA-256
 `5e18a38ffd0c984338bed313857b5bc8df8ef1508dafb596a433d47991d9201b`
 was reviewed. Parent corrected the path validation order and added a missing-root
-regression; actual root image access still needs a changed-source run.
+regression; actual root image access was subsequently reached by the two failed
+runs above.
 
 The first actual supplement run
 [48061411154](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48061411154) at
@@ -145,7 +167,43 @@ separate. Critical-name records report every observed donor `init`,
 `hwservicemanager`, `checkvintf` and `check_vintf` ELF, or an empty observation.
 An absent filename never proves an unused implementation.
 
-Every observed ARM32/ARM64 ELF keeps its exact hash and full GNU `readelf`
+Scope classification first requires ELF magic, a complete 52/64-byte header,
+valid ELF class, little-endian encoding, identification/header version 1,
+the matching declared ELF header size, and `ET_EXEC` or `ET_DYN`. Supported
+class/machine pairs are explicit:
+
+| Header machine | Required class | Scope |
+| --- | --- | --- |
+| `EM_ARM` (40) | ELF32 | Strict ARM consumer table parser and GNU cross-check |
+| `EM_AARCH64` (183) | ELF64 | Strict ARM consumer table parser and GNU cross-check |
+| `EM_HEXAGON` (164) | ELF32 | Explicit non-target firmware exclusion; header evidence only |
+| Any other machine, wrong class/encoding/type/version/size, or truncated header | None | Fatal incomplete audit with bounded diagnostic evidence |
+
+Scope never depends on an `rfsa` directory or `.so` suffix. ARM files under rfsa
+still receive the full strict parser. The ARM parser itself also rejects
+non-target machines. Unknown machines are not silently skipped. Malformed or
+truncated ARM program/section/version tables remain fatal; the GLOBAL/WEAK,
+reserved version-index, version-provider, and same-ABI candidate logic is
+unchanged.
+
+Each excluded file retains its exact role/path, size, hash, metadata, up to
+64 initial bytes, numeric class/encoding/machine/type, classification reason,
+and per-file header-evidence link. Full exclusion records are written to
+`excluded-elfs.json.gz` on the runner after success or failure, and exclusion
+progress events are also retained. A validated header does not validate DSP
+tables or firmware behavior: excluded files never acquire ARM imports/exports,
+never enter the ARM consumer/provider index, and never count as successful ARM
+parses. `allElfCoverageComplete` and `nonTargetTablesAudited` remain false.
+
+Tree records retain `observedElfFiles`, successfully parsed ARM `elfFiles`,
+`excludedElfFiles`, `rejectedElfFiles`, and `status`. A failed tree preserves
+earlier counts and omissions; it does not become a completed tree. On rejection,
+the small report's `elfFailure` includes bounded raw header observations and the
+failure phase, with full failure evidence kept on GitHub. Header observations
+in a failure are not accepted classifications. `auditCompleted=true`, if later
+reached, describes only the bounded static ARM audit, never all ELF coverage.
+
+Every successfully parsed ARM32/ARM64 ELF keeps its exact hash and full GNU `readelf`
 file/program-header, dynamic, dynsym and version-table output. A separate binary
 table reader records GLOBAL and WEAK undefined rows, export binding/visibility,
 type, size, version index/hidden/default bits, the version source (`verneed` or
@@ -224,11 +282,17 @@ controls. Dynamic import name/type/size coverage cannot close those obligations.
 
 `vayu-a10-vintf-consumer-closure-reports` contains only the bounded JSON
 conclusions (maximum 256 KiB) and summary. Full inventories, per-file
-`readelf`/parsed ELF, demangled consumer requests, omitted entries, progress and
-transitive graphs stay in `vayu-a10-vintf-consumer-closure-evidence` on GitHub.
+`readelf`/parsed ELF, demangled consumer requests, omitted entries, exclusions,
+progress and transitive graphs stay in
+`vayu-a10-vintf-consumer-closure-evidence` on GitHub.
 ROMs, images and full native inventories must not be downloaded to the phone.
 If conclusions grow beyond the cap, detailed source/results are moved to a
 separate compressed evidence member and the small report links those fields.
+The small report's `elfScope` retains aggregate ARM/exclusion counts, the
+excluded machine count, and at most eight exclusion samples with the omitted
+sample count and full-evidence filename. These fields are also produced after
+an incomplete scan. The legacy `coverage.actualElfs` count refers only to ARM
+files that passed parsing/cross-checking; firmware exclusions remain separate.
 
 Local focused tests construct small real ARM ELF table layouts and check
 version-provider chains, malformed/truncated tables, reserved index 0/1
@@ -245,8 +309,10 @@ preservation of private temporary work mode.
 The GNU readelf fixture cross-check explicitly skips Android Toybox locally;
 the workflow installs GNU binutils first and sets
 `VINTF_CONSUMER_REQUIRE_GNU_READELF=1`, making missing GNU tools a failed test.
-The actual hosted scan independently requires strict GNU-format comparisons for
-every observed ELF. No ELF is executed in these checks.
+The same required GNU test also checks independent file-header decoding of
+small ELF32 machine-164 EXEC/DYN fixtures. The actual hosted scan independently
+requires strict GNU-format comparisons for every parsed ARM ELF. Non-target
+firmware tables are outside that check. No ELF is executed in these checks.
 
 The initial frozen source passed 16 focused tests (15 pass and one explicit GNU
 readelf skip) and the shared-workspace suite of 377 tests (370 pass, seven skips,
@@ -255,8 +321,8 @@ runner scan failed and is not reclassified by this fix. Other owners' concurrent
 drafts remain unchanged. All 10 new
 Q/R caller sources and all 21 frozen library-source pins were fetched and
 verified against their commit/tree/SHA-256 identities. No actual ROM image,
-full inventory or binary artifact was downloaded locally. Actual consumer trees
-and the root-reader change require the parent's changed-source hosted retry.
+full inventory or binary artifact was downloaded locally. The later hosted runs
+reached root tree inspection but still did not complete consumer closure.
 
 Permission-fix checks on 2026-12-08: 20 focused tests, 19 pass, one explicit GNU
 readelf skip, zero failures. The final shared-workspace run had 411 tests,
@@ -274,11 +340,32 @@ passed, one GNU `readelf` fixture explicitly skipped because GNU `readelf` is
 unavailable in this Termux environment, and zero failed. The full suite ran 423
 tests: 415 passed, eight skipped, and zero failed. The workflow still requires
 GNU `readelf` and runs the same strict cross-check on its hosted Linux runner.
-Actual consumer conclusions remain pending a changed-source hosted retry;
-runtime and packaging gates remain false.
+That correction was subsequently published and advanced past the libc blocker
+in run `48082071939`; complete consumer conclusions, runtime and packaging gates
+remain unresolved.
 
-The sole parent publishes and dispatches after review. This owner changes only
-the five new task files, leaves existing VINTF/backport files frozen, and does
-not edit shared plan/handoff files. All full VINTF, FCM5, framework/HAL, namespace,
+Machine/type scope validation on 2026-12-08: the focused file ran 31 tests,
+30 passed, one GNU `readelf` test explicitly skipped locally, and zero failed.
+The required full shared-workspace command `node --test tests/*.test.mjs` ran
+458 tests: 452 passed, six skipped, zero failed, with
+`RELOCATED_NAMESPACE_AUDIT_INPUT=/data/data/com.termux/files/usr/tmp/opencode/vayu-relocated-small-reports-U3MEeP`
+and
+`LIBLP_AUDIT_SOURCE_REPORTS=/data/data/com.termux/files/usr/tmp/opencode/vayu-relocated-small-reports-U3MEeP/allocation`.
+This workspace contains independent drafts; the full-suite result is not a
+validation of a selected publication snapshot. Syntax checking passed. The ARM
+table parser body after the header gate and all definition/consumer/closure
+provider functions are byte-identical to the pre-correction source. The new
+fixtures cover machine 164, malformed ARM files under rfsa, class/endian/type/
+version/size errors, header/table truncation, failed-tree counts, bounded
+exclusion summaries and cross-ABI candidate rejection. Required GNU decoding
+and actual ROM/header observations still need the parent's hosted retry. The
+historical failed runs and all full-coverage/runtime/readiness gates remain
+unchanged by fixture success.
+
+The sole parent publishes and dispatches after review. This correction changes
+only `scripts/vintf-consumer-closure.mjs`, its test file, and this document. The
+workflow already enforces GNU fixtures and needs no change. Existing
+VINTF/backport files and shared plan/handoff files remain outside this owner's
+scope. All full VINTF, FCM5, framework/HAL, namespace,
 package, flash, boot and device-test gates remain false. No ROM init, phone
 driver, partition write, current SELinux change or reboot is involved.

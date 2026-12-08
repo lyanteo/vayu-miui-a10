@@ -4,9 +4,11 @@ import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 import test from 'node:test';
-import { CALLER_PINS, GATES, ROM_PINS, assertInspectionRunner, checkTrackedFiles, consumerEvidence, createReportDirectories, crossCheckReadelf, definitionEvidence,
-  neededClosure, parseElf, summarizeConsumers, verifyCallerSources, versionProviderObligations, walkTree } from '../scripts/vintf-consumer-closure.mjs';
+import { CALLER_PINS, GATES, ROM_PINS, assertInspectionRunner, checkTrackedFiles, classifyElfScope, consumerEvidence, createReportDirectories, crossCheckReadelf, definitionEvidence,
+  elfHeaderEvidence, inspectElf, neededClosure, parseElf, scanElfTree, summarizeConsumers, summarizeElfScope,
+  verifyCallerSources, versionProviderObligations, walkTree } from '../scripts/vintf-consumer-closure.mjs';
 
 // Small real ELF table fixtures. Every test constructs fresh bytes for ARM32 or
 // ARM64; no ROM, image, compiler, linker, emulator or driver is used locally.
@@ -76,6 +78,179 @@ function elf(filename, options = {}) {
   return { role: 'donorSystem', path: filename, abi: arm64, sha256: 'a'.repeat(64), soname: path.basename(filename), needed: [],
     imports: [], exports: [], ...options };
 }
+
+function readelfFixtureText(wide) {
+  return ` 0x00000001 (NEEDED) Shared library: [libvintf.so]
+ 0x00000001 (NEEDED) Shared library: [libc.so]
+ 0x00000001 (NEEDED) Shared library: [libdl.so]
+ 0x0000000e (SONAME) Library soname: [consumer.so]
+ 1: 00000000 0 FUNC GLOBAL DEFAULT UND q_api
+ 4: 00000000 0 FUNC GLOBAL DEFAULT UND dl_api@LIBC (10)
+ 6: 00000000 ${wide ? 8 : 4} OBJECT GLOBAL DEFAULT 7 converter@@VINTF_Q
+ 7: 00000000 36 <OS specific>: 10 WEAK DEFAULT 7 resolver
+`;
+}
+
+function scanState(root, readelf) {
+  const evidence = path.join(root, 'evidence'), events = [];
+  fs.mkdirSync(evidence);
+  return { evidence, index: [], relevant: [], providers: [], packages: [], exclusions: [], omissions: [], trees: [],
+    readelf, events, progress: event => events.push(event) };
+}
+
+test('machine/type scope classifies both ARM ABIs and only known ELF32 Hexagon headers outside the target', () => {
+  for (const wide of [false, true]) for (const type of [2, 3]) {
+    const { bytes } = fixture(wide); bytes.writeUInt16LE(type, 16);
+    const result = classifyElfScope(bytes);
+    assert.equal(result.classification, 'target-arm'); assert.equal(result.abi, wide ? arm64 : arm32);
+    assert.equal(result.headerValidated, true); assert.equal(result.type, type);
+  }
+  for (const type of [2, 3]) {
+    const { bytes } = fixture(false); bytes.writeUInt16LE(164, 18); bytes.writeUInt16LE(type, 16);
+    const result = classifyElfScope(bytes);
+    assert.equal(result.classification, 'excluded-non-target'); assert.equal(result.machineName, 'EM_HEXAGON');
+    assert.equal(result.abi, null); assert.match(result.reason, /tables are not audited/);
+    assert.throws(() => parseElf(bytes), /ABI/); // Exclusion never broadens the ARM table parser.
+  }
+});
+
+test('invalid class, endian, version, type and class/machine pairs fail scope classification even for Hexagon', () => {
+  for (const wide of [false, true]) {
+    for (const mutate of [bytes => { bytes[0] = 0; }, bytes => { bytes[4] = 0; }, bytes => { bytes[4] = 3; },
+      bytes => { bytes[5] = 0; }, bytes => { bytes[5] = 2; }, bytes => { bytes[6] = 2; },
+      bytes => bytes.writeUInt32LE(2, 20), bytes => bytes.writeUInt16LE(0, wide ? 52 : 40),
+      ...[0, 1, 4, 0xffff].map(type => bytes => bytes.writeUInt16LE(type, 16)),
+      bytes => bytes.writeUInt16LE(wide ? 40 : 183, 18),
+      ...[0, 62, 0xffff].map(machine => bytes => bytes.writeUInt16LE(machine, 18))]) {
+      const { bytes } = fixture(wide); mutate(bytes);
+      assert.throws(() => classifyElfScope(bytes), /ELF/);
+      assert.throws(() => parseElf(bytes), /ELF/);
+    }
+  }
+  for (const mutate of [bytes => { bytes[4] = 2; }, bytes => { bytes[5] = 2; }, bytes => { bytes[6] = 2; },
+    bytes => bytes.writeUInt32LE(0, 20), bytes => bytes.writeUInt16LE(0, 40), bytes => bytes.writeUInt16LE(1, 16)]) {
+    const { bytes } = fixture(false); bytes.writeUInt16LE(164, 18); mutate(bytes);
+    assert.throws(() => classifyElfScope(bytes), /ELF/);
+  }
+});
+
+test('truncated ARM and Hexagon headers fail with bounded raw diagnostics; ARM table truncation remains fatal', () => {
+  for (const wide of [false, true]) {
+    const { bytes } = fixture(wide), headerBytes = wide ? 64 : 52;
+    for (const length of [0, 4, 15, 20, headerBytes - 1]) {
+      const truncated = bytes.subarray(0, length), observed = elfHeaderEvidence(truncated);
+      assert.equal(observed.capturedBytes, Math.min(length, 64)); assert.ok(observed.hex.length <= 128);
+      assert.throws(() => classifyElfScope(truncated), /bounds/);
+    }
+    assert.equal(classifyElfScope(bytes.subarray(0, headerBytes)).classification, 'target-arm');
+    assert.throws(() => parseElf(bytes.subarray(0, headerBytes)), /bounds/);
+    assert.throws(() => parseElf(bytes.subarray(0, bytes.length - 1)), /bounds/);
+  }
+  const { bytes } = fixture(false); bytes.writeUInt16LE(164, 18);
+  assert.throws(() => classifyElfScope(bytes.subarray(0, 51)), /bounds/);
+  assert.equal(elfHeaderEvidence(bytes).machine, 164);
+  const big = Buffer.from(bytes); big[5] = 2; big.writeUInt16BE(164, 18); big.writeUInt16BE(3, 16);
+  assert.equal(elfHeaderEvidence(big).machine, 164); assert.equal(elfHeaderEvidence(big).type, 3);
+  assert.throws(() => classifyElfScope(big), /little-endian/);
+});
+
+test('non-target inspection records header identity without GNU/ARM parsing or fabricated imports', () => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-hexagon-header-'));
+  try {
+    const { bytes } = fixture(false); bytes.writeUInt16LE(164, 18);
+    const filename = path.join(root, 'firmware.so'), state = scanState(root);
+    fs.writeFileSync(filename, bytes);
+    const item = inspectElf(filename, '/system/lib/rfsa/adsp/firmware.so', 'donorSystem', state.evidence,
+      { readelf: () => assert.fail('A non-target header must not reach GNU ARM table cross-checks') });
+    assert.equal(item.elfScope.classification, 'excluded-non-target'); assert.equal(item.armTablesParsed, false);
+    for (const name of ['abi', 'imports', 'exports', 'symbols', 'parsedEvidence', 'readelfEvidence']) assert.equal(Object.hasOwn(item, name), false, name);
+    const saved = JSON.parse(fs.readFileSync(path.join(state.evidence, item.headerEvidence)));
+    assert.equal(saved.header.machine, 164); assert.equal(saved.header.type, 3);
+    assert.equal(saved.path, item.path); assert.equal(saved.sha256, createHash('sha256').update(bytes).digest('hex'));
+    assert.equal(saved.sourceMetadataModified, false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('malformed ARM evidence under rfsa and unknown machines remain fatal with bounded header diagnostics', () => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-scope-rejection-'));
+  try {
+    const state = scanState(root), filename = path.join(root, 'native.so');
+    for (const wide of [false, true]) for (const kind of ['tables', 'truncated', 'machine', 'type']) {
+      const f = fixture(wide);
+      if (kind === 'tables') f.bytes.writeUInt16LE(12, f.verAt + 2);
+      if (kind === 'machine') f.bytes.writeUInt16LE(62, 18);
+      if (kind === 'type') f.bytes.writeUInt16LE(1, 16);
+      fs.writeFileSync(filename, kind === 'truncated' ? f.bytes.subarray(0, 20) : f.bytes);
+      assert.throws(() => inspectElf(filename, '/system/lib/rfsa/adsp/native.so', 'donorSystem', state.evidence, {
+        readelf: () => { assert.equal(kind, 'tables', 'Invalid headers fail before external tools'); return readelfFixtureText(wide); },
+      }), error => {
+        assert.match(error.message, /ELF evidence rejected/);
+        const diagnostic = error.elfDiagnostic;
+        assert.equal(diagnostic.phase, kind === 'tables' ? 'arm-tables' : 'header-classification');
+        assert.equal(diagnostic.header.machine, kind === 'machine' ? 62 : wide ? 183 : 40);
+        assert.ok(diagnostic.header.hex.length <= 128); assert.ok(JSON.stringify(diagnostic).length < 4096);
+        assert.deepEqual(JSON.parse(fs.readFileSync(path.join(state.evidence, diagnostic.failureEvidence))), diagnostic);
+        return true;
+      });
+    }
+    assert.deepEqual(state.exclusions, []); assert.deepEqual(state.index, []);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('tree counts separate both parsed ARM ABIs from Hexagon firmware and provider candidates stay same-ABI', () => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-scope-tree-'));
+  try {
+    const state = scanState(root, filename => readelfFixtureText(filename.includes('arm64')));
+    fs.mkdirSync(path.join(root, 'lib/rfsa/adsp'), { recursive: true });
+    for (const [name, wide] of [['arm32.so', false], ['arm64.so', true], ['dsp.so', false]]) {
+      const { bytes } = fixture(wide); if (name === 'dsp.so') bytes.writeUInt16LE(164, 18);
+      fs.writeFileSync(path.join(root, 'lib/rfsa/adsp', name), bytes);
+    }
+    fs.writeFileSync(path.join(root, 'lib/readme'), 'not ELF');
+    const result = scanElfTree(root, 'lib', '/system', 'donorSystem', state);
+    assert.deepEqual([result.status, result.regularFiles, result.observedElfFiles, result.elfFiles, result.excludedElfFiles, result.rejectedElfFiles],
+      ['completed', 4, 3, 2, 1, 0]);
+    assert.deepEqual(state.index.map(item => item.abi), [arm32, arm64]); assert.equal(state.exclusions.length, 1);
+    assert.equal(state.exclusions[0].elfScope.machine, 164); assert.equal(state.exclusions[0].path, '/system/lib/rfsa/adsp/dsp.so');
+    for (const entry of state.index) {
+      const parsed = JSON.parse(gunzipSync(fs.readFileSync(path.join(state.evidence, entry.parsedEvidence))));
+      assert.equal(parsed.armTablesParsed, true); assert.equal(parsed.imports.length, 5);
+    }
+    const client = elf('/system/bin/client', { abi: arm32, needed: ['consumer.so'] });
+    const closure = neededClosure([client], state.index, item => item, { roles: ['donorSystem'] });
+    assert.deepEqual(closure.edges[0].candidates.map(item => item.path), ['/system/lib/rfsa/adsp/arm32.so']);
+    assert.equal(state.events.filter(item => item.stage === 'excluded-non-target-elf').length, 1);
+    const summary = summarizeElfScope(state.index, state.exclusions);
+    assert.equal(summary.parsedArmElfFiles, 2); assert.equal(summary.excludedElfFiles, 1);
+    assert.equal(summary.allElfCoverageComplete, false); assert.equal(summary.nonTargetTablesAudited, false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a failed tree preserves earlier ARM/exclusion counts, omissions and machine/path/reason evidence', () => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-scope-partial-'));
+  try {
+    const state = scanState(root, () => readelfFixtureText(false)); fs.mkdirSync(path.join(root, 'lib'));
+    fs.symlinkSync('/system/lib/missing.so', path.join(root, 'lib/00-alias.so'));
+    for (const name of ['01-dsp.so', '02-arm.so', '03-broken.so']) {
+      const f = fixture(false);
+      if (name === '01-dsp.so') f.bytes.writeUInt16LE(164, 18);
+      if (name === '03-broken.so') f.bytes.writeUInt16LE(12, f.verAt + 2);
+      fs.writeFileSync(path.join(root, 'lib', name), f.bytes);
+    }
+    assert.throws(() => scanElfTree(root, 'lib', '/system', 'donorSystem', state), /exactly one provider or definition/);
+    const [result] = state.trees;
+    assert.deepEqual([result.status, result.regularFiles, result.observedElfFiles, result.elfFiles, result.excludedElfFiles, result.rejectedElfFiles, result.omittedEntries],
+      ['failed', 3, 3, 1, 1, 1, 1]);
+    assert.equal(state.index.length, 1); assert.equal(state.exclusions.length, 1); assert.equal(state.omissions.length, 1);
+    assert.equal(state.events.at(-1).stage, 'scan-failed');
+    const summary = summarizeElfScope(state.index, state.exclusions), [sample] = summary.excludedSamples;
+    assert.equal(sample.machine, 164); assert.equal(sample.path, '/system/lib/01-dsp.so'); assert.match(sample.reason, /outside ARM32\/ARM64/);
+    assert.equal(summary.parsedArmElfFiles, 1); assert.equal(summary.excludedMachines[0].files, 1);
+    const many = summarizeElfScope(state.index, Array.from({ length: 100 }, (_, i) => ({ ...state.exclusions[0], path: `/system/lib/${i}.so` })));
+    assert.equal(many.excludedSamples.length, 8); assert.equal(many.excludedSamplesOmitted, 92);
+    assert.equal(many.excludedElfFiles, 100); assert.ok(JSON.stringify(many).length < 16 * 1024);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
 
 test('actual binary tables keep reserved indices unbound and map verneed 10/11 to libdl.so on both ARM ABIs', () => {
   for (const wide of [false, true]) {
@@ -173,22 +348,14 @@ test('static ET_EXEC without dynsym is observed separately and cannot prove no i
 
 test('extended symbol and version metadata stays separate from corrected symbolParser 2', () => {
   const item = parseElf(fixture(false).bytes);
-  const text = ` 0x00000001 (NEEDED) Shared library: [libvintf.so]
- 0x00000001 (NEEDED) Shared library: [libc.so]
- 0x00000001 (NEEDED) Shared library: [libdl.so]
- 0x0000000e (SONAME) Library soname: [consumer.so]
- 1: 00000000 0 FUNC GLOBAL DEFAULT UND q_api
- 4: 00000000 0 FUNC GLOBAL DEFAULT UND dl_api@LIBC (10)
- 6: 00000000 4 OBJECT GLOBAL DEFAULT 7 converter@@VINTF_Q
- 7: 00000000 36 <OS specific>: 10 WEAK DEFAULT 7 resolver
-`;
+  const text = readelfFixtureText(false);
   assert.equal(crossCheckReadelf(item, text), true);
   assert.throws(() => crossCheckReadelf(item, text.replace('dl_api@LIBC', 'dl_api@WRONG')), /imports differ/);
   assert.throws(() => crossCheckReadelf(item, text.replace('[libc.so]', '[other.so]')), /dynamic metadata differ/);
   assert.equal(item.imports.filter(item => item.binding === 'WEAK').length, 3);
 });
 
-test('real readelf agrees with both generated small ARM ELF fixtures', t => {
+test('real GNU readelf agrees with ARM table fixtures and the excluded Hexagon machine/type header', t => {
   const reader = ['/usr/bin/readelf', '/system/bin/readelf'].find(filename => {
     try { fs.accessSync(filename, fs.constants.X_OK); return /GNU readelf/.test(spawnSync(filename, ['--version'], { encoding: 'utf8' }).stdout ?? ''); }
     catch { return false; }
@@ -203,6 +370,17 @@ test('real readelf agrees with both generated small ARM ELF fixtures', t => {
       const result = spawnSync(reader, ['--wide', '--dynamic', '--dyn-syms', '--version-info', filename], { encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
       assert.equal(crossCheckReadelf(parseElf(bytes), result.stdout), true);
+    }
+    for (const type of [2, 3]) {
+      const { bytes } = fixture(false), filename = path.join(root, `hexagon-${type}-fixture.so`);
+      bytes.writeUInt16LE(164, 18); bytes.writeUInt16LE(type, 16); fs.writeFileSync(filename, bytes);
+      const result = spawnSync(reader, ['--wide', '--file-header', filename], { encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /Class:\s+ELF32/); assert.match(result.stdout, /Data:\s+.*little endian/);
+      assert.match(result.stdout, /Machine:\s+.*(?:Hexagon|QUALCOMM|DSP6)/i);
+      assert.match(result.stdout, type === 2 ? /Type:\s+EXEC/ : /Type:\s+DYN/);
+      const scope = classifyElfScope(bytes); assert.equal(scope.machine, 164); assert.equal(scope.type, type);
+      assert.equal(scope.classification, 'excluded-non-target');
     }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
@@ -253,12 +431,15 @@ test('transitive DT_NEEDED graph preserves per-role ambiguity, ABI separation, c
   const q = elf('/system/lib64/libvintf.so', { needed: ['helper.so'] });
   const alt = elf('/system/apex/runtime/lib64/libvintf.so');
   const wrong = elf('/system/lib/libvintf.so', { abi: arm32 });
+  const dsp = elf('/system/lib/rfsa/adsp/libvintf.so', { abi: 'ELF32-machine164' });
   const vendor = elf('/vendor/lib64/libvintf.so', { role: 'baseVendor' });
   const helper = elf('/system/lib64/helper.so', { needed: ['libvintf.so'] });
-  const index = [q, alt, wrong, vendor, helper], result = neededClosure([root], index, item => item, { roles: ['donorSystem'] });
+  const index = [q, alt, wrong, dsp, vendor, helper], result = neededClosure([root], index, item => item, { roles: ['donorSystem'] });
   assert.equal(result.objects.length, 4);
   const vintfEdge = result.edges.find(item => item.from.endsWith(root.path) && item.needed === 'libvintf.so');
   assert.equal(vintfEdge.status, 'ambiguous-static-candidates'); assert.equal(vintfEdge.candidates.length, 2);
+  assert.equal(result.objects.every(item => item.abi === arm64), true);
+  assert.equal(vintfEdge.candidates.some(item => [wrong.path, dsp.path].includes(item.path)), false);
   assert.equal(result.edges.some(item => item.status === 'not-observed'), true);
   assert.equal(result.runtimeBindingValidated, false);
   assert.throws(() => neededClosure([root], index, item => item, { roles: ['donorSystem'], limit: 1 }), /exceeds bound/);
