@@ -11,6 +11,7 @@ file/bundle, ABI, versi ROM dan simbol wrapper stock sebelum digunakan.
 | Overlay grafis + VNDK 30 | 1889 | 52 | 0 |
 | Overlay grafis + VNDK 30 + liblog vayu | 1889 | 32 | 0 |
 | Overlay grafis + media + VNDK 30 + liblog vayu | 1890 | 22 | 0 |
+| Overlay grafis + media + patched libc++/Binder/logging | 1890 | 0 | 0 |
 
 Dua akar tambahan adalah bridge grafis ARM32/ARM64. Keberhasilan job berarti
 pemeriksaan selesai; setiap skenario masih memiliki kebutuhan yang belum
@@ -30,6 +31,23 @@ sebagai kandidat yang diprioritaskan. Dependensi transitif keduanya ikut masuk
 ke pemeriksaan. Dua puluh kebutuhan `LIBLOG_R` tidak muncul lagi dalam skenario
 ini. Ini belum membuktikan namespace, protokol logging atau ABI privat cocok.
 File liblog dan VNDK 30 belum disalin ke image.
+
+## Audit runtime patched
+
+[Run 47980308288](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47980308288)
+selesai sukses dan laporan lengkap skenarionya telah dibaca. Bundle runtime
+47976240956 diperiksa checksum bundle/file, ABI, provenance data/BSS, simbol
+berversi dan urutan `DT_NEEDED` kedua libc++. Dependensi transitif pilihan
+Binder/logging ikut dihitung. Skenario tambahan memeriksa 1.890 ELF akar dengan
+**nol akar bergap simbol, nol kebutuhan ABI/nama/versi yang hilang, dan nol edge
+dependensi bernama tanpa provider**. Empat kontrol tetap menghasilkan 54, 52,
+32 dan 22 gap.
+
+Libc++ dan bridge yang diperiksa adalah file diagnostik yang benar-benar telah
+dipatch dan diuji dalam harness. Penempatan provider dalam model ROM tetap
+hipotetis. Union alternatif `DT_NEEDED` memberi batas optimistis, bukan simulasi
+namespace/load order. Tidak ada runtime dipasang ke image; hasil ini tidak
+memvalidasi protokol logging, ABI privat, Binder IPC driver, HAL atau boot.
 
 ## Eksekusi bridge media
 
@@ -83,7 +101,9 @@ transaksi tidak dikenal dan weak reference. Fallback pemuatan library sistem HP
   termasuk pemisahan provider framework/vendor dan Parcel lokal. Itu belum
   merupakan konfigurasi ROM lengkap. [Rincian Binder](binder-runtime.md) dan
   [namespace](namespace-runtime.md).
-Kelulusan ini belum mengubah jumlah gap inventaris atau memasang file ke image.
+Kelulusan harness tersebut belum memasang file ke image. Audit 47980308288
+kemudian menambahkan skenario runtime patched dengan nol gap sebagaimana
+dijelaskan di atas.
 
 1. Pertahankan kandidat unwind yang telah lolos kedua ABI beserta checksum dan
    pengikatan versi simbolnya; uji pemakaian dalam namespace yang sebenarnya.

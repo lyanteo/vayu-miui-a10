@@ -28,6 +28,7 @@
     "graphicBufferShim": "47874152734",
     "graphicsVendorOverlay": "47877393918",
     "runtimeReview": "47881486224",
+    "patchedRuntimeReview": "47980308288",
     "mediaBridge": "47885726755",
     "completePlatformPolicy": "47886464839",
     "policyCandidate": "47894276525",
@@ -79,7 +80,7 @@
     "deviceBootTested": false
   },
   "runtimeReview": {
-    "status": "inventory-scenarios-reviewed",
+    "status": "patched-cxx-binder-runtime-zero-symbol-gaps-hypothetical",
     "graphicsOverlayVerifiedFromBundle": true,
     "stockVendorVndk30SymbolGaps": 54,
     "graphicsOverlayVndk30SymbolGaps": 52,
@@ -97,10 +98,31 @@
       "LIBC_R": 20,
       "LIBBINDER_NDK30": 2
     },
+    "patchedRuntimeBundleRun": "47976240956",
+    "patchedRuntimeReviewRun": "47980308288",
+    "patchedRuntimeReviewRoots": 1890,
+    "patchedRuntimeReviewRootsWithSymbolGaps": 0,
+    "patchedRuntimeReviewSymbolGaps": 0,
+    "patchedRuntimeReviewMissingDependencyEdges": 0,
+    "patchedRuntimeBundleVerified": true,
     "runtimeOverridesHypothetical": true,
     "runtimeFilesCopied": false,
     "namespaceValidated": false,
     "readyToPackage": false
+  },
+  "recoveryCompatibility": {
+    "status": "blocked-user-reports-no-android10-support",
+    "evidence": "user-report-in-previous-session",
+    "recoveryBuildIdentified": false,
+    "android10Validated": false,
+    "dynamicPartitionUpdaterValidated": false,
+    "installationAuthorized": false
+  },
+  "alternativeBoot": {
+    "sdCard": "storage-only-no-validated-os-boot-path",
+    "dualBoot": "no-validated-chainloader-or-isolated-mount-plan",
+    "temporaryBoot": "not-executed-stock-ramdisk-may-write-data-metadata-and-persist",
+    "safeBootPathValidated": false
   },
   "mediaBridge": {
     "status": "candidate-executed-on-android10-runtime",
@@ -297,11 +319,10 @@
     "vendor": "not selected; stock vayu and isolated VNDK 30 scenarios need source adaptation",
     "productAndSystemExt": "must match the selected Android 10 framework; stock Android 11 contents cannot be assumed compatible",
     "firmware": "retain vayu hardware firmware; donor firmware and bootloader images are excluded from the port plan",
-    "installer": "new vayu dynamic-partition installer required; neither stock updater script can be reused unchanged"
+    "installer": "blocked pending compatible recovery and all assembly checks; neither stock updater script can be reused unchanged"
   },
   "unresolved": [
-    "120 ABI/name/version symbol requirements in the optimistic donor-system dependency review",
-    "22 ABI/name/version requirements remain with verified graphics/media overlay inventories and hypothetical VNDK 30 plus vayu liblog lookup",
+    "Runtime review 47980308288 has zero symbol gaps only with hypothetical patched libc++/Binder/logging lookup; no runtime placement in a ROM image has been validated",
     "Unwind and local Binder Parcel pass isolated namespace harness tests on both ABIs; full ROM namespaces, logging protocol and Binder driver IPC remain unvalidated",
     "GraphicBuffer bridge is applied to a vendor image copy; runtime namespaces and device behavior remain untested",
     "Android 10 platform does not contain the vendor-required SELinux mapping/30.0.cil",
@@ -309,6 +330,8 @@
     "Original donor libvintf rejects all three stock vayu AIDL fragments and main vendor manifest/matrix on both ABIs",
     "FCM 5, VINTF and Android 11 AIDL hardware services require a compatible implementation plan",
     "Boot ramdisk, fstab, AVB and dynamic partition allocations have not been implemented",
+    "Current recovery is reported incompatible with Android 10; no replacement recovery or updater has been validated",
+    "No safe SD-card, dual-boot or temporary-boot path has been validated; stock fstab includes writable and formattable data/metadata entries",
     "No device boot or hardware test has been performed"
   ]
 }

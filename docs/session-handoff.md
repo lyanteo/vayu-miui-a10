@@ -205,7 +205,7 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   unwind, Binder/Parcel lokal dan namespace ARM32/ARM64. `namespaceValidated`
   ROM tetap false karena ini harness terisolasi, bukan konfigurasi ROM lengkap.
 
-## Langkah berikutnya
+## Langkah berikutnya saat sesi terdahulu (sudah digantikan catatan terbaru)
 
 1. Jalankan ulang `node --test tests/*.test.mjs` setelah perubahan skrip.
 2. Publish perubahan kode dan dokumentasi melalui sinkronisasi GitHub; jangan
@@ -229,3 +229,26 @@ lama; periksa riwayatnya atau status GitHub sebelum mengulang pekerjaan.
 
 Tidak boleh flash, format, erase atau menulis partisi HP. ROM besar dan image
 tetap di GitHub runner. `readyToPackage` dan `deviceBootTested` tetap `false`.
+
+## Kelanjutan setelah sesi ses_dacc1ff3affegfkR0ldx3FMzEE
+
+- Status GitHub diperiksa sebelum mutasi: HEAD
+  `9caa2d5d629fa0aefa4065087fdce0aa7e0ec8c1`; run terbaru 47980308288 selesai
+  sukses dan 15 run terbaru semuanya selesai. Tidak ada dispatch runtime ulang.
+- Laporan `vayu-reports-47980308288/runtime-scenarios.json` dan `summary.md`
+  tersedia lokal. Skenario runtime patched memeriksa 1.890 akar dengan nol gap
+  simbol dan nol dependensi bernama tanpa provider. Kontrol 54/52/32/22 tetap
+  sama. File diagnostik terverifikasi; penempatan runtime dalam ROM hipotetis.
+- Hasil tersebut dicatat pada assembly plan, runtime follow-up dan port plan.
+  Angka 120/22 adalah kontrol historis, bukan blocker simbol terbaru untuk
+  skenario patched. Namespace ROM penuh, IPC driver dan HAL tetap belum diuji.
+- Recovery pengguna dilaporkan tidak mendukung Android 10. Identitas build belum
+  diperiksa; tidak ada recovery pengganti dipilih atau dijalankan. SD card hanya
+  media penyimpanan; dual boot dan boot sementara belum tervalidasi.
+- Fstab stock dari layout run 47853590041 memuat enkripsi `/data`,
+  `/metadata` first-stage, flag `formattable` pada keduanya, serta persist yang
+  dapat ditulis. Menjalankan boot sementara bisa menyentuh partisi internal;
+  jangan mencobanya dengan ramdisk stock atau kandidat yang belum diaudit.
+- Kelanjutan sesi ini: audit fstab/AVB dari ZIP cache di GitHub dan gate recovery
+  eksplisit pada builder paket. Semua gate packaging/boot tetap false sampai
+  ada bukti; tidak ada operasi boot atau penulisan partisi yang diizinkan.
