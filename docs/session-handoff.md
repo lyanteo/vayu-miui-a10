@@ -2490,3 +2490,49 @@ jalur SD/dual boot yang telah lulus.
   belum terselesaikan. Tidak ada partisi HP ditulis, flash/format/erase, driver,
   ROM init/updater, reboot, data HP atau SELinux aktif disentuh. ROM besar, image,
   ELF penuh, inventory dan native execution tetap di GitHub Actions.
+
+## Kelanjutan sole integrator ses_da8e987bffferIewZrm2z7RV8U
+
+- Continuity registry menyerahkan publisher/dispatcher tunggal dari
+  `ses_da91a5299ffe5UYn0PV0F7LaHJ`; jangan resume parent lama. Pada takeover,
+  HEAD `cb97b5552d66584f0f3f51523113484cecf592be`, Actions queued/in-progress/
+  waiting kosong, dan run consumer/fstab `48129366223`/`48129382363` sudah selesai.
+- Metadata `port-plan.json` sebelumnya dipadatkan di bawah 128 KiB. Snapshot
+  baru `PLlF96` mengulang suite terpilih setelah perubahan itu: 747 total,
+  740 pass, 0 fail, 7 skip; log SHA-256
+  `3263ab968907912afa8d96a07e9b810b0c3f9e435cdd5dc9b8f109a51733730a`.
+  Snapshot mencakup hanya 22 source Power yOl7TK, tujuh source stock z9PpZW,
+  dan empat metadata proyek; 292 record remote, pin freeze/review dan tujuh
+  dependensi Power baca-saja cocok.
+- Sebelum publikasi, HEAD dan tiga status Actions diperiksa; tidak ada run
+  aktif/queued/waiting. Snapshot 33 file dipublikasikan sebagai commit
+  `718bc2c01432a727ccf0df4a74e1853498e625e8`. Sesudah publikasi, HEAD cocok
+  commit baru dan antrian masih kosong. Dispatch tunggal yang dikonfirmasi:
+  stock geometry `48144010574`, Power `48144083142`.
+- Kedua run gagal pada prasyarat `node --test tests/*.test.mjs`, sebelum operasi
+  arsip stock atau kompilasi/build Power. Stock run hanya memiliki satu fail:
+  test 247 di `tests/hal-power-adapter-output.test.mjs:108`,
+  `complete pair is revalidated after later initial AND retry writers without
+  relying on exceptions or cached booleans`; assertion line 125 mendapat
+  `true !== false`. Log job `147752939641` berukuran 346.067 byte, SHA-256
+  `4d0c8a37e7d41450c5b7331b2cb19cb7d3d8a539a2fb933cd976f3c7d10d4a8c`.
+  Suite workflow: 747 total, 690 pass, 1 fail, 56 skip. Power run
+  `48144083142` menghasilkan report kecil `blocked-workflow-prerequisite`
+  (bukan hasil build); layanan tidak dieksekusi dan seluruh gate tetap false.
+  Jangan ulang kedua workflow sebelum koreksi Power di-freeze/direview, snapshot
+  tepat lulus, lalu HEAD/Actions dicek lagi.
+- Relay VINTF terlambat dari successor
+  `ses_da963ef30ffezHp7l4XSDMZxUK`: hanya partial diagnosis decoder row 1 vs
+  candidate dynsym 280 untuk `libdoc_photo.so`; raw/GNU fields row 1 tidak ada
+  di laporan, jadi penyebab mismatch tetap **belum terbukti**. Tiga file consumer
+  masih un-frozen dan tidak dipilih; tunggu suite fokus, freeze hash-bound dan
+  independent review. Jangan retry `48129366223` atau mengubah strict equality.
+- Tiga builder non-overlap berjalan tanpa kewenangan publish/dispatch: init
+  follow-up statis (`ses_da8dc252fffeE9b7PkDdF9cm0c`), parser fstab native
+  hosted-only (`ses_da8dc251cffeGugnzgefXROnwG`), dan koreksi test/report Power
+  (`ses_da8d5d06dffeq4FUBYK85Hl9tj`). Owner lama consumer, SELinux, vibrator,
+  framework dan Q0 tetap punya prefix masing-masing; jangan membuat duplikat.
+- Semua gate tetap false; SELinux neverallow historis **5350/16/8** unresolved.
+  Tidak ada partisi HP ditulis, flash/format/erase, driver dibuka, init/updater
+  ROM atau reboot dijalankan, data didekripsi, maupun SELinux aktif diubah.
+  Besar ROM/image/ELF/inventory/native execution tetap di GitHub Actions.

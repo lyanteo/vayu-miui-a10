@@ -907,16 +907,27 @@ argv/envp dan dispatch entry donor masih belum terbukti; helper policy memiliki
 `0x9ba24..0x9bc5c` dan setup `0x72690..0x72bd0`, kemudian dispatch donor dan ekor
 helper. Tidak ada kewajiban proof global atau gate yang naik.
 
-Snapshot integrasi parent `kuhKeM` menggabungkan tepat 22 file Power yOl7TK dan
-tujuh file stock z9PpZW di atas remote HEAD `cb97b5552d66584f0f3f51523113484cecf592be`.
-Seluruh 292 rekaman sumber remote dipatok; tujuh dependensi Power hanya dibaca.
-Snapshot tepat lulus **747 tes, 740 pass, nol fail, tujuh skip**, log SHA-256
-`1841f1ad177a8fc7d618e35cf6e9596d3a66a5caec38e38fc07514af5f746abe`. Belum
-dipublikasikan atau didispatch pada saat catatan ini dibuat. Review Power
-`124fb089822b7657ae09bd81f48cc7bef96cafb8d94dea9bfe2b9712a4d2113b` menyetujui
-source exact untuk integrasi saja; review itu tidak mencakup ABI native, provider,
-service, HAL, SELinux, VINTF, ROM atau boot. Persetujuan stock juga hanya source;
-arsip OTA belum terautentikasi dan geometri native tetap tidak diketahui.
+Snapshot integrasi tepat **PLlF96** di atas remote HEAD
+`cb97b5552d66584f0f3f51523113484cecf592be` memuat 22 file Power yOl7TK, tujuh
+file stock z9PpZW, dan empat metadata proyek. Seluruh 292 rekaman remote serta
+freeze/dependency hashes diverifikasi. Snapshot lulus **747 tes, 740 pass,
+nol fail, tujuh skip**, log SHA-256
+`3263ab968907912afa8d96a07e9b810b0c3f9e435cdd5dc9b8f109a51733730a`, lalu
+dipublikasikan pada commit
+[`718bc2c01432a727ccf0df4a74e1853498e625e8`](https://github.com/lyanteo/vayu-miui-a10/commit/718bc2c01432a727ccf0df4a74e1853498e625e8).
+Run Power `48144083142` dan stock liblp `48144010574` dihentikan di prasyarat
+suite JavaScript pada snapshot tersebut, sebelum build Power atau pengunduhan
+arsip stock. Log stock menunjukkan satu kegagalan pada uji pair-output Power
+`complete pair is revalidated after later initial AND retry writers without
+relying on exceptions or cached booleans` (uji 247; `true !== false`); 746 uji
+lainnya pass/skip. Report Power `blocked-workflow-prerequisite` dan tidak
+mencatat input terverifikasi. Koreksi terisolasi pada finalisasi/pemeriksaan
+pair-output Power sedang dikerjakan; jangan mengulang dua workflow ini sebelum
+freeze baru, review, dan snapshot terpilih lulus. Review Power
+`124fb089822b7657ae09bd81f48cc7bef96cafb8d94dea9bfe2b9712a4d2113b` dan stock
+`c0f9c2699195a55d482164733f67e6e88d2d4e12f433b80f7c408101a49aff69` tetap
+source-only, bukan bukti native ABI/ROM/boot. Gate paket/flash/boot tetap false;
+arsip OTA stock belum terautentikasi dan geometri perangkat belum diketahui.
 
 ## Batas hasil saat ini
 
