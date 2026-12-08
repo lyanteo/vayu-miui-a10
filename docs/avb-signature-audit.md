@@ -1,8 +1,9 @@
 # Offline AVB signature audit
 
-Status: implementation prepared; **selected stock ROM signatures have not yet
-been checked by this workflow**. Publication, Actions dispatch and recording the
-completed run belong to the parent session. The earlier layout audit
+Status: **selected embedded-key signatures and corruption controls verified** in
+[run 48011532177](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48011532177),
+commit `4bc5ad63eaf1fee4c2a4ec2da837569bf5f0b9d3`. The small JSON and summary
+have been reviewed. Candidate AVB and device trust remain unvalidated. The earlier layout audit
 [47996562939](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47996562939)
 checked seven images, eight payload hash descriptors and one chain key
 identifier; it did not verify signatures. Diagnostic boot run
@@ -25,15 +26,17 @@ seven-image inventory, and every extracted image's size and SHA-256 to match.
 It checks each ZIP's SHA-256 again after processing. MD5 here is a selection/cache
 identifier, not an independent authenticity or device trust anchor.
 
-| Selected blobs | Required treatment, pending the real Actions result |
+| Selected blobs | Verified result from run 48011532177 |
 | --- | --- |
-| raphael `vbmeta` | Verify the metadata digest and RSA signature with its embedded key |
-| vayu `vbmeta`, `vbmeta_system` | Verify each digest/signature; compare the parent chain key with the child's entire encoded public key |
-| Both devices' boot/DTBO footer metadata | Report `unsigned-NONE`, with signature verification false |
+| raphael `vbmeta` | Metadata digest and RSA signature verified with its embedded key |
+| vayu `vbmeta`, `vbmeta_system` | Both digest/signatures verified; parent chain key matches the child's entire encoded public key |
+| Both devices' boot/DTBO footer metadata | Four blobs reported `unsigned-NONE`, with signature verification false |
 | raphael `vbmeta -> system` | Record `child-outside-selected-images`; no donor system key binding or signature is established |
 
-The expected three signed/four unsigned classification comes from the earlier
-text metadata, not a new signature result. The selected subset does not verify
+All fifteen signature corruption controls and both chain-key corruption controls
+were rejected for the expected reasons. Both original ZIP caches remained
+unchanged. The observed three signed/four unsigned classification agrees with
+the earlier text metadata. The selected subset does not verify
 recovery, every chained partition, complete logical-partition hashtrees, FEC,
 or the complete stock boot chain.
 

@@ -1,0 +1,102 @@
+name: Audit real ROM linker config selection and limited userspace loading
+
+on:
+  workflow_dispatch:
+    inputs:
+      system_assembly_run:
+        description: Successful system-assembly run with the component image
+        type: string
+        required: true
+        default: '48008314146'
+      system_assembly_commit:
+        description: Exact source commit of that system-assembly run
+        type: string
+        required: true
+        default: 'bee48ad6f54bf93cb0e08035e0a5eb7dc7e59712'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: rom-namespace-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Verify source workflow and commit
+        uses: actions/github-script@v7
+        env:
+          ASSEMBLY_RUN: ${{ inputs.system_assembly_run }}
+          ASSEMBLY_COMMIT: ${{ inputs.system_assembly_commit }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const runID = process.env.ASSEMBLY_RUN;
+            const commit = process.env.ASSEMBLY_COMMIT;
+            if (!/^\d+$/.test(runID) || !/^[a-f0-9]{40}$/.test(commit)) throw new Error('Exact run and commit required');
+            const { data: run } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: Number(runID) });
+            if (run.conclusion !== 'success' || run.head_sha !== commit || run.path !== '.github/workflows/system-assembly.yml'
+                || run.head_repository.full_name !== `${context.repo.owner}/${context.repo.repo}`) throw new Error('Unexpected assembly workflow provenance');
+            fs.mkdirSync('rom-namespace-system-input', { recursive: true });
+            fs.writeFileSync('rom-namespace-system-input/workflow-provenance.json', JSON.stringify({
+              id: String(run.id), headSha: run.head_sha, path: run.path, conclusion: run.conclusion, htmlUrl: run.html_url
+            }, null, 2));
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-system-component-not-flashable
+          path: rom-namespace-system-input/
+          run-id: ${{ inputs.system_assembly_run }}
+          github-token: ${{ github.token }}
+      - name: Identify verified source caches
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - uses: actions/cache/restore@v4
+        with:
+          path: .compat-input/
+          key: ${{ runner.os }}-miui-runtime-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-runtime-inputs.mjs') }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.base_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ runner.os }}-miui-vendor-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.extractor }}
+          fail-on-cache-miss: true
+      - name: Install image readers and static userspace emulators
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user-static binutils e2fsprogs util-linux coreutils
+      - name: Read images and run only the diagnostic linker probes
+        env:
+          SYSTEM_ASSEMBLY_RUN_ID: ${{ inputs.system_assembly_run }}
+          SYSTEM_ASSEMBLY_COMMIT: ${{ inputs.system_assembly_commit }}
+        run: |
+          ulimit -c 0
+          sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_RUN_ID=$GITHUB_RUN_ID" \
+            "ANDROID_HOME=$ANDROID_HOME" "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" \
+            "ANDROID_NDK_LATEST_HOME=$ANDROID_NDK_LATEST_HOME" \
+            "SYSTEM_ASSEMBLY_RUN_ID=$SYSTEM_ASSEMBLY_RUN_ID" "SYSTEM_ASSEMBLY_COMMIT=$SYSTEM_ASSEMBLY_COMMIT" \
+            node scripts/rom-namespace-audit.mjs
+      - name: Publish bounded audit summary
+        if: always()
+        run: |
+          if [ -f rom-namespace-audit-reports/summary.md ]; then
+            cat rom-namespace-audit-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-rom-namespace-audit-reports
+          path: rom-namespace-audit-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9

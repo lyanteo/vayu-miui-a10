@@ -489,4 +489,31 @@ jalur SD/dual boot yang telah lulus.
   `4bc5ad63eaf1fee4c2a4ec2da837569bf5f0b9d3` lalu didispatch sekali dengan
   layout47996562939. Watcher `sh_25492728d0019YnzKgOWQgthdX` aktif;
   jangan ulang. Task baru final partition assembly adalah
-  `ses_dab6dc52dffeKp3Cv0GaATKPW4`; parent tetap sole publisher/dispatcher.
+   `ses_dab6dc52dffeKp3Cv0GaATKPW4`; parent tetap sole publisher/dispatcher.
+
+## Kelanjutan sesi ses_dab6aedbfffeDPadu4PzvVWo3W
+
+- Kendali mutasi sudah diserahkan dari `ses_dab916a13ffepSn7fafAXyPRB4`.
+  Parent sesi ini satu-satunya penerbit commit dan dispatcher. HEAD awal
+  `951f151885eaeaa2ef8ca4f33d2684dea9d19cfb`; 15 run terbaru diperiksa dan
+  seluruhnya selesai. Tidak ada run lama didispatch ulang.
+- Laporan AVB `48011532177` telah dibaca: tiga signature embedded-key RSA,
+  empat blob unsigned NONE, satu ikatan seluruh byte key vayu, 15 kontrol
+  korupsi signature dan dua kontrol key chain lolos penolakan. Cache kedua ZIP
+  utuh. Hasil dicatat pada plan/assembly/dokumen AVB; trust perangkat, rollback,
+  hashtree lengkap dan AVB kandidat tetap belum tervalidasi.
+- Handoff namespace `ses_dab8dd832ffesYqivKhVNXXCEY` diterima: enam file baru
+  untuk config/ordered closure dan empat probe linker nyata + sepuluh kontrol
+  negatif di private chroot QEMU runner. Handoff SELinux
+  `ses_dab8dd8f8ffeh1CstZuGG10gUe` diterima: empat file audit layanan/loader,
+  strict stock/control dan reproduksi 16/8. Kedua task sedang direview parent;
+  hasil runner belum ada. Gate ROM tetap false.
+- Agen VINTF `ses_dabafef7cffe71bD3fjGSUuf8x`, init
+  `ses_dabaf812cffe7A3qdefT1Ck5uN` dan final partition
+  `ses_dab6dc52dffeKp3Cv0GaATKPW4` diberi alamat parent baru untuk handoff.
+  Timeout watcher lama bukan bukti agen selesai/gagal; riwayat terakhir telah
+  diambil sekali tanpa mengulang task atau Actions.
+- Dua file `scripts/inspect-native-runner.mjs` dan `tests/native-runner.test.mjs`
+  ditelusuri sebagai pekerjaan inspeksi read-only historis yang sudah dicatat
+  pada sesi `ses_dacc1ff3affegfkR0ldx3FMzEE` tetapi belum dipublish. Keduanya
+  dipertahankan dan direview untuk dipublish bersama integrasi audit baru.
