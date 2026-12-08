@@ -1,0 +1,117 @@
+name: Offline native AOSP first-stage fstab source replay
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: first-stage-fstab-replay-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  replay:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Exact hosted repository, workspace, CWD and canonical temp guard before checkout
+        id: hostguard
+        shell: bash
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          test "$GITHUB_REPOSITORY" = lyanteo/vayu-miui-a10
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          test "$GITHUB_WORKSPACE" = /home/runner/work/vayu-miui-a10/vayu-miui-a10
+          test "$(pwd -P)" = "$GITHUB_WORKSPACE"
+          test "$RUNNER_TEMP" = /home/runner/work/_temp
+          for replay_guard_path in "$GITHUB_WORKSPACE" "$RUNNER_TEMP"; do
+            while [ -n "$replay_guard_path" ]; do
+              test -d "$replay_guard_path"
+              test ! -L "$replay_guard_path"
+              replay_guard_path="${replay_guard_path%/*}"
+            done
+          done
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check fixed ROM pair and closed offline project gates
+        id: guard
+        run: node scripts/first-stage-fstab-replay.mjs preflight
+      - name: Required JavaScript suite; no local native backend
+        id: tests
+        run: node --test tests/*.test.mjs
+      - name: Download the pinned small completed DT report first
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-first-stage-dt-audit-reports
+          run-id: '48108421719'
+          path: first-stage-fstab-replay-input/report/
+          github-token: ${{ github.token }}
+      - name: Authenticate entire report before downloading or reading inventory evidence
+        id: auth
+        run: node scripts/first-stage-fstab-replay.mjs authenticate-report
+      - name: Restore full inventories on the runner only, after report authentication
+        id: evidence
+        if: steps.auth.outcome == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-first-stage-dt-audit-evidence
+          run-id: '48108421719'
+          path: first-stage-fstab-replay-input/evidence/
+          github-token: ${{ github.token }}
+      - name: Install only host compiler and ELF inspection packages
+        id: tools
+        if: steps.auth.outcome == 'success' && steps.evidence.outcome == 'success'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-13 libc6-dev binutils
+      - name: Native source mocks and independent final input rehash, cleanup and bounded failure reports
+        id: replay
+        if: always() && steps.hostguard.outcome == 'success' && steps.checkout.outcome == 'success'
+        env:
+          FIRST_STAGE_FSTAB_REPLAY_AUTH: ${{ steps.auth.outcome }}
+          FIRST_STAGE_FSTAB_REPLAY_TESTS: ${{ steps.tests.outcome }}
+          FIRST_STAGE_FSTAB_REPLAY_TOOLS: ${{ steps.tools.outcome }}
+          FIRST_STAGE_FSTAB_REPLAY_EVIDENCE: ${{ steps.evidence.outcome }}
+        shell: bash
+        run: |
+          set +e
+          replay_pair_marker="$(node scripts/first-stage-fstab-replay.mjs)"
+          replay_status=$?
+          set -e
+          if [ "$replay_pair_marker" = first-stage-fstab-replay-final-pair-verified ]; then
+            printf 'pair_verified=true\n' >> "$GITHUB_OUTPUT"
+          fi
+          exit "$replay_status"
+      - name: Show the bounded report summary
+        if: always() && steps.replay.outputs.pair_verified == 'true'
+        shell: bash
+        run: |
+          if [ -f first-stage-fstab-replay-reports/summary.md ]; then
+            cat first-stage-fstab-replay-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Small review report and summary only
+        if: always() && steps.replay.outputs.pair_verified == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-first-stage-fstab-replay-reports
+          path: first-stage-fstab-replay-reports/*
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Full source, projection, scenario and native logs stay in GitHub separately
+        if: always() && steps.hostguard.outcome == 'success' && steps.checkout.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-first-stage-fstab-replay-evidence
+          path: first-stage-fstab-replay-evidence/*
+          if-no-files-found: warn
+          retention-days: 7

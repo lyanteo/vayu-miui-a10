@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "repository": "lyanteo/vayu-miui-a10",
+  "report": { "run": "48108421719", "commit": "66b7e5c54415fa0f2871668c385025e7633e2645", "file": "first-stage-dt-audit.json", "bytes": 143942, "sha256": "6531d9406beb9bc0f037dad6eda75e4df5ed8ac133293c9c6116c183fa6e35aa" },
+  "sourceRepositories": [
+    {
+      "id": "core", "url": "https://android.googlesource.com/platform/system/core",
+      "commit": "6072de17cd812daf238092695f26a552d3122f8c", "tree": "a8c5c6b5144cb27cd55cb602c231840dd3d1905e",
+      "trees": [
+        { "path": "", "id": "a8c5c6b5144cb27cd55cb602c231840dd3d1905e" },
+        { "path": "base", "id": "f647c2306e843acdf705db93e6cdda153ecafd32" },
+        { "path": "init", "id": "01f5afc3693732c8884123f65081c5494017c59a" },
+        { "path": "fs_mgr", "id": "4cb87612ffc3c8d6d4269aeed326cb2684dce956" },
+        { "path": "base/include", "id": "5f7a48b2f902accb9bc770fbeca415ec24d14e07" },
+        { "path": "fs_mgr/include_fstab", "id": "00cdf4cc3019519702405b0b5abac53ab6c2b3d2" },
+        { "path": "base/include/android-base", "id": "a728ac3de76484c9653d174b6d85cf4a5502ffa2" },
+        { "path": "fs_mgr/include_fstab/fstab", "id": "3fb916cb42f53ab3c9f20b825236df832558bd2f" }
+      ]
+    },
+    {
+      "id": "gsid", "url": "https://android.googlesource.com/platform/system/gsid",
+      "commit": "dfe4505bc9a0193a514510e38974128a9cc8e6f7", "tree": "fff470c5da67fffdcc44c43193b6bffd85a39801",
+      "trees": [
+        { "path": "", "id": "fff470c5da67fffdcc44c43193b6bffd85a39801" },
+        { "path": "include", "id": "e0824ef76c74a51b737742500a4d78b9d3aea724" },
+        { "path": "include/libgsi", "id": "26ff65bdf8538a5610f3294c7e59dd87ea3b18cb" }
+      ]
+    }
+  ],
+  "sources": [
+    { "id": "fstab", "repository": "core", "member": "fs_mgr/fs_mgr_fstab.cpp", "bytes": 31673, "sha256": "b9f125c286641c8e3bb029f1857e200f4761cb395181cf9842c934735d2d3748", "blob": "8a2207870fc5e2fbb1a20ec32a07378d6e9e04b1", "projections": [
+      { "id": "fstab-private", "first": 52, "last": 509, "bytes": 17301, "sha256": "48dfd0d3a4ecd869e1732bfeb30a165319edc502ccadb868c32f58ff7165d2bc" },
+      { "id": "fstab-public", "first": 659, "last": 822, "bytes": 5573, "sha256": "cd06d87510fffb8ddf60471704649e13b8eea2580224aa6c8d540ef29288681a" },
+      { "id": "dt-globals", "first": 861, "last": 877, "bytes": 509, "sha256": "37a1c6edb7628f4e94ede3a8c2c45a53e60af9f5fd803e83661a2d48eb90df18" }
+    ] },
+    { "id": "config", "repository": "core", "member": "fs_mgr/fs_mgr_boot_config.cpp", "bytes": 4120, "sha256": "8aa204884101de7b63bb553e4d1453934ffa66087e26f14c38b950ea528603a0", "blob": "abece4d7eb5d00d5da34a607c021afdb816419e7", "projections": [
+      { "id": "boot-config", "first": 29, "last": 119, "bytes": 3253, "sha256": "43b806e1215ad9446a9b0f84e97f5add76b3aa576d38ebc504c353e528ba2f72" }
+    ] },
+    { "id": "mount", "repository": "core", "member": "init/first_stage_mount.cpp", "bytes": 30520, "sha256": "242f5d5138b3a5cc66cd637990610208bedc7a85269f8bd97df0a38637b37bc9", "blob": "8eb2f97489a9b3c5245f2e68ec1adc1d1e70f1b6", "projections": [
+      { "id": "first-stage-selection", "first": 159, "last": 173, "bytes": 549, "sha256": "2343a4453e0b79fb9a8206fdbb9a21a3703ce9717aa304f205c346e87d00deb8" }
+    ] },
+    { "id": "slot", "repository": "core", "member": "fs_mgr/fs_mgr_slotselect.cpp", "bytes": 2612, "sha256": "90ff8753f10459ff52c9c998d4e2dea02255407232b0499b3701ee145433b6f2", "blob": "09c1b7e20e97977137462ef916fa4b547cff917a", "projections": [
+      { "id": "slot-select", "first": 25, "last": 76, "bytes": 1829, "sha256": "949d6b3ea254cf8055efcd75c3f0ca5ebcbcbbee81c0860c165204fe36a6ad7b" }
+    ] },
+    { "id": "int-property", "repository": "core", "member": "base/properties.cpp", "bytes": 9429, "sha256": "6792e41addd91d5e962a971ef8daad841dc95fd3c77336e7519dd61209cb4e07", "blob": "35e41a86e73965ae5ccf52614db8bd51ae6a387f", "projections": [
+      { "id": "int-property", "first": 50, "last": 57, "bytes": 269, "sha256": "3e6816800408b99bcd6f6dc13831c627796871ce23ea4f1982fb02d0d3b6b1b6" }
+    ] },
+    { "id": "fstab-h", "repository": "core", "member": "fs_mgr/include_fstab/fstab/fstab.h", "bytes": 4057, "sha256": "6afb8b99f59b588b7e0a189a955b7f0d9ceedbeadd5f5c08ad35e94bef97e9f6", "blob": "7cf4f8997190dca1f0b6ca7395fab334dfd7d1e0" },
+    { "id": "strings-h", "repository": "core", "member": "base/include/android-base/strings.h", "bytes": 3401, "sha256": "f6a44856aabdfb7934ef318f2289eed4162cc409ed196921c1f1ad31d1b664f9", "blob": "14d534a3b302ba0bc1e54344279c676c812d0b14" },
+    { "id": "strings", "repository": "core", "member": "base/strings.cpp", "bytes": 3970, "sha256": "b3d60f990bd11741f0c9e4651e99122331b64f9d38adc9c66415857c007e2c39", "blob": "40b2bf2705af991ecaf8468ed1808091c2983e16" },
+    { "id": "parseint-h", "repository": "core", "member": "base/include/android-base/parseint.h", "bytes": 4001, "sha256": "b6a36222e79416e514f160ee2c45387bd88b2b9310feeef3d1ab08132f571f6b", "blob": "be8b97b788eed9f93e2be4346278f3cafcac3711" },
+    { "id": "printf-h", "repository": "core", "member": "base/include/android-base/stringprintf.h", "bytes": 1434, "sha256": "127525d36c8546925f09a3c2299a744080400b7ee73b64a1e9f8a6b9d27f2917", "blob": "93c56afd745648ba19a778def6f2f28f6ddfa760" },
+    { "id": "printf", "repository": "core", "member": "base/stringprintf.cpp", "bytes": 2262, "sha256": "0ac350c5e3223eb714aa6a2a165541710bfd08f018c15e01fe5bbccb72d198ea", "blob": "e83ab1316f17999dd5a30f30398d904e63b0fa35" },
+    { "id": "properties-h", "repository": "core", "member": "base/include/android-base/properties.h", "bytes": 4120, "sha256": "36a6d2b1d2e41044c279a6dec48c7ca85a7edaea2f2ed048e4d375929d7b4443", "blob": "49f1f318478e7bd7c77b29a34fdb5f82f90c3e5f" },
+    { "id": "gsi-h", "repository": "gsid", "member": "include/libgsi/libgsi.h", "bytes": 2662, "sha256": "1e1266fbbfbe0d1f584993f6302140ee077ef23ec6839143f4372bf154a64b50", "blob": "fbe2f1707f5e5291b1c0f62c6a19e12cab4524fc" }
+  ]
+}

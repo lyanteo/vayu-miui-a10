@@ -19,7 +19,7 @@ function fixture(wide) {
   bytes.writeUInt16LE(3, 16); bytes.writeUInt16LE(wide ? 183 : 40, 18); bytes.writeUInt32LE(1, 20);
   bytes.writeUInt16LE(eh, wide ? 52 : 40); bytes.writeUInt16LE(sh, wide ? 58 : 46);
   putWord(wide ? 32 : 28, eh); bytes.writeUInt16LE(ph, wide ? 54 : 42); bytes.writeUInt16LE(2, wide ? 56 : 44);
-  const text = '\0q_api\0optional\0optional_local\0dl_api\0dl_api_new\0converter\0resolver\0libvintf.so\0libc.so\0libdl.so\0consumer.so\0VINTF_Q\0LIBC\0LIBC_N\0$ORIGIN\0';
+  const text = '\0q_api\0optional\0optional_local\0dl_api\0dl_api_new\0converter\0resolver\0libvintf.so\0libc.so\0libdl.so\0consumer.so\0VINTF_Q\0LIBC\0LIBC_N\0$ORIGIN\0DOCDET_1.0\0DOCDET_1.0\0';
   const str = name => text.indexOf(`${name}\0`), strAt = 256; bytes.write(text, strAt, 'latin1');
   const symAt = 512, symSize = wide ? 24 : 16;
   const sym = (i, name, binding, type, section, size) => {
@@ -89,6 +89,82 @@ function readelfFixtureText(wide) {
  6: 00000000 ${wide ? 8 : 4} OBJECT GLOBAL DEFAULT 7 converter@@VINTF_Q
  7: 00000000 36 <OS specific>: 10 WEAK DEFAULT 7 resolver
 `;
+}
+
+function versionLabelFixture(wide, { separateNameOffset = false } = {}) {
+  const item = fixture(wide), label = 'DOCDET_1.0', offset = item.bytes.indexOf(Buffer.from(`${label}\0`), 256) - 256;
+  item.bytes.writeUInt32LE(offset, item.symAt + item.symSize * 6);
+  item.bytes.writeUInt16LE(0xfff1, item.symAt + item.symSize * 6 + (wide ? 6 : 14));
+  if (wide) item.bytes.writeBigUInt64LE(0n, item.symAt + item.symSize * 6 + 16);
+  else item.bytes.writeUInt32LE(0, item.symAt + item.symSize * 6 + 8);
+  item.bytes.writeUInt32LE(offset + (separateNameOffset ? label.length + 1 : 0), item.defAt + 28 + 20);
+  return item;
+}
+
+function versionLabelReadelfText(wide) {
+  const text = readelfFixtureText(wide), start = text.indexOf(' 1:');
+  return `${text.slice(0, start)}Symbol table '.dynsym' contains 8 entries:
+   Num:    Value          Size Type    Bind   Vis      Ndx Name
+ 0: 00000000 0 NOTYPE LOCAL DEFAULT UND
+ 1: 00000000 0 FUNC GLOBAL DEFAULT UND q_api
+ 2: 00000000 0 NOTYPE WEAK DEFAULT UND optional
+ 3: 00000000 0 NOTYPE WEAK DEFAULT UND optional_local
+ 4: 00000000 0 FUNC GLOBAL DEFAULT UND dl_api@LIBC (10)
+ 5: 00000000 0 FUNC WEAK DEFAULT UND dl_api_new@LIBC_N (11)
+ 6: 00000000 0 OBJECT GLOBAL DEFAULT ABS DOCDET_1.0
+ 7: 00000000 36 <OS specific>: 10 WEAK DEFAULT 7 resolver
+Version symbols section '.gnu.version' contains 8 entries:
+ Addr: 0x00000300  Offset: 0x00000300  Link: 2 (.dynsym)
+  000: 0 (*local*) 1 (*global*) 1 (*global*) 0 (*local*)
+  004: a (LIBC) b (LIBC_N) 2 (DOCDET_1.0) 1 (*global*)
+Version definition section '.gnu.version_d' contains 2 entries:
+ Addr: 0x00000380  Offset: 0x00000380  Link: 1 (.dynstr)
+  000000: Rev: 1 Flags: BASE Index: 1 Cnt: 1 Name: libc.so
+  0x001c: Rev: 1 Flags: none Index: 2 Cnt: 1 Name: DOCDET_1.0
+Version needs section '.gnu.version_r' contains 1 entry:
+ Addr: 0x00000320  Offset: 0x00000320  Link: 1 (.dynstr)
+  000000: Version: 1 File: libdl.so Cnt: 2
+  0x0010: Name: LIBC Flags: none Version: 10
+  0x0020: Name: LIBC_N Flags: none Version: 11
+`;
+}
+
+function groupedVersionNeeds(wide) {
+  const f = versionLabelFixture(wide), b = f.bytes, nameOffset = name => b.indexOf(Buffer.from(`${name}\0`), 256) - 256;
+  b.fill(0, f.needAt, f.needAt + 80);
+  for (const [group, provider, name, index, flags] of [[0, 'libdl.so', 'LIBC', 10, 0], [1, 'libc.so', 'LIBC_N', 11, 2]]) {
+    const p = f.needAt + group * 32;
+    b.writeUInt16LE(1, p); b.writeUInt16LE(1, p + 2); b.writeUInt32LE(nameOffset(provider), p + 4);
+    b.writeUInt32LE(16, p + 8); b.writeUInt32LE(group === 0 ? 32 : 0, p + 12);
+    b.writeUInt16LE(flags, p + 20); b.writeUInt16LE(index, p + 22); b.writeUInt32LE(nameOffset(name), p + 24);
+  }
+  const section = f.shoff + f.sh * 4;
+  if (wide) b.writeBigUInt64LE(64n, section + 32); else b.writeUInt32LE(64, section + 20);
+  b.writeUInt32LE(2, section + (wide ? 44 : 28));
+  const output = versionLabelReadelfText(wide).replace("Version needs section '.gnu.version_r' contains 1 entry:", "Version needs section '.gnu.version_r' contains 2 entries:")
+    .replace('File: libdl.so Cnt: 2', 'File: libdl.so Cnt: 1')
+    .replace('  0x0020: Name: LIBC_N Flags: none Version: 11', '  0x0020: Version: 1 File: libc.so Cnt: 1\n  0x0030: Name: LIBC_N Flags: WEAK Version: 11');
+  return { ...f, output };
+}
+
+function unusedParentedDefinition(wide) {
+  const f = versionLabelFixture(wide), b = f.bytes, defAt = 1536, width = wide ? 8 : 4;
+  const nameOffset = name => b.indexOf(Buffer.from(`${name}\0`), 256) - 256;
+  b.copy(b, defAt, f.defAt, f.defAt + 56);
+  b.writeUInt32LE(28, defAt + 28 + 16);
+  const p = defAt + 56;
+  b.writeUInt16LE(1, p); b.writeUInt16LE(2, p + 2); b.writeUInt16LE(3, p + 4); b.writeUInt16LE(2, p + 6);
+  b.writeUInt32LE(20, p + 12); b.writeUInt32LE(nameOffset('LIBC_N'), p + 20); b.writeUInt32LE(8, p + 24);
+  b.writeUInt32LE(nameOffset('libc.so'), p + 28);
+  const section = f.shoff + f.sh * 5, word = (at, n) => wide ? b.writeBigUInt64LE(BigInt(n), at) : b.writeUInt32LE(n, at);
+  word(section + (wide ? 16 : 12), defAt); word(section + (wide ? 24 : 16), defAt); word(section + (wide ? 32 : 20), 92);
+  b.writeUInt32LE(3, section + (wide ? 44 : 28));
+  word(960 + 12 * width * 2 + width, defAt); word(960 + 13 * width * 2 + width, 3);
+  const output = versionLabelReadelfText(wide)
+    .replace("Version definition section '.gnu.version_d' contains 2 entries:", "Version definition section '.gnu.version_d' contains 3 entries:")
+    .replace('Addr: 0x00000380  Offset: 0x00000380', 'Addr: 0x00000600  Offset: 0x00000600')
+    .replace('Version needs section', '  0x0038: Rev: 1 Flags: WEAK Index: 3 Cnt: 2 Name: LIBC_N\n  0x0054: Parent 1: libc.so\nVersion needs section');
+  return { ...f, defAt, output };
 }
 
 function scanState(root, readelf) {
@@ -355,6 +431,260 @@ test('extended symbol and version metadata stays separate from corrected symbolP
   assert.equal(item.imports.filter(item => item.binding === 'WEAK').length, 3);
 });
 
+test('GNU self-named ABS version-label presentation is decoded only with independent index and VERDEF evidence', () => {
+  for (const wide of [false, true]) {
+    const item = parseElf(versionLabelFixture(wide).bytes), output = versionLabelReadelfText(wide), before = JSON.stringify(item);
+    const label = item.exports.find(row => row.name === 'DOCDET_1.0');
+    assert.equal(label.sectionIndex, 0xfff1); assert.equal(label.version, 'DOCDET_1.0');
+    assert.equal(label.versionDefinition.nameOffset, label.nameOffset);
+    assert.equal(label.stringTableSection, label.versionDefinition.stringTableSection);
+    let labels;
+    assert.equal(crossCheckReadelf(item, output, { onVersionLabels: value => { labels = value; } }), true);
+    assert.equal(labels.length, 1); assert.equal(labels[0].dynsymIndex, 6); assert.equal(labels[0].versionIndex, 2);
+    assert.equal(labels[0].nameSha256, createHash('sha256').update('DOCDET_1.0').digest('hex'));
+    assert.match(labels[0].gnuDynsymRow, /OBJECT GLOBAL DEFAULT ABS DOCDET_1\.0$/);
+    assert.match(labels[0].gnuVersymRow, /2 \(DOCDET_1\.0\)/);
+    assert.match(labels[0].gnuVerdefRow, /Index: 2 Cnt: 1 Name: DOCDET_1\.0/);
+    assert.match(labels[0].gnuVerneedLink, /Link: 1 \(\.dynstr\)/);
+    assert.equal(labels[0].rawBinaryMetadataPreserved, true); assert.equal(JSON.stringify(item), before);
+    assert.equal(label.versionSource, 'verdef'); assert.equal(label.default, true);
+    assert.equal(item.imports.find(row => row.name === 'dl_api_new').binding, 'WEAK');
+    assert.equal(item.imports.find(row => row.name === 'dl_api_new').versionProvider, 'libdl.so');
+  }
+});
+
+test('R1/R2: production projection binds base and unused complete version records, providers, flags and grouping to raw tables', () => {
+  for (const wide of [false, true]) {
+    const f = versionLabelFixture(wide), output = versionLabelReadelfText(wide), elf = parseElf(f.bytes), before = JSON.stringify(elf);
+    assert.equal(elf.versionTableEvidence.definitions.count, 2); assert.equal(elf.versionTableEvidence.needs.count, 1);
+    assert.deepEqual(elf.versionNeedRecords, [{ version: 1, provider: 'libdl.so', entries: [
+      { index: 10, name: 'LIBC', flags: 0 }, { index: 11, name: 'LIBC_N', flags: 0 },
+    ] }]);
+    for (const broken of [output.replace('File: libdl.so Cnt: 2', 'File: libWRONG.so Cnt: 2'),
+      output.replace("Version definition section '.gnu.version_d' contains 2 entries:", "Version definition section '.gnu.version_d' contains 1 entry:")
+        .replace('  000000: Rev: 1 Flags: BASE Index: 1 Cnt: 1 Name: libc.so\n', ''),
+      output.replace('Name: libc.so', 'Name: WRONG_BASE'), output.replace('Flags: BASE Index: 1', 'Flags: none Index: 1'),
+      output.replace('Name: LIBC Flags: none Version: 10', 'Name: LIBC Flags: WEAK Version: 10'),
+      output.replace('Name: LIBC_N Flags: none Version: 11', 'Name: OTHER_UNUSED Flags: none Version: 11')]) {
+      assert.throws(() => crossCheckReadelf(elf, broken), error => {
+        assert.match(error.message, /exports differ/); assert.equal(error.gnuVersionLabelEvidence.status, 'rejected');
+        assert.equal(error.gnuVersionLabelEvidence.tablesInferredFromBinary, false); return true;
+      });
+      assert.equal(JSON.stringify(elf), before);
+    }
+    const unused = versionLabelFixture(wide);
+    unused.bytes.writeUInt16LE(1, unused.verAt + 4 * 2); unused.bytes.writeUInt16LE(1, unused.verAt + 5 * 2);
+    const unusedElf = parseElf(unused.bytes), unusedOutput = output.replace('dl_api@LIBC (10)', 'dl_api').replace('dl_api_new@LIBC_N (11)', 'dl_api_new')
+      .replace('a (LIBC) b (LIBC_N)', '1 (*global*) 1 (*global*)');
+    assert.equal(crossCheckReadelf(unusedElf, unusedOutput), true); // Unused raw needs still require their independent section.
+    assert.throws(() => crossCheckReadelf(unusedElf, unusedOutput.slice(0, unusedOutput.indexOf('Version needs section'))), /exports differ/);
+    assert.throws(() => crossCheckReadelf(unusedElf, unusedOutput
+      .replace('File: libdl.so Cnt: 2', 'File: libdl.so Cnt: 1').replace('  0x0020: Name: LIBC_N Flags: none Version: 11\n', '')), /exports differ/);
+    const grouped = groupedVersionNeeds(wide), groupedElf = parseElf(grouped.bytes);
+    let labels;
+    assert.equal(crossCheckReadelf(groupedElf, grouped.output, { onVersionLabels: value => { labels = value; } }), true);
+    assert.deepEqual(labels[0].completeEvidence, { dynsymRows: 8, versionDefinitionRecords: 2, versionNeedRecords: 2,
+      versionNeedEntries: 2, allOrdinalsAndVersionSourcesMatched: true, allVersionRecordsAndProvidersMatched: true });
+    assert.equal(groupedElf.versionNeeds[1].provider, 'libc.so'); assert.equal(groupedElf.versionNeeds[1].flags, 2);
+    for (const broken of [grouped.output.replace('File: libc.so', 'File: libdl.so'), grouped.output.replace('Flags: WEAK Version: 11', 'Flags: none Version: 11'),
+      grouped.output.replace("contains 2 entries:\n Addr: 0x00000320", "contains 1 entry:\n Addr: 0x00000320")
+        .replace('File: libdl.so Cnt: 1', 'File: libdl.so Cnt: 2').replace('  0x0020: Version: 1 File: libc.so Cnt: 1\n', ''),
+      grouped.output.replace('Link: 1 (.dynstr)\n  000000: Version:', 'Link: 7 (.dynstr)\n  000000: Version:')]) {
+      assert.throws(() => crossCheckReadelf(groupedElf, broken), /exports differ/);
+    }
+  }
+});
+
+test('R3: complete GNU dynsym grammar and ordinal/version/hidden/source associations include weak and local rows', () => {
+  for (const wide of [false, true]) {
+    const f = versionLabelFixture(wide), elf = parseElf(f.bytes), output = versionLabelReadelfText(wide), before = JSON.stringify(elf);
+    assert.equal(elf.rawDynamicSymbols.length, 8); assert.equal(elf.rawDynamicSymbols[0].bindingCode, 0);
+    for (const broken of [output.replace(' 2: 00000000 0 NOTYPE WEAK DEFAULT UND optional', ' 2: malformed'),
+      output.replace('a (LIBC)', '1 (*global*)'), output.replace('b (LIBC_N)', '1 (*global*)'),
+      output.replace('a (LIBC)', 'ah(LIBC)'), output.replace('0 (*local*) 1 (*global*)', '1 (*global*) 1 (*global*)'),
+      output.replace('dl_api@LIBC (10)', 'dl_api@LIBC (11)'), output.replace('dl_api@LIBC (10)', 'dl_api@@LIBC'),
+      output.replace('dl_api_new@LIBC_N (11)', 'dl_api_new@LIBC (10)'),
+      output.replace('0 FUNC GLOBAL DEFAULT UND dl_api', '0 OBJECT GLOBAL DEFAULT UND dl_api'),
+      output.replace('0 NOTYPE WEAK DEFAULT UND optional', '0 NOTYPE GLOBAL DEFAULT UND optional'),
+      output.replace(' 0: 00000000 0 NOTYPE LOCAL DEFAULT UND', ' 0: malformed'),
+      output.replace('0 NOTYPE LOCAL DEFAULT UND', '0 OBJECT LOCAL DEFAULT UND'),
+      output.replace(' 2: 00000000 0 NOTYPE', ' 2: 00000001 0 NOTYPE'),
+      output.replace('0 NOTYPE WEAK DEFAULT UND optional', '8 NOTYPE WEAK DEFAULT UND optional'),
+      output.replace('0 NOTYPE WEAK DEFAULT UND optional', '0 NOTYPE WEAK HIDDEN UND optional'),
+      output.slice(0, output.indexOf('Version needs section')).replace('a (LIBC) b (LIBC_N)', '1 (*global*) 1 (*global*)')]) {
+      assert.throws(() => crossCheckReadelf(elf, broken), error => {
+        assert.match(error.message, /exports differ/); assert.equal(error.gnuVersionLabelEvidence.status, 'rejected'); return true;
+      });
+      assert.equal(JSON.stringify(elf), before);
+    }
+    const local = versionLabelFixture(wide); local.bytes[local.symAt + local.symSize * 3 + (wide ? 4 : 12)] = 0;
+    const localElf = parseElf(local.bytes), localOutput = output.replace('0 NOTYPE WEAK DEFAULT UND optional_local', '0 NOTYPE LOCAL DEFAULT UND optional_local');
+    assert.equal(crossCheckReadelf(localElf, localOutput), true);
+    assert.throws(() => crossCheckReadelf(localElf, localOutput.replace('0 NOTYPE LOCAL DEFAULT UND optional_local', '0 FUNC LOCAL DEFAULT UND optional_local')), /exports differ/);
+    const hidden = versionLabelFixture(wide); hidden.bytes.writeUInt16LE(0x800b, hidden.verAt + 5 * 2);
+    const hiddenElf = parseElf(hidden.bytes), hiddenOutput = output.replace('b (LIBC_N)', 'bh(LIBC_N)');
+    assert.equal(crossCheckReadelf(hiddenElf, hiddenOutput), true);
+    assert.throws(() => crossCheckReadelf(hiddenElf, output), /exports differ/);
+    assert.equal(hiddenElf.imports.find(row => row.name === 'dl_api_new').binding, 'WEAK');
+    for (const versionHidden of [false, true]) {
+      const defined = versionLabelFixture(wide); defined.bytes.writeUInt16LE(versionHidden ? 0x8002 : 2, defined.verAt + 7 * 2);
+      const definedElf = parseElf(defined.bytes), suffix = versionHidden ? '@' : '@@';
+      const definedOutput = output.replace('DEFAULT 7 resolver', `DEFAULT 7 resolver${suffix}DOCDET_1.0`)
+        .replace('2 (DOCDET_1.0) 1 (*global*)', `2 (DOCDET_1.0) ${versionHidden ? '2h' : '2'} (DOCDET_1.0)`);
+      assert.equal(crossCheckReadelf(definedElf, definedOutput), true);
+      const resolver = definedElf.exports.find(row => row.name === 'resolver');
+      assert.equal(resolver.binding, 'WEAK'); assert.equal(resolver.default, !versionHidden); assert.equal(resolver.versionSource, 'verdef');
+      assert.throws(() => crossCheckReadelf(definedElf, definedOutput.replace(`resolver${suffix}`, `resolver${versionHidden ? '@@' : '@'}`)), /exports differ/);
+      assert.throws(() => crossCheckReadelf(definedElf, definedOutput.replace(`resolver${suffix}DOCDET_1.0`, `resolver${suffix}DOCDET_1.0 (2)`)), /exports differ/);
+    }
+  }
+});
+
+test('R1: unused VERDEF flags and parent grouping require complete independent records on both ABIs', () => {
+  for (const wide of [false, true]) {
+    const f = unusedParentedDefinition(wide), elf = parseElf(f.bytes), before = JSON.stringify(elf);
+    assert.deepEqual(elf.versionDefinitions.map(({ index, name, flags, parents }) => ({ index, name, flags, parents })), [
+      { index: 1, name: 'libc.so', flags: 1, parents: [] }, { index: 2, name: 'DOCDET_1.0', flags: 0, parents: [] },
+      { index: 3, name: 'LIBC_N', flags: 2, parents: ['libc.so'] },
+    ]);
+    assert.equal(crossCheckReadelf(elf, f.output), true);
+    for (const broken of [f.output.replace('Flags: WEAK Index: 3', 'Flags: none Index: 3'),
+      f.output.replace('Parent 1: libc.so', 'Parent 1: libdl.so'), f.output.replace('Parent 1:', 'Parent 2:'),
+      f.output.replace('Index: 3 Cnt: 2', 'Index: 3 Cnt: 1').replace('  0x0054: Parent 1: libc.so\n', ''),
+      f.output.replace("contains 3 entries:\n Addr: 0x00000600", "contains 2 entries:\n Addr: 0x00000600")
+        .replace('  0x0038: Rev: 1 Flags: WEAK Index: 3 Cnt: 2 Name: LIBC_N\n  0x0054: Parent 1: libc.so\n', '')]) {
+      assert.notEqual(broken, f.output);
+      assert.throws(() => crossCheckReadelf(elf, broken), error => {
+        assert.match(error.message, /exports differ/); assert.equal(error.gnuVersionLabelEvidence.status, 'rejected'); return true;
+      });
+      assert.equal(JSON.stringify(elf), before);
+    }
+  }
+});
+
+test('self-named ABS labels cannot borrow missing GNU version tables, row ordinals, counts or links from binary metadata', () => {
+  for (const wide of [false, true]) {
+    const item = parseElf(versionLabelFixture(wide).bytes), output = versionLabelReadelfText(wide);
+    for (const broken of [output.slice(0, output.indexOf('Version symbols section')),
+      output.replace(/Version symbols section[\s\S]*?Version definition section/, 'Version definition section'),
+      output.replace(/Version definition section[\s\S]*?Version needs section/, 'Version needs section'),
+      output.replace("Symbol table '.dynsym' contains 8 entries:", "Symbol table '.dynsym' contains 9 entries:"),
+      output.replace("Version symbols section '.gnu.version' contains 8 entries:", "Version symbols section '.gnu.version' contains 9 entries:"),
+      output.replace('Link: 2 (.dynsym)', 'Link: 7 (.dynsym)'), output.replace('Link: 1 (.dynstr)', 'Link: 7 (.dynstr)'),
+      output.replace(' 6: 00000000', ' 5: 00000000'), output.replace(' 6: 00000000', ' 8: 00000000'),
+      output.replace(' 004: a (LIBC)', ' 008: a (LIBC)'),
+      output.replace("Version symbols section '.gnu.version' contains 8 entries:", "Version symbols section '.wrong' contains 8 entries:"),
+      `${output}\nSymbol table '.dynsym' contains 8 entries:\n`,
+      `${output}\nVersion definition section '.gnu.version_d' contains 2 entries:\n`]) {
+      assert.throws(() => crossCheckReadelf(item, broken), error => {
+        assert.equal(error.message, 'Binary ELF and corrected readelf exports differ');
+        assert.equal(error.gnuVersionLabelEvidence.status, 'rejected');
+        assert.equal(error.gnuVersionLabelEvidence.tablesInferredFromBinary, false);
+        assert.equal(error.readelfComparison.comparisonPassed, false);
+        assert.ok(Buffer.byteLength(JSON.stringify(error.gnuVersionLabelEvidence)) < 8 * 1024);
+        return true;
+      });
+    }
+  }
+});
+
+test('GNU version-label proof rejects reserved, hidden, malformed, conflicting and genuinely different version evidence', () => {
+  const item = parseElf(versionLabelFixture(true).bytes), output = versionLabelReadelfText(true);
+  for (const broken of [output.replace('2 (DOCDET_1.0)', '1 (*global*)'), output.replace('2 (DOCDET_1.0)', '0 (*local*)'),
+    output.replace('2 (DOCDET_1.0)', '1 (DOCDET_1.0)'), output.replace('2 (DOCDET_1.0)', '2h(DOCDET_1.0)'),
+    output.replace('2 (DOCDET_1.0)', 'c (DOCDET_1.0)'), output.replace('2 (DOCDET_1.0)', '2 (OTHER_VERSION)'),
+    output.replace('2 (DOCDET_1.0)', '2 (DOCDET_1.0) trailing-junk'),
+    output.replace('0 OBJECT GLOBAL DEFAULT ABS DOCDET_1.0', '8 OBJECT GLOBAL DEFAULT ABS DOCDET_1.0'),
+    output.replace('0 OBJECT GLOBAL DEFAULT ABS DOCDET_1.0', '0 FUNC GLOBAL DEFAULT ABS DOCDET_1.0'),
+    output.replace('0 OBJECT GLOBAL DEFAULT ABS DOCDET_1.0', '0 OBJECT WEAK DEFAULT ABS DOCDET_1.0'),
+    output.replace('Index: 2 Cnt: 1 Name: DOCDET_1.0', 'Index: 3 Cnt: 1 Name: DOCDET_1.0'),
+    output.replace('Index: 2 Cnt: 1 Name: DOCDET_1.0', 'Index: 0 Cnt: 1 Name: DOCDET_1.0'),
+    output.replace('Flags: none Index: 2', 'Flags: BASE Index: 2'), output.replace('Index: 2 Cnt: 1', 'Index: 2 Cnt: 2'),
+    output.replace('Rev: 1 Flags: none Index: 2', 'Rev: 2 Flags: none Index: 2'),
+    output.replace('Name: DOCDET_1.0\nVersion needs', 'Name: OTHER_VERSION\nVersion needs'),
+    output.replace('Flags: BASE Index: 1', 'Flags: BASE Index: 2'),
+    output.replace('Name: LIBC Flags: none Version: 10', 'Name: LIBC Flags: none Version: 2'),
+    output.replace('Name: LIBC_N Flags: none Version: 11', 'Name: LIBC_N Flags: none Version: 1'),
+    output.replace('Name: LIBC_N Flags: none Version: 11', 'Name: LIBC_N Flags: none Version: 10'),
+    output.replace('a (LIBC)', 'c (LIBC)'), output.replace('a (LIBC)', 'a (DIFFERENT_LIBC)'),
+    output.slice(0, output.indexOf('Version needs section')),
+    output.replace('File: libdl.so Cnt: 2', 'File: libdl.so Cnt: 3'),
+    output.replace(' 0x0020: Name: LIBC_N Flags: none Version: 11', '')]) {
+    assert.throws(() => crossCheckReadelf(item, broken), error => {
+      assert.match(error.message, /exports differ/); assert.equal(error.gnuVersionLabelEvidence.status, 'rejected'); return true;
+    });
+  }
+  for (const wide of [false, true]) {
+    const f = versionLabelFixture(wide); f.bytes.writeUInt16LE(1, f.needAt + 16 + 6);
+    assert.throws(() => parseElf(f.bytes), /reserved ELF version-need index/);
+    f.bytes.writeUInt16LE(10, f.needAt + 16 + 6); f.bytes.writeUInt16LE(12, f.verAt + 6 * 2);
+    assert.throws(() => parseElf(f.bytes), /exactly one provider or definition/);
+  }
+});
+
+test('presentation decoding does not normalize ordinary ABS symbols, separate string offsets or type/size/binding lookalikes', () => {
+  for (const wide of [false, true]) {
+    const output = versionLabelReadelfText(wide);
+    for (const mutate of [f => f.bytes.writeUInt16LE(7, f.symAt + f.symSize * 6 + (wide ? 6 : 14)),
+      f => { f.bytes[f.symAt + f.symSize * 6 + (wide ? 4 : 12)] = 0x12; },
+      f => { f.bytes[f.symAt + f.symSize * 6 + (wide ? 4 : 12)] = 0x21; },
+      f => { f.bytes[f.symAt + f.symSize * 6 + (wide ? 5 : 13)] = 3; },
+      f => wide ? f.bytes.writeBigUInt64LE(8n, f.symAt + f.symSize * 6 + 16) : f.bytes.writeUInt32LE(4, f.symAt + f.symSize * 6 + 8),
+      f => f.bytes.writeUInt16LE(0x8002, f.verAt + 6 * 2),
+      f => f.bytes.writeUInt16LE(2, f.defAt + 28 + 2)]) {
+      const f = versionLabelFixture(wide); mutate(f);
+      assert.throws(() => crossCheckReadelf(parseElf(f.bytes), output), /exports differ/);
+    }
+    const separate = parseElf(versionLabelFixture(wide, { separateNameOffset: true }).bytes);
+    assert.throws(() => crossCheckReadelf(separate, output), /exports differ/);
+    let labels;
+    assert.equal(crossCheckReadelf(separate, output.replace('ABS DOCDET_1.0', 'ABS DOCDET_1.0@@DOCDET_1.0'),
+      { onVersionLabels: value => { labels = value; } }), true);
+    assert.deepEqual(labels, []);
+    const ordinary = fixture(wide); ordinary.bytes.writeUInt16LE(0xfff1, ordinary.symAt + ordinary.symSize * 6 + (wide ? 6 : 14));
+    const item = parseElf(ordinary.bytes), text = readelfFixtureText(wide).replace('DEFAULT 7 converter', 'DEFAULT ABS converter');
+    assert.equal(crossCheckReadelf(item, text), true);
+    assert.throws(() => crossCheckReadelf(item, text.replace('converter@@VINTF_Q', 'converter')), /exports differ/);
+  }
+});
+
+test('a decoded version label cannot waive another import/export mismatch or introduce a cross-ABI provider', () => {
+  const item = parseElf(versionLabelFixture(true).bytes), output = versionLabelReadelfText(true);
+  assert.throws(() => crossCheckReadelf(item, output.replace('dl_api@LIBC', 'dl_api@WRONG')), error => {
+    assert.match(error.message, /exports differ/);
+    assert.match(error.gnuVersionLabelEvidence.reason, /VERNEED dynsym row 4 suffix\/index\/source association differs/); return true;
+  });
+  assert.throws(() => crossCheckReadelf(item, output.replace('DEFAULT 7 resolver', 'DEFAULT 7 different_export')), /exports differ/);
+  const label = item.exports.find(row => row.name === 'DOCDET_1.0');
+  const provider = elf('/system/lib/labels.so', { abi: arm32, exports: [label] });
+  const request = { ...symbol('DOCDET_1.0', { version: 'DOCDET_1.0', type: 'OBJECT' }), abi: arm64 };
+  assert.equal(definitionEvidence(request, provider).reason, 'wrong-abi');
+});
+
+test('synthetic inspection retains independent GNU label proofs and saves bounded rejected evidence if they are missing', () => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-version-label-proof-'));
+  try {
+    const filename = path.join(root, 'label.so'), state = scanState(root), output = versionLabelReadelfText(true);
+    fs.writeFileSync(filename, versionLabelFixture(true).bytes);
+    const item = inspectElf(filename, '/system/lib64/synthetic.so', 'donorSystem', state.evidence, { readelf: () => output });
+    assert.equal(item.gnuVersionLabelPresentations.length, 1); assert.equal(item.exports.find(row => row.name === 'DOCDET_1.0').version, 'DOCDET_1.0');
+    const summary = summarizeElfScope([item], []);
+    assert.equal(summary.gnuVersionLabelPresentation.files, 1); assert.equal(summary.gnuVersionLabelPresentation.rows, 1);
+    assert.equal(summary.gnuVersionLabelPresentation.independentGnuTablesRequired, true);
+    assert.throws(() => inspectElf(filename, '/system/lib64/missing.so', 'donorSystem', state.evidence,
+      { readelf: () => output.slice(0, output.indexOf('Version symbols section')) }), error => {
+      const diagnostic = error.elfDiagnostic;
+      assert.equal(diagnostic.phase, 'gnu-cross-check'); assert.equal(diagnostic.gnuVersionLabelEvidence.status, 'rejected');
+      assert.match(diagnostic.gnuVersionLabelEvidence.reason, /Independent GNU versym and VERDEF/);
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(state.evidence, diagnostic.failureEvidence))), diagnostic);
+      const rejected = JSON.parse(gunzipSync(fs.readFileSync(path.join(state.evidence, diagnostic.rejectedParsedEvidence))));
+      assert.equal(rejected.acceptedIntoArmInventory, false);
+      assert.equal(rejected.exports.find(row => row.name === 'DOCDET_1.0').version, 'DOCDET_1.0');
+      return true;
+    });
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('synthetic export mismatch keeps strict rejection and records both exact set differences on both ARM ABIs', () => {
   // Run 48087991382 recorded only the generic error, not its differing keys.
   // This regression reproduces that proven diagnostic gap, not its unknown cause.
@@ -370,7 +700,9 @@ test('synthetic export mismatch keeps strict rejection and records both exact se
       const [binary] = detail.binaryOnlySamples, [gnu] = detail.readelfOnlySamples;
       assert.equal(binary.name.text, 'converter'); assert.equal(binary.version.text, 'VINTF_Q');
       assert.deepEqual(binary.binarySymbol, { index: 6, binding: 'GLOBAL', type: 'OBJECT', size: wide ? 8 : 4,
-        visibility: 'DEFAULT', sectionIndex: 7, undefined: false, versionIndex: 2, versionSource: 'verdef', versionHidden: false, default: true });
+        visibility: 'DEFAULT', sectionIndex: 7, undefined: false, versionIndex: 2, versionSource: 'verdef', versionHidden: false, default: true,
+        nameOffset: item.exports[0].nameOffset, stringTableSection: 1,
+        versionDefinitionNameOffset: item.exports[0].versionDefinition.nameOffset, versionDefinitionStringTableSection: 1 });
       assert.match(binary.gnuRowAtBinaryIndex.text, /readelf_only/); assert.equal(binary.gnuRowWithKey, null);
       assert.equal(gnu.name.text, 'readelf_only'); assert.equal(gnu.version, null);
       assert.equal(gnu.gnuRowWithKey.index, 6); assert.match(gnu.gnuRowWithKey.line.text, /readelf_only/);
@@ -478,6 +810,13 @@ test('GNU rejection saves bounded comparison and rejected binary tables without 
 });
 
 test('real GNU readelf agrees with ARM table fixtures and the excluded Hexagon machine/type header', t => {
+  const hosted = process.platform === 'linux' && process.arch === 'x64' && process.env.GITHUB_ACTIONS === 'true'
+    && /^\d+$/.test(process.env.GITHUB_RUN_ID ?? '') && process.env.GITHUB_REPOSITORY === 'lyanteo/vayu-miui-a10'
+    && process.env.RUNNER_ENVIRONMENT === 'github-hosted';
+  if (!hosted) {
+    assert.notEqual(process.env.VINTF_CONSUMER_REQUIRE_GNU_READELF, '1', 'Actual GNU fixtures require the GitHub-hosted repository and platform');
+    t.skip('Actual GNU readelf fixtures run only on GitHub; local source fixtures still run'); return;
+  }
   const reader = ['/usr/bin/readelf', '/system/bin/readelf'].find(filename => {
     try { fs.accessSync(filename, fs.constants.X_OK); return /GNU readelf/.test(spawnSync(filename, ['--version'], { encoding: 'utf8' }).stdout ?? ''); }
     catch { return false; }
@@ -492,6 +831,55 @@ test('real GNU readelf agrees with ARM table fixtures and the excluded Hexagon m
       const result = spawnSync(reader, ['--wide', '--dynamic', '--dyn-syms', '--version-info', filename], { encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
       assert.equal(crossCheckReadelf(parseElf(bytes), result.stdout), true);
+    }
+    for (const wide of [false, true]) for (const separateNameOffset of [false, true]) {
+      const { bytes } = versionLabelFixture(wide, { separateNameOffset });
+      const filename = path.join(root, `version-label-${wide ? 'arm64' : 'arm32'}-${separateNameOffset ? 'separate' : 'shared'}.so`);
+      fs.writeFileSync(filename, bytes);
+      const result = spawnSync(reader, ['--wide', '--dynamic', '--dyn-syms', '--version-info', filename], { encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, separateNameOffset ? /ABS DOCDET_1\.0@@DOCDET_1\.0/ : /ABS DOCDET_1\.0\s*\n/);
+      assert.match(result.stdout, /Index:\s+2\s+Cnt:\s+1\s+Name:\s+DOCDET_1\.0/);
+      assert.match(result.stdout, /2 \(DOCDET_1\.0\)/);
+      let labels;
+      assert.equal(crossCheckReadelf(parseElf(bytes), result.stdout, { onVersionLabels: value => { labels = value; } }), true);
+      assert.equal(labels.length, separateNameOffset ? 0 : 1);
+      if (!separateNameOffset) {
+        assert.throws(() => crossCheckReadelf(parseElf(bytes), result.stdout.slice(0, result.stdout.indexOf('Version symbols section'))), /exports differ/);
+        assert.throws(() => crossCheckReadelf(parseElf(bytes), result.stdout.replace(/Index:\s+2\s+Cnt:\s+1\s+Name:\s+DOCDET_1\.0/,
+          'Index: 3 Cnt: 1 Name: DOCDET_1.0')), /exports differ/);
+        for (const mutate of [text => text.replace(/File:\s+libdl\.so/, 'File: libWRONG.so'),
+          text => text.replace(/Version definition section '.gnu.version_d' contains 2 entries:/, "Version definition section '.gnu.version_d' contains 1 entry:")
+            .replace(/^.*Rev:\s+1\s+Flags:\s+BASE\s+Index:\s+1\s+Cnt:\s+1\s+Name:.*\n/m, ''),
+          text => text.replace(/^\s*2:.*$/m, ' 2: malformed'),
+          text => text.replace(/\ba\s+\(LIBC\)/, '1 (*global*)')]) {
+          const altered = mutate(result.stdout); assert.notEqual(altered, result.stdout, 'Hosted negative control must change its independent output');
+          assert.throws(() => crossCheckReadelf(parseElf(bytes), altered), /exports differ/);
+        }
+      }
+    }
+    for (const wide of [false, true]) {
+      const f = versionLabelFixture(wide), filename = path.join(root, `unused-needs-${wide ? 'arm64' : 'arm32'}.so`);
+      f.bytes.writeUInt16LE(1, f.verAt + 4 * 2); f.bytes.writeUInt16LE(1, f.verAt + 5 * 2); fs.writeFileSync(filename, f.bytes);
+      const result = spawnSync(reader, ['--wide', '--dynamic', '--dyn-syms', '--version-info', filename], { encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr); assert.equal(crossCheckReadelf(parseElf(f.bytes), result.stdout), true);
+      assert.match(result.stdout, /Version needs section/);
+      assert.throws(() => crossCheckReadelf(parseElf(f.bytes), result.stdout.slice(0, result.stdout.indexOf('Version needs section'))), /exports differ/);
+      const grouped = groupedVersionNeeds(wide), groupedFile = path.join(root, `grouped-needs-${wide ? 'arm64' : 'arm32'}.so`);
+      fs.writeFileSync(groupedFile, grouped.bytes);
+      const groupedResult = spawnSync(reader, ['--wide', '--dynamic', '--dyn-syms', '--version-info', groupedFile], { encoding: 'utf8' });
+      assert.equal(groupedResult.status, 0, groupedResult.stderr); assert.equal(crossCheckReadelf(parseElf(grouped.bytes), groupedResult.stdout), true);
+      assert.match(groupedResult.stdout, /File:\s+libc.so/); assert.match(groupedResult.stdout, /Flags:\s+WEAK\s+Version:\s+11/);
+      assert.throws(() => crossCheckReadelf(parseElf(grouped.bytes), groupedResult.stdout.replace(/File:\s+libc.so/, 'File: libdl.so')), /exports differ/);
+      const parented = unusedParentedDefinition(wide), parentedFile = path.join(root, `parented-definition-${wide ? 'arm64' : 'arm32'}.so`);
+      fs.writeFileSync(parentedFile, parented.bytes);
+      const parentedResult = spawnSync(reader, ['--wide', '--dynamic', '--dyn-syms', '--version-info', parentedFile], { encoding: 'utf8' });
+      assert.equal(parentedResult.status, 0, parentedResult.stderr);
+      assert.equal(crossCheckReadelf(parseElf(parented.bytes), parentedResult.stdout), true);
+      assert.match(parentedResult.stdout, /Parent 1:\s+libc\.so/);
+      const alteredParent = parentedResult.stdout.replace(/Parent 1:\s+libc\.so/, 'Parent 1: libdl.so');
+      assert.notEqual(alteredParent, parentedResult.stdout);
+      assert.throws(() => crossCheckReadelf(parseElf(parented.bytes), alteredParent), /exports differ/);
     }
     for (const type of [2, 3]) {
       const { bytes } = fixture(false), filename = path.join(root, `hexagon-${type}-fixture.so`);

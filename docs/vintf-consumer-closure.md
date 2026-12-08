@@ -1,7 +1,57 @@
 # Actual VINTF consumer closure supplement
 
-Status: **strict export mismatch unresolved; bounded comparison diagnostics
-prepared for parent review**. Latest unique retry
+Status: **R1–R3 complete-evidence correction prepared; fresh independent review
+and actual GNU version-table/offset proof remain pending**.
+Latest unique diagnostic retry
+[48097646131](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48097646131)
+at `093186305049a5e0b0b369f49e9c137d76372330` remained a failure at
+`donorSystem:/system/lib64/libdoc_photo.so`, SHA-256
+`bf2bf4773c586843c63508218b9b72d18931837defc008bb22db480a7351f1a0`. The
+52680-byte small report SHA-256 is
+`20ec3803ad9390a4ccf812732a20406f4a15307a6d7f546958970bc2252ea13d`.
+It now establishes the exact set difference: 13 binary and 13 GNU exports,
+with one binary-only and one GNU-only key. Dynsym 280 is binary GLOBAL OBJECT,
+size 0, DEFAULT, SHN_ABS (65521), with name `DOCDET_1.0`, versym 2, VERDEF name
+`DOCDET_1.0`, hidden false and default true. GNU prints the same ordinal as
+`280: 0000000000000000 0 OBJECT GLOBAL DEFAULT ABS DOCDET_1.0`, without a suffix;
+the frozen text inventory therefore reads its version as null. The omitted
+weak `pthread_once` import is separate and is not the export mismatch. All
+15 inputs and cleanup remained intact. The file was rejected, and no full
+consumer-coverage result was produced.
+
+GNU binutils 2.42's source explains this display behavior: in
+[`get_symbol_version_string`](https://gnu.googlesource.com/binutils-gdb/+/c7f28aad0c99d1d2fec4e52ebfa3735d90ceb8e9/binutils/readelf.c#13538),
+a VERDEF suffix is returned only when `psym->st_name != ivda.vda_name`.
+The same-offset case leaves a version label unsuffixed; this does not remove
+the binary version association. The source at commit
+`c7f28aad0c99d1d2fec4e52ebfa3735d90ceb8e9`, tree
+`f966233e7c20da536dd316bf8f5ae0ca77a57613`, was rechecked as 639425 bytes,
+SHA-256 `06087ee74c0513a174f45205e9b199ac2a9ff574865de891abc9a66662d4ed15`.
+Only a bounded source excerpt was retained; its 1504-byte evidence JSON SHA-256
+is `c83a3bed8aa1fbe4a5f973af522482e828e3cc1a7b81a788bea828caee0998ad`.
+
+The actual report contains neither the binary string offsets nor independent
+GNU versym/VERDEF rows for dynsym 280. Those remain unproved for this file;
+no new native ELF, inventory or full readelf output was fetched locally. The
+conditional decoder below cannot use the binary version name as a substitute
+for missing GNU tables. A hosted run must observe both independent GNU evidence
+and the binary offsets before it can accept this presentation. Missing or
+conflicting evidence still fails and retains bounded diagnostic rows. Source
+and synthetic fixture validation are not an actual-file acceptance result.
+
+Independent review of predecessor module SHA-256
+`1abb5606839d935c750ca1a596ae9f3870b5ae73025c8cfef6fbfb5e61aea60e`
+requested changes R1–R3. Its exact review record SHA-256 is
+`b62769cdd41cd10ab5c38d861ac222c4d06be80aa92ecf3b8f736e0f62dc234d`.
+The review found 12 incorrect acceptances in 24 synthetic calls across both
+ARM ABIs: missing base/unused version records, a contradictory VERNEED provider,
+and malformed or inconsistent noncandidate dynsym/versym rows. The pinned GNU
+source rule was independently verified, but that did not approve the decoder.
+The current correction requires complete independent records and all row
+associations before any comparison projection. Fresh exact-byte independent
+review is still required; local regression success is not that review.
+
+The preceding retry
 [48087991382](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48087991382)
 at `2fad4a3b43574a4be7cefc444f327da595786fe2` failed during the independent
 GNU export cross-check for `donorSystem:/system/lib64/libdoc_photo.so`:
@@ -10,7 +60,8 @@ bytes, SHA-256 `bf2bf4773c586843c63508218b9b72d18931837defc008bb22db480a7351f1a0
 Its ELF64 little-endian `EM_AARCH64` `ET_DYN` header and binary tables passed
 their parser stages; the GNU comparison rejected the file, so it did not enter
 the accepted ARM inventory. No differing export keys were retained by that
-source, and **the exact comparison cause remains unproved**.
+source. Its exact differing rows were unproved until diagnostic run
+`48097646131`; that historical failure is preserved.
 
 The scope correction was exercised on actual ROM files: seven validated ELF32
 little-endian `EM_HEXAGON` `ET_DYN` files were excluded separately, including
@@ -32,8 +83,8 @@ The JSON members passed ZIP size/CRC and failure identity checks; the strict
 partial GNU prefix has no whole-member gzip/CRC verification. Its selected
 early rows are imports and do not establish the export mismatch. No full ELF,
 readelf output, native inventory, archive or image was downloaded locally.
-The new source therefore adds diagnostics while preserving the strict failure;
-it does not guess a symbol exception or parser fix.
+That diagnostic source added evidence while preserving the strict failure;
+it did not guess a symbol exception or parser fix.
 
 The preceding scope-blocked run
 [48082071939](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48082071939)
@@ -344,7 +395,8 @@ Full rejected binary tables are saved only on the runner as
 The original fatal message, rejected-file counts, and closed gates remain.
 
 The header/binary parser, reserved version-index handling, GLOBAL/WEAK provider
-and type/size obligations, and same-ABI candidate logic are unchanged. The
+and type/size obligations, and same-ABI candidate logic were unchanged by the
+diagnostic revision. The
 shared `scripts/native-audit.mjs` core remains read-only with SHA-256
 `272b7b3499629d84038b00a4a260c47394a9346c78fbd1b5258ad67c8933c550`.
 Q0 (`vintf-q-platform-build.mjs`) imports this module's `parseElf` and
@@ -353,6 +405,76 @@ for that shared dependency. The successful cross-check return and exact
 name/version-set comparison remain the same. The regression's differing export
 rows are synthetic and do not claim to reproduce `libdoc_photo.so`'s unknown
 root cause.
+
+The prepared version-label decoder is separate from the frozen
+`symbolParser: 2` text inventory. Binary parsing adds only evidence fields:
+symbol `nameOffset`/`stringTableSection`, VERDEF name offsets/string-table links,
+dynsym count/table/string-table section identifiers, every raw dynamic-symbol
+ordinal (including local rows), grouped VERNEED records, and version-table
+counts/links. Existing names,
+version maps, hidden/default bits, GLOBAL/WEAK imports, exports and provider
+obligations remain intact. It does not remove version-label exports.
+
+Only a defined, public DEFAULT GLOBAL ABS OBJECT of size zero, with a
+nonreserved VERDEF index, name equal to its version, no hidden bit or parent
+definitions, and the identical binary symbol/VERDEF name offset in the same
+string table can be considered. The decoder then requires one complete GNU
+dynsym table with matching ordinal/count and explicit grammar for every row,
+a complete linked `.gnu.version` table, and complete linked `.gnu.version_d`
+and `.gnu.version_r` sections whenever their raw binary tables exist. Section
+presence and header counts must match the binary table inventory, including
+base definitions and unused records. All VERDEF index/name/flags/parent groups
+and all VERNEED index/name/provider/flags/record groups must agree with raw
+observations. An absent GNU section cannot be supplied from the binary or from
+the subset of versions referenced by symbols.
+
+Every printed dynsym ordinal must match its raw name, value, size, type,
+binding, visibility and section. Its independently printed versym index and
+hidden bit must match the raw ordinal, and its suffix/default presentation and
+need index annotation must agree with the complete GNU definition/need source.
+These checks include weak and local rows; malformed rows cannot count as
+coverage. The candidate itself needs a nonhidden GNU index/name and VERDEF
+Rev 1, flags none, Cnt 1.
+The GNU dynsym row itself must independently show zero value, zero size,
+OBJECT/GLOBAL/DEFAULT/ABS and the same unsuffixed name. Only that GNU row's
+comparison version is decoded from the independently printed GNU VERDEF name.
+The full exact name/version equality check then runs normally.
+
+Ordinary ABS objects, separate offsets for equal strings, hidden versions,
+other types/sizes/bindings/visibility, reserved or ambiguous indices, mismatched
+table links/counts, missing/truncated tables and genuine other name/version
+differences receive no exception. Candidate decoding is bounded at 64 labels
+per ELF. Accepted per-file evidence retains the GNU dynsym/versym/VERDEF proof
+rows, named table links (including VERNEED when present), binary shared offset,
+and complete-record/ordinal check counts; the bounded report records counts
+and samples in `elfScope.gnuVersionLabelPresentation`. Failures retain a
+`gnuVersionLabelEvidence` reason plus selected independent rows, alongside the
+existing strict set-difference diagnostics and rejected binary evidence.
+
+Q0 run `48097756829` was started with imported consumer source SHA-256
+`305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d`; this owner
+does not monitor, restart or change that run. The new module hash is a shared
+dependency change for future Q0 builds: `parseElf` adds the raw fields above,
+and `crossCheckReadelf` can decode only the independently proven presentation.
+Its true/throw interface and all remaining exact checks remain. Q0's separate
+export-surface/provider comparisons and raw version/type/size/default semantics
+are untouched. A future Q0 result must be attributed to its actual frozen
+imported source hash, not the concurrent older run.
+The independent ashmem audit also imports these two functions. Its runtime
+parser validation must use the reviewed frozen module hash as well; its own
+closure/provider implementation is outside this correction.
+
+The R1–R3 module SHA-256 is
+`3b444bdc7a1550211858302013a3e6efd98750e197376ec2732693c662e5b980`.
+Q0's approved historical parser pin remains
+`305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d`;
+its source-frozen retry may select that historical helper. The ashmem freeze
+has a null execution hash and blocks lazy parser loading. Framework namespace
+drafts also bind helper hashes. None of those importers or pins was edited or
+adopted by this correction. The parent and each importer owner must review any
+future selection of these fresh bytes and attribute actual results to the
+selected hash. The `true`/throw interface and downstream raw
+provider/version/type/size/ABI obligations remain unchanged.
 
 Local focused tests construct small real ARM ELF table layouts and check
 version-provider chains, malformed/truncated tables, reserved index 0/1
@@ -366,8 +488,10 @@ error, and reject nonroot/phone CLI use before output or tool execution. Only
 the tiny generated permission fixture has its mode restricted and restored.
 An inherited-umask regression checks actual report/evidence permissions and
 preservation of private temporary work mode.
-The GNU readelf fixture cross-check explicitly skips Android Toybox locally;
-the workflow installs GNU binutils first and sets
+The actual GNU readelf fixture cross-check is restricted to the exact
+GitHub-hosted repository and Linux x64 environment before it probes any native
+tool. Local runs skip it without invoking readelf. The workflow installs GNU
+binutils first and sets
 `VINTF_CONSUMER_REQUIRE_GNU_READELF=1`, making missing GNU tools a failed test.
 The same required GNU test also checks independent file-header decoding of
 small ELF32 machine-164 EXEC/DYN fixtures. The actual hosted scan independently
@@ -436,7 +560,85 @@ binary tables without accepted-inventory entries. These are synthetic controls
 for the proven diagnostic gap. Actual GNU/ROM execution of this source remains
 pending, and the `libdoc_photo.so` root cause remains unproved.
 
-The sole parent publishes and dispatches after review. This correction changes
+Historical predecessor version-label decoder validation on 2026-12-08:
+focused tests ran 41 cases,
+40 passed, one mandatory-hosted GNU test explicitly skipped locally, zero
+failed. The GNU test now generates both ARM ABIs with shared and separate name
+offsets: real GNU must suppress the suffix only in the shared-offset case,
+print independent versym/VERDEF evidence, pass the decoder, and reject removed
+or altered tables. No local package installation or native binary read was used.
+Synthetic regressions also cover missing/duplicate/truncated tables, wrong
+links/counts/ordinals, reserved/unknown/hidden/colliding versions, separate
+offsets, ordinary ABS objects, type/size/binding/visibility lookalikes, and
+genuine other import/export mismatches. The raw binary parser retains all
+existing name/version/provider data; the added offsets do not change provider
+selection or ABI boundaries.
+
+That predecessor's required full shared-workspace suite, with the same two
+small-report fixture environment paths recorded above, ran 634 tests:
+619 passed, 14 skipped and
+one independent ashmem draft test failed. At
+`tests/ashmem-implementation-audit.test.mjs:138`, the callback returned
+`provider.so` for the separate `missing.so` request, so its own `auditClosure`
+threw `Provider ABI/SONAME differs` before reaching the expected `/bound/`
+error. That test uses synthetic objects and its own closure implementation;
+it does not call `parseElf` or `crossCheckReadelf` on this path. The ashmem
+files were left to their owner. This workspace result includes independent
+drafts and is not a selected-publication or native-validation result.
+Syntax checking passed. The later independent review rejected those frozen
+decoder bytes for R1–R3 despite the focused result. Actual GNU fixture
+execution, actual binary offsets
+and GNU version-table proof for `libdoc_photo.so`, and any complete consumer
+audit remain pending parent review and hosted execution. The historical
+failed runs remain failures; all coverage/readiness/runtime/boot gates stay
+false.
+
+R1–R3 validation on 2026-12-09: syntax checks passed, and one focused JS suite
+ran 44 tests: 43 passed, zero failed and one actual GNU test skipped by the
+hosted-only gate. Production regressions cover base and unused version records,
+parent/auxiliary grouping, providers/flags, malformed weak/local rows, every
+ordinal's raw fields and version source, and hidden/default suffix associations.
+The mandatory hosted GNU test includes both ARM ABIs, shared versus separate
+name offsets, complete unused/grouped needs and parented definitions, and
+removed/altered table and noncandidate-row controls. It has not run on GitHub
+for these corrected bytes.
+
+The independent review's unchanged 24-call script and original fixture bytes
+were replayed through new temporary loaders. The corrected module rejected all
+18 negatives and retained all six positives across ARM32/ARM64, with zero
+unexpected results and unchanged raw parsed metadata. Rejected-module controls
+before and after reproduced the original result bytes exactly: 12 incorrect
+acceptances, zero incorrect rejections. A separate 16-case in-memory comparison
+against published parser `305f253d…763d3d` found all pre-existing parsed fields
+unchanged after removing only newly added evidence keys. The machine/header
+scope and full definition/consumer/closure/provider function block remain
+byte-identical to that published source. These are source-fixture checks; no
+native build, real GNU invocation, actual ELF download or ROM acceptance occurred.
+
+The single final shared-workspace `node --test tests/*.test.mjs` run used the
+same two small-report fixture environment paths above and reported 772 tests:
+714 passed, 56 skipped and two failures in unowned drafts. The failure at
+`tests/hal-power-adapter-output.test.mjs:104` reaches its helper at line 23,
+which parses deliberately retained `corrupt bytes` as JSON and throws a
+SyntaxError. The failure at `tests/stock-liblp-geometry-audit.test.mjs:132`
+injects a TypeError without a transient error code; its transport classifier
+returns `TRANSPORT_UNCLASSIFIED` instead of retrying. Neither path calls the
+consumer parser/cross-check. Their source files were not edited, and the full
+suite was not repeated. All 279 recorded source/configuration file hashes were
+unchanged during that run; the consumer module and tests matched the focused
+and replayed bytes. This shared workspace includes independent drafts and is
+not the parent's selected publication snapshot. The subsequent document-only
+update records those results.
+
+Fresh independent review and any later hosted run must still require the full
+independent GNU evidence, strict rehash of all 15 source inputs and successful
+mount cleanup. Complete rejected native tables remain only on GitHub. The
+actual libdoc_photo string offsets/version rows, accepted-file result and
+complete consumer coverage are still unproved; run `48097646131` remains failed.
+
+The sole current integrator/publisher/dispatcher
+`ses_da9579c27ffehqT4cmpy7k7WJH` publishes and dispatches after review.
+This correction changes
 only `scripts/vintf-consumer-closure.mjs`, its test file, and this document. The
 workflow already enforces GNU fixtures and needs no change. Existing
 VINTF/backport files and shared plan/handoff files remain outside this owner's

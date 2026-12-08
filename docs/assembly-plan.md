@@ -841,6 +841,29 @@ pengumpulan ELF di runner atau proof handoff/boot. Koreksi stock z9PpZW dan
 ashmem LytaHZ juga masuk review independen; ashmem tetap diblokir oleh pin null
 dan helper closure yang belum disetujui.
 
+Init terpublikasi pada `fa5186b5a3dc5023496952de6ad32ac61c9c7f24`; satu run
+[48127701380](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48127701380)
+selesai sukses dengan **bukti statis yang masih memblokir proof boot**. Report
+330820 byte SHA `1cf00f49c654593dbc36d2c62990b5684da0691070e46f86210b9870e38c5f81`
+mencatat verifikasi ulang 237 kata proyeksi, enam batas fungsi, sebelas window
+tambahan, sebelas pointer dan enam binding PLT donor; tujuh source hash cocok,
+kedua ZIP utuh dan cleanup lolos. Nomor execve/SVC adalah observasi raw; init,
+syscall dan kernel tidak dijalankan. Window helper policy donor masih tidak
+lengkap dan seluruh proof global handoff/dataflow/kernel-policy tetap false.
+
+Fstab 0f61Xp kini mendapat source approval independen; semua 98 observasi native
+belum dijalankan. Pemilihan consumer Y03xtC dapat diteruskan dengan tujuh file Q0
+historis dipertahankan, sehingga Q0 menolak pin decoder baru sampai adopsinya
+direview terpisah. Framework mwGVxw kembali ditahan empat blocker source;
+Power yOl7TK dan SELinux 8QTY0N baru masuk review, belum native atau siap paket.
+
+Snapshot consumer+fstab **C4XO10** lulus **681 tes, 674 pass, nol fail, tujuh
+skip**, dengan seluruh270records dan13sourcefrozen tetap identik. Log SHA
+`9276488c0c955edc3332172d53af56fdfd398b1fab6aea8e95c012d84e396a4c`.
+Ini masih validasi source/replay kecil sebelum hasil audit ROM dan native fstab.
+Koreksi stock z9PpZW juga mendapat source approval independen, tetapi belum
+dipilih/dipublikasikan atau dipakai untuk retry arsip/geometri.
+
 ## Batas hasil saat ini
 
 Sembilan image kandidat telah lolos integritas AVB offline di Actions; installer

@@ -129,6 +129,8 @@ export function parseElf(bytes) {
     symbolParser: 2, closureParser: 1, dynamicSymbolsAvailable: false, staticExecutableObserved: true,
     undefinedImportCoverage: 'unobservable-no-dynamic-symbol-table', strongImportAbsenceProven: false,
     imports: [], exports: [], symbols: [], versionNeeds: [], versionDefinitions: [],
+    dynamicSymbolCount: 0, dynamicSymbolTableSection: null, dynamicStringTableSection: null,
+    rawDynamicSymbols: [], versionNeedRecords: [], versionTableEvidence: { symbols: null, definitions: null, needs: null },
   };
   if (!shoff || shsize !== (wide ? 64 : 40)) throw new Error('ELF section evidence unavailable; no empty-inventory fallback');
   const section = index => {
@@ -143,16 +145,16 @@ export function parseElf(bytes) {
   bounds(shoff, count * shsize);
   const sections = Array.from({ length: count }, (_, index) => section(index));
   const only = type => { const matches = sections.filter(item => item.type === type); if (matches.length > 1) throw new Error('Ambiguous ELF table'); return matches[0]; };
-  const string = (table, offset) => {
+  const string = (table, offset, allowWhitespace = false) => {
     if (!table || table.type !== 3 || offset >= table.size) throw new Error('Invalid ELF string-table reference');
     bounds(offset, 1, table.size);
     const start = table.offset + offset, end = bytes.indexOf(0, start);
     if (end < start || end >= table.offset + table.size || end - start > 65536) throw new Error('Unterminated or oversized ELF string');
     const value = bytes.subarray(start, end).toString('utf8');
-    if (/[\x00-\x20\x7f]/.test(value) || value.includes('\ufffd')) throw new Error('Unsupported ELF symbol or library name');
+    if (!allowWhitespace && /[\x00-\x20\x7f]/.test(value) || value.includes('\ufffd')) throw new Error('Unsupported ELF symbol or library name');
     return value;
   };
-  const dynamic = only(6), needed = [], searchPaths = [], versionNeeds = new Map(), versionDefinitions = new Map();
+  const dynamic = only(6), needed = [], searchPaths = [], versionNeeds = new Map(), versionDefinitions = new Map(), versionNeedRecords = [];
   if (dynamicSegment && !dynamic) throw new Error('ELF dynamic program segment has no auditable section');
   let soname = null;
   if (dynamic) {
@@ -180,38 +182,41 @@ export function parseElf(bytes) {
     }
     if (entries !== table.info) throw new Error('ELF version chain count differs');
   };
-  chain(only(0x6ffffffe), 16, (p, table, at) => {
+  const needTable = only(0x6ffffffe), definitionTable = only(0x6ffffffd);
+  chain(needTable, 16, (p, table, at) => {
     if (bytes.readUInt16LE(p) !== 1) throw new Error('Unsupported ELF verneed format');
     const provider = string(sections[table.link], bytes.readUInt32LE(p + 4));
     const n = bytes.readUInt16LE(p + 2); let aux = bytes.readUInt32LE(p + 8);
     if (!n || aux < 16) throw new Error('Invalid ELF verneed auxiliary chain');
+    const record = { version: 1, provider, entries: [] }; versionNeedRecords.push(record);
     for (let i = 0; i < n; ++i) {
       bounds(at + aux, 16, table.size); const q = p + aux, index = bytes.readUInt16LE(q + 6) & 0x7fff;
       const value = { index, name: string(sections[table.link], bytes.readUInt32LE(q + 8)), provider, flags: bytes.readUInt16LE(q + 4) };
       if (index < 2 || versionNeeds.has(index)) throw new Error('Duplicate or reserved ELF version-need index');
-      versionNeeds.set(index, value);
+      versionNeeds.set(index, value); record.entries.push({ index, name: value.name, flags: value.flags });
       const next = bytes.readUInt32LE(q + 12);
       if ((i === n - 1) !== (next === 0) || next && next < 16) throw new Error('Invalid ELF vernaux count or progress');
       aux += next;
     }
     return bytes.readUInt32LE(p + 12);
   });
-  chain(only(0x6ffffffd), 20, (p, table, at) => {
+  chain(definitionTable, 20, (p, table, at) => {
     if (bytes.readUInt16LE(p) !== 1) throw new Error('Unsupported ELF verdef format');
-    const index = bytes.readUInt16LE(p + 4) & 0x7fff, n = bytes.readUInt16LE(p + 6), names = [];
+    const index = bytes.readUInt16LE(p + 4) & 0x7fff, n = bytes.readUInt16LE(p + 6), names = [], nameOffsets = [];
     let aux = bytes.readUInt32LE(p + 12);
     if (!index || !n || aux < 20 || versionDefinitions.has(index) || versionNeeds.has(index)) throw new Error('Invalid or conflicting ELF version-definition index');
     for (let i = 0; i < n; ++i) {
       bounds(at + aux, 8, table.size); const q = p + aux;
-      names.push(string(sections[table.link], bytes.readUInt32LE(q)));
+      const nameOffset = bytes.readUInt32LE(q); names.push(string(sections[table.link], nameOffset)); nameOffsets.push(nameOffset);
       const next = bytes.readUInt32LE(q + 4);
       if ((i === n - 1) !== (next === 0) || next && next < 8) throw new Error('Invalid ELF verdaux count or progress');
       aux += next;
     }
-    versionDefinitions.set(index, { index, name: names[0], parents: names.slice(1), flags: bytes.readUInt16LE(p + 2) });
+    versionDefinitions.set(index, { index, name: names[0], parents: names.slice(1), flags: bytes.readUInt16LE(p + 2),
+      nameOffset: nameOffsets[0], stringTableSection: table.link });
     return bytes.readUInt32LE(p + 16);
   });
-  const dynsym = only(11), versions = only(0x6fffffff), symbols = [];
+  const dynsym = only(11), versions = only(0x6fffffff), symbols = [], rawDynamicSymbols = [];
   if (!dynsym && (dynamic || versions || versionNeeds.size || versionDefinitions.size)) throw new Error('Dynamic ELF has no auditable dynsym table');
   if (dynsym) {
     const size = wide ? 24 : 16, n = dynsym.size / size;
@@ -220,8 +225,14 @@ export function parseElf(bytes) {
     if (!versions && (versionNeeds.size || versionDefinitions.size)) throw new Error('ELF version-provider tables lack versym');
     for (let i = 0; i < n; ++i) {
       const p = dynsym.offset + i * size, info = bytes[p + (wide ? 4 : 12)], binding = info >> 4;
+      const rawNameOffset = bytes.readUInt32LE(p), rawVersion = versions ? bytes.readUInt16LE(versions.offset + i * 2) : 1;
+      rawDynamicSymbols.push({ index: i, name: string(sections[dynsym.link], rawNameOffset, ![1, 2, 10].includes(binding)),
+        nameOffset: rawNameOffset, stringTableSection: dynsym.link, typeCode: info & 15, bindingCode: binding,
+        visibilityCode: bytes[p + (wide ? 5 : 13)] & 3, sectionIndex: bytes.readUInt16LE(p + (wide ? 6 : 14)),
+        value: (wide ? bytes.readBigUInt64LE(p + 8) : BigInt(bytes.readUInt32LE(p + 4))).toString(16),
+        size: word(p + (wide ? 16 : 8)), versionIndex: rawVersion & 0x7fff, versionHidden: Boolean(rawVersion & 0x8000) });
       if (![1, 2, 10].includes(binding)) continue;
-      const name = string(sections[dynsym.link], bytes.readUInt32LE(p)); if (!name) throw new Error('Unnamed externally bound ELF symbol');
+      const nameOffset = bytes.readUInt32LE(p), name = string(sections[dynsym.link], nameOffset); if (!name) throw new Error('Unnamed externally bound ELF symbol');
       const ndx = bytes.readUInt16LE(p + (wide ? 6 : 14)); if (ndx === 0xffff) throw new Error('Extended ELF symbol section index unsupported');
       const raw = versions ? bytes.readUInt16LE(versions.offset + i * 2) : 1, versionIndex = raw & 0x7fff;
       // ELF versym indices 0 and 1 are reserved as local/global markers. In
@@ -233,7 +244,7 @@ export function parseElf(bytes) {
         throw new Error('ELF symbol version index does not have exactly one provider or definition');
       }
       const kind = info & 15, visibility = ['DEFAULT', 'INTERNAL', 'HIDDEN', 'PROTECTED'][bytes[p + (wide ? 5 : 13)] & 3];
-      symbols.push({ index: i, name, binding: { 1: 'GLOBAL', 2: 'WEAK', 10: 'UNIQUE' }[binding],
+      symbols.push({ index: i, name, nameOffset, stringTableSection: dynsym.link, binding: { 1: 'GLOBAL', 2: 'WEAK', 10: 'UNIQUE' }[binding],
         type: ({ 0: 'NOTYPE', 1: 'OBJECT', 2: 'FUNC', 3: 'SECTION', 4: 'FILE', 5: 'COMMON', 6: 'TLS', 10: 'IFUNC' })[kind] ?? `TYPE_${kind}`,
         size: word(p + (wide ? 16 : 8)), visibility, sectionIndex: ndx, undefined: ndx === 0,
         versionIndex, version: versionIndex > 1 ? (need ?? definition).name : null,
@@ -250,7 +261,227 @@ export function parseElf(bytes) {
     staticExecutableObserved: type === 2 && !dynamicSegment && !dynsym,
     undefinedImportCoverage: dynsym ? 'recorded-global-and-weak-dynamic-rows' : 'unobservable-no-dynamic-symbol-table', strongImportAbsenceProven: false,
     imports, exports, symbols,
-    versionNeeds: [...versionNeeds.values()], versionDefinitions: [...versionDefinitions.values()] };
+    versionNeeds: [...versionNeeds.values()], versionDefinitions: [...versionDefinitions.values()],
+    dynamicSymbolCount: dynsym ? dynsym.size / (wide ? 24 : 16) : 0,
+    dynamicSymbolTableSection: dynsym?.index ?? null, dynamicStringTableSection: dynsym?.link ?? null,
+    rawDynamicSymbols, versionNeedRecords,
+    versionTableEvidence: { symbols: versions ? { count: versions.size / 2, link: versions.link } : null,
+      definitions: definitionTable ? { count: definitionTable.info, link: definitionTable.link } : null,
+      needs: needTable ? { count: needTable.info, link: needTable.link } : null } };
+}
+
+// GNU binutils 2.42 readelf.c, c7f28aad0c99d1d2fec4e52ebfa3735d90ceb8e9,
+// get_symbol_version_string: suppresses the suffix when st_name == vda_name.
+// This comparison-only decoder additionally restricts recovery to zero-sized
+// public GLOBAL ABS OBJECT labels and requires independent GNU table evidence.
+function readelfVersionLabelProjection(elf, output, parsed) {
+  const candidates = elf.exports.filter(item => item.sectionIndex === 0xfff1 && item.binding === 'GLOBAL' && item.type === 'OBJECT'
+    && item.size === 0 && item.visibility === 'DEFAULT' && item.undefined === false && item.versionIndex > 1
+    && item.versionSource === 'verdef' && item.versionHidden === false && item.default === true && item.version === item.name
+    && Number.isSafeInteger(item.nameOffset) && item.nameOffset > 0 && item.nameOffset === item.versionDefinition?.nameOffset
+    && item.stringTableSection === item.versionDefinition?.stringTableSection && item.versionDefinition?.flags === 0
+    && item.versionDefinition?.parents.length === 0 && parsed.versionedExports.some(row => row.name === item.name && row.version === null));
+  if (!candidates.length) return { exports: parsed.versionedExports, labels: [] };
+  const lines = output.split('\n'), labels = [], projections = new Map();
+  const fail = reason => { throw new Error(reason); };
+  try {
+    if (candidates.length > 64) fail('Version-label candidates exceed 64-row evidence bound');
+    const sections = new Map(); let current;
+    for (const line of lines) {
+      const header = line.match(/^Version (symbols|definition|needs) section '([^']+)' contains (\d+) entr(?:y|ies):\s*$/);
+      if (header) {
+        if (sections.has(header[1])) fail('Duplicate GNU version section');
+        current = { kind: header[1], name: header[2], count: Number(header[3]), header: line, lines: [] };
+        if (!current.count || current.count > 2_000_000) fail('Invalid GNU version section count');
+        sections.set(current.kind, current);
+      } else if (/^Version |^Symbol table |^Histogram |^Displaying notes/.test(line)) current = undefined;
+      else if (current && line.trim()) current.lines.push(line);
+    }
+    const symbols = sections.get('symbols'), definitions = sections.get('definition');
+    if (!symbols || symbols.name !== '.gnu.version' || !definitions || definitions.name !== '.gnu.version_d') fail('Independent GNU versym and VERDEF sections are required');
+    const rawTables = elf.versionTableEvidence;
+    if (!rawTables || !Array.isArray(elf.versionNeedRecords) || !Array.isArray(elf.rawDynamicSymbols)) fail('Complete raw version-table and dynsym evidence is required');
+    for (const [kind, table] of [['symbols', rawTables.symbols], ['definition', rawTables.definitions], ['needs', rawTables.needs]]) {
+      const section = sections.get(kind);
+      if (Boolean(section) !== Boolean(table) || section && section.count !== table.count) fail(`GNU ${kind} section presence/count differs from raw table`);
+    }
+    if (definitions.count !== elf.versionDefinitions.length || (sections.get('needs')?.count ?? 0) !== elf.versionNeedRecords.length) fail('GNU definition/need record counts differ from raw inventory');
+    const link = (section, name) => {
+      const row = section.lines.shift(), match = row?.match(/^\s*Addr:\s+0x[0-9a-f]+\s+Offset:\s+0x[0-9a-f]+\s+Link:\s+(\d+)\s+\(([^)]+)\)\s*$/i);
+      if (!match || match[2] !== name) fail('Invalid GNU version table link');
+      return { section: Number(match[1]), row };
+    };
+    const versymLink = link(symbols, '.dynsym'), verdefLink = link(definitions, '.dynstr');
+    if (versymLink.section !== elf.dynamicSymbolTableSection || versymLink.section !== rawTables.symbols.link
+      || verdefLink.section !== elf.dynamicStringTableSection || verdefLink.section !== rawTables.definitions.link) fail('GNU and binary version table links differ');
+    const dynHeaders = lines.flatMap((line, index) => /^Symbol table '\.dynsym' contains \d+ entries:\s*$/.test(line) ? [{ line, index }] : []);
+    if (dynHeaders.length !== 1 || lines.filter(line => /^Symbol table /.test(line)).length !== 1) fail('One independent GNU dynsym header is required');
+    const dynCount = Number(dynHeaders[0].line.match(/contains (\d+)/)[1]);
+    if (dynCount !== symbols.count || dynCount !== elf.dynamicSymbolCount) fail('GNU dynsym/versym and binary row counts differ');
+    const dynRows = new Map();
+    const typeCodes = { NOTYPE: 0, OBJECT: 1, FUNC: 2, SECTION: 3, FILE: 4, COMMON: 5, TLS: 6, IFUNC: 10 };
+    const bindingCodes = { LOCAL: 0, GLOBAL: 1, WEAK: 2, UNIQUE: 10 }, visibilityCodes = { DEFAULT: 0, INTERNAL: 1, HIDDEN: 2, PROTECTED: 3 };
+    for (const line of lines.slice(dynHeaders[0].index + 1)) {
+      if (/^Symbol table |^Version /.test(line)) break;
+      if (!line.trim() || /^\s*Num:\s+Value\s+Size\s+Type\s+Bind\s+Vis\s+Ndx\s+Name\s*$/.test(line)) continue;
+      const row = line.match(/^\s*(\d+):\s+([0-9a-f]+)\s+(0x[0-9a-f]+|\d+)\s+(.+?)\s+(LOCAL|GLOBAL|WEAK|UNIQUE)\s+(DEFAULT|INTERNAL|HIDDEN|PROTECTED)\s+(UND|ABS|COM|\d+)(?:\s+(.*?))?\s*$/i);
+      if (!row) fail('Malformed GNU dynsym row');
+      const index = Number(row[1]), specific = row[4].match(/^<(?:OS|processor) specific>:\s*(\d+)$/);
+      const typeCode = typeCodes[row[4]] ?? (specific ? Number(specific[1]) : undefined);
+      if (typeCode === undefined || typeCode > 15) fail('Unsupported GNU dynsym type');
+      if (index !== dynRows.size || index >= dynCount) fail('GNU dynsym rows duplicate, skip or exceed their count');
+      const name = row[8]?.match(/^([^@\s]+)(?:(@@?)([^@\s]+))?(?:\s+\((\d+)\))?$/);
+      if (row[8] && !name) fail('Malformed GNU dynsym name/version presentation');
+      const sectionIndex = ({ UND: 0, ABS: 0xfff1, COM: 0xfff2 })[row[7]] ?? Number(row[7]);
+      const size = Number(BigInt(row[3]));
+      if (!Number.isSafeInteger(size) || !Number.isSafeInteger(sectionIndex)) fail('GNU dynsym integer exceeds bound');
+      dynRows.set(index, { index, line, name: name?.[1] ?? '', suffix: name?.[2] ?? null, version: name?.[3] ?? null,
+        annotation: name?.[4] === undefined ? null : Number(name[4]),
+        value: BigInt(`0x${row[2]}`).toString(16), size, typeCode,
+        bindingCode: bindingCodes[row[5]], visibilityCode: visibilityCodes[row[6]], sectionIndex });
+    }
+    if (dynRows.size !== dynCount) fail('GNU dynsym rows are truncated');
+    const versionRows = new Map(); let at = 0;
+    for (const line of symbols.lines) {
+      const row = line.match(/^\s*([0-9a-f]+):\s*(.*)$/i);
+      if (!row || Number.parseInt(row[1], 16) !== at) fail('GNU versym rows duplicate, skip or have invalid indices');
+      let rest = row[2], count = 0;
+      while (rest.trim()) {
+        const entry = rest.match(/^\s*([0-9a-f]+)(h?)\s*\(([^()\s]+)\)\s*/i);
+        if (!entry || ++count > 4 || at >= symbols.count) fail('Malformed or oversized GNU versym row');
+        const index = Number.parseInt(entry[1], 16), hidden = Boolean(entry[2]), name = entry[3];
+        if (index > 0x7fff || index < 2 && (hidden || name !== (index === 0 ? '*local*' : '*global*'))) fail('Invalid reserved GNU versym marker');
+        versionRows.set(at++, { index, hidden, name, row: line }); rest = rest.slice(entry[0].length);
+      }
+      if (!count) fail('Empty GNU versym row');
+    }
+    if (at !== symbols.count) fail('GNU versym rows are truncated');
+    const flags = text => {
+      if (text === 'none') return 0;
+      const tokens = text.split('|').map(value => value.trim()), values = { BASE: 1, WEAK: 2, INFO: 4 };
+      if (!tokens.length || new Set(tokens).size !== tokens.length || tokens.some(token => !values[token])) fail('Unsupported or duplicate GNU version flags');
+      return tokens.reduce((value, token) => value | values[token], 0);
+    };
+    const versionDefinitions = new Map(); let definition;
+    for (const line of definitions.lines) {
+      const row = line.match(/^\s*(?:0x)?[0-9a-f]+:\s+Rev:\s+(\d+)\s+Flags:\s+(.+?)\s+Index:\s+(\d+)\s+Cnt:\s+(\d+)\s+Name:\s+(\S+)\s*$/i);
+      if (row) {
+        const index = Number(row[3]);
+        if (definition && definition.parents.length !== definition.count - 1 || Number(row[1]) !== 1 || index < 1 || index > 0x7fff
+          || versionDefinitions.has(index) || Number(row[4]) < 1) fail('Invalid or duplicate GNU VERDEF record');
+        definition = { index, flags: flags(row[2]), count: Number(row[4]), name: row[5], parents: [], row: line };
+        versionDefinitions.set(index, definition);
+      } else {
+        const parent = line.match(/^\s*(?:0x)?[0-9a-f]+:\s+Parent (\d+):\s+(\S+)\s*$/i);
+        if (!definition || !parent || Number(parent[1]) !== definition.parents.length + 1 || definition.parents.length + 1 >= definition.count) fail('Malformed GNU VERDEF auxiliary evidence');
+        definition.parents.push(parent[2]);
+      }
+    }
+    if (versionDefinitions.size !== definitions.count || definition?.parents.length !== definition?.count - 1) fail('GNU VERDEF records are truncated');
+    const gnuDefinitions = [...versionDefinitions.values()].map(({ index, name, flags, parents }) => ({ index, name, flags, parents }));
+    const rawDefinitions = elf.versionDefinitions.map(({ index, name, flags, parents }) => ({ index, name, flags, parents }));
+    if (JSON.stringify(gnuDefinitions) !== JSON.stringify(rawDefinitions)) fail('Complete GNU VERDEF records differ from raw table');
+    const needs = sections.get('needs');
+    const versionNeeds = new Map(), needRecords = []; let need, verneedLink;
+    if (needs) {
+      if (needs.name !== '.gnu.version_r') fail('Unsupported GNU version-needs section');
+      verneedLink = link(needs, '.dynstr');
+      if (verneedLink.section !== rawTables.needs.link) fail('GNU and binary version-needs table links differ');
+      let count = 0;
+      for (const line of needs.lines) {
+        const row = line.match(/^\s*(?:0x)?[0-9a-f]+:\s+Version:\s+1\s+File:\s+(\S+)\s+Cnt:\s+(\d+)\s*$/i);
+        if (row) {
+          if (need && need.entries.length !== need.count || Number(row[2]) < 1) fail('Invalid GNU VERNEED auxiliary count');
+          need = { version: 1, provider: row[1], count: Number(row[2]), entries: [] }; needRecords.push(need); ++count;
+        } else {
+          const aux = line.match(/^\s*(?:0x)?[0-9a-f]+:\s+Name:\s+(\S+)\s+Flags:\s+(.+?)\s+Version:\s+(\d+)\s*$/i);
+          const index = aux && Number(aux[3]);
+          if (!need || !aux || need.entries.length >= need.count || index < 2 || index > 0x7fff || versionNeeds.has(index)
+            || versionDefinitions.has(index)) fail('Malformed, duplicate or conflicting GNU VERNEED index');
+          const entry = { index, name: aux[1], flags: flags(aux[2]) };
+          need.entries.push(entry); versionNeeds.set(index, { ...entry, provider: need.provider });
+        }
+      }
+      if (count !== needs.count || need?.entries.length !== need?.count) fail('GNU VERNEED records are truncated');
+    }
+    const gnuNeedRecords = needRecords.map(({ version, provider, entries }) => ({ version, provider, entries }));
+    if (JSON.stringify(gnuNeedRecords) !== JSON.stringify(elf.versionNeedRecords)) fail('Complete GNU VERNEED provider/flags/grouping differs from raw table');
+    const gnuNeeds = [...versionNeeds.values()].map(({ index, name, provider, flags }) => ({ index, name, provider, flags }));
+    const rawNeeds = elf.versionNeeds.map(({ index, name, provider, flags }) => ({ index, name, provider, flags }));
+    if (JSON.stringify(gnuNeeds) !== JSON.stringify(rawNeeds)) fail('Complete GNU VERNEED entries differ from raw inventory');
+    for (const version of versionRows.values()) {
+      if (version.index < 2) continue;
+      const definition = versionDefinitions.get(version.index), need = versionNeeds.get(version.index);
+      if (Number(Boolean(definition)) + Number(Boolean(need)) !== 1 || (definition?.name ?? need?.name) !== version.name) {
+        fail('GNU versym index/name does not resolve to one independent definition or need');
+      }
+    }
+    if (elf.rawDynamicSymbols.length !== dynCount) fail('Complete raw dynsym row inventory is required');
+    const candidateIndices = new Set(candidates.map(item => item.index));
+    for (let index = 0; index < dynCount; ++index) {
+      const raw = elf.rawDynamicSymbols[index], row = dynRows.get(index), version = versionRows.get(index);
+      if (!raw || raw.index !== index || !row || !version || row.name !== raw.name || row.value !== raw.value || row.size !== raw.size
+        || row.typeCode !== raw.typeCode || row.bindingCode !== raw.bindingCode || row.visibilityCode !== raw.visibilityCode
+        || row.sectionIndex !== raw.sectionIndex) fail(`GNU dynsym row ${index} fields differ from raw observation`);
+      if (version.index !== raw.versionIndex || version.hidden !== raw.versionHidden) fail(`GNU dynsym/versym row ${index} version index/hidden association differs from raw observation`);
+      if (version.index < 2) {
+        if (row.suffix !== null || row.version !== null || row.annotation !== null) fail(`GNU reserved-version row ${index} has a suffix or provider annotation`);
+        continue;
+      }
+      const definition = versionDefinitions.get(version.index), need = versionNeeds.get(version.index);
+      if (need) {
+        if (row.suffix !== '@' || row.version !== need.name || row.annotation !== version.index) fail(`GNU VERNEED dynsym row ${index} suffix/index/source association differs`);
+      } else if (definition) {
+        if (candidateIndices.has(index)) {
+          if (row.suffix !== null || row.version !== null || row.annotation !== null) fail(`GNU candidate row ${index} is not an unsuffixed version label`);
+        } else if (row.suffix !== (version.hidden ? '@' : '@@') || row.version !== definition.name || row.annotation !== null) {
+          fail(`GNU VERDEF dynsym row ${index} suffix/hidden/source association differs`);
+        }
+      } else fail(`GNU dynsym row ${index} version source is absent`);
+    }
+    for (const item of candidates) {
+      const dynsym = dynRows.get(item.index), row = dynsym?.line.match(/^\s*\d+:\s+0+\s+0\s+OBJECT\s+GLOBAL\s+DEFAULT\s+ABS\s+(\S+)\s*$/);
+      const versym = versionRows.get(item.index), verdef = versym && versionDefinitions.get(versym.index);
+      if (!row || row[1].includes('@') || row[1] !== item.name || versym?.index < 2 || versym?.hidden !== false
+        || versym?.name !== row[1] || verdef?.name !== row[1] || verdef?.flags !== 0 || verdef?.count !== 1
+        || verdef?.index !== item.versionIndex || item.versionDefinition?.index !== verdef.index) fail('GNU version-label row, index or definition does not agree');
+      if (versionNeeds.has(verdef.index)) fail('GNU version-label index collides with VERNEED');
+      projections.set(item.index, verdef.name); // Independent GNU name, never a binary fallback.
+      labels.push({ dynsymIndex: item.index, versionIndex: verdef.index, namePreview: verdef.name.slice(0, 128), nameSha256: hash(verdef.name),
+        gnuDynsymRow: dynsym.line.slice(0, 512), gnuVersymRow: versym.row.slice(0, 512), gnuVerdefRow: verdef.row.slice(0, 512),
+        gnuVersymLink: versymLink.row.slice(0, 256), gnuVerdefLink: verdefLink.row.slice(0, 256),
+        gnuVerneedLink: verneedLink?.row.slice(0, 256) ?? null, sameBinaryStringOffset: item.nameOffset,
+        stringTableSection: item.stringTableSection, rawBinaryMetadataPreserved: true,
+        completeEvidence: { dynsymRows: dynCount, versionDefinitionRecords: versionDefinitions.size,
+          versionNeedRecords: needRecords.length, versionNeedEntries: versionNeeds.size,
+          allOrdinalsAndVersionSourcesMatched: true, allVersionRecordsAndProvidersMatched: true } });
+    }
+    const exports = lines.flatMap(line => {
+      const rows = parseReadelf(line).versionedExports, index = Number(line.match(/^\s*(\d+):/)?.[1]);
+      return rows.map(row => projections.has(index) ? { ...row, version: projections.get(index) } : row);
+    });
+    if (exports.length !== parsed.versionedExports.length) fail('Projected GNU export row count differs');
+    return { exports, labels };
+  } catch (error) {
+    const failure = new Error(`GNU version-label evidence rejected: ${String(error.message).slice(0, 512)}`);
+    const selected = { versymRows: [], verdefRows: [], tableLinks: [] }; let section;
+    for (const line of lines) {
+      const header = line.match(/^Version (symbols|definition|needs) section /);
+      if (header) { section = header[1]; continue; }
+      if (/^Symbol table /.test(line)) section = undefined;
+      if (section && /\bLink:/.test(line) && selected.tableLinks.length < 3) selected.tableLinks.push(line.slice(0, 256));
+      const at = section === 'symbols' && line.match(/^\s*([0-9a-f]+):/i), index = section === 'definition' && line.match(/\bIndex:\s+(\d+)/);
+      if (at && candidates.some(item => item.index >= Number.parseInt(at[1], 16) && item.index < Number.parseInt(at[1], 16) + 4)
+        && selected.versymRows.length < 4) selected.versymRows.push(line.slice(0, 512));
+      if (index && candidates.some(item => item.versionIndex === Number(index[1])) && selected.verdefRows.length < 4) selected.verdefRows.push(line.slice(0, 512));
+    }
+    failure.gnuVersionLabelEvidence = { status: 'rejected', reason: failure.message,
+      candidateIndices: candidates.slice(0, 8).map(item => item.index), candidateCount: candidates.length,
+      independentVersionHeaders: lines.filter(line => /^Version /.test(line)).slice(0, 4).map(line => line.slice(0, 256)),
+      independentSelectedRows: selected,
+      tablesInferredFromBinary: false, rawBinaryMetadataPreserved: true };
+    throw failure;
+  }
 }
 
 function readelfMismatch(kind, actual, expected, output) {
@@ -284,7 +515,10 @@ function readelfMismatch(kind, actual, expected, output) {
     return { keySha256: hash(key), name: text(name), version: version === null ? null : text(version),
       ...(item ? { binarySymbol: { index: item.index, binding: item.binding, type: item.type, size: item.size,
         visibility: item.visibility, sectionIndex: item.sectionIndex, undefined: item.undefined,
-        versionIndex: item.versionIndex, versionSource: item.versionSource, versionHidden: item.versionHidden, default: item.default },
+        versionIndex: item.versionIndex, versionSource: item.versionSource, versionHidden: item.versionHidden, default: item.default,
+        ...(Number.isSafeInteger(item.nameOffset) ? { nameOffset: item.nameOffset, stringTableSection: item.stringTableSection,
+          versionDefinitionNameOffset: item.versionDefinition?.nameOffset ?? null,
+          versionDefinitionStringTableSection: item.versionDefinition?.stringTableSection ?? null } : {}) },
         gnuRowAtBinaryIndex: byIndex.get(item.index) ?? null } : {}),
       gnuRowWithKey: byKey.get(key) ?? null };
   };
@@ -302,13 +536,20 @@ function readelfMismatch(kind, actual, expected, output) {
   error.readelfComparison = comparison; return error;
 }
 
-export function crossCheckReadelf(elf, output) {
+export function crossCheckReadelf(elf, output, { onVersionLabels = () => {} } = {}) {
   const parsed = parseReadelf(output);
+  let projection;
+  try { projection = readelfVersionLabelProjection(elf, output, parsed); }
+  catch (error) {
+    const failure = readelfMismatch('exports', elf.exports, parsed.versionedExports, output);
+    failure.gnuVersionLabelEvidence = error.gnuVersionLabelEvidence; throw failure;
+  }
   for (const [kind, actual] of [['Imports', elf.imports.filter(item => item.binding === 'GLOBAL')], ['Exports', elf.exports]]) {
-    const expected = parsed[`versioned${kind}`];
+    const expected = kind === 'Exports' ? projection.exports : parsed.versionedImports;
     if (!setEqual(new Set(expected.map(symbolKey)), new Set(actual.map(symbolKey)))) throw readelfMismatch(kind.toLowerCase(), actual, expected, output);
   }
   if (parsed.soname !== (elf.soname ?? undefined) || JSON.stringify(parsed.needed) !== JSON.stringify(elf.needed)) throw new Error('Binary ELF and readelf dynamic metadata differ');
+  onVersionLabels(projection.labels);
   return true;
 }
 
@@ -522,7 +763,7 @@ export function inspectElf(filename, logical, role, evidence, { readelf = readel
   const identity = { role, path: logical, bytes: bytes.length, sha256: hash(bytes), mode: stat.mode & 0o7777, uid: stat.uid, gid: stat.gid, inode: stat.ino,
     header: elfHeaderEvidence(bytes), headerEvidence: `${id}-header.json`, sourceMetadataModified: false };
   fs.writeFileSync(path.join(evidence, identity.headerEvidence), JSON.stringify(identity));
-  let parsed, elfScope, phase = 'header-classification';
+  let parsed, elfScope, gnuVersionLabelPresentations = [], phase = 'header-classification';
   try {
     elfScope = classifyElfScope(bytes);
     fs.writeFileSync(path.join(evidence, identity.headerEvidence), JSON.stringify({ ...identity, elfScope }));
@@ -531,10 +772,11 @@ export function inspectElf(filename, logical, role, evidence, { readelf = readel
     const output = readelf(filename);
     fs.writeFileSync(path.join(evidence, readelfName), gzipSync(output)); identity.readelfEvidence = readelfName;
     phase = 'arm-tables'; parsed = parseElf(bytes);
-    phase = 'gnu-cross-check'; crossCheckReadelf(parsed, output);
+    phase = 'gnu-cross-check'; crossCheckReadelf(parsed, output, { onVersionLabels: labels => { gnuVersionLabelPresentations = labels; } });
   } catch (error) {
     const diagnostic = { ...identity, elfScope: elfScope ?? null, phase, failureEvidence: `${id}-parser-failure.json`,
       message: String(error?.message ?? 'ELF inspection failed').slice(0, 2048) };
+    if (error?.gnuVersionLabelEvidence) diagnostic.gnuVersionLabelEvidence = error.gnuVersionLabelEvidence;
     if (error?.readelfComparison) {
       diagnostic.readelfComparison = error.readelfComparison;
       diagnostic.comparisonEvidence = `${id}-readelf-comparison.json`;
@@ -544,7 +786,8 @@ export function inspectElf(filename, logical, role, evidence, { readelf = readel
       fs.writeFileSync(path.join(evidence, diagnostic.rejectedParsedEvidence), gzipSync(JSON.stringify({ ...identity, elfScope, ...parsed,
         readelfCrossCheckPassed: false, acceptedIntoArmInventory: false })));
       const detail = JSON.stringify({ role, path: logical, bytes: bytes.length, sha256: identity.sha256,
-        readelfEvidence: readelfName, rejectedParsedEvidence: diagnostic.rejectedParsedEvidence, comparison: error.readelfComparison });
+        readelfEvidence: readelfName, rejectedParsedEvidence: diagnostic.rejectedParsedEvidence, comparison: error.readelfComparison,
+        ...(diagnostic.gnuVersionLabelEvidence ? { gnuVersionLabelEvidence: diagnostic.gnuVersionLabelEvidence } : {}) });
       if (Buffer.byteLength(detail) > 64 * 1024) throw new Error('Bounded readelf comparison evidence exceeds 64 KiB; strict comparison remains rejected');
       fs.writeFileSync(path.join(evidence, diagnostic.comparisonEvidence), detail);
     }
@@ -558,7 +801,8 @@ export function inspectElf(filename, logical, role, evidence, { readelf = readel
   for (const match of bytes.toString('latin1').matchAll(/(?:^|\x00)([\x20-\x7e]{4,2048})\x00/g)) {
     if (/libvintf|VintfObject|CheckCompatibility|_Z[^\s]*vintf/.test(match[1]) && hints.length < 64) hints.push({ offset: match.index + (match[0][0] === '\0' ? 1 : 0), text: match[1] });
   }
-  return { ...identity, elfScope, armTablesParsed: true, ...parsed, dynamicLookup: { imports: lookupImports, vintfStringHints: hints, hintLimit: 64,
+  return { ...identity, elfScope, armTablesParsed: true, ...parsed, gnuVersionLabelPresentations,
+    dynamicLookup: { imports: lookupImports, vintfStringHints: hints, hintLimit: 64,
     targetBindingProven: false, computedNamesOrOtherLookupMechanismsExcluded: false }, parsedEvidence: `${id}-elf.json.gz` };
 }
 function demangleConsumers(result) {
@@ -573,7 +817,7 @@ function saveElf(item, evidence, index, consumers, providers, exclusions) {
   if (item.elfScope.classification === 'excluded-non-target') { exclusions.push(item); return false; }
   if (item.elfScope.classification !== 'target-arm' || !item.armTablesParsed) throw new Error('Unvalidated ELF cannot enter ARM consumer inventory');
   fs.writeFileSync(path.join(evidence, item.parsedEvidence), gzipSync(JSON.stringify(item)));
-  const { imports, exports, symbols, versionNeeds, versionDefinitions, ...small } = item;
+  const { imports, exports, symbols, versionNeeds, versionDefinitions, rawDynamicSymbols, versionNeedRecords, versionTableEvidence, ...small } = item;
   index.push({ ...small, importCount: imports.length, exportCount: exports.length,
     weakImportCount: imports.filter(symbol => symbol.binding === 'WEAK').length });
   // Index once per actual provider, avoiding an exports scan per import row.
@@ -631,6 +875,11 @@ export function summarizeElfScope(index, exclusions) {
     excludedSamples: exclusions.slice(0, sampleLimit).map(item => ({ role: item.role, path: item.path, bytes: item.bytes, sha256: item.sha256,
       ...item.elfScope, headerEvidence: item.headerEvidence, armTablesParsed: false })),
     sampleLimit, excludedSamplesOmitted: Math.max(0, exclusions.length - sampleLimit), exclusionsEvidence: 'excluded-elfs.json.gz',
+    gnuVersionLabelPresentation: { files: index.filter(item => item.gnuVersionLabelPresentations?.length).length,
+      rows: index.reduce((sum, item) => sum + (item.gnuVersionLabelPresentations?.length ?? 0), 0),
+      samples: index.filter(item => item.gnuVersionLabelPresentations?.length).slice(0, 4).map(item => ({ role: item.role, path: item.path, sha256: item.sha256,
+        rowCount: item.gnuVersionLabelPresentations.length, rows: item.gnuVersionLabelPresentations.slice(0, 2), evidence: item.parsedEvidence })),
+      fileSampleLimit: 4, rowSampleLimit: 2, independentGnuTablesRequired: true, rawBinaryMetadataPreserved: true },
     nonTargetTablesAudited: false, allElfCoverageComplete: false };
 }
 
@@ -829,6 +1078,7 @@ export async function run() {
     fs.writeFileSync(path.join(reports, 'vintf-consumer-closure.json'), json);
     const summary = '# VINTF consumer closure supplement\n\n' + `Status: ${report.status}. Bounded static audit completed: ${report.auditCompleted}.\n\n`
       + `ARM table evidence retained: ${report.elfScope.parsedArmElfFiles} files. Header-classified non-target ELF exclusions: ${report.elfScope.excludedElfFiles}. All-ELF coverage complete: false. Full exclusion paths/machines/reasons remain in excluded-elfs.json.gz on GitHub.\n\n`
+      + `GNU version-label presentations independently decoded: ${report.elfScope.gnuVersionLabelPresentation.rows}. Raw binary names, versions and provider metadata remain preserved.\n\n`
       + (Array.isArray(report.results) ? report.results : []).map(item => `- ${item.abi}: ${item.directConsumers.length} observed direct consumers; ${item.strongNameVersionGapCount} strong name/version gaps; ${item.weakNameVersionGapCount} weak gaps; ${item.typeOrDataSizeObligationCount} separate type/data-size obligations.`).join('\n')
       + '\n\nActual GLOBAL/WEAK undefined and exported type/size/version/provider evidence is retained separately on GitHub. DT_NEEDED and verneed are static obligations; runtime provider selection, weak use, dlsym targets, Q model ownership/inline/vtable layout and semantics remain unproved. No ROM executable is run. Full VINTF, namespace, HAL, package, flash and device gates remain false.\n'
       + (report.error ? `\nBlocked input/audit: ${report.error}\n` : '')

@@ -2339,3 +2339,75 @@ jalur SD/dual boot yang telah lulus.
   provenance tetap unknown. Rekomendasi mengumpulkan driver/weak evidence lama
   dahulu, kemudian kontrol source-preserving yang terpisah; bukan filter export,
   alias/stub/version map atau pengurangan gate. Tidak ada build baru dijalankan.
+- Init **11-file snapshot hCOTVu** dipublish pada
+  `fa5186b5a3dc5023496952de6ad32ac61c9c7f24`. Seluruh source/test/workflow tepat
+  identik dengan Ujn1ST yang lulus 621/614/0/7; hanya tiga metadata berubah,
+  validation `vayu-reviewed-batch-hCOTVu.validation.json`. Dispatch scope init
+  sekali menjadi **48127701380**, satu watcher `sh_256dcf4e6001M5pVm30iOxCBta`.
+- **Init 48127701380 selesai SUCCESS untuk bukti statis saja**. Laporan
+  `vayu-reports-48127701380/init-handoff-proof.json`, 330820 byte SHA
+  `1cf00f49c654593dbc36d2c62990b5684da0691070e46f86210b9870e38c5f81` dibaca.
+  Tujuh hash source cocok dengan snapshot terpublikasi; proyeksi 26+211 kata dan
+  2+4 batas fungsi diperiksa ulang, 6+5 window tambahan (188+330 kata), 1+10
+  pointer serta enam binding PLT donor tersimpan. Raw nomor execve/SVC teramati,
+  syscall tidak dijalankan; window helper policy donor tetap tidak lengkap.
+  Kedua hash ZIP akhir identik, cleanup lolos, errors kosong. Semua gate global
+  handoff/dataflow/kernel-policy/boot false. `boundedRelations` masih replay
+  historis; false proof di dalamnya tidak otomatis naik dari observasi baru.
+  `parent-reviewed-summary-da93.json` mengikat ekstraksi dan pemeriksaan source.
+  Worker read-only `ses_da91f2dc4ffectkH6lB4tdWYUZ` menafsirkan data baru tanpa
+  mutasi source atau eksekusi init.
+- Fstab review selesai **limited exact-source approval**, record SHA
+  `7a36ebcfaea31b77a7024f98bd8c8ca3a916e7f754c108a54de8f1aba5cb8fbe` di
+  `first-stage-fstab-r123-independent-20261209-EQ5jpW`. Focused51/51, 49 registration
+  snapshot, replay asli dan147 mutation persisted diperiksa; original rejected
+  tetap preserved. Seluruh98native pending. Selected suite parent masih wajib.
+- Consumer importer review selesai, record SHA
+  `f3f07d6762f735c130bb9ee2a0fa8678a5289b594e71c63c2fe61d786dbde59c` di
+  `vintf-importer-selection-review-MqKIep`. Tiga file Y03xtC boleh dipilih dengan
+  **seluruh tujuh file Q0 historis tetap persis**; Q0 akan menolak hash consumer
+  global baru sebelum evaluasi decoder. Ini pemblokiran yang disengaja, bukan
+  adopsi Q0; draft pin baru tidak boleh ikut. Sembilan helper/data pin lain tetap
+  sama, ashmem null, parser copy framework tetap historis. Tidak ada Q0 dispatch
+  untuk snapshot consumer-only. Parent menyiapkan batch consumer+fstab di atas
+  fa5186b dengan workflow consumer yang tetap byte-identik.
+- Framework mwGVxw kembali **rejected empat blocker**, review SHA
+  `a10c75e96fe6707af49b91c0bd65887a18797d76d67b1e19c9b01a64225474bd` di
+  `framework-sphal-routing-review-z3ZgWo`. Guard menolak `__properties__` wajib;
+  serialisasi final mendahului budget; filter menghapus competing reachable
+  definitions dari prerequisite; substring menerima symbol/version/object salah.
+  Focused141/121/20fail, semua89owner tests pass; F2 exercised controls held.
+  Owner menerima `vayu-framework-mwgvxw-corrections-da93.txt`, accepted
+  `msg_256e08ab0001O2xaNrdidnM9ra`; tidak ada source approval/publish.
+- Power successor menyerahkan **yOl7TK**, manifest
+  `3f7d0268d0d5368fee9f46385da6ed394a44966e7db50e22505e238d0c66a7f6`, 22 file,
+  focused45/45. Fresh reviewer `ses_da92251caffecEjgKiWoaLbo32` memeriksa empat
+  finding termasuk specific raw/GNU association dengan complete section evidence;
+  replay defect-asserting lama expected gagal tidak dianggap approval.
+- SELinux successor menyerahkan **8QTY0N**, manifest
+  `df0c5abadf08846999464447b9f42161a312ae292111db1bdf43394a3535712b`, delapan
+  file,44C/375sourceheader/50trees,858integrityrecords/2794601sourcebytes. Fresh
+  reviewer `ses_da9221beaffeVsTzwDUPZ79c4J` meninjau source saja; NDK27 API29
+  recipe bukan full Soong dan bootstrap libm berbeda dari mounted ARM64 APEX.
+  Tidak ada native build/header/provider/ABI result atau perubahan5350/16/8.
+- Consumer+fstab exact snapshot **C4XO10** lulus **681 tes / 674 pass / nol fail /
+  tujuh skip**. Seluruh270record/13sourcefrozen sama sebelum/sesudah; log SHA
+  `9276488c0c955edc3332172d53af56fdfd398b1fab6aea8e95c012d84e396a4c`.
+  Sembilan pin Q0 lain cocok, satu mismatch consumer305f→3b444 disengaja sesuai
+  review: Q0 tidak boleh didispatch/adopsi pin baru secara diam-diam. Workflow
+  consumer dipilih byte-identik; draft Q0/Power/stock/vibrator/framework/SELinux/
+  ashmem excluded. Snapshot publikasi boleh metadata-only refresh setelah
+  perbandingan semua byte code/test/workflow dengan C4XO10.
+- Framework owner kemudian melaporkan tools unavailable, tanpa perubahan sesudah
+  review. API mengonfirmasi inactive; seluruh12livebyte persis mwGVxw disimpan di
+  `vayu-framework-successor-preserve-da93-iVE0ku`, manifest SHA
+  `a194c4d44c3549e91f1c325f6961e66cb0b4bc493a805321a95e78f62b0e7633`.
+  Satu successor eksklusif `ses_da91d6ed6ffeNyMX2oPLfsCBVs` menerima empat koreksi;
+  oldowner tidak diresume dan F2 protections wajib dipertahankan.
+- Stock z9PpZW mendapat **limited exact-source approval**, record SHA
+  `c0f9c2699195a55d482164733f67e6e88d2d4e12f433b80f7c408101a49aff69`,
+  `review-independent-oEosJw/verdict.md` SHA
+  `bdea1d5d3df2c4fddfa659c0ef8b7104d8c1226a1e7cea42925ffeea3e00e7bd`.
+  Focused47/47 dan independent24/24; satu perubahan Buffer boundary tepat,
+  tujuh protectedblocks/77priorboundarycontrols preserved, bukan fresh rerun77.
+  Stock belum termasuk C4XO10/publikasi/retry; snapshot terpilih berikut wajib.
