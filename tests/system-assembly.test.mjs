@@ -8,7 +8,7 @@ function fixtures() {
   const file = path => ({ path, bytes: 10, sha256: 'c'.repeat(64) });
   const files = ['lib', 'lib64'].flatMap(dir => ['libc++.so', 'liblog.so', 'libbinder_ndk.so', 'libvayu_unwind_compat.so', 'libc.so', 'libvayu_throw_test.so']
     .map(name => file(`${dir}/${name}`)));
-  return [{ schema: 1, source, files: ['lib', 'lib64'].map(dir => file(`vndk30/${dir}/libc++.so`)) },
+  return [{ schema: 1, source, files: ['lib', 'lib64'].flatMap(dir => ['libc++.so', 'libc.so', 'libdl.so', 'libm.so', 'ld-android.so'].map(name => file(`vndk30/${dir}/${name}`))) },
     { schema: 1, source, files, cxxUnwindDependencyPatched: true,
       namespaceQemuResults: [{ passed: true, cxxNegativeControlPassed: true }, { passed: true, cxxNegativeControlPassed: true }],
       cxxPatches: ['ELF32-machine40', 'ELF64-machine183'].map(abi => ({ abi, patchedSha256: 'c'.repeat(64), bridgeSha256: 'c'.repeat(64), loadedDataPreserved: true, zeroFillPreserved: true })) }];
@@ -19,7 +19,7 @@ test('system runtime placement keeps bionic and diagnostic libraries out of priv
   const plan = systemRuntimePlan(runtime, bundle, roms);
   assert.equal(plan.length, 8);
   assert.ok(plan.every(item => item.destination.startsWith(`/system/${item.relative.split('/')[0]}/vayu-vendor-runtime/`)));
-  assert.ok(plan.every(item => !/\/(?:libc\.so|libvayu_throw_test\.so)$/.test(item.destination)));
+  assert.ok(plan.every(item => !/\/(?:lib[cdlm]+\.so|ld-android\.so|libvayu_throw_test\.so)$/.test(item.destination)));
   assert.ok(plan.filter(item => item.relative.endsWith('/libc++.so')).every(item => item.kind === 'verified-patched-bundle'));
 });
 

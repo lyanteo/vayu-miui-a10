@@ -30,10 +30,13 @@ export function systemRuntimePlan(runtime, bundle, roms) {
   const selected = new Map();
   const add = item => {
     if (!safeLibrary.test(item.relative) || bionic.has(path.basename(item.relative)) || diagnostics.has(path.basename(item.relative))
-      || !Number.isSafeInteger(item.bytes) || item.bytes <= 0 || !/^[a-f0-9]{64}$/.test(item.sha256 ?? '')) throw new Error('Invalid runtime library identity');
+      || !Number.isSafeInteger(item.bytes) || item.bytes <= 0 || !/^[a-f0-9]{64}$/.test(item.sha256 ?? '')) throw new Error(`Invalid runtime library identity: ${item.relative} (${item.kind})`);
     selected.set(item.relative, { ...item, destination: `/system/${path.dirname(item.relative)}/vayu-vendor-runtime/${path.basename(item.relative)}` });
   };
   for (const item of runtime.files.filter(item => item.path.startsWith('vndk30/'))) {
+    // VNDK APEX inputs can also contain bionic providers. Both source pools must
+    // exclude these: the private namespace continues to use the donor bionic.
+    if (bionic.has(path.basename(item.path))) continue;
     add({ ...item, kind: 'stock-vndk30', relative: item.path.slice(7) });
   }
   if (!selected.size) throw new Error('Stock VNDK30 input is missing');
@@ -184,6 +187,7 @@ async function main() {
       sourceImageSha256, sourceZipChecksum: checksum, originalZipCacheUnchanged: true,
       image: { name: 'system', bytes: fs.statSync(image).size, sha256: await fileHash(image) },
       runtimeFilesInstalled: changes.length, changes, protectedFrameworkFiles: protectedHashes,
+      excludedStockBionicProviders: runtime.files.filter(item => item.path.startsWith('vndk30/') && bionic.has(path.basename(item.path))).map(item => ({ path: item.path, sha256: item.sha256 })),
       linkerConfig: { path: '/system/etc/ld.config.30.txt', sha256: sha256(Buffer.from(config)), installed: true,
         defaultFrameworkConfigPreserved: true, configSelectionAndExecutionValidated: false },
       rootEntries, configuration, filesystemCheck: 'passed',

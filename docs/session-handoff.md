@@ -391,4 +391,26 @@ jalur SD/dual boot yang telah lulus.
 - Run system awal `48003938526` gagal sebelum pemrosesan image karena sudo
   menghapus environment `GITHUB_ACTIONS`. Pengaman berjalan sesuai maksud;
   workflow diperbaiki untuk meneruskan `GITHUB_ACTIONS` dan `GITHUB_RUN_ID`
-  secara eksplisit. Jangan menganggap ini kegagalan library atau filesystem.
+   secara eksplisit. Jangan menganggap ini kegagalan library atau filesystem.
+
+## Kelanjutan setelah sesi ses_dabcc2606ffe1IKJKlLCW9tzAA
+
+- Sesi lama sudah idle saat pengambilalihan; keempat task paralel masih berjalan
+  dan telah diberi pesan kelanjutan lewat API sesi. Tool subagent tidak dapat
+  mengadopsi child milik sesi lama. Riwayat/API dipakai tanpa mengulang task.
+- Status GitHub diperiksa: tidak ada run aktif/queued. Perbaikan environment
+  system dipublish pada commit `2c3513f47c2ca239252b315d706aa56dac10629f`, lalu
+  didispatch satu kali. Run `48006427873` gagal pada validasi identitas input
+  runtime sebelum pemrosesan image. Builder kini mengecualikan bionic pada pool
+  stock VNDK juga, mencatat pengecualian, dan memberi error path spesifik untuk
+  identitas lain yang ditolak. Hasil image tetap belum tersedia.
+- Suite lokal sesudah file paralel yang sudah ada terbaca: **99/99 lolos**.
+  File task paralel belum semuanya dipublish, sehingga angka run terdahulu tetap
+  mengikuti commit masing-masing.
+- Dua task lanjutan khusus telah dimulai: audit kebutuhan layanan/policy
+  `ses_dab8dd8f8ffeh1CstZuGG10gUe` dan audit konfigurasi namespace ROM
+  `ses_dab8dd832ffesYqivKhVNXXCEY`. Parent tetap satu-satunya penerbit/dispatcher.
+- Makna `SELINUX_BOOTPARAM` dikoreksi pada builder: mengatur `selinux=` kernel,
+  bukan `androidboot.selinux=` yang dibaca Android init. `DEVELOP=y` dan cmdline
+  belum membuktikan permissive diterapkan. Tidak perlu merakit ulang boot hanya
+  untuk koreksi deskripsi; byte image run `48000222985` tetap bukti yang berlaku.

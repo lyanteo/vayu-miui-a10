@@ -215,7 +215,7 @@ async function main() {
     unencryptedDataBootValidated: false, safeBootPathValidated: false, readyToPackage: false,
     readyToFlash: false, deviceBootTested: false, phonePartitionsWritten: false,
     blockers: ['Candidate has no AVB footer/signature; both stock boot descriptors reject its changed bytes',
-      'Stock vayu kernel has CONFIG_SECURITY_SELINUX_BOOTPARAM unset; kernel does not grant permissive from cmdline by itself',
+      'CONFIG_SECURITY_SELINUX_BOOTPARAM governs kernel selinux=, not Android init androidboot.selinux=; the latter still requires verified init control flow and kernel/policy acceptance',
       'Stock kernel/DTB and first-stage init are retained; Android 10 init/kernel behavior and permissive acceptance remain unvalidated',
       'Vendor fstab overlay and other runtime/policy/VINTF components are not assembled in a complete ROM',
       'Recovery, device rollback/trust state and safe device boot are unvalidated'] };
