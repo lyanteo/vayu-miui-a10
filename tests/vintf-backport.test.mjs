@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { auditDependencyClosure, evaluateParserResults, parseExecution, parseModelControls, syntheticFixtures } from '../scripts/build-vintf-backport.mjs';
+
+const arm64 = 'ELF64-machine183';
+const arm32 = 'ELF32-machine40';
+function elf(name, needed = [], imports = [], exports = [], abi = arm64) {
+  return { path: `/fixture/${name}`, name, soname: name, abi, needed,
+    versionedImports: imports.map(item => typeof item === 'string' ? { name: item, version: null } : item),
+    versionedExports: exports.map(item => typeof item === 'string' ? { name: item, version: null, default: true } : item),
+    sha256: 'a'.repeat(64) };
+}
+
+test('VINTF backport audit checks donor transitives and cannot borrow unrelated or other-ABI exports', () => {
+  const root = elf('parser.so', ['libbase.so'], ['base_api']);
+  const base = elf('libbase.so', ['libc.so'], ['bionic_r_api'], ['base_api']);
+  const libc = elf('libc.so');
+  const unrelated = elf('unrelated.so', [], [], ['bionic_r_api']);
+  const wrongAbi = elf('libc.so', [], [], ['bionic_r_api'], arm32);
+  const result = auditDependencyClosure(root, [base, libc, unrelated, wrongAbi]);
+  assert.equal(result.passed, false);
+  assert.deepEqual(result.symbolGaps, [{ requester: '/fixture/libbase.so', name: 'bionic_r_api', version: null }]);
+  assert.deepEqual(result.libraries.map(item => item.name), ['parser.so', 'libbase.so', 'libc.so']);
+  assert.equal(auditDependencyClosure(root, [base, elf('libc.so', [], [], ['bionic_r_api'])]).passed, true);
+  assert.equal(result.namespaceValidated, false);
+  assert.equal(result.abiLayoutValidated, false);
+});
+
+test('VINTF backport dependency versions, missing SONAMEs and ambiguous providers remain separate failures', () => {
+  const root = elf('parser.so', ['libbase.so'], [{ name: 'base_api', version: 'LIBBASE_R' }]);
+  assert.equal(auditDependencyClosure(root, [elf('libbase.so', [], [], [{ name: 'base_api', version: 'LIBBASE_Q', default: true }])]).passed, false);
+  // Preserve the Android-linker rule used by the corrected inventory parser.
+  assert.equal(auditDependencyClosure(root, [elf('libbase.so', [], [], ['base_api'])]).passed, true);
+  const missing = auditDependencyClosure(root, [elf('libbase.so', [], [], ['base_api'], arm32)]);
+  assert.deepEqual(missing.missingDependencies, [{ requester: '/fixture/parser.so', name: 'libbase.so' }]);
+  assert.throws(() => auditDependencyClosure(root, [elf('libbase.so'), elf('libbase.so')]), /Ambiguous/);
+});
+
+test('VINTF result parser rejects absent, duplicate, malformed, crashed and timed-out observations', () => {
+  const run = { status: 0, signal: null, stdout: 'VINTF_PARSER_RESULT=-17\n' };
+  assert.equal(parseExecution(null, 'backport').executionPassed, false);
+  assert.equal(parseExecution(undefined, 'donor').executionPassed, false);
+  assert.equal(parseExecution(run, 'donor').parsed, true);
+  assert.equal(parseExecution({ ...run, stdout: 'VINTF_PARSER_RESULT=-22\n' }, 'donor').parsed, false);
+  assert.equal(parseExecution({ ...run, status: null, signal: 'SIGSEGV' }, 'donor').executionPassed, false);
+  assert.equal(parseExecution({ ...run, stdout: run.stdout + run.stdout }, 'donor').executionPassed, false);
+  const value = { schema: 1, parsed: true, typeMatches: true, instances: [
+    { format: 'aidl', package: 'android.hardware.light', interface: 'ILights', instance: 'default' },
+  ] };
+  const backport = { status: 0, signal: null, stdout: `VINTF_BACKPORT_RESULT=${JSON.stringify(value)}\n` };
+  assert.equal(parseExecution(backport, 'backport').executionPassed, true);
+  for (const bad of [{ ...backport, status: null, error: new Error('ETIMEDOUT') },
+    { ...backport, error: new Error('process error despite exit status') },
+    { ...backport, stdout: backport.stdout + backport.stdout }, { ...backport, stdout: 'VINTF_BACKPORT_RESULT={bad}\n' },
+    { ...backport, stdout: `VINTF_BACKPORT_RESULT=${JSON.stringify({ ...value, typeMatches: false })}\n` },
+    { ...backport, stdout: `VINTF_BACKPORT_RESULT=${JSON.stringify({ ...value, instances: [null] })}\n` },
+  ]) {
+    assert.doesNotThrow(() => parseExecution(bad, 'backport'));
+    assert.equal(parseExecution(bad, 'backport').executionPassed, false);
+  }
+});
+
+test('synthetic AIDL model observations require the five named positive and negative outcomes', () => {
+  const names = ['matching-aidl', 'different-instance', 'different-interface', 'missing-aidl', 'hidl-does-not-satisfy-aidl'];
+  const controls = names.map(name => ({ name, passed: true, compatible: name === 'matching-aidl', instanceFound: name === 'matching-aidl' }));
+  const run = values => ({ status: 0, stdout: `VINTF_AIDL_MODEL_CONTROLS=${JSON.stringify(values)}\n` });
+  assert.equal(parseModelControls(run(controls)).passed, true);
+  for (const values of [null, '12345', {}, [], [null, ...controls.slice(1)],
+    [...controls.slice(0, 4), controls[0]], controls.map(item => ({ ...item, compatible: true }))]) {
+    assert.equal(parseModelControls(run(values)).passed, false);
+  }
+  assert.equal(parseModelControls({ ...run(controls), signal: 'SIGSEGV' }).passed, false);
+  assert.equal(parseModelControls(null).passed, false);
+});
+
+function resultsFor(fixtures) {
+  return [arm32, arm64].map(abi => ({ abi, modelControlsPassed: true, platformCxxAbi: true,
+    parserDependencies: { passed: true }, harnessDependencies: { passed: true },
+    donor: fixtures.map(item => ({ fixture: item.name, executionPassed: true, parsed: item.expectedDonor ?? false })),
+    backport: fixtures.map(item => ({ fixture: item.name, executionPassed: true, parsed: item.expectedBackport,
+      instances: item.expectedAidl.map(identity => ({ ...identity, format: 'aidl' })) })),
+  }));
+}
+
+test('backport verification requires both ABIs, donor control, rejection controls, AIDL model identities and dependency checks', () => {
+  const fixtures = syntheticFixtures();
+  const results = resultsFor(fixtures);
+  const success = evaluateParserResults(fixtures, results);
+  assert.equal(success.parserBackportVerified, true);
+  for (const key of ['fullLibraryDropInReady', 'fullVintfCompatibilityValidated', 'frameworkHalTested',
+    'installedInRom', 'readyToPackage', 'deviceBootTested', 'phonePartitionsWritten']) assert.equal(success[key], false);
+  assert.equal(evaluateParserResults(fixtures, results.slice(0, 1)).parserBackportVerified, false);
+  assert.equal(evaluateParserResults([], results).parserBackportVerified, false);
+  const variants = [
+    copy => { copy[0].donor.pop(); },
+    copy => { copy[0].backport.push(copy[0].backport[0]); },
+    copy => { copy[1].backport.find(item => item.fixture === 'control-malformed.xml').parsed = true; },
+    copy => { copy[1].backport.find(item => item.instances.length).instances[0].interface = 'ILight'; },
+    copy => { copy[0].modelControlsPassed = false; },
+    copy => { copy[0].parserDependencies.passed = false; },
+    copy => { copy[0].harnessDependencies.passed = false; },
+    copy => { copy[0].platformCxxAbi = false; },
+  ];
+  for (const change of variants) {
+    const copy = structuredClone(results);
+    change(copy);
+    assert.equal(evaluateParserResults(fixtures, copy).parserBackportVerified, false);
+  }
+});
