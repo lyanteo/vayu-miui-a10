@@ -22,5 +22,15 @@ gate builder installer `recovery-package.mjs`.
 berhasil serta hasilnya ditinjau dan dipin pada plan. Gate `readyToPackage`,
 `readyToFlash`, `deviceBootTested`, penerimaan AVB, policy, namespace, VINTF,
 permissive dan mount data tetap false. Keberadaan ekstensi ZIP tidak membuktikan
-ROM lengkap, dapat dipasang, atau dapat boot. Belum ada hasil ZIP sampai run
-Actions selesai dan laporan/anggotanya diverifikasi.
+ROM lengkap, dapat dipasang, atau dapat boot.
+
+Run [48009966565](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48009966565)
+telah selesai sukses dan laporan kecil/daftar delapan anggotanya dibaca.
+
+[Artifact ZIP kandidat — DO NOT FLASH](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48009966565/artifacts/16144648424)
+tersedia sampai 15 Desember 2026 pukul 07:23:43 UTC. Artifact luar berukuran
+2.791.687.973 byte; berisi ZIP internal 6.174.520.164 byte beserta sidecar hash.
+SHA-256 ZIP internal adalah
+`e23ebdf3830a8ce22d150f7c5f28bdbd9ed95502e9d096a0b9b74c808d119498`.
+Semua tiga image lolos verifikasi ukuran/hash sebelum dan sesudah ZIP round-trip.
+Tidak ada image/ZIP besar yang diunduh ke HP selama pembuatan.

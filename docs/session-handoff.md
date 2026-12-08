@@ -468,3 +468,25 @@ jalur SD/dual boot yang telah lulus.
   didispatch satu kali dengan system48008314146/vendor48009325230/
   boot48000222985. Watcher latar `sh_25487f5f7001xE2Bsb5EUIHA9B` aktif.
   Jangan ulang dispatch; ambil run untuk commit itu dan baca artifact laporan.
+- ZIP run `48009966565` **sukses**: ZIP internal
+  `miui_vayu_android10_candidate_DO_NOT_FLASH.zip`, 6.174.520.164 byte,
+  SHA-256 `e23ebdf3830a8ce22d150f7c5f28bdbd9ed95502e9d096a0b9b74c808d119498`.
+  Delapan anggota tepat, semua tiga image lolos round-trip. Artifact besar tetap
+  di GitHub ID `16144648424`, kompresi luar 2.791.687.973 byte, kedaluwarsa
+  `2026-12-15T07:23:43Z`. Ini arsip komponen bukan installer/ROM lengkap.
+- Init retry `48010356550` **sukses** pada commit
+  `cd83759df7528dd4d2ce99f0c95510d8fe5b3623`; laporan dibaca. FDE vayu
+  3.002 diterima/1 nol-panjang ditolak, donor 1.174 diterima. Ada satu call
+  langsung setenforce dan satu branch PLT, bukan dua invocation terbukti.
+  Argumen nol tidak terbukti; empat proof obligation dan seluruh gate tetap false.
+  Agen init diminta memperdalam proof dari hasil nyata, tanpa patch/eksekusi init.
+- VINTF awal `48010439368` selesai gagal pada commit
+  `c708a79794cdb4c2736e14f3b48ee40332b1d6d2`: seluruh kontrol donor 71 fixture
+  per ABI lolos, tetapi compile parser/full berhenti pada redefinition locale
+  `isalnum_l`/`isalpha_l` antara libc++ Q fallback dan NDK30 ctype.h. Agen VINTF
+  diminta memperbaiki berdasarkan log nyata, tanpa stub atau mengubah XML stock.
+- AVB signature workflow dipublish commit
+  `4bc5ad63eaf1fee4c2a4ec2da837569bf5f0b9d3` lalu didispatch sekali dengan
+  layout47996562939. Watcher `sh_25492728d0019YnzKgOWQgthdX` aktif;
+  jangan ulang. Task baru final partition assembly adalah
+  `ses_dab6dc52dffeKp3Cv0GaATKPW4`; parent tetap sole publisher/dispatcher.
