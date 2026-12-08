@@ -1,6 +1,7 @@
 # Jalur boot, recovery dan batas keselamatan
 
-Belum ada image port, ramdisk adaptasi atau jalur boot aman yang tervalidasi.
+Belum ada image port atau jalur boot aman yang tervalidasi. Input ramdisk tanpa
+enkripsi sudah disiapkan offline, tetapi belum diintegrasikan atau diuji boot.
 Izin membaca/menulis berkas HP tidak dipakai sebagai alasan untuk mencoba
 flash, format, erase, menulis partisi, mengganti recovery atau boot sementara.
 Sistem utama tidak disentuh. Semua pembacaan image besar dilakukan di Actions.
@@ -121,3 +122,10 @@ flag, mengganti versinya atau mengosongkan metadata tidak memvalidasi
 kompatibilitas. Untuk pilihan kandidat tanpa enkripsi terbaru, flag tersebut
 dihapus dari input fstab offline; tidak ada pembacaan key atau isi `/data` dan
 `/metadata` pada HP.
+
+Run [47998854348](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47998854348)
+menyiapkan ramdisk tanpa enkripsi dan overlay fstab vendor. Kedua teks kandidat
+tidak lagi mengandung entri enkripsi; cache stock dan init ramdisk tidak berubah.
+Risiko tulis `/data`, `/metadata`, persist dan cache masih ada karena flag
+`check`, `formattable` serta mount read-write dipertahankan. Profil tanpa enkripsi
+dan cmdline permissive tidak mengubah status jalur boot sementara menjadi aman.

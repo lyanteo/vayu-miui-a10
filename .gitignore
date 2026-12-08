@@ -7,6 +7,10 @@ compatibility-reports/
 layout-reports/
 experimental-profile-reports/
 experimental-layout-input/
+boot-candidate-reports/
+boot-candidate-output/
+boot-profile-input/
+boot-layout-input/
 .boot-audit-input/
 policy-reports/
 shim-reports/

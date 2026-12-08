@@ -1,0 +1,90 @@
+name: Assemble diagnostic vayu boot image without booting it
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile_run:
+        description: Verified unencrypted ramdisk profile run
+        type: string
+        required: true
+        default: '47998854348'
+      layout_run:
+        description: Verified stock boot layout and AVB audit run
+        type: string
+        required: true
+        default: '47996562939'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: boot-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - name: Identify selected ROM caches
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.base_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.base_md5 }}
+          fail-on-cache-miss: true
+      - name: Read the completed profile reports from its source run
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-experimental-profile
+          path: boot-profile-input/
+          run-id: ${{ inputs.profile_run }}
+          github-token: ${{ github.token }}
+      - name: Read candidate inputs from profile runs with separated artifacts
+        if: inputs.profile_run != '47998854348'
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-experimental-profile-candidate
+          path: boot-profile-input/candidate/
+          run-id: ${{ inputs.profile_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-layout-reports
+          path: boot-layout-input/
+          run-id: ${{ inputs.layout_run }}
+          github-token: ${{ github.token }}
+      - name: Assemble header/kernel/ramdisk/DTB and compare with pinned AOSP mkbootimg
+        env:
+          PROFILE_RUN_ID: ${{ inputs.profile_run }}
+          LAYOUT_RUN_ID: ${{ inputs.layout_run }}
+        run: node scripts/build-boot-candidate.mjs
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f boot-candidate-reports/summary.md ]; then
+            cat boot-candidate-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-boot-candidate-reports
+          path: boot-candidate-reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: vayu-a10-boot-diagnostic-not-flashable
+          path: boot-candidate-output/
+          if-no-files-found: error
+          retention-days: 7

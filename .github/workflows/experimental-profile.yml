@@ -71,6 +71,16 @@ jobs:
         if: always()
         with:
           name: vayu-a10-experimental-profile
-          path: experimental-profile-reports/
+          path: |
+            experimental-profile-reports/*.json
+            experimental-profile-reports/*.txt
+            experimental-profile-reports/*.md
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-experimental-profile-candidate
+          path: experimental-profile-reports/candidate/
           if-no-files-found: warn
           retention-days: 7

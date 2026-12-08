@@ -332,5 +332,37 @@ jalur SD/dual boot yang telah lulus.
   CPIO ramdisk kandidat, overlay fstab vendor dan cmdline permissive terpisah,
   dengan checksum/provenance dan metadata ramdisk tetap terjaga. Stock init
   donor/vayu hanya dibaca untuk jejak string/simbol, tidak dieksekusi.
-  Seluruh **56/56 tes lokal** lolos. Hasil image nyata masih menunggu Actions;
+  Seluruh **56/56 tes lokal** lolos; 56/56 tes pada run Actions juga lolos.
   cmdline permissive saja belum membuktikan init produksi mengizinkannya.
+- Commit `1a2fc3833dac583075c1e5e589bd2dfad964640e` sudah dipublish. Setelah
+  memastikan tidak ada run aktif/queued atau run untuk commit sama, workflow
+  `experimental-profile.yml` didispatch satu kali dengan
+  `layout_run=47996562939`, menghasilkan run `47998854348`. Run ini selesai
+  **sukses**; watcher `sh_2543ea8e70019UZdThZmDthGNk` sudah selesai dan laporannya
+  telah dibaca di `vayu-reports-47998854348/`. Jangan dispatch ulang hasil ini.
+- Ramdisk gzip kandidat 826.466 byte, SHA-256
+  `199fc915e93ce70168fb7f2c6ac60582f5c88be1c3c37c4a9bf9900c3613da72`.
+  Sebelas entri selain fstab identik stock; metadata CPIO tetap terjaga. Fstab
+  ramdisk/overlay vendor sama-sama SHA-256
+  `dd863280d5efc5ede94abda7d7af1589aef39e83fa1e30b69b218282ff7143ca`.
+  Enam entri berubah total dan tidak ada entri enkripsi tersisa pada kedua teks.
+  Cache ZIP/vendor tetap utuh; image vendor belum dipatch dan boot belum dirakit.
+- Init donor mengandung string permissive/androidboot.selinux dan import
+  security_getenforce/security_setenforce, tetapi alur kontrol serta kernel belum
+  diverifikasi. Init ramdisk vayu tidak berubah dan tidak ada init dieksekusi.
+  Semua gate package/safe boot/device boot tetap false.
+- Artifact kandidat biner kini dipisahkan dari artifact laporan dalam workflow.
+  Arsip campuran sementara hasil run pertama dihapus dari HP setelah laporan
+  diekstrak; file CPIO tidak pernah diekstrak atau dijalankan di HP.
+- Pengguna menanyakan boot.img/kernel, lalu meminta seluruh pekerjaan dilanjutkan
+  hingga ROM siap flash tanpa berhenti. Target itu tetap aktif; jangan menandai
+  siap hanya untuk memenuhi permintaan. Larangan menulis partisi/boot HP tetap
+  berlaku dan bukti boot/hardware belum ada.
+- `scripts/build-boot-candidate.mjs`, `boot-candidate.yml` serta tes baru merakit
+  boot v2 dengan ramdisk tanpa enkripsi/cmdline permissive dan kernel/DTB stock
+  vayu. Builder mempertahankan payload/alamat/header hardware, memperbarui SHA-1
+  image ID dan membandingkan hasil dengan mkbootimg AOSP yang dipin checksum.
+  AVB stock harus menolak kandidat berubah; signing/footer/chain port belum
+  tersedia. Output diagnostik tidak boleh disebut siap flash.
+- Seluruh **61/61 tes lokal** lolos. Hasil boot image nyata menunggu Actions.
+  Artifact laporan dan image dipisahkan; image/kernel tidak diunduh ke HP.
