@@ -1,6 +1,8 @@
 # Native liblp audit of the five measured numeric allocations
 
-Status: **source prepared; no native liblp build or execution result yet**.
+Status: **run `48051350989` failed before native tools; an absolute-range fix
+is prepared and supported by a bounded report-artifact probe**. No native liblp
+build or execution result exists yet.
 Only the parent session publishes or dispatches this workflow. The allocation
 producer already succeeded once; this work neither repeats that run nor starts
 another AVB workflow.
@@ -47,7 +49,7 @@ producer measurements, not native allocator results or physical geometry.
 The images remain in GitHub. Image identity is inherited from this exact
 producer evidence, rather than rehashed in this audit.
 
-Artifact reads use HTTPS ranges for the comment-free ZIP end record, optional
+Artifact reads use absolute HTTPS `bytes=start-end` ranges for the comment-free ZIP end record, optional
 ZIP64 locator/end, bounded central directory, local metadata-member header and
 compressed metadata-member bytes. No image member is requested. Ignored ranges,
 encrypted/split archives, unsafe or duplicate members, unexpected inventories,
@@ -55,6 +57,65 @@ unbounded sizes, CRC failures and report/manifest hash mismatches stop preparati
 There is no full-archive fallback. Because the complete archive is not fetched,
 its transport digest is explicitly not claimed verified; exact metadata hashes
 remain mandatory. Signed redirect URLs and tokens are never reported.
+
+Every archive size is checked against authenticated GitHub metadata before its
+first span, and every response must report that same total. The fixed archive
+sizes are 12446 bytes for report artifact `16160034192`, 3376576991 bytes for
+component artifact `16160234119`, and 16897 bytes for stock-layout artifact
+`16140065911`. The stock artifact is additionally bound to run `47996562939`
+and commit `36b4ee7fc6da27c877587dcae014efec6fb8e2de`.
+
+The first request is the exact absolute interval
+`bytes=size_in_bytes-22..size_in_bytes-1`. Every span must return HTTP 206,
+an exact `Content-Range` interval and total, matching `Content-Length`, no
+content encoding, and exactly the requested streamed body length. Mismatched
+headers trigger cancellation before reading the body. An ignored absolute
+range remains a blocker; no whole-archive fallback is permitted. Failures
+record only the stage, artifact ID, HTTP status, requested span, expected total
+and a fixed reason code. Server header text, signed URLs and tokens cannot be
+included in that diagnostic. Successful range spans are retained in provenance.
+
+The report and integrity hashes must pass before opening the separate
+component archive; its metadata-only accessor permits only the named JSON
+reports/manifest, and explicitly refuses image member requests.
+
+## Historical range failure and concrete retry evidence
+
+Run [48051350989](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48051350989)
+at commit `85e3dfabe086b38eba3eb4699c01f5e1299dff29` remains **failed**. Its
+suffix-tail request `Range: bytes=-22` did not satisfy the strict range
+requirement, so source provenance was not authenticated and native tools were
+not built or executed. Its error omitted the response status, so that old
+response must not be retrospectively described as a specific HTTP status.
+
+[Azure's range-header specification](https://learn.microsoft.com/en-us/rest/api/storageservices/specifying-the-range-header-for-blob-service-operations)
+documents `bytes=startByte-endByte` for all versions, and
+`bytes=startByte-` for newer versions. It does not list suffix ranges.
+[GitHub's artifact API](https://docs.github.com/en/rest/actions/artifacts?apiVersion=2022-11-28#get-an-artifact)
+provides `size_in_bytes`, artifact ID and source-run identity. The revised
+reader combines those exact metadata constraints with Azure's documented
+absolute form.
+
+The parent performed one bounded **report-only** probe using the existing
+private orchestration credential; the token and signed redirect were never
+exposed. Exact report artifact `16160034192` returned redirect 302, then:
+
+| Field | Actual parent observation |
+| --- | --- |
+| Request | `Range: bytes=12424-12445` |
+| HTTP status | `206` |
+| Content-Range | `bytes 12424-12445/12446` |
+| Content-Length / received body | `22` / `22` |
+| Tail hexadecimal | `504b05060000000004000400090100007f2f00000000` |
+
+The actual tail parses as four ZIP members, 265 central-directory bytes at
+offset 12159, ending at 12424. It supports the proposed absolute range fix on
+this source endpoint. No component archive or image body was fetched during
+that probe. Independent component-manifest authentication and native results
+still require the parent's reviewed Actions retry. If absolute ranges are
+also ignored by a later endpoint, preserve that precise blocker and prepare a
+small independent manifest-evidence companion workflow for review; never
+silently fetch the complete archive.
 
 ## Exact native providers
 
@@ -189,8 +250,19 @@ manifest bytes as a fixture only; production still reads the independent
 component manifest on the runner. Local tests do not compile or execute liblp,
 make a sparse 9.1 GB file or validate actual hardware geometry.
 
-Final local source verification with the actual small producer reports:
+Initial local source verification with the actual small producer reports:
 **353 tests, 348 passed, zero failed, five existing integration skips**.
-The 15 liblp source/provenance/parser tests all passed in that run. Native
-compilation, linking, ordinary-file metadata readback and native negative
-controls remain unexecuted until the parent dispatches this new workflow.
+All initial 15 liblp source/provenance/parser tests passed. The absolute-range
+revision adds mocked suffix rejection versus absolute success, ignored absolute
+range cancellation, pinned metadata sizes, total-size consistency across spans,
+exact response/body bounds, sanitized diagnostics and the actual parent tail
+fixture. Native compilation, linking, ordinary-file metadata readback and native
+negative controls remain unexecuted pending the parent's reviewed retry.
+
+Absolute-range revision verification with the supplied real small reports:
+**21/21 liblp tests passed** in the full workspace suite. The full suite found
+374 tests: 368 passed, one failed and five skipped. Its only failure was in
+another owner's `tests/vintf-consumer-closure.test.mjs:119`: the local `readelf`
+rejects `--wide`. That file and host tool were not changed by this task; the
+workspace suite cannot be reported as fully passing. The range revision has no
+Actions retry result yet.

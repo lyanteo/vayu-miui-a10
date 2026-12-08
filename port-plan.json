@@ -215,6 +215,7 @@
     "avbCandidateCompleteInitial": "48046912665",
     "vintfQIntegrationInitial": "48050021883",
     "integrityZipInitial": "48050055448",
+    "logicalLiblpAuditInitial": "48051350989",
     "diagnosticZip": "48009966565",
     "recoveryAudit": "48007731929",
     "avbSignatureAudit": "48011532177",
@@ -586,6 +587,15 @@
     "reportSha256": "a3a1a080eb49ac06e5021ce294eb5c4af860c27eda003dcb1b180c1dbc314359",
     "reportedError": "Actual SKU remains unknown and strict file-derived replay stays incomplete; both hypothetical scenarios passed real linker fixture controls",
     "actualBootSku": "unknown",
+    "currentRunningPhoneSkuObservation": {
+      "property": "ro.boot.product.hardware.sku",
+      "value": "vayu",
+      "androidSdk": "36",
+      "source": "read-only-getprop-current-phone",
+      "kernelCmdlineReadable": false,
+      "candidatePropertyStateProven": false,
+      "candidateReplayUse": "conditional-scenario-only"
+    },
     "hypotheticalSkuAbsentBranchReplayCompleted": true,
     "hypotheticalProbeLinkerReached": true,
     "hypotheticalFixtureDiagnosticsCompleted": true,
@@ -900,7 +910,9 @@
     "deviceBootTested": false
   },
   "logicalLiblpAudit": {
-    "status": "reviewed-source-prepared-native-run-required",
+    "status": "blocked-source-provenance-before-native-build",
+    "latestAttempt": { "run": "48051350989", "commit": "85e3dfabe086b38eba3eb4699c01f5e1299dff29", "status": "failed-artifact-range-not-honored" },
+    "reportedError": "Artifact storage must honor bounded HTTP Range; full-archive fallback is forbidden",
     "workflow": "logical-liblp-audit.yml",
     "sourceAllocationRun": "48045738217",
     "sourceAllocationReportSha256": "70cbde0d36c6dca37a775416c70095568272065ca4814442262dd967350bc86b",

@@ -2,7 +2,15 @@
 
 Workflow ini mengunduh dan memeriksa vendor di server GitHub. Pengguna cukup membuka ringkasan atau mengunduh laporan teks/XML. ROM mentah tidak perlu diunduh ke HP.
 
-**Status: overlay grafis/media dan harness namespace native lolos pemeriksaan; audit runtime patched 47980308288 menghasilkan nol gap simbol pada lookup hipotetis. Parser VINTF donor menolak HAL AIDL vayu, kandidat SELinux gagal neverallow, recovery dilaporkan tidak mendukung Android 10, dan boot belum diadaptasi. Belum ada ROM port atau ZIP siap flash.** [Rancangan assembly dan hambatan terverifikasi](docs/assembly-plan.md).
+**Status: arsip diagnostik sembilan image sudah dibuat dan lolos SHA-256
+round-trip; belum ada ZIP ROM siap flash atau bukti boot.** Init/first-stage,
+SELinux, integrasi VINTF/framework, namespace lengkap, geometri stock dan
+recovery masih memiliki blocker. [Hasil assembly terverifikasi](docs/assembly-plan.md)
+dan [batas arsip sembilan image](docs/integrity-zip.md) mencatat bukti aktual.
+
+[Arsip run 48050055448](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48050055448/artifacts/16162986682)
+tetap di GitHub, berlabel **DO NOT FLASH**, tanpa installer. Kelulusan integritas
+offline belum menyediakan persentase peluang boot yang dapat dipercaya.
 
 Target eksperimen terbaru sesuai pilihan pengguna: **tanpa enkripsi data dan
 SELinux permissive**. [Profil kandidat](docs/experimental-profile.md) disiapkan

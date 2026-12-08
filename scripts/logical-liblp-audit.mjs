@@ -19,8 +19,8 @@ export const LIBLP_PINS = Object.freeze(JSON.parse(fs.readFileSync(path.join(sou
 export const LIBLP_SOURCE = Object.freeze({ run: '48045738217', commit: 'd85a2020329f762dea4c800ea932ad9ec13849d4',
   reportSha256: '70cbde0d36c6dca37a775416c70095568272065ca4814442262dd967350bc86b',
   integritySha256: 'c6ef7414b33e924ba0eb8b5428ac4d9342e7d1cd7f03adc67ac747f11f4a65ec',
-  reportsArtifact: { id: 16160034192, name: 'vayu-a10-partition-assembly-reports' },
-  componentsArtifact: { id: 16160234119, name: 'vayu-a10-partition-components-not-flashable' },
+  reportsArtifact: { id: 16160034192, name: 'vayu-a10-partition-assembly-reports', sizeInBytes: 12446 },
+  componentsArtifact: { id: 16160234119, name: 'vayu-a10-partition-components-not-flashable', sizeInBytes: 3376576991 },
   measured: {
     system: { partitionSizeBytes: 4464414720, dataBytes: 4429185024, avbReserveBytes: 35229696 },
     system_ext: { partitionSizeBytes: 187146240, dataBytes: 185597952, avbReserveBytes: 1548288 },
@@ -28,6 +28,8 @@ export const LIBLP_SOURCE = Object.freeze({ run: '48045738217', commit: 'd85a202
     vendor: { partitionSizeBytes: 1610612736, dataBytes: 1585115136, avbReserveBytes: 25497600 },
     odm: { partitionSizeBytes: 1179648, dataBytes: 1073152, avbReserveBytes: 106496 },
   }, totalPartitionBytes: 7488376832, groupSlackBytes: 1634234368 });
+export const LIBLP_STOCK_ARTIFACT = Object.freeze({ id: 16140065911, name: 'vayu-a10-layout-reports',
+  sizeInBytes: 16897, run: '47996562939', commit: '36b4ee7fc6da27c877587dcae014efec6fb8e2de' });
 // These are diagnostic scenarios, never a reconstruction of unknown stock lpdump.
 export const LIBLP_SCENARIOS = Object.freeze([65536, 262144].flatMap(metadataMaxBytes =>
   [2, 3].map(metadataSlots => ({ metadataMaxBytes, metadataSlots, alignmentBytes: MiB,
@@ -243,64 +245,109 @@ async function api(member, token) {
   if (text.length > 2 * MiB) throw new Error('Bounded GitHub API response required');
   return JSON.parse(text);
 }
-function selectArtifact(list, expected) {
+export function selectArtifact(list, expected) {
   const selected = list.artifacts?.filter(item => item.name === expected.name && !item.expired);
   if (list.total_count > 100 || selected?.length !== 1 || !Number.isSafeInteger(selected[0].id)
-    || expected.id && selected[0].id !== expected.id) throw new Error('One exact unexpired source artifact required');
+    || expected.id && selected[0].id !== expected.id || !safe(selected[0].size_in_bytes)
+    || selected[0].size_in_bytes < 22 || selected[0].size_in_bytes > 8 * 1024 ** 3
+    || selected[0].size_in_bytes !== expected.sizeInBytes
+    || String(selected[0].workflow_run?.id) !== (expected.run ?? LIBLP_SOURCE.run)
+    || selected[0].workflow_run?.head_sha !== (expected.commit ?? LIBLP_SOURCE.commit)) {
+    throw new Error('One exact unexpired source artifact with pinned archive size, run and commit required');
+  }
   return selected[0];
 }
-export async function rangeArchive(artifact, token) {
+export async function rangeArchive(artifact, token, phase = 'artifact') {
+  const total = artifact?.size_in_bytes;
+  if (!Number.isSafeInteger(artifact?.id) || artifact.id <= 0 || !safe(total) || total < 22
+    || total > 8 * 1024 ** 3 || !/^[a-z-]{1,40}$/.test(phase)) throw new Error('Authenticated bounded artifact ID and size_in_bytes required before any archive request');
   const redirect = await tokenRequest(`https://api.github.com/repos/lyanteo/vayu-miui-a10/actions/artifacts/${artifact.id}/zip`, token);
-  if (redirect.status !== 302) throw new Error('GitHub signed artifact redirect required');
+  if (redirect.status !== 302) { await redirect.body?.cancel(); throw new Error(`Artifact stage=${phase}/redirect artifact=${artifact.id} HTTP=${redirect.status}; GitHub signed artifact redirect required`); }
   const url = new URL(redirect.headers.get('location'));
   if (url.protocol !== 'https:' || !['.blob.core.windows.net', '.actions.githubusercontent.com'].some(suffix => url.hostname.endsWith(suffix))) throw new Error('GitHub artifact storage host required');
-  let total;
-  const read = async (start, length) => {
-    // GitHub artifacts have a comment-free 22-byte end record. Reading a large
-    // suffix could accidentally include compressed image content before it.
-    const request = start === null ? 'bytes=-22' : `bytes=${start}-${start + length - 1}`;
-    const response = await fetch(url, { redirect: 'error', headers: { range: request }, signal: AbortSignal.timeout(60000) });
+  const spans = [];
+  const read = async (start, length, stage) => {
+    // Azure documents absolute start-end ranges, not suffix ranges. The
+    // authenticated GitHub archive size fixes every span before its request.
+    if (!safe(start) || !Number.isSafeInteger(length) || length < 1 || length > 2 * MiB
+      || start > total - length) throw new Error(`Artifact stage=${phase}/${stage} artifact=${artifact.id}; requested metadata span exceeds authenticated size`);
+    const request = `bytes=${start}-${start + length - 1}`;
+    const failure = (status, reason) => {
+      const error = new Error(`Artifact range rejected: stage=${phase}/${stage} artifact=${artifact.id} HTTP=${status} requested=${request} archiveBytes=${total} reason=${reason}; full-archive fallback is forbidden`);
+      error.rangeFailure = { stage: `${phase}/${stage}`, artifactId: artifact.id, httpStatus: status,
+        requestedRange: request, authenticatedArchiveBytes: total, reason };
+      return error;
+    };
+    let response;
+    try { response = await fetch(url, { redirect: 'error', headers: { range: request, 'accept-encoding': 'identity' }, signal: AbortSignal.timeout(60000) }); }
+    catch { throw failure('unavailable', 'transport-failure'); }
+    const reject = async reason => { try { await response.body?.cancel(); } catch {} throw failure(response.status, reason); };
     const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('content-range') ?? '');
-    if (response.status !== 206 || !match) { await response.body?.cancel(); throw new Error('Artifact storage must honor bounded HTTP Range; full-archive fallback is forbidden'); }
+    if (response.status !== 206) return reject('expected-206');
+    if (!match) return reject('missing-or-malformed-content-range');
     const [first, last, size] = match.slice(1).map(Number);
-    if (![first, last, size].every(safe) || size > 8 * 1024 ** 3 || total && size !== total
-      || start !== null && (first !== start || last - first + 1 !== length)
-      || start === null && (last + 1 !== size || last - first + 1 !== 22)
-      || last - first + 1 > 2 * MiB) { await response.body?.cancel(); throw new Error('Artifact HTTP range bounds differ'); }
-    total = size;
+    if (![first, last, size].every(safe) || size !== total) return reject('archive-size-differs-from-authenticated-metadata');
+    if (first !== start || last !== start + length - 1) return reject('returned-span-differs');
+    if (response.headers.get('content-length') !== String(length)) return reject('content-length-differs');
+    if (response.headers.has('content-encoding') && response.headers.get('content-encoding') !== 'identity') return reject('encoded-range-forbidden');
+    if (!response.body) return reject('missing-body');
     const chunks = []; let received = 0;
-    for await (const chunk of response.body) {
-      received += chunk.length;
-      if (received > last - first + 1) throw new Error('Artifact response exceeded the requested range');
-      chunks.push(chunk);
-    }
-    if (received !== last - first + 1) throw new Error('Truncated artifact range');
+    const reader = response.body.getReader();
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        received += value.length;
+        if (received > length) throw failure(response.status, 'body-exceeds-requested-span');
+        chunks.push(value);
+      }
+      if (received !== length) throw failure(response.status, 'truncated-body');
+    } catch (error) {
+      try { await reader.cancel(); } catch {}
+      throw error.rangeFailure ? error : failure(response.status, 'body-transport-failure');
+    } finally { reader.releaseLock(); }
+    spans.push({ stage, requestedRange: request, httpStatus: response.status, bytes: received, archiveBytes: size });
     return { bytes: Buffer.concat(chunks), first };
   };
-  const tail = await read(null);
+  const tail = await read(total - 22, 22, 'tail');
   let end = zipEnd(tail.bytes, tail.first, total);
   if (end.zip64LocatorOffset !== undefined) {
-    const locator = await read(end.zip64LocatorOffset, 20);
+    const locator = await read(end.zip64LocatorOffset, 20, 'zip64-locator');
     end = zipEnd(Buffer.concat([locator.bytes, tail.bytes]), locator.first, total);
   }
   if (end.zip64Offset !== undefined) {
     if (end.zip64Offset + 56 !== end.end) throw new Error('Unexpected ZIP64 end layout');
-    end = zip64End((await read(end.zip64Offset, 56)).bytes, end.zip64Offset);
+    end = zip64End((await read(end.zip64Offset, 56, 'zip64-end')).bytes, end.zip64Offset);
   }
   if (!safe(end.size) || end.size <= 0 || end.size > 2 * MiB) throw new Error('Small bounded central directory required');
-  const entries = zipDirectory((await read(end.offset, end.size)).bytes, end);
-  return { entries, transport: { artifactId: artifact.id, archiveBytes: total, method: 'bounded-http-ranges',
+  const entries = zipDirectory((await read(end.offset, end.size, 'directory')).bytes, end);
+  return { entries, transport: { artifactId: artifact.id, archiveBytes: total, method: 'bounded-absolute-http-ranges',
+    archiveSizeSource: 'authenticated-github-artifact-size_in_bytes', spans,
     archiveTransportDigestVerified: false, logicalImageBytesDownloaded: 0 },
   member: async name => {
+    // Callers cannot request even a tiny image member through this interface.
+    if (!/^(?:partition-assembly|partition-manifest|source-integrity|boot-path)\.json$/.test(name)) throw new Error('Only named source report/manifest members may be requested');
     const entry = entries.get(name);
     if (!entry || entry.uncompressed > 2 * MiB || entry.compressed > 2 * MiB) throw new Error('Small metadata member required');
-    const first = (await read(entry.offset, 30)).bytes;
+    const first = (await read(entry.offset, 30, `member-header:${name}`)).bytes;
     const headerSize = 30 + first.readUInt16LE(26) + first.readUInt16LE(28);
     if (headerSize > 131100 || entry.offset + headerSize + entry.compressed > end.offset) throw new Error('Bounded local ZIP header required');
-    const header = (await read(entry.offset, headerSize)).bytes;
+    const header = (await read(entry.offset, headerSize, `member-header-complete:${name}`)).bytes;
     const offset = zipMemberOffset(header, entry, end.offset);
-    return decodeZipMember((await read(offset, entry.compressed)).bytes, entry);
+    return decodeZipMember((await read(offset, entry.compressed, `member-data:${name}`)).bytes, entry);
   } };
+}
+
+export function authenticateAllocationReport(reportBytes, integrityBytes) {
+  // Establish report provenance before opening the separate component archive.
+  // Independent manifest identity remains mandatory in authenticateAllocationPair.
+  for (const bytes of [reportBytes, integrityBytes]) {
+    if (!Buffer.isBuffer(bytes) || bytes.length > 2 * MiB) throw new Error('Bounded report/integrity bytes required');
+  }
+  if (sha(reportBytes) !== LIBLP_SOURCE.reportSha256 || sha(integrityBytes) !== LIBLP_SOURCE.integritySha256) {
+    throw new Error('Exact allocation report and integrity SHA-256 required before component ranges');
+  }
+  validateAllocationReport(JSON.parse(reportBytes));
 }
 
 async function prepare(input) {
@@ -308,17 +355,18 @@ async function prepare(input) {
   if (!token) throw new Error('Read-only Actions token required');
   const run = await api(`actions/runs/${input.run}`, token); validateAllocationRun(run);
   const list = await api(`actions/runs/${input.run}/artifacts?per_page=100`, token);
-  const reports = await rangeArchive(selectArtifact(list, LIBLP_SOURCE.reportsArtifact), token);
-  const components = await rangeArchive(selectArtifact(list, LIBLP_SOURCE.componentsArtifact), token);
-  if (!same([...reports.entries.keys()].sort(), ['logical-avb-allocation.json', 'partition-assembly.json', 'source-integrity.json', 'summary.md'].sort())
-    || !same([...components.entries.keys()].sort(), [...LOGICAL.map(name => `${name}.img`), 'partition-manifest.json'].sort())) throw new Error('Exact allocation report/component ZIP inventory required');
-  for (const name of LOGICAL) if (components.entries.get(`${name}.img`).uncompressed !== ALLOCATION_PINS.images[name].bytes) throw new Error('Source component ZIP declaration differs');
+  const reports = await rangeArchive(selectArtifact(list, LIBLP_SOURCE.reportsArtifact), token, 'allocation-reports');
+  if (!same([...reports.entries.keys()].sort(), ['logical-avb-allocation.json', 'partition-assembly.json', 'source-integrity.json', 'summary.md'].sort())) throw new Error('Exact allocation report ZIP inventory required');
   const reportBytes = await reports.member('partition-assembly.json');
   const integrityBytes = await reports.member('source-integrity.json');
+  authenticateAllocationReport(reportBytes, integrityBytes);
+  const components = await rangeArchive(selectArtifact(list, LIBLP_SOURCE.componentsArtifact), token, 'allocation-components');
+  if (!same([...components.entries.keys()].sort(), [...LOGICAL.map(name => `${name}.img`), 'partition-manifest.json'].sort())) throw new Error('Exact component ZIP inventory required');
+  for (const name of LOGICAL) if (components.entries.get(`${name}.img`).uncompressed !== ALLOCATION_PINS.images[name].bytes) throw new Error('Source component ZIP declaration differs');
   const manifestBytes = await components.member('partition-manifest.json');
   authenticateAllocationPair(reportBytes, manifestBytes, integrityBytes);
   const stockList = await api(`actions/runs/${CANDIDATE_PINS.layout.run}/artifacts?per_page=100`, token);
-  const stock = await rangeArchive(selectArtifact(stockList, { name: 'vayu-a10-layout-reports' }), token);
+  const stock = await rangeArchive(selectArtifact(stockList, LIBLP_STOCK_ARTIFACT), token, 'stock-layout');
   const stockBytes = await stock.member('boot-path.json'); validateStockReport(stockBytes);
   // No files or native/build tools are touched until all source evidence passes.
   const root = path.join(project, 'logical-liblp-audit-input'); fs.mkdirSync(root);
@@ -505,6 +553,7 @@ export async function main() {
       write(reports, 'logical-liblp-audit.json', JSON.stringify({ schema: 1, run: process.env.GITHUB_RUN_ID,
         commit: process.env.GITHUB_SHA, target: 'vayu', android: '10', ...LIBLP_CLOSED_GATES,
         status: 'blocked-source-provenance-before-native-build', error: error.message.slice(0, 2000),
+        rangeFailure: error.rangeFailure ?? null,
         nativeLiblpControlBuilt: false, nativeLiblpControlExecuted: false, assumedGeometryAllocationValidated: false,
         source: LIBLP_SOURCE, blockers: [...LIBLP_BLOCKERS] }, null, 2));
       write(reports, 'summary.md', `# Native liblp diagnostic allocation — DO NOT FLASH\n\nSource provenance blocked before native tools: ${error.message.slice(0, 1000)}\n\n`

@@ -1078,3 +1078,30 @@ jalur SD/dual boot yang telah lulus.
   memverifikasi no-clobber/branch target/pointer alias. Owner diminta menahan
   proof dataflow/dispatch sebagai false dan mempertahankan kandidat mentah,
   sebelum source audit init boleh dipublish. Tidak ada init dijalankan.
+- Snapshot liblp/catatan `4PbxHb` lulus 330 tes, 327 pass/nol fail/tiga skip
+  dengan laporan alokasi kecil aktual sebagai fixture. Dipublish pada
+  `85e3dfabe086b38eba3eb4699c01f5e1299dff29`; dispatch pertama liblp
+  `48051350989`, watcher tunggal `sh_25570e51f001l3FPopJMtruPHU`. Input run/hash
+  tepat sebagaimana handoff; tidak ada payload image diunduh oleh audit ini.
+- Liblp `48051350989` gagal sebelum native tools: storage tidak memenuhi HTTP
+  Range. Watcher selesai, report kecil 2.496 byte dibaca. Native built/executed
+  dan assumed geometry tetap false. Owner liblp menerima follow-up untuk bukti
+  absolute range berbasis ukuran artifact serta diagnostik HTTP yang aman;
+  tidak boleh whole-archive fallback atau retry tanpa perubahan direview.
+- Parent menjalankan request kecil **artifact laporan saja**: ID `16160034192`,
+  ukuran metadata 12.446 byte, GET absolut `bytes=12424-12445` menghasilkan
+  HTTP 206/Content-Range tepat dan body 22 byte. Signed URL/token tidak dicetak,
+  payload image tidak diminta. Bukti ini diserahkan owner liblp untuk koreksi
+  range absolut; itu belum memvalidasi manifest komponen atau allocator.
+- Task baru terbatas `policy-domain-adaptation` diberikan kepada
+  `ses_daa87080fffeybP1l5xUz3JecW`, khusus vps/perf serta izin/domain efektif,
+  terpisah dari owner discovery system_ext. Tidak boleh memetakan nama domain
+  tanpa bukti executable/startup/protokol, menghapus konflik atau melemahkan
+  neverallow. Parent tetap satu-satunya publisher/dispatcher.
+- Inspeksi HP read-only baru: `getprop ro.boot.product.hardware.sku=vayu`,
+  device `vayu`, SDK aktif 36; `ro.boot.hardware.sku` kosong. `/proc/cmdline`
+  ditolak EACCES dan `/proc/bootconfig` tidak ada. Ini observasi sistem aktif,
+  **bukan** proof area properti init kandidat Q. Laporan kecil lokal
+  `vayu-current-phone-sku-observation.json`; owner relocated namespace menerima
+  nilai itu hanya untuk skenario kondisional yang eksplisit. Tidak ada su,
+  driver/partisi dibuka, init dijalankan atau SELinux diubah.

@@ -246,6 +246,12 @@ Source [native liblp](logical-liblp-audit.md) tujuh file sudah direview/frozen.
 Hanya native allocation/readback pada empat skenario metadata asumsi yang akan
 diuji; geometri stock, pemilihan layout akhir dan readiness tetap false. Audit
 membaca report/manifest kecil melalui HTTP range tanpa mengambil payload image.
+Batch liblp/catatan dipublish pada `85e3dfabe086b38eba3eb4699c01f5e1299dff29`,
+snapshot 330 tes/327 pass/nol fail/tiga skip. Run pertama
+[48051350989](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48051350989)
+gagal **sebelum native tools** karena storage tidak memenuhi HTTP Range yang
+diminta. Tidak ada build, eksekusi atau alokasi liblp terverifikasi. Follow-up
+memeriksa rentang absolut terikat ukuran artifact; tidak ada full-image fallback.
 
 ## Keputusan system_ext setelah laporan partisi
 

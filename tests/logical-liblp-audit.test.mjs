@@ -9,9 +9,9 @@ import test from 'node:test';
 import { CANDIDATE_PINS, LOGICAL } from '../scripts/build-avb-candidate.mjs';
 import { ALLOCATION_LAYOUT, ALLOCATION_PINS, ALLOCATION_CLOSED_GATES } from '../scripts/logical-avb-allocation.mjs';
 import { PARTITION_INPUTS } from '../scripts/assemble-partitions.mjs';
-import { LIBLP_PINS, LIBLP_SOURCE, LIBLP_SCENARIOS, LIBLP_CLOSED_GATES, requiredLiblpInput, requireLiblpRunner,
-  validateAllocationRun, validateAllocationReport, authenticateAllocationPair, validateStockReport, nativeContract,
-  zipEnd, zip64End, zipDirectory, zipMemberOffset, decodeZipMember, rangeArchive, validateNativeReport } from '../scripts/logical-liblp-audit.mjs';
+import { LIBLP_PINS, LIBLP_SOURCE, LIBLP_STOCK_ARTIFACT, LIBLP_SCENARIOS, LIBLP_CLOSED_GATES, requiredLiblpInput, requireLiblpRunner,
+  validateAllocationRun, validateAllocationReport, authenticateAllocationPair, authenticateAllocationReport, validateStockReport, nativeContract,
+  zipEnd, zip64End, zipDirectory, zipMemberOffset, decodeZipMember, selectArtifact, rangeArchive, validateNativeReport } from '../scripts/logical-liblp-audit.mjs';
 
 const project = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -111,6 +111,8 @@ test('available small real producer reports pass semantic checks while the indep
     const integrity = fs.readFileSync(path.join(actualRoot, 'source-integrity.json'));
     assert.equal(hash(reportBytes), LIBLP_SOURCE.reportSha256); assert.equal(hash(integrity), LIBLP_SOURCE.integritySha256);
     validateAllocationReport(JSON.parse(reportBytes));
+    authenticateAllocationReport(reportBytes, integrity);
+    assert.throws(() => authenticateAllocationReport(Buffer.concat([reportBytes, Buffer.from('\n')]), integrity));
     // A duplicate is a unit-test fixture for byte identity. Production obtains
     // the independent manifest from the separate component artifact by range.
     const result = authenticateAllocationPair(reportBytes, Buffer.from(reportBytes), integrity);
@@ -214,7 +216,20 @@ test('ZIP64 records preserve real 4.4 GB source-size declarations without alloca
   assert.deepEqual(zipEnd(Buffer.concat([locator, eocd]), 3980, 4022), { zip64Offset: 3924, end: 3980 });
 });
 
-test('remote archive reads request metadata spans only and never request a logical image member', async t => {
+test('actual parent-probed report tail binds the 22-byte absolute range and exact archive directory offsets', () => {
+  // Parent's read-only report-artifact probe: 206, Content-Range
+  // bytes 12424-12445/12446, Content-Length22, body22. No image read.
+  const tail = Buffer.from('504b05060000000004000400090100007f2f00000000', 'hex');
+  assert.equal(tail.length, 22);
+  const size = LIBLP_SOURCE.reportsArtifact.sizeInBytes;
+  assert.deepEqual(zipEnd(tail, size - 22, size), { count: 4, size: 265, offset: 12159, end: 12424 });
+  const script = fs.readFileSync(new URL('../scripts/logical-liblp-audit.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(script, /bytes=-22/);
+  assert.ok(script.indexOf('authenticateAllocationReport(reportBytes, integrityBytes);')
+    < script.indexOf('const components = await rangeArchive('));
+});
+
+test('Azure-style suffix rejection does not affect strict absolute metadata ranges or request logical image members', async t => {
   const zip = smallZip([{ name: 'system.img', bytes: Buffer.alloc(8192, 0x63), method: 0 },
     { name: 'partition-manifest.json', bytes: Buffer.from('actual small manifest unit fixture'), method: 8 }]);
   const requests = [], manifestAt = 30 + 'system.img'.length + 8192;
@@ -222,21 +237,122 @@ test('remote archive reads request metadata spans only and never request a logic
     if (String(url).startsWith('https://api.github.com/')) return new Response('', { status: 302, headers: { location: 'https://fixture.blob.core.windows.net/fixture?sig=not-a-credential' } });
     assert.equal(options.headers.authorization, undefined);
     const range = options.headers.range; requests.push(range);
-    const [start, end] = range === 'bytes=-22' ? [zip.bytes.length - 22, zip.bytes.length - 1]
-      : /^bytes=(\d+)-(\d+)$/.exec(range).slice(1).map(Number);
+    if (range === 'bytes=-22') return new Response('Azure-style ignored suffix control', { status: 200 });
+    assert.equal(options.headers['accept-encoding'], 'identity');
+    const [start, end] = /^bytes=(\d+)-(\d+)$/.exec(range).slice(1).map(Number);
     assert.ok(start >= manifestAt, `image data range requested: ${range}`);
-    return new Response(zip.bytes.subarray(start, end + 1), { status: 206, headers: { 'content-range': `bytes ${start}-${end}/${zip.bytes.length}` } });
+    return new Response(zip.bytes.subarray(start, end + 1), { status: 206, headers: {
+      'content-range': `bytes ${start}-${end}/${zip.bytes.length}`, 'content-length': String(end - start + 1) } });
   });
-  const archive = await rangeArchive({ id: 123 }, 'fixture-token');
+  const suffix = await fetch('https://fixture.blob.core.windows.net/fixture', { headers: { range: 'bytes=-22' } });
+  assert.equal(suffix.status, 200); await suffix.body.cancel();
+  requests.length = 0;
+  const archive = await rangeArchive({ id: 123, size_in_bytes: zip.bytes.length }, 'fixture-token', 'reports');
   assert.equal((await archive.member('partition-manifest.json')).toString(), 'actual small manifest unit fixture');
-  assert.equal(requests[0], 'bytes=-22'); assert.equal(archive.transport.logicalImageBytesDownloaded, 0);
+  assert.equal(requests[0], `bytes=${zip.bytes.length - 22}-${zip.bytes.length - 1}`);
+  assert.ok(requests.every(range => /^bytes=\d+-\d+$/.test(range)));
+  assert.equal(archive.transport.logicalImageBytesDownloaded, 0);
+  assert.equal(archive.transport.archiveBytes, zip.bytes.length);
+  assert.ok(archive.transport.spans.every(span => span.httpStatus === 206 && span.archiveBytes === zip.bytes.length));
+  const before = requests.length;
+  await assert.rejects(archive.member('system.img'), /Only named source report\/manifest/);
+  assert.equal(requests.length, before);
 });
 
-test('remote archive rejects an ignored range before accepting a full image-heavy response', async t => {
+test('ignored absolute range is cancelled unread with stage status span and size diagnostics without signed URL or token', async t => {
+  let cancelled = false;
   t.mock.method(globalThis, 'fetch', async url => String(url).startsWith('https://api.github.com/')
-    ? new Response('', { status: 302, headers: { location: 'https://fixture.blob.core.windows.net/fixture' } })
-    : new Response('full archive is forbidden', { status: 200 }));
-  await assert.rejects(rangeArchive({ id: 123 }, 'fixture-token'), /full-archive fallback is forbidden/);
+    ? new Response('', { status: 302, headers: { location: 'https://fixture.blob.core.windows.net/fixture?sig=secret-signed-url' } })
+    : new Response(new ReadableStream({ cancel() { cancelled = true; } }), { status: 200, headers: { 'content-length': '100' } }));
+  await assert.rejects(rangeArchive({ id: 123, size_in_bytes: 100 }, 'fixture-token', 'reports'), error => {
+    assert.deepEqual(error.rangeFailure, { stage: 'reports/tail', artifactId: 123, httpStatus: 200,
+      requestedRange: 'bytes=78-99', authenticatedArchiveBytes: 100, reason: 'expected-206' });
+    assert.match(error.message, /stage=reports\/tail.*HTTP=200.*requested=bytes=78-99/);
+    assert.match(error.message, /full-archive fallback is forbidden/);
+    assert.doesNotMatch(error.message, /https:|sig=|secret|fixture-token/);
+    return true;
+  });
+  assert.equal(cancelled, true);
+});
+
+test('source artifact size is exact pinned GitHub metadata bound to its ID run and commit', () => {
+  for (const pin of [LIBLP_SOURCE.reportsArtifact, LIBLP_SOURCE.componentsArtifact, LIBLP_STOCK_ARTIFACT]) {
+    const artifact = { id: pin.id, name: pin.name, size_in_bytes: pin.sizeInBytes, expired: false,
+      workflow_run: { id: Number(pin.run ?? LIBLP_SOURCE.run), head_sha: pin.commit ?? LIBLP_SOURCE.commit } };
+    assert.equal(selectArtifact({ total_count: 1, artifacts: [artifact] }, pin).id, pin.id);
+    for (const mutate of [a => { a.id++; }, a => { a.size_in_bytes++; }, a => { delete a.size_in_bytes; },
+      a => { a.size_in_bytes = 9007199254740992; }, a => { a.expired = true; },
+      a => { a.workflow_run.id++; }, a => { a.workflow_run.head_sha = 'a'.repeat(40); }]) {
+      const invalid = structuredClone(artifact); mutate(invalid);
+      assert.throws(() => selectArtifact({ total_count: 1, artifacts: [invalid] }, pin));
+    }
+  }
+  assert.equal(LIBLP_SOURCE.reportsArtifact.sizeInBytes, 12446);
+  assert.equal(LIBLP_SOURCE.componentsArtifact.sizeInBytes, 3376576991);
+});
+
+test('archive metadata size is required before network and never learned from an untrusted range response', async t => {
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async () => { requests++; throw new Error('must never request'); });
+  for (const artifact of [{ id: 123 }, { id: 123, size_in_bytes: 21 }, { id: 123, size_in_bytes: -1 },
+    { id: 123, size_in_bytes: 9007199254740992 }, { id: 123, size_in_bytes: 9 * 1024 ** 3 }]) {
+    await assert.rejects(rangeArchive(artifact, 'fixture-token'), /Authenticated bounded artifact/);
+  }
+  assert.equal(requests, 0);
+});
+
+test('absolute range rejects changed archive size across spans and cancels before reading the changed response', async t => {
+  const zip = smallZip(); let requests = 0, cancelled = false;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (String(url).startsWith('https://api.github.com/')) return new Response('', { status: 302, headers: { location: 'https://fixture.blob.core.windows.net/fixture' } });
+    const [start, end] = /^bytes=(\d+)-(\d+)$/.exec(options.headers.range).slice(1).map(Number);
+    requests++;
+    if (requests === 1) return new Response(zip.bytes.subarray(start, end + 1), { status: 206, headers: {
+      'content-range': `bytes ${start}-${end}/${zip.bytes.length}`, 'content-length': '22' } });
+    return new Response(new ReadableStream({ cancel() { cancelled = true; } }), { status: 206, headers: {
+      'content-range': `bytes ${start}-${end}/${zip.bytes.length + 1}`, 'content-length': String(end - start + 1) } });
+  });
+  await assert.rejects(rangeArchive({ id: 123, size_in_bytes: zip.bytes.length }, 'fixture-token', 'reports'), error => {
+    assert.equal(error.rangeFailure.stage, 'reports/directory');
+    assert.equal(error.rangeFailure.reason, 'archive-size-differs-from-authenticated-metadata'); return true;
+  });
+  assert.equal(requests, 2); assert.equal(cancelled, true);
+});
+
+test('absolute range requires exact 206 Content-Range Content-Length encoding and streamed body length', async t => {
+  for (const [reason, change] of [
+    ['missing-or-malformed-content-range', { contentRange: 'untrusted signed url sig=must-not-appear' }],
+    ['archive-size-differs-from-authenticated-metadata', { contentRange: 'bytes 78-99/101' }],
+    ['returned-span-differs', { contentRange: 'bytes 77-98/100' }],
+    ['content-length-differs', { contentLength: '100' }], ['content-length-differs', { contentLength: null }],
+    ['encoded-range-forbidden', { encoding: 'gzip' }], ['truncated-body', { bodyBytes: 21 }],
+    ['body-exceeds-requested-span', { bodyBytes: 23 }],
+  ]) {
+    const options = { contentRange: 'bytes 78-99/100', contentLength: '22', encoding: null, bodyBytes: 22, ...change };
+    const mock = t.mock.method(globalThis, 'fetch', async url => {
+      if (String(url).startsWith('https://api.github.com/')) return new Response('', { status: 302, headers: { location: 'https://fixture.blob.core.windows.net/fixture' } });
+      const headers = { 'content-range': options.contentRange };
+      if (options.contentLength !== null) headers['content-length'] = options.contentLength;
+      if (options.encoding) headers['content-encoding'] = options.encoding;
+      return new Response(Buffer.alloc(options.bodyBytes), { status: 206, headers });
+    });
+    await assert.rejects(rangeArchive({ id: 123, size_in_bytes: 100 }, 'fixture-token', 'reports'), error => {
+      assert.equal(error.rangeFailure.reason, reason); assert.equal(error.rangeFailure.httpStatus, 206);
+      assert.doesNotMatch(error.message, /sig=|must-not-appear|fixture-token/); return true;
+    });
+    mock.mock.restore();
+  }
+});
+
+test('network failure cannot expose a signed artifact URL through sanitized range diagnostics', async t => {
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (String(url).startsWith('https://api.github.com/')) return new Response('', { status: 302, headers: { location: 'https://fixture.blob.core.windows.net/fixture?sig=must-not-appear' } });
+    throw new Error('fetch failed for https://fixture.blob.core.windows.net/fixture?sig=must-not-appear');
+  });
+  await assert.rejects(rangeArchive({ id: 123, size_in_bytes: 100 }, 'fixture-token', 'reports'), error => {
+    assert.equal(error.rangeFailure.reason, 'transport-failure'); assert.equal(error.rangeFailure.httpStatus, 'unavailable');
+    assert.doesNotMatch(error.message, /https:|sig=|must-not-appear/); return true;
+  });
 });
 
 function nativeOutputFixture() {
