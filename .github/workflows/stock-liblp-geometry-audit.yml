@@ -1,0 +1,75 @@
+name: Read stock archive liblp geometry on a bounded hosted runner
+
+on:
+  workflow_dispatch:
+    inputs:
+      archive_sha256:
+        description: 'Optional previously reviewed whole fastboot archive SHA-256; empty records a new observation'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stock-liblp-geometry-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      STOCK_LIBLP_ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+    steps:
+      - name: Guard repository hosted Linux and canonical scratch before checkout or outputs
+        id: guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_ACTIONS" == 'true' && "$RUNNER_ENVIRONMENT" == 'github-hosted' && "$RUNNER_OS" == 'Linux' ]]
+          [[ "$GITHUB_REPOSITORY" == 'lyanteo/vayu-miui-a10' && "$(uname -m)" == 'x86_64' ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ && "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$RUNNER_TEMP" == "$(realpath -e "$RUNNER_TEMP")" && -d "$RUNNER_TEMP" ]]
+          [[ "$GITHUB_WORKSPACE" == "$(realpath -e "$GITHUB_WORKSPACE")" && "$GITHUB_WORKSPACE" == "$PWD" ]]
+          [[ -z "$STOCK_LIBLP_ARCHIVE_SHA256" || "$STOCK_LIBLP_ARCHIVE_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          [[ ! -e "$RUNNER_TEMP/stock-liblp-geometry-audit-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]]
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify bounded archive image and provenance rejection fixtures
+        run: node --test tests/*.test.mjs
+      - name: Install unchanged AOSP host build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends git clang cmake ninja-build zlib1g-dev
+      - name: Authenticate whole archive inventory safely extract exact candidates and read with actual pinned liblp
+        run: node scripts/stock-liblp-geometry-audit.mjs
+      - name: Show bounded result and unresolved gates
+        if: always() && steps.guard.outcome == 'success'
+        shell: bash
+        run: |
+          if [[ -f "$RUNNER_TEMP/stock-liblp-geometry-audit-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/reports/summary.md" ]]; then
+            cat "$RUNNER_TEMP/stock-liblp-geometry-audit-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/reports/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Retain small report eligible for parent review
+        if: always() && steps.guard.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-stock-liblp-geometry-audit-reports
+          path: ${{ runner.temp }}/stock-liblp-geometry-audit-${{ github.run_id }}-${{ github.run_attempt }}/reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Retain bounded inventories source identities decoded tables controls and logs only in GitHub
+        if: always() && steps.guard.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-stock-liblp-geometry-audit-evidence
+          path: ${{ runner.temp }}/stock-liblp-geometry-audit-${{ github.run_id }}-${{ github.run_attempt }}/evidence/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 7

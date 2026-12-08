@@ -1,0 +1,124 @@
+name: Offline first-stage DT inventory and mount-source observations
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: first-stage-dt-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Reject other repositories, workspaces and runner environments before checkout
+        shell: bash
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          test "$GITHUB_REPOSITORY" = lyanteo/vayu-miui-a10
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          test "$GITHUB_WORKSPACE" = "$(pwd -P)"
+          test "${GITHUB_WORKSPACE##*/}" = vayu-miui-a10
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check exact workspace, source pair and closed project gates
+        id: guard
+        run: node scripts/first-stage-dt-audit.mjs preflight
+      - name: Run required script suite
+        id: tests
+        run: node --test tests/*.test.mjs
+      - name: Install only host DT and ZIP inspection tools
+        id: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc libc6-dev libfdt-dev device-tree-compiler unzip
+      - name: Restore only the immutable selected vayu ROM cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/eccd7da42b35f027c314b508d4675e31.zip
+          key: Linux-miui-rom-v1-eccd7da42b35f027c314b508d4675e31
+          fail-on-cache-miss: true
+      - name: Read pinned stock boot and layout report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-layout-reports
+          run-id: '47996562939'
+          path: first-stage-dt-audit-input/layout/
+          github-token: ${{ github.token }}
+      - name: Read pinned offline profile report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-experimental-profile
+          run-id: '47998854348'
+          path: first-stage-dt-audit-input/profile/
+          github-token: ${{ github.token }}
+      - name: Read pinned boot candidate report only
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-boot-candidate-reports
+          run-id: '48000222985'
+          path: first-stage-dt-audit-input/boot/
+          github-token: ${{ github.token }}
+      - name: Read pinned partition report only
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-partition-assembly-reports
+          run-id: '48017428758'
+          path: first-stage-dt-audit-input/partition/
+          github-token: ${{ github.token }}
+      - name: Read distinct provisional relocation report only
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-system-ext-runtime-relocation-reports
+          run-id: '48037592728'
+          path: first-stage-dt-audit-input/relocation/
+          github-token: ${{ github.token }}
+      - name: Read latest successful static init report only
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-init-permissive-reports
+          run-id: '48082060990'
+          path: first-stage-dt-audit-input/init/
+          github-token: ${{ github.token }}
+      - name: Validate containers and inventory with host libfdt; always finalize input rehash
+        if: always() && steps.guard.outcome == 'success'
+        env:
+          FIRST_STAGE_DT_AUDIT_TESTS: ${{ steps.tests.outcome }}
+          FIRST_STAGE_DT_AUDIT_TOOLS: ${{ steps.tools.outcome }}
+        run: node scripts/first-stage-dt-audit.mjs
+      - name: Show bounded findings and unresolved selection
+        if: always() && steps.guard.outcome == 'success'
+        run: |
+          if [ -f first-stage-dt-audit-reports/summary.md ]; then
+            cat first-stage-dt-audit-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Small bounded review reports
+        if: always() && steps.guard.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-first-stage-dt-audit-reports
+          path: first-stage-dt-audit-reports/*
+          include-hidden-files: false
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Full property inventories and authenticated source text stay in GitHub
+        if: always() && steps.guard.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-first-stage-dt-audit-evidence
+          path: first-stage-dt-audit-evidence/*
+          include-hidden-files: false
+          if-no-files-found: warn
+          retention-days: 7

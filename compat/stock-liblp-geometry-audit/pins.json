@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "core": {
+    "repository": "https://android.googlesource.com/platform/system/core",
+    "revision": "6072de17cd812daf238092695f26a552d3122f8c",
+    "tree": "a8c5c6b5144cb27cd55cb602c231840dd3d1905e",
+    "anchors": {
+      "fs_mgr/liblp/Android.bp": "5832804ddc9d7b9c770a5edefe277475cd37600ddcf27cef2770c7c3232af302",
+      "fs_mgr/liblp/builder.cpp": "76fa481eadb5f0348f0cf6dabc032c5caad5ef2c42b201cdcae05dc8b2353b90",
+      "fs_mgr/liblp/images.cpp": "a660617ddd8f2c689158339ad2a3380be94762194d1ae740d45ae45ad9e6fecf",
+      "fs_mgr/liblp/images.h": "48b049098884147555aaba7304fc3aeb4910918697555d3969bdc6544c7f13dc",
+      "fs_mgr/liblp/partition_opener.cpp": "8705a3a3a7990101a883e4b23b6bbe47c86dc698f8a89c0d94b13931608631e7",
+      "fs_mgr/liblp/property_fetcher.cpp": "32a1bbdf0500fa81692ae045ded211767b768ff1c390f745e1adf074b7ce567a",
+      "fs_mgr/liblp/reader.cpp": "1fcf3a40e963b23229bdfb3a80aa7a1ea0f62e13d11451ef7f5cc393204dd935",
+      "fs_mgr/liblp/utility.cpp": "776f5c2436596b21d49a187f5683cc88f08bd0cba14cdf5d39fd32e790c49ee3",
+      "fs_mgr/liblp/writer.cpp": "1fa652dbbfed60cbc0f848a28b76dad7640d11c820d591a956029c45a5440b9b",
+      "fs_mgr/liblp/include/liblp/liblp.h": "e49ca6766881990223410a73d505fe104a1376d8e3a94b736da456f3bc830cad",
+      "fs_mgr/liblp/include/liblp/metadata_format.h": "5214bd291f5a7ea14b7ff110195e884d377fbbae87ba44d9e1513a1e7481c470",
+      "fs_mgr/liblp/include/liblp/partition_opener.h": "1083b0a673962c3c93481b2aa1a821ffece1800124d1e0b55c2bbcdb865430d1",
+      "fs_mgr/liblp/reader.h": "c9477ff9a0d3237bedfc84bb6ddef1c2d2a652d45c556b12d83af4ff203586cb",
+      "fs_mgr/liblp/utility.h": "c1fe7b3805e3c5e6d4a2672bb562f5dd04dfa3bac9e1676b8c2f9e7dc62778cc",
+      "fs_mgr/liblp/writer.h": "62e314ebcf8da2be19622662b6592df91a5edcd1fe22255f85ef4bba1eae7cd5",
+      "base/Android.bp": "21ab70949be703fc13941b8d3ea42d26fe2cfe7321851f64b41a89338789bce4",
+      "base/logging.cpp": "338f601dcf1ef0367ed84e8f17435fb81672af1574c6c37eafd53591f7511ecd",
+      "base/file.cpp": "db09db69b4f3856512a3651a95d5f65a98f3a31eef66fb9f8e8515730ef2cc78",
+      "base/properties.cpp": "6792e41addd91d5e962a971ef8daad841dc95fd3c77336e7519dd61209cb4e07",
+      "base/liblog_symbols.cpp": "796ad1181dbdb4df853e233852d33d3d2cde3d710a58ba6178dd4cd92145ea57",
+      "libsparse/Android.bp": "0dc6fbbce29d9f324ee53e6073260ccc0e1f95747820c27dcb080b07735f2dea",
+      "libsparse/sparse.cpp": "675335a03498d07e554160893379d4357b067682e9c524ca18698522b5d3217e",
+      "libsparse/sparse_read.cpp": "6bd2dd78b7341f3cd32a55fe6396bc1f4c5d1ec3f8ddcca83c97225b6ee1b93a",
+      "libsparse/include/sparse/sparse.h": "4e079ed39752361dd318beed0aea8f2ed332453b05ea9fe3579d799ebdac1005",
+      "libsparse/simg2img.cpp": "5065e89f078949924034d05bb3aa285697e5d6509eafb3a7bd07e862b242cfc1",
+      "liblog/Android.bp": "61f6c68d9b89a589ca94d83ad461d8d2def0741134016729aa6e7006ac05f133",
+      "liblog/logger_write.cpp": "cb8ce3f71e0b35bf62b76e9634e4b4a2c075c52151be25ce7c59a9fde38aecea",
+      "libcrypto_utils/android_pubkey.c": "31ca73b71123754c4c9f1eedd04fdf7d3553b8b2dc6384e6426a75f4b00d34d1"
+    }
+  },
+  "extras": {
+    "repository": "https://android.googlesource.com/platform/system/extras",
+    "revision": "8524862f32a1a7d6023659fb38e9e51d4a8c6dea",
+    "tree": "0b035ddca802cb37fd548a6d3d7c55e7a621aac5",
+    "anchors": {
+      "ext4_utils/Android.bp": "8d7417beb192148fe3bce13fae279b8b7ad365fbfe2acb26f3ecb503d6174d06",
+      "ext4_utils/ext4_utils.cpp": "c18ff330766e831edcd78ef694a467bb5a4eb3779e246cc87588200982ef54fe",
+      "ext4_utils/include/ext4_utils/ext4_utils.h": "00ce41410beb0165062a4b498f1a4b3a2259acfed01d1bdade4947c9866cb15f"
+    }
+  },
+  "fmtlib": {
+    "repository": "https://android.googlesource.com/platform/external/fmtlib",
+    "revision": "a46ac709e714389344613e6df54e60d7656a2804",
+    "tree": "e1fd7ad0e6a928ed5514b4571494e7a9fb924d88",
+    "anchors": {
+      "Android.bp": "aeec4f90e19b9ce2aeb8ad38275c00b56490245a1de19f00136220af1b6de2bb",
+      "src/format.cc": "067a0e241e2eadc9ed6ef78e4b40025d37062f7c16a4cbea4803df8cac95f961",
+      "include/fmt/format.h": "bf415210486c28992dd74ae0fd0122f0b76bf1778693acd3faac79813e3038f3"
+    }
+  },
+  "boringssl": {
+    "repository": "https://android.googlesource.com/platform/external/boringssl",
+    "revision": "0b4ad5e5d41c6ad91df11cdd414d2040644380b8",
+    "tree": "114480b59ffab1949f4e86e057fc54b35d047282",
+    "anchors": {
+      "Android.bp": "0d3981b5298e6aa25ae0952115740e04db91e7599c1a76b24bbfa3fa11c7aa33",
+      "android-sources.cmake": "d8d107b33cc03a27dc538db049edfacd6edcf59f52048ca50dd7ff71c639e9a4",
+      "sources.bp": "2cd6f6bc502a18e72f2a74d25198e979c6547457dfc5caa99750af14cfe9eba7",
+      "src/include/openssl/rsa.h": "0407e890e52fe146002f8ea3b01bea0f5105b96b2bfad977ffa6a8c0abb643cd",
+      "err_data.c": "cfa191c7770078cded3406eb1d6e1d122e6154a3a78054f375898a722c46e451",
+      "src/crypto/CMakeLists.txt": "a3908d1eafa3d654ffee030964d080a276d6da92985b7d782d4c937323d4c5fa",
+      "src/crypto/crypto.c": "f046405cb70049b0a9995a46d1db1f6b5f250a51314bb4a0296b8d4b446d79a8",
+      "src/crypto/x509/t_x509.c": "4bf058acf71d35da8b6b2ba5b1d82b7543233293ad465ebfd7d6346870d5cfb5",
+      "src/crypto/fipsmodule/bcm.c": "ecb4a2fad5e23a18b3afe0c3e0fc1b9c1981f230fbed8131f97f9e0c75e06747",
+      "src/crypto/fipsmodule/bn/internal.h": "3e934b5e277ba30d87ad2d744ccaca6960cc5ecb70dd34757f36c1d4395a99c8",
+      "src/crypto/fipsmodule/bn/asm/x86_64-gcc.c": "9b0a45d6ed9681dce46b4703edbce634cdd525532fa64d35c2b9d88c04503722",
+      "src/crypto/fipsmodule/bn/generic.c": "64fc81bacc3f5098a3736ed234189f86e681841ecead5f30a2bee7c81e743649",
+      "src/crypto/fipsmodule/bn/mul.c": "eee169dd05f8190fe7ba723de44744f01621dbebe2e69a19a385a6e430104820"
+    }
+  }
+}

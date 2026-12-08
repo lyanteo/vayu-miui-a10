@@ -1,0 +1,878 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { createGunzip, crc32 } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+
+const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const harness = path.join(project, 'compat/stock-liblp-geometry-audit');
+const MiB = 1024 ** 2, GiB = 1024 ** 3;
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const uint = n => Number.isSafeInteger(n) && n >= 0;
+export const STOCK_SOURCE = Object.freeze({
+  filename: 'vayu_global_images_V12.0.6.0.RJUMIXM_20210416.0000.00_11.0_global_b91dae13bb.tgz',
+  url: 'https://cdnorg.d.miui.com/V12.0.6.0.RJUMIXM/vayu_global_images_V12.0.6.0.RJUMIXM_20210416.0000.00_11.0_global_b91dae13bb.tgz',
+  bytes: 4886405744, md5: 'b91dae13bb4cebbfd04b25a38a80556f', sha256: null,
+  catalog: 'https://xmfirmwareupdater.com/miui/vayu/stable/V12.0.6.0.RJUMIXM/',
+  catalogObserved: '2026-12-08', version: 'V12.0.6.0.RJUMIXM',
+});
+export const STOCK_LIMITS = Object.freeze({
+  archiveBytes: STOCK_SOURCE.bytes, tarBytes: 32 * GiB, memberBytes: 16 * GiB,
+  extractedBytes: 32 * GiB, normalizedBytes: 16 * GiB, members: 4096, nameBytes: 512,
+  extensionBytes: 16 * 1024, inventoryBytes: 4 * MiB, trailingTarBytes: MiB,
+  metadataBytes: 16 * MiB, metadataMaxBytes: MiB, metadataSlots: 8,
+  candidates: 4, sparseChunks: 100000, nativeOutputBytes: 8 * MiB,
+  logBytes: 8 * MiB, evidenceBytes: 96 * MiB, reportBytes: 256 * 1024,
+  diskMarginBytes: 2 * GiB,
+});
+export const STOCK_PINS = Object.freeze(JSON.parse(fs.readFileSync(path.join(harness, 'pins.json'))));
+export const STOCK_CLOSED_GATES = Object.freeze({
+  stockMetadataGeometryKnown: false, hardwareGeometryValidated: false, liblpGeometryValidated: false,
+  finalAllocation: false, finalPartitionAllocationValidated: false, readyToPackage: false,
+  readyToFlash: false, deviceBootTested: false, phonePartitionsRead: false,
+  phonePartitionsWritten: false, selectedRecoveryOtaGeometryLinked: false,
+  avbReady: false, selinuxValidated: false, binderValidated: false, vintfValidated: false,
+  firstStageValidated: false, plaintextPermissiveBootValidated: false,
+});
+export const OTA_COMPONENTS = Object.freeze({
+  'boot.img': { otaMember: 'boot.img', bytes: 134217728, sha256: 'ca5e7e89cdb931cad85cc6d7e1fee4cd488f0ccd75e1c029d959b203750ecdd7' },
+  'dtbo.img': { otaMember: 'firmware-update/dtbo.img', bytes: 33554432, sha256: 'ce17e7c5170b50936760ec38fc8237b30e84426400c5ce379fe24160cfb3b8e2' },
+  'vbmeta.img': { otaMember: 'firmware-update/vbmeta.img', bytes: 4096, sha256: '31b2bb821cfcd6801a97d9ac7df1edc44afa1883e20e5bae8316ae09026c3456' },
+  'vbmeta_system.img': { otaMember: 'firmware-update/vbmeta_system.img', bytes: 4096, sha256: '1e46ba094c0dc76ca935fbd51707f730671237189852bc1c2e25dd96bca5b7ba' },
+});
+
+export function requireStockRunner(env = process.env, platform = process.platform, arch = process.arch) {
+  if (platform !== 'linux' || arch !== 'x64' || env.GITHUB_ACTIONS !== 'true'
+    || env.RUNNER_OS !== 'Linux' || env.RUNNER_ENVIRONMENT !== 'github-hosted'
+    || env.GITHUB_REPOSITORY !== 'lyanteo/vayu-miui-a10'
+    || !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ID ?? '') || !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ATTEMPT ?? '')
+    || !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA ?? '') || env.GITHUB_WORKSPACE !== project
+    || !path.isAbsolute(env.RUNNER_TEMP ?? '') || path.normalize(env.RUNNER_TEMP) !== env.RUNNER_TEMP) {
+    throw new Error('Exact repository and GitHub-hosted x86_64 Linux runner required before outputs, downloads or native tools');
+  }
+  const expected = env.STOCK_LIBLP_ARCHIVE_SHA256 ?? '';
+  if (expected && !/^[a-f0-9]{64}$/.test(expected)) throw new Error('Optional reviewed archive SHA-256 must be lowercase hex');
+}
+function canonical(directory) {
+  if (fs.realpathSync(directory) !== directory || !fs.lstatSync(directory).isDirectory()) throw new Error('Canonical ordinary directory required');
+  return directory;
+}
+function ordinary(fd, maximum = STOCK_LIMITS.memberBytes) {
+  const st = fs.fstatSync(fd);
+  if (!st.isFile() || st.nlink !== 1 || !uint(st.size) || st.size > maximum) throw new Error('Bounded independent ordinary file required');
+  return st;
+}
+function readOnly(filename, maximum) {
+  const fd = fs.openSync(filename, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try { ordinary(fd, maximum); return fd; } catch (error) { fs.closeSync(fd); throw error; }
+}
+function exclusive(filename) {
+  const fd = fs.openSync(filename, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW | fs.constants.O_WRONLY, 0o600);
+  ordinary(fd); return fd;
+}
+function put(fd, bytes) {
+  for (let at = 0; at < bytes.length;) {
+    const n = fs.writeSync(fd, bytes, at, bytes.length - at);
+    if (n <= 0) throw new Error('Ordinary-file short write');
+    at += n;
+  }
+}
+function write(filename, bytes, maximum = STOCK_LIMITS.evidenceBytes) {
+  if (Buffer.byteLength(bytes) > maximum) throw new Error('Bounded output required');
+  if (path.basename(path.dirname(filename)) === 'evidence') {
+    const retained = fs.readdirSync(path.dirname(filename)).reduce((n, name) => n + fs.lstatSync(path.join(path.dirname(filename), name)).size, 0);
+    if (retained + Buffer.byteLength(bytes) > STOCK_LIMITS.evidenceBytes) throw new Error('Resource blocker: aggregate evidence output ceiling exceeded');
+  }
+  const fd = exclusive(filename);
+  try { put(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+}
+function diskSpace(root, requested) {
+  const st = fs.statfsSync(root, { bigint: true });
+  if (st.bavail * st.bsize < BigInt(requested + STOCK_LIMITS.diskMarginBytes)) throw new Error('Resource blocker: insufficient runner disk space for next bounded stage plus margin');
+}
+export function validateDownloadHeaders(response, source = STOCK_SOURCE) {
+  if (response.status !== 200 || response.headers.get('content-length') !== String(source.bytes)
+    || response.headers.has('content-range')
+    || ![null, 'identity'].includes(response.headers.get('content-encoding')) || !response.body) {
+    throw new Error('Exact complete HTTP 200 archive length, identity encoding and body required');
+  }
+}
+export function validateArchiveIdentity(identity, reviewedSha256 = '', source = STOCK_SOURCE) {
+  if (identity.bytes !== source.bytes || identity.md5 !== source.md5 || !/^[a-f0-9]{64}$/.test(identity.sha256 ?? '')
+    || reviewedSha256 && identity.sha256 !== reviewedSha256) throw new Error('Complete archive byte count, published MD5 or reviewed SHA-256 differs');
+  return identity;
+}
+async function hashFile(filename, maximum = STOCK_LIMITS.memberBytes, withCrc32 = false) {
+  const fd = readOnly(filename, maximum), before = ordinary(fd, maximum);
+  const md5 = createHash('md5'), hash = createHash('sha256'); let bytes = 0, crc = 0;
+  try {
+    for await (const chunk of fs.createReadStream('', { fd, autoClose: false, highWaterMark: MiB })) {
+      bytes += chunk.length; if (bytes > maximum) throw new Error('Input grew beyond bound');
+      md5.update(chunk); hash.update(chunk);
+      if (withCrc32) crc = crc32(chunk, crc);
+    }
+    const after = ordinary(fd, maximum);
+    if (bytes !== before.size || before.size !== after.size || before.mtimeMs !== after.mtimeMs) throw new Error('Input changed while hashing');
+    return { bytes, md5: md5.digest('hex'), sha256: hash.digest('hex'), ...(withCrc32 ? { crc32: crc } : {}) };
+  } finally { fs.closeSync(fd); }
+}
+async function download(filename, reviewedSha256) {
+  requireStockRunner(); diskSpace(path.dirname(filename), STOCK_SOURCE.bytes);
+  let url = new URL(STOCK_SOURCE.url), response;
+  for (let redirects = 0; redirects <= 3; redirects++) {
+    // No mirror fallback, credentials, query string, or arbitrary redirect host.
+    if (url.href !== STOCK_SOURCE.url) throw new Error('Unexpected archive redirect origin/path; only the exact pinned public URL is accepted');
+    response = await fetch(url, { redirect: 'manual', headers: { 'accept-encoding': 'identity' }, signal: AbortSignal.timeout(45 * 60 * 1000) });
+    if (![301, 302, 303, 307, 308].includes(response.status)) break;
+    const location = response.headers.get('location'); await response.body?.cancel();
+    if (!location || redirects === 3) throw new Error('Archive redirect ceiling exceeded');
+    url = new URL(location, url);
+  }
+  try { validateDownloadHeaders(response); } catch (error) { await response.body?.cancel(); throw error; }
+  const fd = exclusive(filename), md5 = createHash('md5'), hash = createHash('sha256'); let bytes = 0;
+  try {
+    for await (const chunk of response.body) {
+      bytes += chunk.length;
+      if (bytes > STOCK_SOURCE.bytes) throw new Error('Archive response exceeds exact byte ceiling');
+      md5.update(chunk); hash.update(chunk); put(fd, chunk);
+    }
+    fs.fsyncSync(fd); fs.fchmodSync(fd, 0o400);
+    return { ...validateArchiveIdentity({ bytes, md5: md5.digest('hex'), sha256: hash.digest('hex') }, reviewedSha256),
+      finalOrigin: url.origin, finalPath: url.pathname, retrievedAt: new Date().toISOString(),
+      publishedMd5Matched: true, reviewedSha256Matched: reviewedSha256 ? true : null,
+      sha256IsNewObservation: !reviewedSha256, oemSignatureVerified: false };
+  } finally { fs.closeSync(fd); }
+}
+
+// The tar parser never passes archive paths to the filesystem. It consumes all
+// payloads and the gzip trailer, even after the tar end markers.
+class Cursor {
+  constructor(stream, limit) { this.iterator = stream[Symbol.asyncIterator](); this.chunk = Buffer.alloc(0); this.at = 0; this.total = 0; this.limit = limit; }
+  async part(maximum) {
+    while (this.at === this.chunk.length) {
+      const next = await this.iterator.next(); if (next.done) return null;
+      this.chunk = Buffer.from(next.value); this.at = 0;
+      this.total += this.chunk.length;
+      if (this.total > this.limit) throw new Error('Resource blocker: decompressed tar ceiling exceeded');
+    }
+    const n = Math.min(maximum, this.chunk.length - this.at), bytes = this.chunk.subarray(this.at, this.at + n);
+    this.at += n; return bytes;
+  }
+  async take(length) {
+    const chunks = []; let remaining = length;
+    while (remaining) { const b = await this.part(remaining); if (!b) throw new Error('Truncated tar structure'); chunks.push(b); remaining -= b.length; }
+    return Buffer.concat(chunks, length);
+  }
+  async consume(length, callback = () => {}) {
+    while (length) { const b = await this.part(length); if (!b) throw new Error('Truncated tar member'); await callback(b); length -= b.length; }
+  }
+}
+function text(bytes) {
+  const end = bytes.indexOf(0), body = end < 0 ? bytes : bytes.subarray(0, end);
+  if (end >= 0 && bytes.subarray(end).some(n => n !== 0)) throw new Error('Nonzero tar string padding');
+  if (body.some(n => n < 32 || n > 126)) throw new Error('Only bounded printable ASCII tar names/fields are accepted');
+  return body.toString('ascii');
+}
+function octal(bytes) {
+  // GNU base-256 sizes have different overflow semantics; deliberately blocked.
+  const value = bytes.toString('ascii').replace(/[\0 ]+$/g, '').replace(/^ +/, '');
+  if (!/^[0-7]+$/.test(value)) throw new Error('Unsupported or malformed tar octal integer');
+  const n = Number.parseInt(value, 8); if (!uint(n)) throw new Error('Unsafe tar integer'); return n;
+}
+export function safeTarName(raw, directory = false) {
+  if (typeof raw !== 'string' || Buffer.byteLength(raw) > STOCK_LIMITS.nameBytes || !raw
+    || !/^[A-Za-z0-9_.@+/-]+$/.test(raw) || raw.startsWith('/') || raw.includes('\\')) throw new Error('Unsafe tar member name');
+  let name = raw.startsWith('./') ? raw.slice(2) : raw;
+  if (directory && name.endsWith('/')) name = name.slice(0, -1);
+  if (directory && (name === '' || name === '.')) return '';
+  if (name.split('/').some(p => !p || p === '.' || p === '..') || name.includes(':')) throw new Error('Traversal or ambiguous tar member name');
+  return name;
+}
+export function parsePax(bytes, global = false) {
+  if (bytes.length > STOCK_LIMITS.extensionBytes) throw new Error('Resource blocker: oversized PAX record');
+  const result = {};
+  for (let at = 0; at < bytes.length;) {
+    const space = bytes.indexOf(32, at);
+    if (space < 0 || space - at > 8 || !/^[1-9][0-9]*$/.test(bytes.subarray(at, space).toString())) throw new Error('Malformed PAX length');
+    const n = Number(bytes.subarray(at, space).toString()), end = at + n;
+    if (end > bytes.length || end <= space + 2 || bytes[end - 1] !== 10) throw new Error('Truncated PAX record');
+    const body = bytes.subarray(space + 1, end - 1).toString('utf8'), equal = body.indexOf('=');
+    if (equal < 1 || body.includes('\0') || body.includes('\n') || body.includes('\ufffd')) throw new Error('Malformed PAX key/value');
+    const key = body.slice(0, equal), value = body.slice(equal + 1);
+    if (!['path', 'size', 'uid', 'gid', 'uname', 'gname', 'mtime', 'atime', 'ctime', 'comment'].includes(key)
+      || Object.hasOwn(result, key) || global && ['path', 'size'].includes(key)) throw new Error('Unsupported, duplicate or global path/size PAX key');
+    if (key === 'path') safeTarName(value, value.endsWith('/'));
+    if (key === 'size' && !/^(?:0|[1-9][0-9]*)$/.test(value)) throw new Error('Invalid PAX size');
+    result[key] = value; at = end;
+  }
+  return result;
+}
+function header(bytes) {
+  const check = octal(bytes.subarray(148, 156)); let sum = 0;
+  for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : bytes[i];
+  if (sum !== check) throw new Error('Tar header checksum differs');
+  const magic = bytes.subarray(257, 263).toString('ascii');
+  if (!['ustar\0', 'ustar '].includes(magic)) throw new Error('Only ustar/GNU tar headers are supported');
+  const type = bytes[156] === 0 ? '0' : String.fromCharCode(bytes[156]);
+  const name = text(bytes.subarray(0, 100)), prefix = magic === 'ustar\0' ? text(bytes.subarray(345, 500)) : '';
+  if (text(bytes.subarray(157, 257))) throw new Error('Tar link targets are forbidden');
+  return { rawName: prefix ? `${prefix}/${name}` : name, type, bytes: octal(bytes.subarray(124, 136)) };
+}
+export async function scanTar(stream, { limits = STOCK_LIMITS, begin = () => null, data = () => {}, end = () => {} } = {}) {
+  const cursor = new Cursor(stream, limits.tarBytes), entries = [], names = new Map();
+  let pendingPax = null, longName = null, globalPax = {}, endSeen = false, trailer = 0, payloadBytes = 0;
+  const inventoryHash = createHash('sha256'); let inventoryBytes = 0;
+  for (;;) {
+    const bytes = await cursor.take(512);
+    if (bytes.every(n => n === 0)) {
+      if (pendingPax || longName || !(await cursor.take(512)).every(n => n === 0)) throw new Error('Invalid tar end marker or orphaned extension');
+      endSeen = true;
+      for (;;) { const tail = await cursor.part(64 * 1024); if (!tail) break; trailer += tail.length; if (trailer > limits.trailingTarBytes || tail.some(n => n !== 0)) throw new Error('Nonzero or unbounded data after tar end'); }
+      if (trailer % 512) throw new Error('Unaligned tar trailer');
+      break;
+    }
+    const h = header(bytes);
+    if (inventoryBytes > limits.inventoryBytes || entries.length >= limits.members) throw new Error('Resource blocker: bounded tar inventory exceeded');
+    if (['x', 'g', 'L'].includes(h.type)) {
+      if (h.bytes > limits.extensionBytes) throw new Error('Resource blocker: oversized tar extension');
+      // Extension pseudo names are recorded but never extracted or interpreted as paths.
+      if (h.rawName.length > limits.nameBytes || /[\x00-\x1f\x7f]/.test(h.rawName)) throw new Error('Unsafe tar extension name');
+      if (!(h.type === 'L' && h.rawName === '././@LongLink')) safeTarName(h.rawName);
+      const body = await cursor.take(h.bytes);
+      if (h.type === 'L') {
+        if (longName || pendingPax) throw new Error('Conflicting tar name extensions');
+        longName = text(body); safeTarName(longName, longName.endsWith('/'));
+      } else {
+        const pax = parsePax(body, h.type === 'g');
+        if (h.type === 'g') globalPax = { ...globalPax, ...pax };
+        else { if (pendingPax || longName) throw new Error('Conflicting PAX extensions'); pendingPax = pax; }
+      }
+      const row = { ...h, name: null, extensionSha256: sha(body), pax: h.type === 'L' ? null : parsePax(body, h.type === 'g') };
+      entries.push(row); const line = `${JSON.stringify(row)}\n`; inventoryBytes += Buffer.byteLength(line); inventoryHash.update(line);
+      if (inventoryBytes > limits.inventoryBytes) throw new Error('Resource blocker: inventory byte ceiling exceeded');
+    } else {
+      if (!['0', '5'].includes(h.type)) throw new Error('Tar links, sparse extensions and special files are forbidden');
+      const pax = { ...globalPax, ...pendingPax };
+      if (Object.hasOwn(pax, 'size') && Number(pax.size) !== h.bytes) throw new Error('PAX size override differs from tar header');
+      const resolvedName = pax.path ?? longName ?? h.rawName;
+      // Check both the raw header path and the final PAX/GNU-resolved path.
+      safeTarName(h.rawName, h.type === '5');
+      const name = safeTarName(resolvedName, h.type === '5');
+      if (names.has(name) || h.type === '5' && h.bytes !== 0) throw new Error('Duplicate normalized tar member or nonempty directory');
+      for (let parent = path.posix.dirname(name); parent !== '.' && parent !== '/'; parent = path.posix.dirname(parent)) {
+        if (names.get(parent) === '0') throw new Error('Tar member descends through an ordinary file');
+      }
+      if (h.type === '0' && [...names.keys()].some(n => n.startsWith(`${name}/`))) throw new Error('Tar ordinary file shadows a directory');
+      if (h.bytes > limits.memberBytes || (payloadBytes += h.bytes) > limits.tarBytes) throw new Error('Resource blocker: oversized tar member or aggregate');
+      names.set(name, h.type);
+      const row = { ...h, name, resolvedName, pax: pendingPax, gnuLongName: longName };
+      entries.push(row); const line = `${JSON.stringify(row)}\n`; inventoryBytes += Buffer.byteLength(line); inventoryHash.update(line);
+      if (inventoryBytes > limits.inventoryBytes) throw new Error('Resource blocker: inventory byte ceiling exceeded');
+      const state = await begin(row);
+      await cursor.consume(h.bytes, chunk => data(row, chunk, state)); await end(row, state);
+      pendingPax = null; longName = null;
+    }
+    const padding = (512 - h.bytes % 512) % 512;
+    if (padding && (await cursor.take(padding)).some(n => n !== 0)) throw new Error('Nonzero tar member padding');
+  }
+  if (!endSeen || !entries.length) throw new Error('Complete nonempty tar required');
+  return { entries, sha256: inventoryHash.digest('hex'), inventoryBytes, tarBytes: cursor.total, payloadBytes,
+    tarIntegrityVerified: true, endMarkersVerified: true };
+}
+async function gzipPass(filename, callbacks) {
+  const fd = readOnly(filename, STOCK_SOURCE.bytes), input = fs.createReadStream('', { fd, autoClose: false, highWaterMark: 64 * 1024 });
+  const gzip = createGunzip({ chunkSize: 64 * 1024 });
+  input.on('error', error => gzip.destroy(error)); input.pipe(gzip);
+  try { return { ...await scanTar(gzip, callbacks), gzipIntegrityVerified: true }; }
+  finally { input.destroy(); gzip.destroy(); fs.closeSync(fd); }
+}
+
+// These names are a selection policy, not an observed archive inventory. Full
+// exact member names are fixed only after the first complete verified pass.
+export function imageMember(name) {
+  const match = /^(?:[A-Za-z0-9_.+-]+\/)?images\/([A-Za-z0-9_.+-]+)$/.exec(name ?? '');
+  return match?.[1] ?? null;
+}
+export function selectCandidates(entries, limits = STOCK_LIMITS) {
+  const ordinary = entries.filter(e => e.type === '0'), candidates = ordinary.filter(e => ['super.img', 'super_empty.img', 'super_metadata.img'].includes(imageMember(e.name)));
+  const splitCandidates = ordinary.filter(e => /^super(?:[_.-].*)?$/.test(imageMember(e.name) ?? '') && !candidates.includes(e));
+  if (candidates.length > limits.candidates || candidates.reduce((n, e) => n + e.bytes, 0) > limits.extractedBytes) throw new Error('Resource blocker: metadata candidate extraction ceiling exceeded');
+  const roots = new Set(candidates.map(e => e.name.slice(0, e.name.lastIndexOf('/images/') + 1)));
+  if (roots.size > 1) throw new Error('Multiple candidate archive roots are ambiguous');
+  return { candidates: candidates.map(e => ({ name: e.name, bytes: e.bytes })),
+    splitCandidates: splitCandidates.map(e => ({ name: e.name, bytes: e.bytes })),
+    selectionScope: 'only exact monolithic super/empty/metadata basenames under one inventory-observed images directory; other naming/split layouts require review' };
+}
+export function componentBinding(comparisons) {
+  const checked = Object.entries(OTA_COMPONENTS).map(([name, pin]) => {
+    const found = comparisons.filter(e => imageMember(e.name) === name);
+    return { component: name, selectedOta: pin, fastbootMembers: found,
+      wholeMemberByteMatch: found.length === 1 && found[0].bytes === pin.bytes && found[0].sha256 === pin.sha256 };
+  });
+  return { selectedOta: { filename: 'miui_VAYUGlobal_V12.0.6.0.RJUMIXM_eccd7da42b_11.0.zip',
+    md5: 'eccd7da42b35f027c314b508d4675e31', sha256: 'f719ac40851716032ed5ae85a073537511839603ddb8b926ba854ce772439339',
+    evidenceRun: '47996562939', evidenceReportSha256: '32dff4e8edda1b21fd3edaa8c78836e152b063b414f9fd58d1560f5f8ac58c91' },
+  comparisons: checked, fourComponentByteComparisonsMatched: checked.every(c => c.wholeMemberByteMatch),
+  selectedRecoveryOtaGeometryLinked: false,
+  scope: 'Whole-member byte comparisons against reviewed selected-OTA component hashes only; no padding normalization, build identity or whole-ROM equivalence inferred' };
+}
+function at(fd, offset, length, maximum = STOCK_LIMITS.metadataBytes) {
+  const st = ordinary(fd);
+  if (!uint(offset) || !uint(length) || length > maximum || offset > st.size - length) throw new Error('Truncated or unbounded image span');
+  const bytes = Buffer.alloc(length);
+  for (let n = 0; n < length;) { const count = fs.readSync(fd, bytes, n, length - n, offset + n); if (!count) throw new Error('Short image read'); n += count; }
+  return bytes;
+}
+export function classifyImage(prefix, bytes) {
+  if (!Buffer.isBuffer(prefix) || !uint(bytes) || prefix.length > bytes) throw new Error('Bounded image prefix required');
+  if (prefix.length >= 4 && prefix.readUInt32LE(0) === 0xed26ff3a) return 'android-sparse';
+  if (prefix.length >= 4 && prefix.readUInt32LE(0) === 0x616c4467) return 'compact-liblp';
+  if ([4096, 8192].some(n => prefix.length >= n + 4 && prefix.readUInt32LE(n) === 0x616c4467)) return 'raw-super';
+  return 'unrecognized';
+}
+export function geometryBounds(block, compact = false, bytes = STOCK_LIMITS.normalizedBytes) {
+  if (block.length !== 4096 || block.readUInt32LE(0) !== 0x616c4467 || block.readUInt32LE(4) !== 52) throw new Error('Malformed geometry prefix');
+  const maximum = block.readUInt32LE(40), slots = block.readUInt32LE(44), logicalBlockBytes = block.readUInt32LE(48);
+  const metadataEnd = 12288 + 2 * maximum * slots;
+  if (!maximum || maximum % 512 || maximum > STOCK_LIMITS.metadataMaxBytes || slots < 1 || slots > STOCK_LIMITS.metadataSlots
+    || logicalBlockBytes < 512 || logicalBlockBytes > MiB || logicalBlockBytes % 512
+    || metadataEnd > STOCK_LIMITS.metadataBytes || (!compact && metadataEnd > bytes)) throw new Error('Resource/format blocker: metadata geometry bounds unsupported or truncated');
+  return { maximum, slots, logicalBlockBytes, metadataEnd };
+}
+// Safety preflight only. Actual format/checksum acceptance comes from pinned
+// liblp. In particular, R does not check block_devices.entry_size itself.
+export function metadataBounds(blob, maximum) {
+  if (blob.length < 128) throw new Error('Truncated metadata header');
+  const size = blob.readUInt32LE(8), tables = blob.readUInt32LE(44);
+  if (![128, 256].includes(size) || size + tables > maximum || size + tables > blob.length) throw new Error('Truncated or oversized metadata tables');
+  const regions = [];
+  let entries = 0;
+  for (const [offset, expected] of [[80, 52], [92, 24], [104, 48], [116, 64]]) {
+    const start = blob.readUInt32LE(offset), count = blob.readUInt32LE(offset + 4), stride = blob.readUInt32LE(offset + 8);
+    entries += count;
+    if (stride !== expected || entries > 1024 || start + count * stride > tables) throw new Error('Unsafe metadata descriptor or entry stride');
+    if (count) regions.push({ start, end: start + count * stride });
+  }
+  regions.sort((a, b) => a.start - b.start);
+  if (regions.some((r, i) => i && r.start < regions[i - 1].end)) throw new Error('Overlapping metadata tables');
+  return { headerBytes: size, tablesBytes: tables, serializedBytes: size + tables };
+}
+export function verifySerializedChecksums(geometry, blob) {
+  const bounds = geometryBounds(geometry, true), g = Buffer.from(geometry.subarray(0, 52));
+  g.fill(0, 8, 40);
+  if (sha(g) !== geometry.subarray(8, 40).toString('hex')) throw new Error('Independent geometry SHA-256 mismatch');
+  const parsed = metadataBounds(blob, bounds.maximum), h = Buffer.from(blob.subarray(0, parsed.headerBytes));
+  if (h.readUInt32LE(0) !== 0x414c5030 || h.readUInt16LE(4) !== 10 || h.readUInt16LE(6) > 2
+    || (h.readUInt16LE(6) < 2 ? 128 : 256) !== parsed.headerBytes) throw new Error('Unsupported metadata header magic/version/size');
+  h.fill(0, 12, 44);
+  if (sha(h) !== blob.subarray(12, 44).toString('hex')) throw new Error('Independent metadata header SHA-256 mismatch');
+  if (sha(blob.subarray(parsed.headerBytes, parsed.serializedBytes)) !== blob.subarray(48, 80).toString('hex')) throw new Error('Independent metadata tables SHA-256 mismatch');
+  return { serializedSha256: sha(blob.subarray(0, parsed.serializedBytes)), independentSerializedChecksumsVerified: true };
+}
+export function sparseHeader(bytes, sourceBytes, limits = STOCK_LIMITS) {
+  if (bytes.length !== 28 || bytes.readUInt32LE(0) !== 0xed26ff3a || bytes.readUInt16LE(4) !== 1 || bytes.readUInt16LE(6) !== 0
+    || bytes.readUInt16LE(8) !== 28 || bytes.readUInt16LE(10) !== 12) throw new Error('Unsupported or malformed Android sparse header');
+  const block = bytes.readUInt32LE(12), blocks = bytes.readUInt32LE(16), chunks = bytes.readUInt32LE(20), expanded = block * blocks;
+  if (!uint(sourceBytes) || sourceBytes < 28 || block < 512 || block > MiB || block % 512 || !blocks || !chunks
+    || chunks > limits.sparseChunks || expanded > limits.normalizedBytes) throw new Error('Resource blocker: sparse expansion or chunk ceiling exceeded');
+  return { blockBytes: block, blocks, chunks, expandedBytes: expanded, imageChecksum: bytes.readUInt32LE(24) };
+}
+export function sparseChunk(header, info, cursor, covered, sourceBytes) {
+  if (header.length !== 12 || header.readUInt16LE(2) !== 0) throw new Error('Malformed sparse chunk');
+  const type = header.readUInt16LE(0), blocks = header.readUInt32LE(4), size = header.readUInt32LE(8);
+  const payload = type === 0xcac1 ? blocks * info.blockBytes : type === 0xcac2 || type === 0xcac4 ? 4 : type === 0xcac3 ? 0 : -1;
+  if (payload < 0 || size !== 12 + payload || cursor > sourceBytes - size || covered + blocks > info.blocks
+    || type === 0xcac4 && blocks !== 0 || type !== 0xcac4 && blocks === 0) throw new Error('Sparse chunk type, length or raw address bounds differ');
+  return { type, blocks, size, covered: covered + blocks };
+}
+function preflightSparse(filename) {
+  const fd = readOnly(filename);
+  try {
+    const bytes = ordinary(fd).size, info = sparseHeader(at(fd, 0, 28), bytes); let cursor = 28, covered = 0;
+    for (let i = 0; i < info.chunks; i++) { const c = sparseChunk(at(fd, cursor, 12), info, cursor, covered, bytes); cursor += c.size; covered = c.covered; }
+    if (cursor !== bytes || covered !== info.blocks) throw new Error('Sparse file has trailing bytes or incomplete raw block coverage');
+    return { ...info, structuralPreflightPassed: true, splitSemanticsResolved: false };
+  } finally { fs.closeSync(fd); }
+}
+
+const decimal = value => {
+  if (typeof value !== 'string' || !/^(?:0|[1-9][0-9]{0,19})$/.test(value) || BigInt(value) > (1n << 64n) - 1n) throw new Error('Exact uint64 decimal string required');
+  return BigInt(value);
+};
+export function validateTopology(metadata) {
+  const g = metadata.geometry, devices = metadata.blockDevices, groups = metadata.groups, parts = metadata.partitions, extents = metadata.extents;
+  if (!g || !Array.isArray(devices) || !devices.length || !Array.isArray(groups) || !Array.isArray(parts) || !Array.isArray(extents)
+    || [devices, groups, parts, extents].some(a => a.length > 1024)) throw new Error('Complete bounded decoded liblp tables required');
+  const maximum = g.metadataMaxBytes, slots = g.metadataSlots, block = BigInt(g.logicalBlockBytes);
+  if (!Number.isInteger(maximum) || maximum < 512 || maximum > MiB || maximum % 512 || !Number.isInteger(slots) || slots < 1 || slots > 8
+    || block < 512n || block > BigInt(MiB) || block % 512n) throw new Error('Decoded geometry bounds differ');
+  const metadataEnd = 12288n + 2n * BigInt(maximum) * BigInt(slots), names = rows => {
+    const seen = new Set(); for (const r of rows) {
+      if (!/^[A-Za-z0-9_]{1,36}$/.test(r.name) || seen.has(r.name)) throw new Error('Unsafe or duplicate decoded table name');
+      if (r.nameHex !== undefined && r.nameHex !== Buffer.concat([Buffer.from(r.name, 'ascii'), Buffer.alloc(36 - r.name.length)]).toString('hex')) throw new Error('Invalid fixed-array table name padding');
+      seen.add(r.name);
+    }
+  };
+  if (metadataEnd > BigInt(STOCK_LIMITS.metadataBytes)) throw new Error('Resource blocker: decoded metadata region exceeds bound');
+  names(devices); names(groups); names(parts);
+  const ranges = devices.map(() => []), groupBytes = groups.map(() => 0n), owners = new Set();
+  for (const [i, d] of devices.entries()) {
+    const size = decimal(d.sizeBytes), first = decimal(d.firstLogicalSector);
+    if (!size || size % 512n || first * 512n > size || (i === 0 && first * 512n < metadataEnd)
+      || !uint(d.alignmentBytes) || !uint(d.alignmentOffsetBytes) || d.alignmentBytes % 512 || d.alignmentOffsetBytes % 512
+      || d.alignmentBytes && d.alignmentOffsetBytes >= d.alignmentBytes) throw new Error('Invalid backing device bounds or alignment');
+  }
+  const partitions = [];
+  for (const p of parts) {
+    if (!uint(p.firstExtentIndex) || !uint(p.numExtents) || p.firstExtentIndex > extents.length
+      || p.numExtents > extents.length - p.firstExtentIndex || !uint(p.groupIndex) || p.groupIndex >= groups.length) throw new Error('Invalid partition extent/group index');
+    let sectors = 0n;
+    for (let i = p.firstExtentIndex; i < p.firstExtentIndex + p.numExtents; i++) {
+      if (owners.has(i)) throw new Error('Extent index has multiple owners'); owners.add(i);
+      const e = extents[i], count = decimal(e.numSectors), start = decimal(e.targetData);
+      if (!count || count * 512n % block || sectors + count > ((1n << 64n) - 1n) / 512n) throw new Error('Extent or partition size overflow/alignment');
+      sectors += count;
+      if (e.targetType === 0) {
+        if (!uint(e.targetSource) || e.targetSource >= devices.length) throw new Error('Invalid extent block device index');
+        const d = devices[e.targetSource], size = decimal(d.sizeBytes) / 512n;
+        if (start < decimal(d.firstLogicalSector) || start > size || count > size - start
+          || d.alignmentBytes && (start * 512n - BigInt(d.alignmentOffsetBytes)) % BigInt(d.alignmentBytes)) throw new Error('Extent exceeds stored backing-device bounds/alignment');
+        ranges[e.targetSource].push({ start, end: start + count });
+      } else if (e.targetType !== 1 || start !== 0n || e.targetSource !== 0) throw new Error('Invalid extent target type or zero target fields');
+    }
+    const bytes = sectors * 512n; groupBytes[p.groupIndex] += bytes;
+    if (groupBytes[p.groupIndex] > (1n << 64n) - 1n) throw new Error('Group size arithmetic exceeds uint64');
+    partitions.push({ name: p.name, bytes: String(bytes) });
+  }
+  if (owners.size !== extents.length) throw new Error('Unowned extent table records');
+  for (const range of ranges) {
+    range.sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
+    for (let i = 1; i < range.length; i++) if (range[i].start < range[i - 1].end) throw new Error('Overlapping extents within one metadata slot/device');
+  }
+  groups.forEach((group, i) => { const max = decimal(group.maximumBytes); if (max && groupBytes[i] > max) throw new Error('Group usage exceeds stored maximum'); });
+  return { independentAuditChecksPassed: true, metadataEndBytes: String(metadataEnd), partitions,
+    groups: groups.map((group, i) => ({ name: group.name, usedBytes: String(groupBytes[i]), maximumBytes: group.maximumBytes })) };
+}
+
+export function validateDecodedReport(report) {
+  if (report?.schema !== 1 || report.readerRevision !== STOCK_PINS.core.revision || report.defaultPartitionOpenerUsed !== false
+    || report.inputDescriptorsReadOnly !== true || !['compact-liblp', 'raw-super'].includes(report.format)
+    || !Array.isArray(report.geometryCopies) || !Array.isArray(report.geometryViews)) throw new Error('Complete pinned native metadata report required');
+  const compact = report.format === 'compact-liblp', expected = compact ? [['compact', 0]] : [['primary', 4096], ['backup', 8192]];
+  if (report.geometryCopies.length !== expected.length) throw new Error('Missing original geometry-copy result');
+  const bounded = [];
+  for (const [index, [name, offset]] of expected.entries()) {
+    const g = report.geometryCopies[index];
+    if (g.copy !== name || g.offsetBytes !== offset || typeof g.liblpAccepted !== 'boolean' || typeof g.auditBoundsSupported !== 'boolean'
+      || g.auditBoundsSupported && !g.liblpAccepted) throw new Error('Invalid native geometry-copy identity or status');
+    if (g.auditBoundsSupported) bounded.push(g);
+  }
+  if (report.geometryViews.length !== bounded.length) throw new Error('Every bounded original geometry needs its complete copy/slot view');
+  let accepted = 0;
+  for (const [index, view] of report.geometryViews.entries()) {
+    const g = bounded[index];
+    if (view.copy !== g.copy || JSON.stringify(view.geometry) !== JSON.stringify(g.geometry)) throw new Error('Native geometry-view identity differs');
+    const maximum = view.geometry.metadataMaxBytes, slots = view.geometry.metadataSlots;
+    if (!uint(maximum) || maximum < 512 || maximum > STOCK_LIMITS.metadataMaxBytes || maximum % 512
+      || !uint(slots) || slots < 1 || slots > STOCK_LIMITS.metadataSlots || 12288 + 2 * maximum * slots > STOCK_LIMITS.metadataBytes
+      || view.metadataEndBytes !== 12288 + 2 * maximum * slots || !Array.isArray(view.copies)
+      || view.copies.length !== (compact ? 1 : 2 * slots)) throw new Error('Incomplete native metadata slot/copy inventory');
+    const identities = new Set();
+    for (const copy of view.copies) {
+      const validIdentity = compact ? copy.copy === 'compact' && copy.slot === null && copy.offsetBytes === 4096
+        : ['primary', 'backup'].includes(copy.copy) && uint(copy.slot) && copy.slot < slots
+          && copy.offsetBytes === 12288 + maximum * copy.slot + (copy.copy === 'backup' ? maximum * slots : 0);
+      const identity = `${copy.copy}:${copy.slot}`;
+      if (!validIdentity || identities.has(identity) || typeof copy.safetyPreflightPassed !== 'boolean' || typeof copy.liblpCalled !== 'boolean'
+        || typeof copy.liblpAccepted !== 'boolean' || copy.liblpCalled && !copy.safetyPreflightPassed
+        || copy.liblpAccepted && (!copy.liblpCalled || !copy.metadata || !/^[a-f0-9]{64}$/.test(copy.serializedSha256 ?? ''))
+        || !copy.liblpAccepted && copy.metadata) throw new Error('Invalid, duplicate or omitted native metadata-copy result');
+      identities.add(identity); if (copy.liblpAccepted) accepted++;
+    }
+  }
+  if (report.serializedMetadataRead !== (accepted > 0)) throw new Error('Native serialized read status differs from its copy results');
+  const controls = ['corruptHeaderChecksumRejected', 'corruptTablesChecksumRejected', 'truncatedMetadataRejected', 'corruptGeometryChecksumRejected'];
+  if (accepted && (!report.memoryControls || Object.keys(report.memoryControls).length !== controls.length
+    || controls.some(key => typeof report.memoryControls[key] !== 'boolean'))) throw new Error('Every actual native memory control needs its own result');
+  return report;
+}
+
+function command(program, args, root, evidence, label, timeout = 600000) {
+  requireStockRunner();
+  const result = spawnSync(program, args, { cwd: root, encoding: 'utf8', timeout,
+    maxBuffer: STOCK_LIMITS.logBytes, env: { ...process.env, GH_TOKEN: '', GITHUB_TOKEN: '', GIT_TERMINAL_PROMPT: '0' } });
+  const out = result.stdout ?? '', err = result.stderr ?? '';
+  write(path.join(evidence, `${label}.log`), `${out}${err}`, 2 * STOCK_LIMITS.logBytes);
+  if (result.error || result.status !== 0 || result.signal) throw new Error(`Runner stage ${label} failed (${result.error?.code ?? result.status ?? result.signal}); see bounded GitHub evidence log`);
+  return out;
+}
+function checkSources(aosp, root, evidence, label) {
+  const checked = {};
+  for (const [provider, pin] of Object.entries(STOCK_PINS).filter(([key]) => key !== 'schema')) {
+    const directory = canonical(path.join(aosp, provider));
+    const git = (args, suffix) => command('git', ['-c', 'credential.helper=', ...args], directory, evidence, `${label}-${provider}-${suffix}`).trim();
+    if (git(['rev-parse', 'HEAD'], 'head') !== pin.revision || git(['rev-parse', 'HEAD^{tree}'], 'tree') !== pin.tree
+      || git(['status', '--porcelain', '--untracked-files=all'], 'status')) throw new Error('Pinned AOSP complete commit/tree or clean source status differs');
+    const anchors = {};
+    for (const [name, expected] of Object.entries(pin.anchors)) {
+      const filename = path.join(directory, name);
+      if (fs.realpathSync(filename) !== filename) throw new Error('Source anchor symlinks are forbidden');
+      const fd = readOnly(filename, 4 * MiB); let bytes; try { bytes = fs.readFileSync(fd); } finally { fs.closeSync(fd); }
+      if ((anchors[name] = sha(bytes)) !== expected) throw new Error(`Pinned source anchor differs: ${provider}/${name}`);
+    }
+    checked[provider] = { revision: pin.revision, tree: pin.tree, anchors };
+  }
+  return checked;
+}
+function compiledSources(build, aosp) {
+  return JSON.parse(fs.readFileSync(path.join(build, 'compile_commands.json'))).map(row => {
+    const filename = path.resolve(row.file), provider = Object.keys(STOCK_PINS).filter(k => k !== 'schema').find(k => filename.startsWith(`${aosp}/${k}/`));
+    const base = provider ? path.join(aosp, provider) : harness;
+    if (!filename.startsWith(`${base}/`) || fs.realpathSync(filename) !== filename) throw new Error('Unexpected native compilation provider');
+    return { provider: provider ?? 'harness', member: path.relative(base, filename), sha256: sha(fs.readFileSync(filename)) };
+  });
+}
+function native(binary, args, root, evidence, label) {
+  const text = command(binary, args, root, evidence, label, 10 * 60 * 1000);
+  if (Buffer.byteLength(text) > STOCK_LIMITS.nativeOutputBytes) throw new Error('Native report ceiling exceeded');
+  const result = JSON.parse(text);
+  if (result.schema !== 1 || result.readerRevision !== STOCK_PINS.core.revision || result.defaultPartitionOpenerUsed !== false
+    || result.inputDescriptorsReadOnly !== true) throw new Error('Native pinned reader/scope contract differs');
+  return result;
+}
+function controlFile(root, label, prefix, flips = [], truncate) {
+  const bytes = Buffer.from(prefix.subarray(0, truncate ?? prefix.length));
+  for (const offset of flips) { if (!uint(offset) || offset >= bytes.length) throw new Error('Corruption span outside bounded fixture'); bytes[offset] ^= 0x40; }
+  const filename = path.join(root, 'inputs', `control-${label}.img`); write(filename, bytes, STOCK_LIMITS.metadataBytes); fs.chmodSync(filename, 0o400);
+  return filename;
+}
+function copyControls(binary, filename, result, root, evidence, label) {
+  if (result.format !== 'raw-super' || result.geometryCopiesAgree !== true) return { executed: false, reason: 'Only agreeing full-raw geometry with two valid slot-0 copies supports fallback controls' };
+  const view = result.geometryViews.find(v => v.copy === 'primary');
+  const copies = view?.copies.filter(c => c.slot === 0);
+  if (copies?.length !== 2 || copies.some(c => !c.liblpAccepted || !c.metadata)) return { executed: false, reason: 'Both original slot-0 copies must be accepted before fallback controls' };
+  const fd = readOnly(filename); let prefix;
+  try { prefix = at(fd, 0, view.metadataEndBytes); } finally { fs.closeSync(fd); }
+  const primary = copies.find(c => c.copy === 'primary').offsetBytes, backup = copies.find(c => c.copy === 'backup').offsetBytes;
+  const scenarios = [
+    ['primary-metadata-corrupt', [primary + 12], true], ['both-metadata-corrupt', [primary + 12, backup + 12], false],
+    ['primary-geometry-corrupt', [4096 + 8], true], ['both-geometry-corrupt', [4096 + 8, 8192 + 8], false],
+  ];
+  const controls = [];
+  const original = native(binary, ['read-slot', filename, '0'], root, evidence, `${label}-original-slot-0`);
+  if (!original.readerCalled || original.safetyBlocked || !original.readSucceeded) throw new Error('Actual original slot-0 normal read failed before copy controls');
+  for (const [name, flips, accepted] of scenarios) {
+    const f = controlFile(root, `${label}-${name}`, prefix, flips);
+    const observed = native(binary, ['read-slot', f, '0'], root, evidence, `${label}-${name}`);
+    if (observed.readerCalled !== true || observed.safetyBlocked || observed.readSucceeded !== accepted) throw new Error(`Actual native fallback/rejection control failed: ${name}`);
+    controls.push({ name, expectedReadSucceeded: accepted, ...observed });
+  }
+  const invalid = native(binary, ['read-slot', filename, String(view.geometry.metadataSlots)], root, evidence, `${label}-invalid-slot`);
+  if (!invalid.readerCalled || invalid.safetyBlocked || invalid.readSucceeded) throw new Error('Actual liblp out-of-range slot rejection failed');
+  return { executed: true, prefixOnlyOrdinaryFixtures: true, sourcePayloadCopied: false, original, controls, invalidSlotRejected: true };
+}
+function evidenceSize(directory) {
+  let bytes = 0;
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (!entry.isFile()) throw new Error('Evidence output must contain ordinary files only');
+    const st = fs.lstatSync(path.join(directory, entry.name)); if (!st.isFile() || st.nlink !== 1) throw new Error('Evidence link forbidden'); bytes += st.size;
+  }
+  if (bytes > STOCK_LIMITS.evidenceBytes) throw new Error('Resource blocker: GitHub evidence ceiling exceeded');
+  return bytes;
+}
+
+function replaceFinalOutput(filename, bytes, maximum) {
+  if (Buffer.byteLength(bytes) > maximum) throw new Error('Bounded final output required');
+  // Verify the retained ordinary file before truncation. A retry may replace a
+  // partial write or bytes whose fsync/close threw after persisting success.
+  const fd = fs.openSync(filename, fs.constants.O_CREAT | fs.constants.O_NOFOLLOW | fs.constants.O_WRONLY, 0o600);
+  try { ordinary(fd, STOCK_LIMITS.reportBytes); fs.ftruncateSync(fd, 0); put(fd, bytes); fs.fsyncSync(fd); }
+  finally { fs.closeSync(fd); }
+}
+
+export function finalizeStockReport(report, failure) {
+  if (failure) {
+    report.archiveDefinedGeometryKnown = false;
+    if (!report.status?.startsWith('blocked-')) report.status = 'blocked-stock-geometry-finalization';
+    report.error ??= String(failure?.message ?? failure).slice(0, 2000);
+  }
+  return Object.assign(report, STOCK_CLOSED_GATES);
+}
+
+function stockSummary(report) {
+  return '# Stock archive liblp geometry audit\n\n'
+    + `Status: ${report.status}.\n\n`
+    + `Archive authenticated: ${report.archiveAuthenticated}. Inventory SHA-256: ${report.inventory?.sha256 ?? 'unavailable'}.\n\n`
+    + `Archive-defined geometry known: ${report.archiveDefinedGeometryKnown}. Selected OTA link, hardware, final allocation and ROM readiness remain false.\n\n`
+    + `${report.error ?? ''}\n\n` + report.blockers.slice(0, 16).map(b => `- ${b}`).join('\n') + '\n';
+}
+
+export function writeFinalStockOutputs(report, failure, { reportPath, summaryPath,
+  writeOutput = replaceFinalOutput, removeOutput = filename => fs.rmSync(filename, { force: true }),
+  diagnostic = message => console.error(message) } = {}) {
+  let finalFailure = failure;
+  const recordFailure = (output, error, attempt) => {
+    const message = String(error?.message ?? error).slice(0, 300);
+    (report.finalOutputFailures ??= []).push({ output, attempt, message });
+    finalFailure ??= new Error(`Final ${output} write failed: ${message}`);
+    finalizeStockReport(report, finalFailure);
+  };
+  const discard = (output, filename) => {
+    let removed = false;
+    try { removeOutput(filename); removed = true; }
+    catch (error) { recordFailure(`${output} removal`, error, 2); }
+    const message = `Final ${output} output was not confirmed after two write attempts; ${removed
+      ? 'any partial or stale file was removed' : 'a partial or stale file may remain because removal failed'}. Blocked: ${finalFailure.message}`.slice(0, 600);
+    try { diagnostic(message); }
+    catch (error) { recordFailure(`${output} diagnostic`, error, 2); }
+  };
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    finalizeStockReport(report, finalFailure);
+    let summaryWritten = false, reportWritten = false;
+    try { writeOutput(summaryPath, stockSummary(report), 16 * 1024); summaryWritten = true; }
+    catch (error) { recordFailure('summary', error, attempt); if (attempt === 2) discard('summary', summaryPath); }
+    try {
+      // Full per-copy tables remain in GitHub evidence. Preserve candidate
+      // identities, coverage, control results and output failures in small JSON.
+      let json = JSON.stringify(report, null, 2);
+      if (Buffer.byteLength(json) > STOCK_LIMITS.reportBytes) {
+        report.candidates = report.candidates.map(c => ({ ...c, topologySummaries: 'See bounded GitHub metadata evidence' }));
+        json = JSON.stringify(report, null, 2);
+      }
+      writeOutput(reportPath, json, STOCK_LIMITS.reportBytes); reportWritten = true;
+    } catch (error) { recordFailure('report', error, attempt); if (attempt === 2) discard('report', reportPath); }
+    if (summaryWritten && reportWritten) break;
+  }
+  return finalFailure;
+}
+
+export function initialStockReport(env) {
+  return { schema: 1, run: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT, commit: env.GITHUB_SHA,
+    ...STOCK_CLOSED_GATES, source: STOCK_SOURCE, limits: STOCK_LIMITS, sourcePins: STOCK_PINS,
+    archiveAuthenticated: false, archiveDefinedGeometryKnown: false, nativeReaderBuilt: false, nativeReaderExecuted: false,
+    sourceFilesUnchanged: false, originalArchiveAndMembersUnchanged: false, candidates: [], blockers: [
+      'Archive-defined geometry does not measure the phone, its hardware variant, runtime alignment or current metadata',
+      'Selected recovery OTA binding requires actual component comparison and further build/logical evidence; version strings are insufficient',
+      'GPT/LUN placement, final allocation, AVB, first-stage, Binder, VINTF, SELinux and boot remain separate unvalidated requirements',
+      'Historical 16 SELinux neverallow failures across eight allows remain unresolved; runtime permissive does not pass them',
+    ] };
+}
+
+const productionOperations = { io: fs, download, gzipPass, diskSpace, write, exclusive, ordinary, put,
+  readOnly, at, preflightSparse, command, checkSources, compiledSources, hashFile, native, copyControls, evidenceSize };
+
+// The guarded CLI calls this same orchestration. Tests replace I/O boundaries
+// with bounded in-memory fixtures; no environment switch enables a local CLI.
+export async function auditStockInputs(report, { root, evidence, reports, inputs }, overrides = {}) {
+  if (!Object.keys(overrides).length) requireStockRunner(); // Direct default calls retain the CLI's pre-I/O guard.
+  const { io, download, gzipPass, diskSpace, write, exclusive, ordinary, put, readOnly, at, preflightSparse,
+    command, checkSources, compiledSources, hashFile, native, copyControls, evidenceSize, outputOptions } = { ...productionOperations, ...overrides };
+  const archive = path.join(inputs, STOCK_SOURCE.filename), originalMembers = [];
+  let stage = 'archive-download', failure, sourcesBefore, compileBefore, binaryHash, binary, aosp, build;
+  try {
+    report.archive = await download(archive, process.env.STOCK_LIBLP_ARCHIVE_SHA256 ?? ''); report.archiveAuthenticated = true;
+    stage = 'complete-gzip-tar-inventory';
+    const comparisons = [];
+    const inventory = await gzipPass(archive, {
+      begin: row => row.type === '0' && Object.hasOwn(OTA_COMPONENTS, imageMember(row.name)) ? createHash('sha256') : null,
+      data: (row, bytes, hash) => hash?.update(bytes),
+      end: (row, hash) => { if (hash) { if (comparisons.length >= 16) throw new Error('Resource blocker: ambiguous component comparison set'); comparisons.push({ name: row.name, bytes: row.bytes, sha256: hash.digest('hex') }); } },
+    });
+    const inventoryText = inventory.entries.map(row => `${JSON.stringify(row)}\n`).join('');
+    if (sha(inventoryText) !== inventory.sha256) throw new Error('Inventory digest internal mismatch');
+    write(path.join(evidence, 'inventory.jsonl'), inventoryText, STOCK_LIMITS.inventoryBytes);
+    report.inventory = { sha256: inventory.sha256, bytes: Buffer.byteLength(inventoryText), entries: inventory.entries.length,
+      tarBytes: inventory.tarBytes, gzipIntegrityVerified: inventory.gzipIntegrityVerified, tarIntegrityVerified: inventory.tarIntegrityVerified,
+      endMarkersVerified: inventory.endMarkersVerified, complete: true };
+    report.otaBinding = componentBinding(comparisons);
+    const selected = selectCandidates(inventory.entries);
+    report.selection = { ...selected, splitCandidates: selected.splitCandidates.slice(0, 16), splitCandidateCount: selected.splitCandidates.length };
+    report.candidateCoverage = selected.candidates.map(c => ({ member: c.name, bytes: c.bytes, sourceFormat: null,
+      nativeReaderCalled: false, status: 'not-inspected', reason: 'Selected member inspection has not completed' }));
+    report.aggregateGeometryBlockers = [];
+    const blockGeometry = reason => { report.aggregateGeometryBlockers.push(reason); report.blockers.push(reason); };
+    if (selected.candidates.length > 1) blockGeometry(`${selected.candidates.length} independent plausible super candidates were selected; no single archive geometry is established`);
+    if (selected.splitCandidates.length) blockGeometry(`${selected.splitCandidates.length} split/alternate super candidates remain unresolved; exact names are retained in the GitHub allowlist, and no reconstruction or concatenation is permitted`);
+    write(path.join(evidence, 'exact-extraction-allowlist.json'), JSON.stringify(selected, null, 2), STOCK_LIMITS.inventoryBytes);
+    if (!selected.candidates.length) {
+      report.status = 'blocked-no-supported-serialized-metadata-candidate';
+      throw new Error(selected.splitCandidates.length ? 'Only unresolved split/alternate super candidates exist; no reconstruction or concatenation is permitted'
+        : 'Complete bounded inventory contains no supported exact monolithic super metadata candidate; geometry remains unknown');
+    }
+    stage = 'allowlisted-extraction'; diskSpace(root, selected.candidates.reduce((n, c) => n + c.bytes, 0));
+    const allow = new Map(selected.candidates.map((row, index) => [row.name, { ...row, filename: path.join(inputs, `member-${index}.img`) }]));
+    const extraction = await gzipPass(archive, {
+      begin: row => {
+        const expected = allow.get(row.name); if (!expected) return null;
+        if (row.type !== '0' || row.bytes !== expected.bytes) throw new Error('Exact allowlist identity changed');
+        return { expected, fd: exclusive(expected.filename), hash: createHash('sha256'), count: 0 };
+      },
+      data: (row, bytes, state) => { if (state) { state.count += bytes.length; if (state.count > state.expected.bytes) throw new Error('Extraction ceiling exceeded'); put(state.fd, bytes); state.hash.update(bytes); } },
+      end: (row, state) => {
+        if (!state) return;
+        try { if (ordinary(state.fd).size !== state.expected.bytes || state.count !== state.expected.bytes) throw new Error('Extracted ordinary file length differs'); io.fsyncSync(state.fd); io.fchmodSync(state.fd, 0o400); }
+        finally { io.closeSync(state.fd); }
+        originalMembers.push({ ...state.expected, sha256: state.hash.digest('hex') });
+      },
+    });
+    if (extraction.sha256 !== inventory.sha256 || originalMembers.length !== allow.size) throw new Error('Second full inventory or extracted member set differs');
+    const recognized = [];
+    for (const [index, member] of originalMembers.entries()) {
+      stage = `classify-member-${index}`;
+      const coverage = report.candidateCoverage.find(c => c.member === member.name);
+      try {
+        const fd = readOnly(member.filename); let prefix;
+        try { prefix = at(fd, 0, Math.min(member.bytes, 12288)); } finally { io.closeSync(fd); }
+        member.format = classifyImage(prefix, member.bytes);
+        coverage.sourceFormat = member.format;
+        if (member.format === 'android-sparse') member.sparse = preflightSparse(member.filename);
+        if (member.format !== 'unrecognized') recognized.push(member);
+        else {
+          coverage.status = 'unsupported-signature';
+          coverage.reason = `Member ${member.name} has no supported serialized metadata/sparse signature; native inspection was not called and metadata absence is not established`;
+          blockGeometry(coverage.reason);
+        }
+      } catch (error) {
+        coverage.status = 'classification-blocked'; coverage.reason = String(error?.message ?? error).slice(0, 1000);
+        throw error;
+      }
+    }
+    if (!recognized.length) throw new Error('No genuine serialized metadata format recognized; bounded inventory and member hashes retained');
+    stage = 'pinned-native-source-build'; diskSpace(root, 3 * GiB);
+    aosp = path.join(root, 'aosp'); io.mkdirSync(aosp);
+    for (const [name, pin] of Object.entries(STOCK_PINS).filter(([key]) => key !== 'schema')) {
+      const directory = path.join(aosp, name);
+      command('git', ['init', '--quiet', directory], root, evidence, `init-${name}`);
+      command('git', ['-c', 'credential.helper=', '-c', 'http.version=HTTP/1.1', 'fetch', '--no-tags', '--depth=1', pin.repository, pin.revision], directory, evidence, `fetch-${name}`);
+      command('git', ['checkout', '--detach', '--quiet', pin.revision], directory, evidence, `checkout-${name}`);
+    }
+    sourcesBefore = checkSources(aosp, root, evidence, 'before');
+    build = path.join(root, 'build');
+    command('cmake', ['-S', harness, '-B', build, '-G', 'Ninja', `-DAOSP_ROOT=${aosp}`, '-DCMAKE_BUILD_TYPE=RelWithDebInfo', '-DCMAKE_C_COMPILER=clang', '-DCMAKE_CXX_COMPILER=clang++'], root, evidence, 'configure');
+    compileBefore = compiledSources(build, aosp);
+    write(path.join(evidence, 'compiled-sources.json'), JSON.stringify(compileBefore, null, 2));
+    command('cmake', ['--build', build, '--parallel', '2'], root, evidence, 'build');
+    binary = path.join(build, 'stock-liblp-geometry-audit'); binaryHash = (await hashFile(binary)).sha256;
+    report.nativeReaderBuilt = true; report.nativeBinarySha256 = binaryHash;
+    command('ldd', [binary], root, evidence, 'shared-providers');
+    command('dpkg-query', ['-W', 'clang', 'cmake', 'ninja-build', 'zlib1g-dev'], root, evidence, 'host-packages');
+    let normalizedTotal = 0;
+    for (const [index, member] of recognized.entries()) {
+      stage = `native-member-${index}`; let filename = member.filename;
+      if (member.format === 'android-sparse') {
+        normalizedTotal += member.sparse.expandedBytes;
+        if (normalizedTotal > STOCK_LIMITS.normalizedBytes) throw new Error('Resource blocker: aggregate normalized image ceiling exceeded');
+        diskSpace(root, member.sparse.expandedBytes);
+        filename = path.join(inputs, `normalized-${index}.img`);
+        const decode = native(binary, ['decode', member.filename, filename], root, evidence, `decode-${index}`);
+        const normalized = await hashFile(filename, STOCK_LIMITS.normalizedBytes, true);
+        if (!decode.decoded || normalized.bytes !== member.sparse.expandedBytes) throw new Error('Pinned libsparse decoded length differs');
+        if (member.sparse.imageChecksum && normalized.crc32 !== member.sparse.imageChecksum) throw new Error('Sparse header image checksum differs from actual normalized bytes');
+        member.normalized = { filename, ...normalized, decoder: 'unchanged pinned AOSP libsparse sparse_file_import(crc=true)/sparse_file_write' };
+        originalMembers.push({ filename, bytes: normalized.bytes, sha256: normalized.sha256, normalizedOnly: true });
+      }
+      const coverage = report.candidateCoverage.find(c => c.member === member.name);
+      coverage.nativeReaderCalled = true;
+      let decoded;
+      try { decoded = validateDecodedReport(native(binary, ['inspect', filename], root, evidence, `inspect-${index}`)); }
+      catch (error) {
+        coverage.status = 'native-result-blocked'; coverage.reason = String(error?.message ?? error).slice(0, 1000);
+        throw error;
+      }
+      report.nativeReaderExecuted = true;
+      coverage.status = 'native-evidence-incomplete';
+      coverage.reason = 'Native read completed; independent topology and controls have not completed';
+      const views = decoded.geometryViews ?? [], topology = [];
+      const originalFd = readOnly(filename);
+      try {
+        for (const view of views) for (const copy of view.copies ?? []) if (copy.liblpAccepted) {
+          try {
+            const g = decoded.geometryCopies.find(g => g.copy === view.copy);
+            const geometry = at(originalFd, g.offsetBytes, 4096);
+            const blob = at(originalFd, copy.offsetBytes, copy.metadata.header.headerBytes + copy.metadata.header.tablesBytes);
+            const independent = verifySerializedChecksums(geometry, blob);
+            if (independent.serializedSha256 !== copy.serializedSha256) throw new Error('Actual native metadata bytes differ from independent input digest');
+            copy.auditValidation = { ...validateTopology(copy.metadata), ...independent }; topology.push(copy.auditValidation);
+          }
+          catch (error) { copy.auditValidation = { independentAuditChecksPassed: false, error: error.message }; report.blockers.push(`Member ${member.name}, ${view.copy}/${copy.copy} slot ${copy.slot}: ${error.message}`); }
+        }
+      } finally { io.closeSync(originalFd); }
+      const normalReads = [];
+      if (decoded.format === 'raw-super' && decoded.geometryCopiesAgree && views.length) {
+        for (let slot = 0; slot < Math.min(2, views[0].geometry.metadataSlots); slot++) normalReads.push(native(binary, ['read-slot', filename, String(slot)], root, evidence, `member-${index}-normal-slot-${slot}`));
+      }
+      const controls = copyControls(binary, filename, decoded, root, evidence, `member-${index}`);
+      const nativeText = JSON.stringify({ ...decoded, normalReads, copyControls: controls }, null, 2);
+      const nativeName = `metadata-${index}.json`; write(path.join(evidence, nativeName), nativeText, STOCK_LIMITS.nativeOutputBytes);
+      const copies = views.flatMap(v => (v.copies ?? []).map(c => ({ geometryCopy: v.copy, slot: c.slot, copy: c.copy, offsetBytes: c.offsetBytes,
+        safetyPreflightPassed: c.safetyPreflightPassed, liblpCalled: c.liblpCalled, liblpAccepted: c.liblpAccepted,
+        serializedSha256: c.serializedSha256, auditChecksPassed: c.auditValidation?.independentAuditChecksPassed ?? false })));
+      const allCopiesValid = copies.length > 0 && copies.every(c => c.liblpAccepted && c.auditChecksPassed);
+      const memoryControlsPassed = decoded.memoryControls && Object.values(decoded.memoryControls).every(v => v === true);
+      const archiveEvidenceValid = decoded.serializedMetadataRead === true && allCopiesValid && memoryControlsPassed
+        && (decoded.format === 'compact-liblp' && decoded.compactImageLengthMatchesSerialized === true || decoded.geometryCopiesAgree === true && controls.executed
+          && decoded.rawImageLengthMatchesBackingDevice === true && normalReads.length > 0 && normalReads.every(r => r.readerCalled && !r.safetyBlocked && r.readSucceeded));
+      report.candidates.push({ member: member.name, bytes: member.bytes, sha256: member.sha256, sourceFormat: member.format,
+        normalized: member.normalized ? { bytes: member.normalized.bytes, sha256: member.normalized.sha256 } : null,
+        decodedFormat: decoded.format, geometryCopies: decoded.geometryCopies, geometryCopiesAgree: decoded.geometryCopiesAgree,
+        metadataCopies: copies, geometry: views[0]?.geometry ?? null, topologySummaries: topology.map(t => ({ partitions: t.partitions, groups: t.groups })),
+        memoryControls: decoded.memoryControls ?? null, copyControlsPassed: controls.executed, archiveEvidenceValid,
+        evidence: { filename: nativeName, bytes: Buffer.byteLength(nativeText), sha256: sha(nativeText) },
+        compactScope: decoded.format === 'compact-liblp' ? 'One compact serialized table; full raw slots/copies and allocated payload extents are not established' : null });
+      coverage.status = archiveEvidenceValid ? 'native-evidence-valid' : 'native-evidence-incomplete';
+      coverage.reason = archiveEvidenceValid ? null : 'Original member did not satisfy all bounded native read/topology/control requirements';
+      if (!archiveEvidenceValid) report.blockers.push(`Original member ${member.name} did not satisfy all bounded native read/topology/control requirements`);
+    }
+    report.archiveDefinedGeometryKnown = report.aggregateGeometryBlockers.length === 0 && selected.candidates.length === 1
+      && report.candidates.length === selected.candidates.length && report.candidates[0].archiveEvidenceValid;
+    report.status = report.archiveDefinedGeometryKnown ? 'archive-defined-geometry-read-selected-ota-and-hardware-unvalidated' : 'blocked-incomplete-serialized-metadata-evidence';
+  } catch (error) {
+    failure = error; report.status ??= 'blocked-stock-geometry-audit'; report.blockedAtStage = stage; report.error = error.message.slice(0, 2000);
+  } finally {
+    stage = 'final-input-source-integrity';
+    try {
+      if (report.archiveAuthenticated) {
+        const after = await hashFile(archive, STOCK_SOURCE.bytes); validateArchiveIdentity(after, report.archive.sha256);
+        for (const member of originalMembers) {
+          const afterMember = await hashFile(member.filename);
+          if (afterMember.bytes !== member.bytes || afterMember.sha256 !== member.sha256) throw new Error('Original archive/member changed after inspection');
+        }
+        report.originalArchiveAndMembersUnchanged = true;
+      }
+      if (sourcesBefore) {
+        const after = checkSources(aosp, root, evidence, 'after');
+        report.sourceFilesUnchanged = JSON.stringify(after) === JSON.stringify(sourcesBefore)
+          && (!compileBefore || JSON.stringify(compiledSources(build, aosp)) === JSON.stringify(compileBefore))
+          && (!binaryHash || (await hashFile(binary)).sha256 === binaryHash);
+        if (!report.sourceFilesUnchanged) throw new Error('Pinned native source, compile input or binary changed');
+        write(path.join(evidence, 'verified-source-pins.json'), JSON.stringify(after, null, 2));
+      }
+    } catch (error) { failure ??= error; report.integrityError = error.message.slice(0, 1000); report.originalArchiveAndMembersUnchanged = false; }
+    report.extractedMembers = originalMembers.filter(m => !m.normalizedOnly).map(m => ({ name: m.name, bytes: m.bytes, sha256: m.sha256, format: m.format ?? null }));
+    if (failure || !report.originalArchiveAndMembersUnchanged || report.nativeReaderExecuted && !report.sourceFilesUnchanged) report.archiveDefinedGeometryKnown = false;
+    try { report.githubEvidenceBytes = evidenceSize(evidence); }
+    catch (error) { failure ??= error; report.error ??= error.message; report.archiveDefinedGeometryKnown = false; }
+    if (failure && report.status === 'archive-defined-geometry-read-selected-ota-and-hardware-unvalidated') report.status = 'blocked-final-integrity-or-resource-check';
+    failure = writeFinalStockOutputs(report, failure, { reportPath: path.join(reports, 'stock-liblp-geometry-audit.json'),
+      summaryPath: path.join(reports, 'summary.md'), ...outputOptions });
+  }
+  if (failure) throw failure;
+  if (!report.archiveDefinedGeometryKnown) throw new Error('Stock geometry evidence remains blocked; read the bounded report');
+  return report;
+}
+
+export async function main() {
+  requireStockRunner(); // No local CLI mode; this precedes directories/network/tools.
+  canonical(project); canonical(process.env.RUNNER_TEMP);
+  const root = path.join(process.env.RUNNER_TEMP, `stock-liblp-geometry-audit-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`);
+  fs.mkdirSync(root, { mode: 0o700 }); canonical(root);
+  process.env.STOCK_LIBLP_AUDIT_ROOT = root;
+  const evidence = path.join(root, 'evidence'), reports = path.join(root, 'reports'), inputs = path.join(root, 'inputs');
+  for (const directory of [evidence, reports, inputs]) fs.mkdirSync(directory, { mode: 0o700 });
+  return auditStockInputs(initialStockReport(process.env), { root, evidence, reports, inputs });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(error => { console.error(error.message); process.exitCode = 1; });
+}

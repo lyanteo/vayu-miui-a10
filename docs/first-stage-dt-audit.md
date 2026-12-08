@@ -1,0 +1,177 @@
+# Bounded offline first-stage DT audit
+
+This is the first implementation of the reviewed
+[first-stage source design](first-stage-source-path.md). It prepares a host-only
+GitHub Actions audit, not an Android mount or boot experiment. No hosted run has
+been dispatched by this worker. The parent session
+`ses_da9d1d53dffePynGi4k9uhIJS5` owns integration, publication and dispatch.
+
+The owned entry point is [`scripts/first-stage-dt-audit.mjs`](../scripts/first-stage-dt-audit.mjs),
+with a [host libfdt reader](../compat/first-stage-dt-audit/inventory.c),
+[immutable input pins](../compat/first-stage-dt-audit/pins.json),
+[tests](../tests/first-stage-dt-audit.test.mjs) and
+[workflow](../.github/workflows/first-stage-dt-audit.yml). Existing boot/init
+analyzers, project gates and shared assembly documents are read only.
+
+## Authenticated inputs and ordering
+
+Before checkout, the workflow rejects another repository, runner environment,
+OS, architecture or noncanonical workspace. The script additionally requires
+the exact workspace, GitHub run/attempt/commit context and a GitHub-hosted Linux
+x86_64 runner. Its preflight checks the exact selected Q/R pair and the closed
+project gates. These guards precede output, package, cache and source operations.
+There is no local ROM audit bypass or arbitrary CLI input path.
+
+The audit restores only the existing selected vayu recovery ZIP cache. It never
+downloads a replacement ROM, chooses another version or updates that cache.
+Both published MD5 `eccd7da42b35f027c314b508d4675e31` and previously measured
+SHA-256 `f719ac40851716032ed5ae85a073537511839603ddb8b926ba854ce772439339`
+must match before extraction. The stock payload pins are:
+
+| Input | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `boot.img` | 134217728 | `ca5e7e89cdb931cad85cc6d7e1fee4cd488f0ccd75e1c029d959b203750ecdd7` |
+| `firmware-update/dtbo.img` | 33554432 | `ce17e7c5170b50936760ec38fc8237b30e84426400c5ce379fe24160cfb3b8e2` |
+| boot kernel | from boot-v2 header | `37103ae32cb310cf16144bdaea5a2dada5f0647a5bea784dfdd5990d246b8c08` |
+| boot DTB container | from boot-v2 header | `97a1c43fec98eebfe31f13add8ea03b1ca3cf86b0b150cafe4f50ce7d55f4238` |
+| ramdisk `/init` | 1778624 | `8d1953f2c6c1d7b8c671dff8472395f40d0b054673003a39abbd9c58da53ee6f` |
+| ramdisk `/fstab.qcom` | measured on runner | `fc0bcdf3d5b3dca5a9c89aea73782e4b0093ce7ccf4b6235ebcc0b49e08ad12f` |
+
+The six small reports are authenticated by complete byte length, SHA-256 and
+run ID before source/native/ROM analysis:
+
+| Report | Run | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| `boot-path.json` | `47996562939` | 28228 | `32dff4e8edda1b21fd3edaa8c78836e152b063b414f9fd58d1560f5f8ac58c91` |
+| `experimental-profile.json` | `47998854348` | 20353 | `0599a170a15a4dac71bad2432a53a6caa394b6fdac4a0b13706e790fb3f32ecd` |
+| `boot-candidate.json` | `48000222985` | 4971 | `4a780168acb42efcbc9cde6c2cddab08ff59a5b67b2a8f1c073d25a5a5410ae9` |
+| `partition-assembly.json` | `48017428758` | 28399 | `45ec0e49016b02d9da1b02875d903b5ebf08ccfb5f475c14f29ee0b79fd78c84` |
+| `system-ext-runtime-relocation.json` | `48037592728` | 28976 | `aa8387f0881237d77eb8802d4a229d7e8f9d262f65cc55986ad6aa6d81be153a` |
+| `init-permissive.json` | `48082060990` | 473509 | `734221083c27de7263ce13dd8efb3e78cbce259f268b64106be80697326e8d9e` |
+
+The last report supersedes the design's historical init snapshot for this
+audit's input binding. Its four proof obligations remain false. Partition and
+relocation images are represented by their distinct reports only; their image
+payloads are not downloaded or combined. Missing/expired artifacts or cache
+produce a blocked result; no alternative input is selected.
+
+## DT validation and inventory
+
+The existing `splitBootV2` reader is reused read only. Boot header, component
+bounds, boot ID and kernel/DTB/init/fstab hashes must match. Raw source boot,
+DTBO and framed trees exist only in a private runner temporary directory.
+
+Boot DTBs are enumerated from declared boundaries, using each `totalsize`;
+there is no magic/string search for a convenient tree. Header version 17,
+reserve-map termination, alignment, block ranges and nonoverlap are checked
+before native validation. A small zero alignment/tail is supported. An unknown
+container, version or unexplained byte blocks the audit.
+
+DTBO framing follows the checksum-pinned `dt_table.h` from
+[`platform/system/libufdt@7d75bac72f683156c38afeb293567c9e2fcd06a9`](https://android.googlesource.com/platform/system/libufdt/+/7d75bac72f683156c38afeb293567c9e2fcd06a9/utils/src/dt_table.h),
+SHA-256 `8e0a30dee64fc6fc968ec4244711585e21ab54a130fd1cbe0ffed9e7e74e59e5`.
+The parser validates table header/version/count, entry offsets and sizes,
+table/payload separation, exact FDT sizes and payload overlap. Exact shared
+payloads are reported at each index. Unreferenced nonzero data blocks the audit.
+The AVB footer bounds the source payload and metadata; this is not AVB signature
+or trusted-chain verification. Versions 0 and 1 without compression are
+supported; compressed entries fail explicitly rather than being omitted.
+An additional declared DT/vendor-boot archive member requires a reviewed parser
+and blocks the bounded implementation.
+
+Every framed tree must then pass real host `libfdt:fdt_check_full` before its
+properties are traversed. The host reader checks ordinary-file type, size,
+stability and complete traversal. It exports every node/property as a path,
+offset, length and exact raw hex. Firmware/fstab/status, root selection metadata,
+overlay fragments and fixup/symbol properties therefore remain available in
+the full runner inventory. No overlay is applied, and table `id`, `rev`, custom
+fields, board IDs or chosen properties are never interpreted as a selected
+bootloader configuration. An unapplied overlay is not an effective boot DT.
+
+The report records installed package versions plus hashes of the actual host
+compiler, dtc, libfdt library, unzip and built reader. Mandatory host controls
+use a dtc-generated synthetic tree and require libfdt to reject bad magic,
+out-of-bounds structure size, an invalid token and an unclosed root. They test
+the host reader, not Xiaomi init or Android mount behavior. No local native
+control executable is built or run by this worker.
+
+## Source observations and visibility
+
+Small source text is fetched from the exact Q/R commits
+`5aa0e4241029c80617a8e98b07f7f48ab6b3a3d7` and
+`6072de17cd812daf238092695f26a552d3122f8c`. Each file has a fixed checksum.
+Line-bounded observations and excerpt hashes preserve these distinctions:
+
+- `ReadFirstStageFstab` uses successful DT alone. Its fallback calls
+  `ReadDefaultFstab`, then filters `first_stage_mount`. `ReadDefaultFstab` itself
+  retries DT and appends the selected file, which is a different entry point.
+- Exact compatible values, absent/ok/okay status, disabled children, required
+  properties, optional mountpoint and lexicographic DT ordering are inventoried.
+  JavaScript identifies source text prerequisites only. It never reports that
+  AOSP `ReadFstabFile` accepted the data. A DT subset does not acquire entries
+  from the ramdisk on the successful-DT source branch.
+- Suffix order is `fstab_suffix`, `hardware`, `hardware.platform`; each tries
+  ODM, vendor, then root. Configuration precedence is DT, existing `ro.boot.*`,
+  then cmdline. The header's `androidboot.hardware=qcom` permits a conditional
+  `/fstab.qcom` scenario, not a conclusion about bootloader overrides.
+- File visibility comes from the measured ramdisk entries. Unmounted vendor
+  and ODM images do not supply pre-mount files. Initial and
+  `/first_stage_ramdisk` root views are separate. Symlinks stay metadata; any
+  unresolved ramdisk symlink suppresses exact-file-only selection conclusions.
+- The exact skip path is
+  `/system/system_ext/etc/init/config/skip_mount.cfg`. Early exact-file
+  visibility is recorded. Post-system-switch visibility/content and the Xiaomi
+  `NO_SKIP_MOUNT` build variant remain unknown. The parser's conditional call
+  and mount loop's call after root switch are recorded separately.
+- Q first stage creates tmpfs `/apex`; R creates it during second stage.
+  The pinned R-first/Q-next combination does not supply that tmpfs through those
+  two AOSP creation locations. Q's namespace setup expects a private `/apex`
+  mountpoint. This is a source contract gap, not an observed boot failure.
+- R SELinux setup's `MountMissingSystemPartitions` fallback for
+  `system_ext`/`product` is absent in Q setup. R/Q timing key names and units
+  differ. Source text similarity does not establish MIUI binary equivalence.
+
+This implementation does **not** compile/replay extracted AOSP functions with
+mock I/O. Its fields explicitly say `sourceFunctionsExecuted=false` and
+`nativeSourceReplayImplemented=false`. Only the independent host libfdt controls
+execute native code. Actual AOSP source replay, binary selection/mount proof,
+post-switch candidate alias reconciliation and cross-version bootstrap/runtime
+requirements remain later obligations.
+
+## Bounds, finalization and outputs
+
+Bounds include 256 total trees, 16 MiB per FDT, 32 MiB per DT container, 16 MiB
+decoded ramdisk, 1 MiB per source, 2 MiB per source response, 48 MiB per native
+output, 160 MiB total evidence and 512 KiB per review-report file. The native
+reader limits paths, nodes and properties. No partial inventory becomes a
+successful audit after a budget failure.
+
+All consumed small inputs, source text, existing archive cache, native reader,
+host tools and extracted source files are hashed again even after an analysis
+failure. This happens before the private temporary directory is removed.
+Cleanup failures become blocked results. Final status is computed after these
+checks. A report/summary write failure retries both as blocked; an oversized
+report retains per-tree detail in evidence. A second output failure removes
+this invocation's own stale final outputs and exits nonzero.
+
+`vayu-a10-first-stage-dt-audit-reports` contains only bounded JSON and summary.
+`vayu-a10-first-stage-dt-audit-evidence` separately retains complete property
+inventories and authenticated small source text on GitHub. Neither artifact
+contains raw boot/DTBO/image files or an installer. Restored input artifacts
+and large ROM archives stay on the runner. The cache is never saved or edited.
+
+`auditCompleted` may become true for this offline inventory even while actual
+DT/fstab selection and Xiaomi behavior remain unknown. `actualDtSelectionKnown`,
+`actualFstabSelectionKnown`, `xiaomiBinaryEquivalenceProven`, the four init proof
+obligations, first-stage mounts, Binder/VINTF/SELinux/AVB, package, flash and
+device-test gates remain false. Historical neverallow 5350/16/8 stays visible.
+There are no Android mount/exec/reboot/policy backends or ROM init execution,
+no device/driver access and no candidate image construction.
+
+Focused tests run with `node --test tests/first-stage-dt-audit.test.mjs`.
+Optional `FIRST_STAGE_DT_AUDIT_REPORT_ROOT` and
+`FIRST_STAGE_DT_AUDIT_SOURCE_TEXT` supply existing small text/report fixtures;
+they do not enable the guarded ROM/native audit. The required full suite is
+`node --test tests/*.test.mjs`, using the parent's supplied small relocation and
+allocation fixture directories when available. Actual DT inventory and native
+host controls require the hosted workflow and are not claimed from local tests.

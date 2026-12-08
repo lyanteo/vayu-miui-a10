@@ -426,6 +426,80 @@ yang source-nya tetap identik, untuk menyediakan deklarasi `std::find` dari
 standard library host. Tes khusus 22/22 lolos; compile/link/allocator baru belum
 terbukti dan seluruh kegagalan lama tetap dipertahankan.
 
+Snapshot liblp tujuh file `OkiUZ7` lulus **443 tes, 437 pass, nol fail, enam
+skip**; seluruh 228 hash source dan empat hash freeze cocok. Batch terbit pada
+`d07764e87bb45977ea8423d0207dfe321aa674c8`; setelah pemeriksaan HEAD/run,
+scope liblp didispatch sekali menjadi
+[48089676135](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48089676135).
+Hasil build/native masih menunggu satu watcher, bukan bukti allocator berhasil.
+
+[Namespace 48088006545](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48088006545)
+pada `2fad4a3b43574a4be7cefc444f327da595786fe2` selesai **failure**. Report
+337.101 byte SHA-256
+`844004f68dfa3842760055be3ae9a972faa2862abf296d12d522bba42ebbfaae` telah
+dibaca. Validasi path kini terlewati. Kedua branch SKU hipotetis berhenti pada
+closure probe vendor ARM32: root `libnetd_client.so` tidak dapat dijangkau;
+closure probe framework tidak memiliki missing edge. Secara terpisah, routing
+langsung framework sphal/vndk masing-masing memiliki 258 dari 293 root yang
+tidak terjangkau. Ini hasil parsial ARM32, tanpa hasil ARM64 atau runtime
+fixture/QEMU. Dua belas input tetap utuh, lima fsck read-only lolos dan cleanup
+mount/temporary bersih. Closure penuh tetap artifact GitHub, SHA-256
+`98a4b0d8ad791529426571fbc466665bc94dc6c0dd7d3bf0bdbe9e22a466a74a`.
+Penyebab probe dan gap routing perlu dipisahkan oleh investigasi source;
+konfigurasi/image belum diubah dan opsi relokasi tetap belum dipilih.
+
+ID retry VINTF scope ELF adalah
+[48087991382](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48087991382).
+Satu watcher lama dipertahankan; hasilnya belum direview pada checkpoint ini.
+Freeze stock geometry koreksi `480cde03abe93bc4a709cd8de93e07bc4e6d28006225013efbc0d43966757ef8`
+diterima untuk review independen, dengan 26/26 tes khusus; belum dipublish atau
+didispatch. Native build, arsip aktual dan geometri stock tetap belum terbukti.
+
+[liblp 48089676135](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48089676135)
+kini selesai gagal pada harness native `harness.cpp:337:5`: typedef C global
+`LpMetadataGeometry` dipanggil sebagai `android::fs_mgr::LpMetadataGeometry`.
+Report 17.976 byte SHA-256
+`ec43f1be23c19fd1a69a06c833a5fc5a1400071ce3896fb00a33ea5743556736` telah
+dibaca. Koreksi `<algorithm>` melewati blocker lama, tetapi binary belum selesai
+dibangun dan allocator belum berjalan. Source/report/manifest utuh dan nol
+payload image logical dibaca. Worker meninjau koreksi pemanggilan terhadap
+header pinned; hasil gagal tetap historical, tanpa dispatch ulang yang sama.
+
+[VINTF 48087991382](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48087991382)
+kini selesai **failure**, report 49.192 byte SHA-256
+`0c2f55ccc68ff2baea0d2ba620b4d2f66301a88cf9bbdba768214be666f07a1a` dibaca.
+Tujuh ELF32 little-endian EM_HEXAGON DYN aktual diklasifikasikan terpisah dan
+1.299 ARM table record tersimpan. Donor bin/xbin/sbin/lib selesai; lib64 berhenti
+pada `libdoc_photo.so` (9.430.960 byte, SHA-256
+`bf2bf4773c586843c63508218b9b72d18931837defc008bb22db480a7351f1a0`). Header
+ARM64 DYN lolos, tetapi binary parser dan GNU readelf berbeda pada export.
+Penyebab belum terbukti; file ARM ini tidak boleh di-skip atau cross-check
+dilonggarkan. Seluruh 15 input utuh, cleanup mount lolos/nol error. Inventaris,
+readelf dan bukti kegagalan lengkap tetap di GitHub. Consumer audit belum selesai.
+
+Freeze enam file audit DT/first-stage diterima dengan manifest SHA-256
+`29bf70ae3197caa3b86ec736cc78fbaa34dbc2d7476fe81fd1d1156ede10b0cc` dan
+29/29 tes khusus lolos. Suite workspace 518/509/tiga fail/enam skip gagal pada
+draft SELinux yang tidak dimiliki task ini; draft tersebut akan dikecualikan
+dari snapshot publikasi sampai diperbaiki. Review independen DT masih berjalan;
+belum ada build libfdt, pembacaan DT stock di runner atau proof pemilihan Xiaomi.
+
+Review independen menerima tujuh byte-file stock geometry yang sama tanpa
+blocker; record SHA-256
+`8aaaa533da9354e2a86aeb262e11bbfaa74458ddf8f56253fbe503ad206757fe` dan
+26/26 tes khusus lolos. Snapshot terpilih/hosted audit belum dijalankan; hasil
+review tidak mengubah expected archive identity menjadi pengamatan aktual.
+Q0 penuh tetap draft: parent meminta koreksi finalisasi output agar error
+progress/summary tidak tertutup oleh baseline flags atau meninggalkan report
+sukses. Tidak ada AIDL semantic patch atau build Q0 native yang telah tervalidasi.
+
+Review DT independen juga menerima keenam byte-file frozen, record SHA-256
+`a6581b5ebafc4f7a2c521f6a59a263b916151e39e7890d9740cb7fca77870a19`,
+29/29 focused dan kontrol penolakan batas/truncation JavaScript lolos. Parent
+menyiapkan snapshot gabungan stock/DT, tanpa draft Q0/SELinux atau koreksi
+namespace/liblp/VINTF yang sedang dikerjakan. Bukti native kedua audit menunggu
+Actions dan seluruh proof/gate ROM tetap false.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.

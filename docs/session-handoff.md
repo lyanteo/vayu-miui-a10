@@ -1483,4 +1483,87 @@ jalur SD/dual boot yang telah lulus.
   `f565af69493429bd25954c7f22335624bc1aa279184c718757f77d005171e371`.
   Focused 22/22 pass; workspace 468/462/0/enam skip mencakup draft lain.
   Native/allocator belum tervalidasi; hanya snapshot terpilih berikut boleh
-  dipublish setelah tes. Script/workflow/harness liblp tetap byte-identik.
+   dipublish setelah tes. Script/workflow/harness liblp tetap byte-identik.
+
+## Kelanjutan sole parent ses_da9d1d53dffePynGi4k9uhIJS5
+
+- Release final `ses_da9f31260ffeQtHaMpN7vn4rPt` diterima; parent lama berhenti
+  dan tidak boleh di-resume. Parent baru satu-satunya integrator/publisher/
+  dispatcher. Handoff final terpisah disimpan pada temporary
+  `vayu-parent-da9f31260-final-handoff.md`.
+- Ringkasan awal menyebut `OkiUZ7` belum dites; pemberitahuan final tes parent
+  lama tiba setelah suite lokal penerus dimulai. Kedua log memberi hasil sama,
+  **443 tes/437 pass/0 fail/enam skip**; tidak ada suite tambahan untuk byte ini.
+  Log penerus `vayu-OkiUZ7-selected-suite.log`, log lama
+  `vayu-snapshot-OkiUZ7-tests.log`; seluruh 228 hash manifest/freeze cocok.
+- HEAD/run GitHub diperiksa sebelum publikasi. Snapshot tujuh file terbit pada
+  `d07764e87bb45977ea8423d0207dfe321aa674c8`; scope liblp didispatch sekali
+  menjadi `48089676135`. Watcher tunggal baru `sh_25632eaac001KP7tdzKo9g03f2`
+  mengambil hanya artifact laporan kecil. Record eksklusif
+  `vayu-reviewed-batch-OkiUZ7-dispatch.json` mencegah dispatch ulang.
+- VINTF scope run `48087991382` pada `2fad4a3b43574a4be7cefc444f327da595786fe2`
+  masih dipantau watcher lama `sh_2562b0b2e001fkiSUXmekD8Lgk`. Jangan duplikat;
+  hasil yang tiba di sesi lama diambil read-only bila diperlukan.
+- Namespace `48088006545` selesai gagal. Report 337.101 byte SHA-256
+  `844004f68dfa3842760055be3ae9a972faa2862abf296d12d522bba42ebbfaae` sudah
+  dibaca. Kedua branch hipotetis berhenti pada closure vendor ARM32,
+  `libnetd_client.so` root-not-reachable, nol hasil runtime. Gap routing langsung
+  framework sphal/vndk masing-masing 258/293 root adalah bukti terpisah; ARM64
+  belum tercakup. Dua belas input identik, lima fsck read-only dan cleanup lolos.
+  Closure/inventaris penuh tetap di GitHub. Worker baru
+  `ses_da9cd1303ffeH41kGDBzqboHaC` memiliki script/test/doc namespace relokasi
+  dan workflow hanya bila perlu; parent tidak mengedit file itu selama task.
+- Stock worker `ses_da9ef7dacfferTCYMeE0hNuZtm` selesai/frozen. Manifest koreksi
+  final `stock-liblp-geometry-corrected-DqC0a0/stock-liblp-geometry-audit-corrected-final-freeze.json`
+  SHA-256 `480cde03abe93bc4a709cd8de93e07bc4e6d28006225013efbc0d43966757ef8`
+  memuat tujuh file, 26/26 focused dan workspace 509/500/0/sembilan skip.
+  Reviewer read-only `ses_da9dd382effeyho180qG1WH1dg` menerima task baru untuk
+  byte ini; freeze awal tetap historical/blocked. Tidak ada archive GET/native
+  stock atau geometri aktual; ukuran/MD5 arsip masih expected only.
+- Owner SELinux `ses_daac2d29cffeHibahhAtmDOZH7`, Q0
+  `ses_da9e9d895ffes1wmik0lNWSCcZ`, dan DT `ses_da9e86bffffePJKICczSighe08`
+  sudah menerima identitas parent baru dan instruksi menyerahkan freeze konkret
+  pada prefix masing-masing. Semua draft tetap di luar publikasi hingga review.
+  Tidak ada init ROM, driver atau partisi HP diakses; profil plaintext/permissive
+  hanya kandidat offline. Gate paket/flash/boot tetap false.
+- Watcher liblp `sh_25632eaac001KP7tdzKo9g03f2` selesai: run `48089676135`
+  gagal compile harness.cpp:337 karena namespace typedef global
+  `LpMetadataGeometry`. Report 17.976 byte SHA-256
+  `ec43f1be23c19fd1a69a06c833a5fc5a1400071ce3896fb00a33ea5743556736`
+  dibaca; source/report/manifest utuh dan native build/execution tetap false.
+  Owner core `ses_da9ee1120ffeHffKUSTXXNKy0k` menerima task koreksi pada harness
+  beserta empat file core liblp terdahulu, tanpa overlap stock-prefix. Tidak
+  boleh retry tanpa freeze/review/perubahan source.
+- Relay parent lama mengirim hasil watcher VINTF yang selesai tanpa mutasi:
+  run `48087991382` gagal pada cross-check GNU export ARM64 libdoc_photo.so,
+  report 49.192 byte SHA-256
+  `0c2f55ccc68ff2baea0d2ba620b4d2f66301a88cf9bbdba768214be666f07a1a` telah
+  dibaca. Scope header berhasil mencatat tujuh Hexagon DYN terpisah dan 1.299
+  ARM record; donor bin/xbin/sbin/lib lengkap dan lib64 parsial. Lima belas input
+  identik, cleanup mount lolos. Worker `ses_da9ed1d97ffeoknlIoiHfCu9rN` kembali
+  memiliki script/test/doc VINTF consumer untuk diagnosis ketat/bounded evidence;
+  jangan mengganti core native-audit atau melemahkan cross-check ARM.
+- DT owner menyerahkan `first-stage-dt-audit-freeze-GmM3pr/freeze-current-parent.json`
+  SHA-256 `29bf70ae3197caa3b86ec736cc78fbaa34dbc2d7476fe81fd1d1156ede10b0cc`,
+  enam file frozen, focused 29/29. Suite workspace 518/509/tiga fail/enam skip
+  hanya gagal pada draft SELinux source count/include root; owner sudah diberi
+  temuan itu. Reviewer read-only `ses_da9c865f6ffebrFwNgokaiEbCS` meninjau DT;
+  script/source/native libfdt/stock DT dan selection Xiaomi belum tervalidasi.
+- Review parent atas draft Q0 menemukan kegagalan output progress/final dapat
+  tertutup oleh baseline flags atau meninggalkan report sukses. Owner Q0
+  menerima koreksi finalisasi wajib; draft tidak dipublish sebelum freeze baru.
+- Review independen stock selesai approved pada ketujuh byte-file yang sama;
+  hash review `8aaaa533da9354e2a86aeb262e11bbfaa74458ddf8f56253fbe503ad206757fe`,
+  record `stock-liblp-geometry-corrected-DqC0a0/independent-review-current-parent.json`.
+  Focused 26/26, tanpa pengulangan suite workspace. Parent menghash ulang freeze
+  stock/DT dan seluruh file cocok. Snapshot terpilih stock belum dijalankan.
+- Helper lokal baru `vayu-dispatch-reviewed-audits.mjs` mendukung scope eksplisit
+  `stock`, `dt`, `q0` (comma-separated). Ia memerlukan workflow/source dipilih,
+  seluruh hash snapshot cocok, published HEAD dan record dispatch eksklusif;
+  menjalankan guard existing-active/same-commit melalui `vayu-actions.mjs`.
+  Helper ini belum dipakai untuk dispatch pada checkpoint ini.
+- DT reviewer approved keenam file dengan hash freeze sama; record
+  `first-stage-dt-audit-freeze-GmM3pr/independent-readonly-review-sol.json`
+  SHA-256 `a6581b5ebafc4f7a2c521f6a59a263b916151e39e7890d9740cb7fca77870a19`.
+  Parent menyiapkan snapshot gabungan 13 file stock/DT dan tiga catatan bersama;
+  Q0/SELinux serta koreksi liblp/namespace/VINTF aktif dikecualikan.

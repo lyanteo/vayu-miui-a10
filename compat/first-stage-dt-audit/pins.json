@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "repository": "lyanteo/vayu-miui-a10",
+  "base": { "device": "vayu", "android": "11", "version": "V12.0.6.0.RJUMIXM", "md5": "eccd7da42b35f027c314b508d4675e31", "sha256": "f719ac40851716032ed5ae85a073537511839603ddb8b926ba854ce772439339" },
+  "donor": { "device": "raphael", "android": "10", "version": "V12.0.6.0.QFKMIXM", "md5": "07255317488e52a0962470a8e2622475" },
+  "payloads": {
+    "boot": { "member": "boot.img", "bytes": 134217728, "sha256": "ca5e7e89cdb931cad85cc6d7e1fee4cd488f0ccd75e1c029d959b203750ecdd7" },
+    "dtbo": { "member": "firmware-update/dtbo.img", "bytes": 33554432, "sha256": "ce17e7c5170b50936760ec38fc8237b30e84426400c5ce379fe24160cfb3b8e2" },
+    "kernel": { "sha256": "37103ae32cb310cf16144bdaea5a2dada5f0647a5bea784dfdd5990d246b8c08" },
+    "dtb": { "sha256": "97a1c43fec98eebfe31f13add8ea03b1ca3cf86b0b150cafe4f50ce7d55f4238" },
+    "init": { "bytes": 1778624, "sha256": "8d1953f2c6c1d7b8c671dff8472395f40d0b054673003a39abbd9c58da53ee6f" },
+    "fstab": { "sha256": "fc0bcdf3d5b3dca5a9c89aea73782e4b0093ce7ccf4b6235ebcc0b49e08ad12f" },
+    "candidateFstab": { "sha256": "dd863280d5efc5ede94abda7d7af1589aef39e83fa1e30b69b218282ff7143ca" }
+  },
+  "reports": [
+    { "id": "layout", "run": "47996562939", "file": "boot-path.json", "bytes": 28228, "sha256": "32dff4e8edda1b21fd3edaa8c78836e152b063b414f9fd58d1560f5f8ac58c91" },
+    { "id": "profile", "run": "47998854348", "file": "experimental-profile.json", "bytes": 20353, "sha256": "0599a170a15a4dac71bad2432a53a6caa394b6fdac4a0b13706e790fb3f32ecd" },
+    { "id": "boot", "run": "48000222985", "file": "boot-candidate.json", "bytes": 4971, "sha256": "4a780168acb42efcbc9cde6c2cddab08ff59a5b67b2a8f1c073d25a5a5410ae9" },
+    { "id": "partition", "run": "48017428758", "file": "partition-assembly.json", "bytes": 28399, "sha256": "45ec0e49016b02d9da1b02875d903b5ebf08ccfb5f475c14f29ee0b79fd78c84" },
+    { "id": "relocation", "run": "48037592728", "file": "system-ext-runtime-relocation.json", "bytes": 28976, "sha256": "aa8387f0881237d77eb8802d4a229d7e8f9d262f65cc55986ad6aa6d81be153a" },
+    { "id": "init", "run": "48082060990", "file": "init-permissive.json", "bytes": 473509, "sha256": "734221083c27de7263ce13dd8efb3e78cbce259f268b64106be80697326e8d9e" }
+  ],
+  "coreRepository": "https://android.googlesource.com/platform/system/core",
+  "revisions": { "q": "5aa0e4241029c80617a8e98b07f7f48ab6b3a3d7", "r": "6072de17cd812daf238092695f26a552d3122f8c" },
+  "sources": [
+    { "id": "q-first", "role": "q", "member": "init/first_stage_init.cpp", "sha256": "6431c82fd0aa5bdec517b9872a368ce0b93c76ceca3471c4ac1716be2815e4ff" },
+    { "id": "q-init", "role": "q", "member": "init/init.cpp", "sha256": "6b63a57a736a6f586fbc990fc978b4e5156eddafeb2e7f73765cc9d4a9c264f8" },
+    { "id": "q-ns", "role": "q", "member": "init/mount_namespace.cpp", "sha256": "8bbc7633fb38a328172366e0a9327cc266588434b90ed18c77f313341d80e1e6" },
+    { "id": "q-selinux", "role": "q", "member": "init/selinux.cpp", "sha256": "d43ef97f27a60d3249da52d302163f069a4c6d09b24ecbaba4e4689ce48d15f0" },
+    { "id": "q-fsmgr", "role": "q", "member": "fs_mgr/fs_mgr.cpp", "sha256": "e6427e1f0be7357a2b5909159c2084ee24e376b80cc4a7b6711a09cdcdbbc727" },
+    { "id": "r-first", "role": "r", "member": "init/first_stage_init.cpp", "sha256": "ec2f56c1c0a89630adc33a094604b9d33850b11d03e9ade48af89197ce71877e" },
+    { "id": "r-first-h", "role": "r", "member": "init/first_stage_init.h", "sha256": "c88e598407c1159094dc7059327c56b84a9e1409560ec529a264899fb7012901" },
+    { "id": "r-mount", "role": "r", "member": "init/first_stage_mount.cpp", "sha256": "242f5d5138b3a5cc66cd637990610208bedc7a85269f8bd97df0a38637b37bc9" },
+    { "id": "r-fstab", "role": "r", "member": "fs_mgr/fs_mgr_fstab.cpp", "sha256": "b9f125c286641c8e3bb029f1857e200f4761cb395181cf9842c934735d2d3748" },
+    { "id": "r-config", "role": "r", "member": "fs_mgr/fs_mgr_boot_config.cpp", "sha256": "8aa204884101de7b63bb553e4d1453934ffa66087e26f14c38b950ea528603a0" },
+    { "id": "r-init", "role": "r", "member": "init/init.cpp", "sha256": "da8e5d17f075cddae4adb32b0ace7effb478a49eb6a97aaa0cf1a7b2d921aca4" },
+    { "id": "r-selinux", "role": "r", "member": "init/selinux.cpp", "sha256": "cd3a29557e746aec1bd6cdcb48bb28fb1899d1cae412b6ee7915dd0590096b60" },
+    { "id": "r-switch", "role": "r", "member": "init/switch_root.cpp", "sha256": "ccb59f87ecb6f06abdb2a4a0f620cadc79bb19d2f033919c5d9699da32bd92ce" },
+    { "id": "r-fsmgr", "role": "r", "member": "fs_mgr/fs_mgr.cpp", "sha256": "7432ee9f9510452a655570a699b1326c1e53caaed1d8ed73a31dfda41e2d9b57" },
+    { "id": "dt-table", "repository": "https://android.googlesource.com/platform/system/libufdt", "revision": "7d75bac72f683156c38afeb293567c9e2fcd06a9", "member": "utils/src/dt_table.h", "sha256": "8e0a30dee64fc6fc968ec4244711585e21ab54a130fd1cbe0ffed9e7e74e59e5" }
+  ]
+}
