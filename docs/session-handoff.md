@@ -252,3 +252,17 @@ tetap di GitHub runner. `readyToPackage` dan `deviceBootTested` tetap `false`.
 - Kelanjutan sesi ini: audit fstab/AVB dari ZIP cache di GitHub dan gate recovery
   eksplisit pada builder paket. Semua gate packaging/boot tetap false sampai
   ada bukti; tidak ada operasi boot atau penulisan partisi yang diizinkan.
+- Commit dokumentasi runtime/blocker `8dbc607103abde3bab1928f0fa0cf5c92e4b34cb`
+  sudah dipublish. Pengguna kemudian mengizinkan baca/tulis HP tetapi meminta
+  jangan bootloop; izin itu digunakan untuk berkas/tes userspace, bukan operasi
+  partisi atau percobaan boot yang belum aman.
+- Builder recovery sekarang menerima port plan lengkap dan gagal tertutup saat
+  `readyToPackage` false. Provenance recovery Android 10/partisi dinamis yang
+  sama serta gate neverallow/recovery wajib ada. Tes memastikan plan aktual
+  ditolak walaupun semua flag assembly diklaim true.
+- Skrip `boot-path-audit.mjs` serta perluasan `layout-audit.yml` disiapkan untuk
+  membaca fstab dan metadata/hash AVB stock di Actions; tidak membangun image.
+  Source avbtool AOSP dipin ke commit `386fb90492db3bd6bc484a579bcde5b43a2a0292`
+  dengan SHA-256 `1f1fddd2764eba76dc659415406062251edcf2eb6b4e83b0f01d0224cd631281`.
+  Seluruh 47/47 tes lokal lolos. Hasil image nyata menunggu run Actions baru;
+  jangan menganggap tests synthetic memvalidasi bootloader, recovery atau boot.

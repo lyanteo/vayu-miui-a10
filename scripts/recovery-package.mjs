@@ -11,9 +11,23 @@ import { bootHeader } from './layout-audit.mjs';
 const LOGICAL = ['system', 'vendor', 'product', 'odm', 'system_ext'];
 const PHYSICAL = ['boot', 'dtbo', 'vbmeta', 'vbmeta_system'];
 const CHECKS = ['nativeDependenciesPassed', 'vendorNamespaceExecutionPassed', 'policyCompilationPassed',
-  'vintfCompatibilityPassed', 'bootAdaptationChecked'];
+  'policyNeverallowPassed', 'vintfCompatibilityPassed', 'bootAdaptationChecked', 'recoveryCompatibilityPassed'];
 
-export function recoveryPlan(layout, assembly) {
+export function recoveryPlan(plan, assembly) {
+  if (plan.schema !== 1 || plan.target !== 'vayu' || plan.readyToPackage !== true) {
+    throw new Error('Project packaging gate is closed; verified port-plan.json approval is required');
+  }
+  const recovery = plan.recoveryCompatibility;
+  if (recovery?.status !== 'validated-android10-dynamic-partitions'
+    || recovery.recoveryBuildIdentified !== true || recovery.android10Validated !== true
+    || recovery.dynamicPartitionUpdaterValidated !== true
+    || typeof recovery.buildId !== 'string' || !recovery.buildId.trim()
+    || !/^[a-f0-9]{64}$/.test(recovery.imageSha256 ?? '')
+    || typeof recovery.validationReport !== 'string' || !recovery.validationReport.trim()
+    || assembly.recoveryImageSha256 !== recovery.imageSha256) {
+    throw new Error('Compatible Android 10 dynamic-partition recovery and matching validation evidence required');
+  }
+  const layout = plan.partitionLayout;
   if (assembly.schema !== 1 || assembly.target !== 'vayu' || assembly.android !== '10'
     || assembly.experimental !== true || assembly.deviceBootTested !== false) {
     throw new Error('An explicitly experimental Android 10 vayu assembly is required');
@@ -59,7 +73,7 @@ async function main() {
   for (const role of ['base', 'donor']) {
     if (assembly.source?.[role]?.md5 !== roms.find(rom => rom.role === role).md5) throw new Error('Assembly ROM source differs from roms.json');
   }
-  const { dynamic, script, logicalBytes, groupLimit } = recoveryPlan(plan.partitionLayout, assembly);
+  const { dynamic, script, logicalBytes, groupLimit } = recoveryPlan(plan, assembly);
   const updater = path.join(input, 'update-binary');
   if (await fileHash(updater) !== assembly.updaterSha256) throw new Error('Stock vayu updater checksum mismatch');
   const header = fs.readFileSync(updater).subarray(0, 20);

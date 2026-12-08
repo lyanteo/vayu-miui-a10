@@ -5,6 +5,7 @@ provider-reports/
 provider-input/
 compatibility-reports/
 layout-reports/
+.boot-audit-input/
 policy-reports/
 shim-reports/
 shim-input/

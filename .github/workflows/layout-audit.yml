@@ -36,9 +36,11 @@ jobs:
       - name: Install ramdisk reader
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends lz4 unzip
+          sudo apt-get install -y --no-install-recommends lz4 unzip python3 curl
       - name: Read stock boot and partition metadata
         run: node scripts/layout-audit.mjs
+      - name: Inspect stock fstab mutation risks and selected AVB descriptors without booting
+        run: node scripts/boot-path-audit.mjs
       - name: Publish layout summary
         if: always()
         run: |

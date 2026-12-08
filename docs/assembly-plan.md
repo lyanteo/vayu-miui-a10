@@ -61,6 +61,8 @@ Firmware, modem, bootloader dan keymaster raphael tidak termasuk rencana port. K
 
 Recovery pengguna dilaporkan tidak mendukung Android 10; identitas build dan kemampuan updater belum diverifikasi. Jalur pemasangan diblokir sampai tersedia recovery yang terbukti cocok dengan image, updater dan partisi dinamis port. SD card baru merupakan media penyimpanan: tidak ada chainloader, konfigurasi first-stage mount, isolasi data atau dukungan bootloader dari SD yang tervalidasi. Boot sementara juga belum aman untuk dicoba: fstab stock memuat `/data` dan `/metadata` bertanda `formattable`, serta mount persist yang dapat ditulis. Tidak ada boot sementara, perpindahan recovery atau instalasi yang dilakukan.
 
+[Audit keselamatan boot](boot-safety.md) mencatat flag fstab, batas SD/dual boot dan pengaman builder paket. Builder kini memeriksa project gate `readyToPackage`, provenance recovery yang cocok dan gate neverallow selain validasi assembly lama. Plan aktual tetap menolak packaging walaupun assembly input mengklaim semua pemeriksaan lulus. Seluruh **47/47 tes lokal** lolos setelah perubahan pengaman dan audit boot; angka ini bukan hasil boot atau recovery.
+
 ## Adaptasi vendor yang masih diperlukan
 
 VNDK 30 menyediakan library grafis dan audio yang tidak ada pada donor, tetapi membawa kebutuhan tambahan, terutama unwind `LIBC_R`, logging `LIBLOG_R`, dan binder NDK 30. Menyalin VNDK lengkap belum memenuhi kebutuhan tersebut. Penggantian library inti harus dibatasi pada namespace yang sesuai dan diperiksa terhadap ABI, perilaku binder serta framework Android 10.
