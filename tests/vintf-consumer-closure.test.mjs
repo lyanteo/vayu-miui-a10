@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { CALLER_PINS, GATES, ROM_PINS, checkTrackedFiles, consumerEvidence, crossCheckReadelf, definitionEvidence,
+import { CALLER_PINS, GATES, ROM_PINS, assertInspectionRunner, checkTrackedFiles, consumerEvidence, createReportDirectories, crossCheckReadelf, definitionEvidence,
   neededClosure, parseElf, summarizeConsumers, verifyCallerSources, versionProviderObligations, walkTree } from '../scripts/vintf-consumer-closure.mjs';
 
 // Small real ELF table fixtures. Every test constructs fresh bytes for ARM32 or
@@ -261,6 +261,54 @@ test('tree enumeration includes bin/hw and product bins, records links and refus
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('directory EACCES remains a fatal scan error without an absence or skipped-tree result', t => {
+  // The workflow runs fixture tests as the normal runner user, before sudo is
+  // used for actual image inspection. Restrict only a generated tiny fixture.
+  if (process.geteuid?.() === 0) { t.skip('Directory mode denial requires an unprivileged fixture-test process'); return; }
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-consumer-access-'));
+  const directory = path.join(root, 'bin'), seen = [], omitted = [];
+  try {
+    fs.mkdirSync(directory); fs.writeFileSync(path.join(directory, 'hwservicemanager'), 'unexecuted fixture');
+    fs.chmodSync(directory, 0);
+    const before = fs.lstatSync(directory);
+    assert.throws(() => walkTree(root, 'bin', (_, name) => seen.push(name), omitted), error => error.code === 'EACCES' && error.syscall === 'scandir');
+    const after = fs.lstatSync(directory);
+    assert.deepEqual([after.mode, after.uid, after.gid], [before.mode, before.uid, before.gid]);
+    assert.deepEqual(seen, []); assert.deepEqual(omitted, []);
+  } finally {
+    fs.chmodSync(directory, 0o700); fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('actual image inspection requires effective root plus the exact hosted repository and platform', () => {
+  const env = { GITHUB_ACTIONS: 'true', GITHUB_RUN_ID: '48061411154', GITHUB_REPOSITORY: 'lyanteo/vayu-miui-a10', RUNNER_ENVIRONMENT: 'github-hosted' };
+  assert.doesNotThrow(() => assertInspectionRunner(env, 'linux', 'x64', 0));
+  for (const effectiveUid of [1001, 10277, -1, null]) {
+    assert.throws(() => assertInspectionRunner(env, 'linux', 'x64', effectiveUid), /effective uid 0/);
+  }
+  for (const change of [{ GITHUB_ACTIONS: 'false' }, { GITHUB_RUN_ID: '' }, { GITHUB_REPOSITORY: 'other/repo' }, { RUNNER_ENVIRONMENT: 'self-hosted' }]) {
+    assert.throws(() => assertInspectionRunner({ ...env, ...change }, 'linux', 'x64', 0), /GitHub-hosted Linux x64/);
+  }
+  assert.throws(() => assertInspectionRunner(env, 'android', 'arm64', 0), /GitHub-hosted Linux x64/);
+  assert.throws(() => assertInspectionRunner(env, 'linux', 'arm64', 0), /GitHub-hosted Linux x64/);
+});
+
+test('report and evidence outputs remain readable under a restrictive inherited sudo umask', () => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-consumer-output-modes-')), previousUmask = process.umask(0o077);
+  try {
+    const directories = createReportDirectories(root);
+    for (const [kind, directory] of Object.entries(directories)) {
+      const output = path.join(directory, 'small-fixture.json'); fs.writeFileSync(output, JSON.stringify({ kind }));
+      assert.equal(fs.lstatSync(directory).mode & 0o7777, 0o755);
+      assert.equal(fs.lstatSync(output).mode & 0o7777, 0o644);
+      assert.equal(JSON.parse(fs.readFileSync(output)).kind, kind);
+    }
+    // The private work directory retains mkdtemp's private mode.
+    const work = fs.mkdtempSync(path.join(root, 'work-'));
+    assert.equal(fs.lstatSync(work).mode & 0o7777, 0o700);
+  } finally { process.umask(previousUmask); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('input integrity is rechecked after failure and cannot silently replace a corrupted cache', async () => {
   const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-consumer-integrity-'));
   try {
@@ -291,5 +339,23 @@ test('phone CLI is rejected before any runtime directory creation or external co
     assert.deepEqual(fs.readdirSync(root), []);
     const guard = spawnSync(process.execPath, [filename, '--guard-only'], { cwd: root, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'false' } });
     assert.equal(guard.status, 1); assert.deepEqual(fs.readdirSync(root), []);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('nonroot CLI with hosted environment markers is rejected before writes or tool execution', t => {
+  if (process.geteuid?.() === 0) { t.skip('Nonroot CLI regression requires an unprivileged fixture-test process'); return; }
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-consumer-nonroot-'));
+  try {
+    const script = path.resolve('scripts/vintf-consumer-closure.mjs');
+    const env = { ...process.env, GITHUB_ACTIONS: 'true', GITHUB_RUN_ID: '48061411154', GITHUB_REPOSITORY: 'lyanteo/vayu-miui-a10',
+      RUNNER_ENVIRONMENT: 'github-hosted', RUNNER_TEMP: root, PATH: '' };
+    const result = spawnSync(process.execPath, [script], { cwd: root, encoding: 'utf8', env });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, process.platform === 'linux' && process.arch === 'x64' ? /effective uid 0/ : /GitHub-hosted Linux x64/);
+    assert.deepEqual(fs.readdirSync(root), []);
+    if (process.platform === 'linux' && process.arch === 'x64') {
+      const guard = spawnSync(process.execPath, [script, '--guard-only'], { cwd: root, encoding: 'utf8', env });
+      assert.equal(guard.status, 0, guard.stderr); assert.deepEqual(fs.readdirSync(root), []);
+    }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

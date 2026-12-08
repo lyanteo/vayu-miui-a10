@@ -1,7 +1,17 @@
 # Actual VINTF consumer closure supplement
 
-Status: **source frozen for parent review; workflow undispatched**. There are no new
-actual ROM ELF counts from this task. The frozen prior gate remains
+Status: **runner permission fix frozen for parent review; changed-source retry
+undispatched**. The first actual supplement run
+[48061411154](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48061411154) at
+`d5c602e630efff63b2f266ca232fb6f64e4d8115` failed with
+`blocked-incomplete-consumer-audit`: the normal runner process received `EACCES`
+while listing the preserved Android `/system/bin` directory. `trees=[]`, so no
+consumer tree was completed. Read-only mount cleanup passed and all 15 tracked
+inputs stayed unchanged after failure. The small 40293-byte report SHA-256 is
+`76ad4f34b798873e63257ef912208d81d72e6964a5213e12f964f6a29f01ca2d`.
+Source pins, actual per-ABI Q/R provider/helper hashes and the historical 57/44
+export-gap reproduction passed before the failure. This run provides no new
+consumer-coverage result. The frozen prior gate remains
 `blocked-required-donor-imports` in run
 [48050021883](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48050021883),
 commit `6061af40189d276ce26b181a248efb49257422c6`. Its small report SHA-256 is
@@ -20,9 +30,26 @@ stub, symbol alias, XML change or parser fixture rerun is included.
 ## Fixed inputs and provenance
 
 Only GitHub-hosted Linux x64 in `lyanteo/vayu-miui-a10` may execute the real audit.
-The guard runs before image caches, inspection tools and runtime directories.
-The script runs as the normal runner user and uses `sudo` only for offline
-loop-image mount/unmount. Restored caches are never saved or replaced.
+The hosted-only `--guard-only` preflight runs as the ordinary runner before image
+caches and inspection tools. The actual audit additionally requires **effective
+UID 0**, checked before output modes/directories, tool calls or image work. It
+runs through `sudo` with the selected absolute Node executable and an explicit
+preserved-environment list: `GITHUB_ACTIONS`, `GITHUB_RUN_ID`, `GITHUB_SHA`,
+`GITHUB_REPOSITORY`, `RUNNER_ENVIRONMENT`, `RUNNER_TEMP`, `GITHUB_WORKSPACE`,
+`GITHUB_TOKEN` and `NODE_OPTIONS`. The existing read-only artifact token stays
+in the environment; its value is neither printed nor written into project files.
+No broader credential or API access is added. Restored caches are never saved
+or replaced.
+
+Root permits the scanner to read directories with preserved Android ownership
+and modes. Source cache/image/Android metadata is never chmodded, chowned or
+relabeled. Mount/unmount now runs directly within this guarded root process,
+retaining the same restricted read-only flags and cleanup. Generated report and
+evidence directories use `0755`; an output umask of `0022` makes their newly
+created regular files `0644`. Those root-owned outputs remain readable by the
+ordinary runner summary/artifact steps. Private temporary work directories stay
+private. A later `EACCES` is still a fatal incomplete audit; no unreadable tree
+becomes an absent or skipped tree.
 
 | Input | Fixed identity | Required SHA-256 |
 | --- | --- | --- |
@@ -157,19 +184,36 @@ Local focused tests construct small real ARM ELF table layouts and check
 version-provider chains, malformed/truncated tables, both ABIs, weak imports,
 type/data-size distinctions, transitive ambiguity/reachability, static ET_EXEC,
 symlink guards, integrity failure and rejection before local runtime writes.
+Permission regressions require effective root only in the exact hosted
+environment, retain an actual generated-directory `EACCES` as a fatal scan
+error, and reject nonroot/phone CLI use before output or tool execution. Only
+the tiny generated permission fixture has its mode restricted and restored.
+An inherited-umask regression checks actual report/evidence permissions and
+preservation of private temporary work mode.
 The GNU readelf fixture cross-check explicitly skips Android Toybox locally;
 the workflow installs GNU binutils first and sets
 `VINTF_CONSUMER_REQUIRE_GNU_READELF=1`, making missing GNU tools a failed test.
 The actual hosted scan independently requires strict GNU-format comparisons for
 every observed ELF. No ELF is executed in these checks.
 
-Final local checks on 2026-12-08: 16 focused tests, 15 pass and one explicit GNU
-readelf skip; full shared-workspace suite 377 tests, 370 pass, seven skips and
-zero failures. Other owners' concurrent drafts were left unchanged. All 10 new
+The initial frozen source passed 16 focused tests (15 pass and one explicit GNU
+readelf skip) and the shared-workspace suite of 377 tests (370 pass, seven skips,
+zero failures). That source was published and run as recorded above; its normal
+runner scan failed and is not reclassified by this fix. Other owners' concurrent
+drafts remain unchanged. All 10 new
 Q/R caller sources and all 21 frozen library-source pins were fetched and
 verified against their commit/tree/SHA-256 identities. No actual ROM image,
-full inventory or binary artifact was downloaded locally. Hosted fixture and
-real ELF results remain pending.
+full inventory or binary artifact was downloaded locally. Actual consumer trees
+and the root-reader change require the parent's changed-source hosted retry.
+
+Permission-fix checks on 2026-12-08: 20 focused tests, 19 pass, one explicit GNU
+readelf skip, zero failures. The final shared-workspace run had 411 tests,
+402 pass, eight skips and one unrelated failure: the concurrently drafted
+`tests/relocated-namespace-audit.test.mjs` expected the not-yet-present
+`.github/workflows/relocated-namespace-audit.yml`. Those files were left to their
+owner. Syntax checks passed for the changed script and the workflow's sudo shell
+block. The five task files are frozen; source pins are unchanged. The fix has
+not been dispatched or tested against ROM images locally.
 
 The sole parent publishes and dispatches after review. This owner changes only
 the five new task files, leaves existing VINTF/backport files frozen, and does

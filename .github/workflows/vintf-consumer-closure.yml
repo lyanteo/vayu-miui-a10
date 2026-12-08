@@ -53,7 +53,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           NODE_OPTIONS: --max-old-space-size=6144
-        run: node scripts/vintf-consumer-closure.mjs
+        run: |
+          audit_node="$(command -v node)"
+          sudo --preserve-env=GITHUB_ACTIONS,GITHUB_RUN_ID,GITHUB_SHA,GITHUB_REPOSITORY,RUNNER_ENVIRONMENT,RUNNER_TEMP,GITHUB_WORKSPACE,GITHUB_TOKEN,NODE_OPTIONS \
+            -- "$audit_node" scripts/vintf-consumer-closure.mjs
       - name: Publish bounded static conclusions
         if: always()
         run: |

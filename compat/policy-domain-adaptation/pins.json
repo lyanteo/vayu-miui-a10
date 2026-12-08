@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "repository": "lyanteo/vayu-miui-a10",
+  "runs": {
+    "platform": { "id": "47886464839", "commit": "24b57f8c2665fc78bf00e9566184791a32232257", "workflow": ".github/workflows/platform-policy.yml", "report": "platform-policy.json", "sha256": "19686a28b9735a470ed2b6014d7774d0da72e384eb73cca1c247aa5f727512df" },
+    "candidate": { "id": "47925278802", "commit": "1dacfe948e5db68872c9eaf0d641b309ae83b0de", "workflow": ".github/workflows/policy-candidate.yml", "report": "policy-candidate.json", "sha256": "969b7699e2d63c98f201625e3aee2fdf207733eae7d0ab0d8157a6fd03c2dcca" },
+    "audit": { "id": "48029499436", "commit": "68543c8e2512b60ffb62e72967ea197ed6df12da", "workflow": ".github/workflows/policy-service-audit.yml", "report": "policy-service-audit.json", "sha256": "6d6788e37bf5165245ee6b707f96e8492b0cdae9054651b0fa888ca7a9c6a938" }
+  },
+  "unchangedCandidateSha256": "fe48adcfa9a7599e6f8ac0d1df72bf042991f522b47d9cebf663537c49f3dcf3",
+  "donorAdditionalPolicy": {
+    "donor/platform/mapping/29.0.cil": "11bacb037dee019c7ce6ecfc44633b618517f545011f75f6a01beff6c375e46b",
+    "donor/vendor/plat_pub_versioned.cil": "cfbf9f407d45be7f716cb68bba18906ceb7fcb254e6dd0dd4baa69e82ef5c673",
+    "donor/vendor/vendor_sepolicy.cil": "bd864278972192b875d72781a6c6d6f0d3cf08842f075595eb63ae33d44b9a34"
+  },
+  "subjects": [
+    { "id": "vps", "donor": "vpsservice", "stock": "vendor_vpsservice", "serviceType": "vendor_vps_service", "serviceName": "vendor.vpsservice", "donorPath": "/system/bin/vpsservice", "stockPath": "/system/bin/vpsservice" },
+    { "id": "perf", "donor": "perfservice", "stock": "vendor_perfservice", "serviceType": "vendor_perf_service", "serviceName": "vendor.perfservice", "donorPath": "/system/bin/perfservice", "stockPath": "/system_ext/bin/perfservice" }
+  ]
+}

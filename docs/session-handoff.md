@@ -1153,3 +1153,73 @@ jalur SD/dual boot yang telah lulus.
   bukan ukuran kemajuan/kesiapan ROM.
 - Tidak ada partisi, driver, init ROM, reboot atau SELinux aktif HP disentuh.
   Semua status package/flash/boot dan opsi relokasi tetap false/unselected.
+
+- Snapshot terpilih 23 file `u5Pvcx` lulus 377/370/0/tujuh skip dan dipublish
+  pada `d5c602e630efff63b2f266ca232fb6f64e4d8115`. Draft liblp, relocated
+  namespace dan policy-domain tidak disertakan. Setelah periksa HEAD/run,
+  empat dispatch unik aktif dengan satu watcher masing-masing:
+
+  | Workflow | Run | Watcher | Artifact laporan kecil |
+  | --- | --- | --- | --- |
+  | Init | `48061364808` | `sh_255a87810001xCDWM20dzG7ntQ` | `vayu-a10-init-permissive-reports` |
+  | SELinux source | `48061377975` | `sh_255a8781b001EM59hsf0fbauvr` | `vayu-a10-selinux-system-ext-backport-reports` |
+  | Lights | `48061397603` | `sh_255a87930001Vl9SkHVeDxadBU` | `vayu-a10-hal-light-adapter-reports` |
+  | VINTF consumers | `48061411154` | `sh_255a87934001IqwWe7nHg3U8Mi` | `vayu-a10-vintf-consumer-closure-reports` |
+
+  Jangan dispatch/watch ulang; tunggu notifikasi dan baca hasil aktual.
+  Record dispatch: temporary `vayu-reviewed-batch-u5Pvcx-dispatch.json`.
+- Parent menemukan bug draft namespace: `validateSources` memakai `vendor`
+  tanpa memasukkannya ke parameter destructuring. Owner menerima temuan serta
+  permintaan fixture actual small reports; belum ada source freeze/dispatch.
+- Perkiraan waktu akhir belum memiliki dasar kuat. Angka “beberapa hari hingga
+  beberapa minggu” sempat disampaikan sebagai perencanaan, lalu dikoreksi sebagai
+  terlalu spekulatif. Belum ada ETA ROM siap flash atau persentase boot yang
+  dapat dipercaya; hanya hasil tiap tahap yang boleh dinyatakan terverifikasi.
+
+- Keempat watcher batch `d5c602e` sudah selesai; tidak ada duplikat. Lights
+  `48061397603` sukses: 53 pin, core host, API29 rejection, real compile/link
+  dua ABI, strict object/transitive/static/final dan private loader lolos.
+  Default ARM64 API29/API30 weak memfd rejection direproduksi, baseline IR/
+  ordering/LDXR-STXR/final exclusion lolos. Report SHA-256
+  `f3e23eb89766d26a24d3ec5ab94ef2c72a1e6c8e8989367dfad24573696f40f7`,
+  cross-build `cb3651f3d2c92cb603f889c557e5dd06747c9ee0fcb120f9540cd41e071f3e8b`.
+  Layanan tetap tidak dieksekusi; seluruh gate runtime/hardware/ROM false.
+- SELinux source `48061377975` sukses isolated controls saja: kedua varian
+  12 kasus ASAN/UBSAN lolos, empat hash patch/lima whole-function comparison
+  cocok. Delapan actual syntax probes gagal pada tiga header nyata sebagaimana
+  assembly plan. Report **run** (bukan prep) SHA-256
+  `5922c66f7411133c110e3b9315aa6b444fee3cce4c86420264368a5d86552df8`.
+  Owner SELinux menerima follow-up BARU `selinux-q-platform-build` untuk full
+  patched Q libselinux build kedua ABI dengan provider/header asli di Actions.
+  Tujuh file lama frozen; tidak ada full library build/run atau relink terbukti.
+- Init `48061364808` gagal analyzer `hex(undefined)` pada
+  `firstStageHandoffCandidate:919`, bukan hasil boot/enforcement. Owner init
+  dibuka lagi hanya empat file untuk alamat xref/decoded instruction, regression
+  target undefined dan proof tetap false. Laporan kecil hanya error.txt.
+- VINTF consumer `48061411154` gagal EACCES `system/bin` sebelum 0 tree selesai;
+  semua 15 input utuh dan cleanup mount lolos. Report SHA-256
+  `76ad4f34b798873e63257ef912208d81d72e6964a5213e12f964f6a29f01ca2d`.
+  Owner final permission fix diterima/review: real scan mensyaratkan effective
+  uid0+hosted/repo/Linux/x64 guard sebelum output/tool, sudo preserve env hanya
+  nama variabel, metadata source tidak diubah, hasil 0755/0644 uploader-readable.
+  Source baru `5fdfb30133c6509de60cfe53717d171bf6ac4d8291704122de66cb9e83c36cd3`,
+  fokus 20/19 pass/1 GNU skip. Manifest eksternal
+  `vayu-vintf-consumer-closure-permission-frozen-handoff.json`. Owner frozen.
+  Belum ada actual root scan retry; parent menyiapkan snapshot terpilih.
+- Policy domain delapan file sempat final freeze dengan precise blockers dan
+  19 strict compile controls, tanpa migration overlay. Parent menahan publish
+  karena catch CLI masih menulis file pada forbidden host dan local text output
+  belum terkurung. Owner menerima review ulang pada scope sama; jangan memakai
+  hash freeze lama sampai koreksi selesai. Lima kegagalan full suite owner
+  berasal dari draft relocated namespace; snapshot parent mengecualikannya.
+
+- Policy domain updated final freeze diterima: catch forbiddenhost kini stderr
+  saja, local text output fresh/bounded di approved temp dan source cache
+  recheck disimpan setelah sukses/failure sebelum cleanup. Fokus owner20 pass;
+  full owner415/407/0/delapan skip. Parent menerima ownership frozen scope dan
+  menambahkan guard repository/run numerik/x64 serta satu kontrol murni;
+  source/test/doc parent memiliki hash baru yang dicatat snapshot berikutnya.
+  CIL/pins tidak berubah. Native19kontrol tetap pending dan tidak ada overlay.
+  Source worker sebelum tambahan parent
+  `037ee5f1bf8265825c742fdf32f55820ad5a2027499d022862cbd3bf5112d5f1`
+  disimpan sebagai histori; jangan mengira hash itu final publikasi parent.

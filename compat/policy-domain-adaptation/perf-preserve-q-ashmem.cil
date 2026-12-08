@@ -1,0 +1,3 @@
+; Compile-only counterexample: a Q attribute-derived grant in the R domain.
+; Expected strict rejection. Reached-code/shared-memory review remains required.
+(allow vendor_perfservice ashmem_device (chr_file (open)))

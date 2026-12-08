@@ -278,6 +278,36 @@ dan verneed provider aktual; binding runtime, layout C++ dan semantik Q tetap
 terpisah. Seluruh hasil runner untuk revisi ini masih menunggu; tidak ada gate
 kesiapan ROM yang dibuka.
 
+Snapshot terpilih 23 file `u5Pvcx` lulus **377 tes, 370 pass, nol fail,
+tujuh skip lingkungan/tool** dan dipublish pada
+`d5c602e630efff63b2f266ca232fb6f64e4d8115`. HEAD dan run workflow terdahulu
+diperiksa, lalu empat dispatch unik dikonfirmasi:
+[init 48061364808](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48061364808),
+[SELinux source 48061377975](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48061377975),
+[lights 48061397603](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48061397603),
+dan [VINTF consumers 48061411154](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48061411154).
+Keempat hasil masih menunggu laporan aktual; status dispatched tidak mengubah
+hasil run terdahulu atau membuka gate ROM.
+
+Keempat run tersebut kini selesai dan laporan kecilnya telah dibaca:
+
+| Run | Hasil terukur | Batas hasil |
+| --- | --- | --- |
+| [Lights 48061397603](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48061397603) | 53 source pin, host core, API29 rejection, compile/link ARM32/ARM64 serta seluruh audit provider transitif, static input dan executable lolos. ARM64 API29/API30 default atomics mereproduksi weak `memfd_create` rejection; baseline IR/order/LDXR-STXR dan penghapusan CPU probe lolos tanpa pengecualian weak import. Nol gap simbol/edge pada closure final terpilih. | Layanan tidak dieksekusi. Registrasi HIDL/AIDL, IPC, ABI perilaku framework, namespace/SELinux ROM, hardware dan boot belum diuji. Report SHA-256 `f3e23eb89766d26a24d3ec5ab94ef2c72a1e6c8e8989367dfad24573696f40f7`; cross-build report `cb3651f3d2c92cb603f889c557e5dd06747c9ee0fcb120f9540cd41e071f3e8b`. |
+| [SELinux source 48061377975](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48061377975) | Empat patch/lima exact function comparisons cocok; kontrol original dan patched masing-masing 12 kasus lolos dengan ASAN/UBSAN. Audit basis dan hash input cocok. | Delapan probe syntax source Android berhenti pada header platform `android-base/chrono_utils.h`, `property_service.h`, `openssl/sha.h`; bukan full init/libselinux build. Historical 5350/16/8 dan seluruh gate ROM belum selesai. Report run SHA-256 `5922c66f7411133c110e3b9315aa6b444fee3cce4c86420264368a5d86552df8`. |
+| [VINTF consumers 48061411154](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48061411154) | Pin source/Q/R dan gap export lama diperiksa; 15 input tetap utuh, cleanup mount lolos. | `scandir system/bin` ditolak EACCES untuk user runner biasa; 0 tree discan dan belum ada hitungan konsumen baru. Metadata image tidak diubah. Owner memperbaiki privilege pembacaan read-only. Report SHA-256 `76ad4f34b798873e63257ef912208d81d72e6964a5213e12f964f6a29f01ca2d`. |
+| [Init 48061364808](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48061364808) | Error analyzer tersimpan dalam artifact kecil. | `firstStageHandoffCandidate` mencoba memformat target instruksi yang undefined; belum menyelesaikan analisis baru. Owner memperbaiki kaitan alamat xref/decoder tanpa memalsukan target nol atau menaikkan proof. Run 48017418867 tetap bukti analisis terakhir. |
+
+Investigasi terbatas [domain VPS/perf](policy-domain-adaptation.md) kini memiliki
+source model izin efektif dan 19 kontrol strict native yang siap direview untuk
+Actions. Replay teks lokal dari tiga laporan pinned mempertahankan donor vendor
+sebagai belum lengkap. VPS belum memiliki executable/startup yang teridentifikasi;
+binary perf Q/R berbeda beserta dependensi dan labelnya. Kedua domain donor
+mewarisi grant `ashmem_device open` melalui atribut yang dilarang pada domain
+target stock. Ini tidak membuktikan binary memerlukan grant tersebut. Tidak ada
+domain alias, relabel, penghapusan allow atau overlay migrasi dibuat; seluruh
+5350/16/8 historis tetap berlaku. Kontrol native belum dijalankan.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.

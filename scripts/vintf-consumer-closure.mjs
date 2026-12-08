@@ -50,6 +50,22 @@ function exportIndex(provider) {
   return definitionIndexes.get(provider);
 }
 
+export function assertInspectionRunner(env = process.env, platform = process.platform, arch = process.arch,
+  effectiveUid = process.geteuid?.()) {
+  assertHosted(env, platform, arch);
+  if (effectiveUid !== 0) throw new Error('Actual read-only image inspection requires effective uid 0 on this GitHub-hosted runner');
+}
+
+export function createReportDirectories(root) {
+  // Only newly generated host outputs use these modes. Preserved Android image
+  // ownership/modes remain untouched; ordinary runner artifact steps can read
+  // root-owned report/evidence directories (0755) and regular files (0644).
+  process.umask(0o022);
+  const reports = path.join(root, 'vintf-consumer-closure-reports'), evidence = path.join(root, 'vintf-consumer-closure-evidence');
+  for (const dir of [reports, evidence]) fs.mkdirSync(dir, { recursive: false, mode: 0o755 });
+  return { reports, evidence };
+}
+
 // Read the actual ELF tables instead of guessing version-provider indices from
 // readelf whitespace. GNU readelf remains independent evidence and is cross-checked
 // against the repository's corrected symbolParser:2 for strong name/version rows.
@@ -462,14 +478,14 @@ export function summarizeConsumers(items, original, candidate) {
 }
 
 export async function run() {
-  assertHosted(); // Before directories, caches, image readers, tools or downloads.
+  assertInspectionRunner(); // Before output modes/directories, caches, image readers, tools or downloads.
   if (!process.env.RUNNER_TEMP || !path.isAbsolute(process.env.RUNNER_TEMP) || fs.lstatSync(process.env.RUNNER_TEMP).isSymbolicLink()) throw new Error('Absolute regular runner temporary directory required');
-  const reports = path.join(project, 'vintf-consumer-closure-reports'), evidence = path.join(project, 'vintf-consumer-closure-evidence');
-  for (const dir of [reports, evidence]) fs.mkdirSync(dir, { recursive: false });
+  const { reports, evidence } = createReportDirectories(project);
   const work = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'vintf-consumer-closure-'));
   const report = { schema: 1, status: 'blocked-prerequisite', run: process.env.GITHUB_RUN_ID, revision: process.env.GITHUB_SHA,
     inputPins: { roms: ROM_PINS, backportReport: INPUT_PINS.report, backportBinaries: INPUT_PINS.binaries, abis: ABI_PINS, helperSha256: HELPER_PINS },
-    priorReviewedResult: PRIOR_RESULT, auditCompleted: false, ...GATES };
+    priorReviewedResult: PRIOR_RESULT, execution: { effectiveUid: process.geteuid(), generatedDirectoryMode: '0755', generatedRegularFileMode: '0644',
+      sourceMetadataModified: false }, auditCompleted: false, ...GATES };
   const tracked = [], mounts = [], index = [], relevant = [], providers = [], candidateProviders = [], packages = [];
   const omissions = [], progress = event => fs.appendFileSync(path.join(evidence, 'progress.jsonl'), `${JSON.stringify(event)}\n`);
   const track = async (filename, label, expected) => {
@@ -479,13 +495,13 @@ export async function run() {
   };
   const mount = (image, name) => {
     const target = path.join(work, name); fs.mkdirSync(target);
-    execFileSync('sudo', ['--', 'mount', '-t', 'ext4', '-o', 'ro,noload,nodev,nosuid,noexec,loop', image, target], { timeout: 60000 }); mounts.push(target);
+    execFileSync('mount', ['-t', 'ext4', '-o', 'ro,noload,nodev,nosuid,noexec,loop', image, target], { timeout: 60000 }); mounts.push(target);
     const line = fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').find(item => item.split(' ')[4] === target);
     const parts = line?.split(' '), options = new Set(parts?.[5].split(','));
     if (!parts || !['ro', 'nodev', 'nosuid', 'noexec'].every(option => options.has(option)) || !line.includes(' - ext4 ')) throw new Error('Read-only restricted image mount could not be verified');
     progress({ stage: 'mounted-read-only', image: name, options: [...options] }); return target;
   };
-  const unmount = target => { execFileSync('sudo', ['--', 'umount', target], { timeout: 60000 }); mounts.splice(mounts.indexOf(target), 1); };
+  const unmount = target => { execFileSync('umount', [target], { timeout: 60000 }); mounts.splice(mounts.indexOf(target), 1); };
   const inspectTree = (root, tree, logicalRoot, role) => {
     progress({ stage: 'scan-started', role, tree, logicalRoot });
     const omitted = []; let regular = 0, elfs = 0;

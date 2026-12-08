@@ -1,0 +1,99 @@
+name: Investigate pinned VPS and perf domain migration with strict controls
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: policy-domain-adaptation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  investigate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reject unsupported hosts before installing tools or restoring ROM caches
+        run: node scripts/policy-domain-adaptation.mjs --preflight-only
+      - run: node --test tests/*.test.mjs
+      - name: Install host readers and strict compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends secilc e2fsprogs unzip
+      - name: Identify existing fixed ROM cache keys
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.donor_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.donor_md5 }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.base_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.base_md5 }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.donor_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ runner.os }}-miui-vendor-v1-${{ steps.keys.outputs.donor_md5 }}-${{ steps.keys.outputs.extractor }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.base_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ runner.os }}-miui-vendor-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.extractor }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-platform-policy-reports
+          path: policy-domain-platform-input/
+          run-id: '47886464839'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-policy-candidate
+          path: policy-domain-candidate-input/
+          run-id: '47925278802'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-policy-service-reports
+          path: policy-domain-audit-input/
+          run-id: '48029499436'
+          github-token: ${{ github.token }}
+      - name: Compare real fixed ROM metadata and run native strict controls
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/policy-domain-adaptation.mjs
+      - name: Summarize bounded result
+        if: always()
+        run: |
+          if [ -f policy-domain-adaptation-reports/summary.md ]; then
+            cat policy-domain-adaptation-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-policy-domain-adaptation-reports
+          path: |
+            policy-domain-adaptation-reports/policy-domain-adaptation.json
+            policy-domain-adaptation-reports/error.json
+            policy-domain-adaptation-reports/summary.md
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-policy-domain-adaptation-evidence
+          path: policy-domain-adaptation-evidence/
+          if-no-files-found: warn
+          retention-days: 7

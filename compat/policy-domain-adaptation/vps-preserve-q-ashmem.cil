@@ -1,0 +1,3 @@
+; Compile-only counterexample: a Q attribute-derived grant in the R domain.
+; Expected strict rejection. This does not claim the missing VPS binary uses it.
+(allow vendor_vpsservice ashmem_device (chr_file (open)))

@@ -1,7 +1,7 @@
 # Android Q `system_ext` SELinux source backport
 
-Status as of December 8, 2026: **source patch prepared; isolated controls and
-real-source syntax probes are runner work; ROM integration is unproved**.
+Status as of December 8, 2026: **isolated source controls passed in run
+48061377975; full Android source builds and ROM integration remain unproved**.
 
 This task adapts the pinned Android Q init and libselinux source paths that do
 not discover `system_ext` policy and context files. The patch follows the
@@ -89,3 +89,18 @@ The following gates remain false even when the source controls pass:
 The source patch is therefore a reproducible reviewed input for the next
 runner phase, not evidence that the Android 10 vayu ROM boots or that its
 SELinux policy is accepted by the kernel.
+
+The first actual workflow run
+[48061377975](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48061377975)
+on `d5c602e630efff63b2f266ca232fb6f64e4d8115` verified the pinned audit and all
+four patched checksums/five exact function comparisons. Both original and
+patched host controls compiled and passed all 12 cases with address and
+undefined-behavior sanitizers. The run report SHA-256 is
+`5922c66f7411133c110e3b9315aa6b444fee3cce4c86420264368a5d86552df8`.
+
+All eight Android source syntax probes stopped on real missing headers:
+`android-base/chrono_utils.h` for init, `property_service.h` for the property
+unit and `openssl/sha.h` for both libselinux units. The workflow's success
+records the isolated controls and those precise build blockers. It does not
+establish a whole-library build, consumer relinks or policy loading. Historical
+5,350/16/8 neverallow results are unchanged.

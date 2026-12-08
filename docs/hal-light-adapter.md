@@ -1,13 +1,35 @@
 # Lights HAL HIDL 2.0 to AIDL V1 adapter
 
-Status: **API30 objects and real-library linking passed for both ABIs in run
-48042683461; strict runtime audits failed. No service was executed**. The focused
+Status: **API30 objects, real-library linking and strict static dependency audits
+passed for both ABIs in run 48061397603. No service was executed**. The focused
 manual workflow checks pinned source, compiles the real translation core for
 host tests, cross-compiles the actual Android wrapper/service and official
 generated AIDL source for ARM32/ARM64, then attempts a real-library link from
-existing runner caches. The source changes described below prepare a tighter
-provider selection and static-link evidence collection; they have no Actions
-result yet. The parent remains the sole publisher and dispatcher.
+existing runner caches. The source changes described below provide tighter
+provider selection and static-link evidence. The parent remains the sole
+publisher and dispatcher.
+
+Actual follow-up
+[48061397603](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48061397603)
+on `d5c602e630efff63b2f266ca232fb6f64e4d8115` passed the selected provider,
+static-input and final ELF audits for both ABIs. The 53 source pins, original
+API29 rejection and API29/API30 ARM64 default-versus-baseline atomic controls
+all passed. Default controls retained the weak `memfd_create` rejection;
+baseline and real service ELF contain no CPU-probe or outlined-helper import.
+The ARM64 object-only `__dso_handle` reference is bound to the exact API29 CRT
+and final definition. Both final dependency graphs have zero missing edges and
+zero strong symbol gaps.
+
+The report SHA-256 is
+`f3e23eb89766d26a24d3ec5ab94ef2c72a1e6c8e8989367dfad24573696f40f7`;
+cross-build JSON SHA-256 is
+`cb3651f3d2c92cb603f889c557e5dd06747c9ee0fcb120f9540cd41e071f3e8b`.
+Built ARM32/ARM64 executables are 430,712/459,968 bytes, SHA-256
+`513834d195ea9809f8460ffcb52b025c26228670c1f0e54b7a994b46181ec98d` /
+`46db9fc85f6e3014d2d24a8184a5cac3844e8304b0fe6298037676c4b6343cf9`.
+They were never run. Registration, IPC, framework behavior, actual ROM
+namespaces/SELinux, hardware and boot remain untested. Historical results below
+retain their original failures and source-review status at that time.
 
 ## Selected configuration and native evidence
 
