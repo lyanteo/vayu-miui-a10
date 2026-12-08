@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { tmpdir } from 'node:os';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,7 @@ import { splitBootV2, embeddedKernelConfig } from './build-boot-candidate.mjs';
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const reports = path.join(project, 'init-permissive-reports');
 const evidence = path.join(project, 'init-permissive-evidence');
+const sourceCache = path.join(project, 'init-permissive-source-cache');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const hex = value => `0x${value.toString(16)}`;
 const signed = (value, bits) => value >= 2 ** (bits - 1) ? value - 2 ** bits : value;
@@ -42,6 +43,139 @@ export const REFERENCES = [
   { id: 'linux-kconfig', repository: 'https://github.com/torvalds/linux', revision: linux, member: 'security/selinux/Kconfig', sha256: 'c1c4f21d2be4e909002674d5f70f85cbcce0c2647ab1912a8fe793a24c929777', match: /config SECURITY_SELINUX|selinux=|enforcing=|toggle|permissive mode/ },
   { id: 'linux-enforce', repository: 'https://github.com/torvalds/linux', revision: linux, member: 'security/selinux/selinuxfs.c', sha256: 'ebdfd29746ec645c5fc1a3919e4731ae037331a7c96d20333717fb3b667387ca', match: /CONFIG_SECURITY_SELINUX_DEVELOP|sel_write_enforce|SECURITY__SETENFORCE|selinux_enforcing = new_value/ },
 ];
+
+const RETRYABLE_STATUS = status => status === 429 || (status >= 500 && status <= 599);
+const MAX_SOURCE_BYTES = 1024 * 1024;
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const SOURCE_ATTEMPTS = 3;
+const MAX_RETRY_DELAY_MS = 2000;
+const LINUX_GITILES = 'https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux';
+
+export function sourceReferenceCacheKey(references = REFERENCES) {
+  const pinned = references.map(({ id, repository, revision, member, sha256 }) => ({ id, repository, revision, member, sha256 }))
+    .sort((left, right) => left.id.localeCompare(right.id));
+  return `vayu-init-source-v1-${hash(Buffer.from(JSON.stringify(pinned)))}`;
+}
+
+export function sourceReferenceEndpoints(reference) {
+  const gitiles = reference.repository.includes('googlesource.com');
+  const linuxReference = reference.repository === 'https://github.com/torvalds/linux'
+    && /^security\/selinux\/[A-Za-z0-9_.-]+$/.test(reference.member);
+  const endpoints = [{ url: gitiles
+    ? `${reference.repository}/+/${reference.revision}/${reference.member}?format=TEXT`
+    : `https://raw.githubusercontent.com/torvalds/linux/${reference.revision}/${reference.member}`,
+  encoding: gitiles ? 'base64' : 'utf8', source: gitiles ? 'pinned-gitiles' : 'pinned-raw-github' }];
+  if (linuxReference) endpoints.push({
+    url: `${LINUX_GITILES}/+/${reference.revision}/${reference.member}?format=TEXT`,
+    encoding: 'base64', source: 'pinned-kernel-gitiles-mirror',
+  });
+  return endpoints;
+}
+
+function retryDelay(response, attempt) {
+  const header = response?.headers?.get?.('retry-after');
+  let requested;
+  if (header) {
+    const seconds = Number(header);
+    requested = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : Date.parse(header) - Date.now();
+  }
+  if (!Number.isFinite(requested) || requested < 0) requested = 250 * 2 ** (attempt - 1);
+  return Math.min(MAX_RETRY_DELAY_MS, Math.floor(requested));
+}
+
+function readVerifiedSourceCache(reference, directory) {
+  if (!directory) return null;
+  const filename = path.join(directory, `${reference.id}-${reference.sha256}.source`);
+  try {
+    const info = fs.lstatSync(filename);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_SOURCE_BYTES) return null;
+    const bytes = fs.readFileSync(filename);
+    return hash(bytes) === reference.sha256 ? bytes : null;
+  } catch { return null; }
+}
+
+function writeVerifiedSourceCache(reference, directory, bytes) {
+  if (!directory) return false;
+  fs.mkdirSync(directory, { recursive: true });
+  const filename = path.join(directory, `${reference.id}-${reference.sha256}.source`);
+  const temporary = path.join(directory, `.${reference.id}-${randomUUID()}.partial`);
+  try {
+    fs.writeFileSync(temporary, bytes, { flag: 'wx', mode: 0o600 });
+    fs.renameSync(temporary, filename);
+    return true;
+  } finally {
+    try { fs.unlinkSync(temporary); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+}
+
+async function responseBytes(response, endpoint, reference) {
+  const declared = Number(response.headers?.get?.('content-length'));
+  if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) throw new Error(`Source response exceeds limit: ${reference.id}`);
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of response.body ?? []) {
+    length += chunk.length;
+    if (length > MAX_RESPONSE_BYTES) throw new Error(`Source response exceeds limit: ${reference.id}`);
+    chunks.push(Buffer.from(chunk));
+  }
+  const payload = Buffer.concat(chunks);
+  let bytes = payload;
+  if (endpoint.encoding === 'base64') {
+    const encoded = payload.toString('utf8').replace(/\s/g, '');
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+      throw new Error(`Invalid source base64 encoding: ${reference.id}`);
+    }
+    bytes = Buffer.from(encoded, 'base64');
+  }
+  if (bytes.length > MAX_SOURCE_BYTES) throw new Error(`Pinned source exceeds limit: ${reference.id}`);
+  if (hash(bytes) !== reference.sha256) throw new Error(`Pinned source checksum differs: ${reference.id}`);
+  return bytes;
+}
+
+export async function fetchSourceReference(reference, { fetchImpl = fetch, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  cacheDirectory = null } = {}) {
+  if (!/^[a-z0-9-]+$/.test(reference.id) || !/^[a-f0-9]{64}$/.test(reference.sha256)
+    || !/^[a-f0-9]{40}$/.test(reference.revision) || !/^[A-Za-z0-9_./-]+$/.test(reference.member)
+    || reference.member.startsWith('/') || reference.member.split('/').includes('..')
+    || ![core, 'https://android.googlesource.com/platform/external/selinux', 'https://github.com/torvalds/linux'].includes(reference.repository)) {
+    throw new Error('Invalid pinned source reference');
+  }
+  const cached = readVerifiedSourceCache(reference, cacheDirectory);
+  if (cached) return { bytes: cached, retrieval: { source: 'checksum-verified-runner-cache', url: null, attempts: [] } };
+
+  const attempts = [];
+  for (const endpoint of sourceReferenceEndpoints(reference)) {
+    for (let attempt = 1; attempt <= SOURCE_ATTEMPTS; attempt++) {
+      let response;
+      try {
+        response = await fetchImpl(endpoint.url, { signal: AbortSignal.timeout(60000) });
+      } catch (error) {
+        attempts.push({ source: endpoint.source, attempt, networkError: error.name ?? 'Error' });
+        if (attempt < SOURCE_ATTEMPTS) {
+          await sleep(250 * 2 ** (attempt - 1));
+          continue;
+        }
+        break;
+      }
+      attempts.push({ source: endpoint.source, attempt, status: response.status });
+      if (!response.ok) {
+        await response.body?.cancel?.().catch(() => {});
+        if (RETRYABLE_STATUS(response.status) && attempt < SOURCE_ATTEMPTS) {
+          await sleep(retryDelay(response, attempt));
+          continue;
+        }
+        break;
+      }
+      // Successful HTTP with wrong bytes is an integrity failure, not a reason
+      // to silently select another mirror or retry until a checksum happens to fit.
+      const bytes = await responseBytes(response, endpoint, reference);
+      writeVerifiedSourceCache(reference, cacheDirectory, bytes);
+      return { bytes, retrieval: { source: endpoint.source, url: endpoint.url, attempts } };
+    }
+  }
+  const detail = attempts.map(item => `${item.source}#${item.attempt}:${item.status ?? item.networkError}`).join(', ');
+  throw new Error(`Pinned source unavailable: ${reference.id} (${detail})`);
+}
 
 function safeInteger(value, description) {
   if (value < 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error(`Unsafe ${description}`);
@@ -619,19 +753,13 @@ function inspect(bytes, name, work) {
       rejectedExamples: frameReview.rejected.slice(0, 32), rejectedRangesUsedForGrouping: false } };
 }
 
-async function sourceReferences() {
+export async function sourceReferences(options = { cacheDirectory: sourceCache }) {
   const results = await Promise.allSettled(REFERENCES.map(async reference => {
-    const gitiles = reference.repository.includes('googlesource.com');
-    const url = gitiles ? `${reference.repository}/+/${reference.revision}/${reference.member}?format=TEXT`
-      : `https://raw.githubusercontent.com/torvalds/linux/${reference.revision}/${reference.member}`;
-    const response = await fetch(url, { signal: AbortSignal.timeout(60000) });
-    if (!response.ok) throw new Error(`Source reference ${reference.id}: HTTP ${response.status}`);
-    const text = await response.text();
-    const bytes = Buffer.from(text, gitiles ? 'base64' : 'utf8');
-    if (bytes.length > 1024 * 1024 || hash(bytes) !== reference.sha256) throw new Error(`Pinned source checksum differs: ${reference.id}`);
+    const { bytes, retrieval } = await fetchSourceReference(reference, options);
     zippedText(`${reference.id}.txt`, bytes);
     const { match, ...metadata } = reference;
-    return { ...metadata, url, checksumVerified: true, exactMiuiSourceProven: false,
+    return { ...metadata, url: retrieval.url ?? sourceReferenceEndpoints(reference)[0].url,
+      retrieval, checksumVerified: true, exactMiuiSourceProven: false,
       excerpts: bytes.toString('utf8').split('\n').flatMap((line, index) => match.test(line) ? [{ line: index + 1, text: line }] : []) };
   }));
   for (const item of results) if (item.status === 'rejected') throw item.reason;
@@ -665,6 +793,8 @@ async function main() {
     || profile.ramdisk.stockInitUnchanged !== true || !bootReport.boot.header.cmdline.split(/\s+/).includes('androidboot.selinux=permissive')) {
     throw new Error('Fixed source report runs or offline boot provenance differ');
   }
+  // Resolve small pinned references before repeating large source extraction.
+  const references = await sourceReferences();
   const roms = loadReport('.', 'roms.json');
   const sources = [];
   for (const role of ['base', 'donor']) {
@@ -713,7 +843,6 @@ async function main() {
     const kernel = assessKernelConfig(embeddedKernelConfig(split.parts.kernel));
     if (kernel.configSha256 !== bootReport.kernel.config.configSha256
       || JSON.stringify(kernel.options) !== JSON.stringify(bootReport.kernel.config.options)) throw new Error('Kernel config differs from boot candidate run');
-    const references = await sourceReferences();
     for (const source of sources) if (await fileHash(source.archive) !== source.checksum.sha256) throw new Error('Original ROM cache changed');
     const obligations = [
       { id: 'first-stage-handoff', proven: false,
@@ -761,10 +890,16 @@ async function main() {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  main().catch(error => {
-    fs.mkdirSync(reports, { recursive: true });
-    fs.writeFileSync(path.join(reports, 'error.txt'), error.stack ?? error.message);
-    console.error(error.stack);
-    process.exitCode = 1;
-  });
+  if (process.argv[2] === 'source-cache-key') {
+    const key = sourceReferenceCacheKey();
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `source_cache=${key}\n`);
+    console.log(key);
+  } else {
+    main().catch(error => {
+      fs.mkdirSync(reports, { recursive: true });
+      fs.writeFileSync(path.join(reports, 'error.txt'), error.stack ?? error.message);
+      console.error(error.stack);
+      process.exitCode = 1;
+    });
+  }
 }

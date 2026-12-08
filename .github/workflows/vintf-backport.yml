@@ -30,8 +30,46 @@ jobs:
           node-version: '22'
       - name: Verify report gates and dependency analysis
         run: node --test tests/*.test.mjs
-      - name: Install the exact NDK used by the locale header configuration
-        run: sdkmanager --install 'ndk;30.0.16248370'
+      - name: Ensure the exact NDK used by the locale header configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk_revision='30.0.16248370'
+          sdk_root="${ANDROID_HOME-${ANDROID_SDK_ROOT-/usr/local/lib/android/sdk}}"
+          if [[ "$sdk_root" != /* || ! -d "$sdk_root" ]]; then
+            printf '::error::Android SDK root is missing or not absolute: %s\n' "$sdk_root" >&2
+            exit 1
+          fi
+          ndk_dir="$sdk_root/ndk/$ndk_revision"
+          compiler="$ndk_dir/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++"
+          ndk_installed() {
+            [[ -f "$ndk_dir/source.properties" && -f "$compiler" && -x "$compiler" ]]
+          }
+          if ndk_installed; then
+            printf 'Using installed NDK %s at %s; the builder validates source.properties.\n' "$ndk_revision" "$ndk_dir"
+            exit 0
+          fi
+          sdk_manager=''
+          for candidate in "$sdk_root/cmdline-tools/latest/bin/sdkmanager" \
+            "$sdk_root"/cmdline-tools/*/bin/sdkmanager "$sdk_root/tools/bin/sdkmanager"; do
+            if [[ -f "$candidate" && -x "$candidate" ]]; then
+              sdk_manager="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$sdk_manager" ]]; then
+            printf '::error::NDK %s is incomplete or missing, and no executable SDK Manager exists under %s.\n' "$ndk_revision" "$sdk_root" >&2
+            exit 1
+          fi
+          printf 'Installing NDK %s with %s\n' "$ndk_revision" "$sdk_manager"
+          if ! "$sdk_manager" "--sdk_root=$sdk_root" --install "ndk;$ndk_revision"; then
+            printf '::error::SDK Manager failed to install NDK %s in %s.\n' "$ndk_revision" "$sdk_root" >&2
+            exit 1
+          fi
+          if ! ndk_installed; then
+            printf '::error::SDK Manager completed without installing the required NDK %s files in %s.\n' "$ndk_revision" "$ndk_dir" >&2
+            exit 1
+          fi
       - name: Install userspace emulators and input inspection tools
         run: |
           sudo apt-get update -qq

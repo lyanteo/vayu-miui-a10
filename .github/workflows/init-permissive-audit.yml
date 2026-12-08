@@ -23,6 +23,14 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/*.test.mjs
+      - name: Identify immutable small source reference cache
+        id: source-keys
+        run: node scripts/init-permissive-audit.mjs source-cache-key
+      - uses: actions/cache/restore@v4
+        id: source-cache
+        with:
+          path: init-permissive-source-cache/
+          key: ${{ steps.source-keys.outputs.source_cache }}
       - name: Install host static inspection tools
         run: |
           sudo apt-get update -qq
@@ -64,6 +72,12 @@ jobs:
           github-token: ${{ github.token }}
       - name: Extract and statically inspect source init binaries
         run: node scripts/init-permissive-audit.mjs
+      - name: Cache only checksum-verified small source references
+        if: always() && steps.source-cache.outputs.cache-hit != 'true' && hashFiles('init-permissive-source-cache/*.source') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: init-permissive-source-cache/
+          key: ${{ steps.source-keys.outputs.source_cache }}
       - name: Publish static findings and unresolved proof obligations
         if: always()
         run: |

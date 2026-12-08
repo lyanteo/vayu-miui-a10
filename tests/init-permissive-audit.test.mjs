@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { INPUTS, REFERENCES, parseElf64, decodeAarch64, parseObjdump, parseFrameRanges, reviewFrameRanges, markerAddresses,
   mapPlt, localFacts, syntacticPath, analyzeStatic, assessKernelConfig, enforcementArgumentRelation,
-  reviewReportExcerpts } from '../scripts/init-permissive-audit.mjs';
+  reviewReportExcerpts, fetchSourceReference, sourceReferenceEndpoints, sourceReferenceCacheKey } from '../scripts/init-permissive-audit.mjs';
 
 // Small synthetic ELF, not a ROM executable. Virtual/file addresses are equal.
 function fixture() {
@@ -323,5 +327,121 @@ test('source identities and immutable source reference digests are fixed', () =>
   for (const reference of REFERENCES) {
     assert.match(reference.revision, /^[a-f0-9]{40}$/);
     assert.match(reference.sha256, /^[a-f0-9]{64}$/);
+  }
+});
+
+function sourceFixture(repository = 'https://github.com/torvalds/linux') {
+  const bytes = Buffer.from('pinned source reference\n');
+  return { bytes, reference: { id: 'fixture', repository, member: 'security/selinux/Kconfig', revision: '1'.repeat(40),
+    sha256: createHash('sha256').update(bytes).digest('hex') } };
+}
+
+test('source fetch retries 429/5xx with bounded Retry-After and identical pinned URL', async () => {
+  const { bytes, reference } = sourceFixture();
+  const requests = [], delays = [], statuses = [429, 503, 200];
+  const result = await fetchSourceReference(reference, { fetchImpl: async (url, options) => {
+    requests.push(url);
+    assert.ok(options.signal instanceof AbortSignal);
+    const status = statuses.shift();
+    return new Response(status === 200 ? bytes : 'retry', { status, headers: { 'retry-after': '99999' } });
+  }, sleep: async ms => { delays.push(ms); } });
+  assert.deepEqual(result.bytes, bytes);
+  assert.equal(requests.length, 3);
+  assert.equal(new Set(requests).size, 1);
+  assert.deepEqual(delays, [2000, 2000]);
+  assert.deepEqual(result.retrieval.attempts.map(item => item.status), [429, 503, 200]);
+});
+
+test('source fetch falls back from exhausted Github retries to exact commit/path kernel Gitiles base64', async () => {
+  const { bytes, reference } = sourceFixture();
+  const requests = [];
+  const result = await fetchSourceReference(reference, { fetchImpl: async url => {
+    requests.push(url);
+    return url.startsWith('https://raw.githubusercontent.com/') ? new Response('rate limited', { status: 429 })
+      : new Response(bytes.toString('base64'));
+  }, sleep: async () => {} });
+  assert.equal(requests.length, 4);
+  assert.equal(requests[3], `https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/${reference.revision}/${reference.member}?format=TEXT`);
+  assert.deepEqual(result.bytes, bytes);
+  assert.equal(result.retrieval.source, 'pinned-kernel-gitiles-mirror');
+});
+
+test('source fetch retries network failure, fails over permanent HTTP without retries, and bounds total attempts', async () => {
+  const { bytes, reference } = sourceFixture();
+  let calls = 0;
+  const success = await fetchSourceReference(reference, { fetchImpl: async () => {
+    if (++calls === 1) throw new TypeError('network fixture');
+    return new Response(bytes);
+  }, sleep: async () => {} });
+  assert.equal(calls, 2);
+  assert.deepEqual(success.bytes, bytes);
+  calls = 0;
+  await fetchSourceReference(reference, { fetchImpl: async () => ++calls === 1 ? new Response('', { status: 404 })
+    : new Response(bytes.toString('base64')), sleep: async () => { assert.fail('404 must not be retried'); } });
+  assert.equal(calls, 2);
+  calls = 0;
+  await assert.rejects(fetchSourceReference(reference, { fetchImpl: async () => {
+    calls++;
+    return new Response('', { status: 503 });
+  }, sleep: async () => {} }), /Pinned source unavailable/);
+  assert.equal(calls, 6);
+});
+
+test('source fetch fails closed on wrong checksum, malformed base64 and oversized content without caching it', async t => {
+  const { bytes, reference } = sourceFixture();
+  const directory = fs.mkdtempSync(path.join(tmpdir(), 'init-source-test-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  let calls = 0;
+  await assert.rejects(fetchSourceReference(reference, { cacheDirectory: directory, fetchImpl: async () => {
+    calls++;
+    return new Response('wrong bytes');
+  }, sleep: async () => { assert.fail('integrity errors must not retry'); } }), /checksum differs/);
+  assert.equal(calls, 1);
+  assert.deepEqual(fs.readdirSync(directory), []);
+  for (const body of ['not base64!', Buffer.from('wrong decoded bytes').toString('base64')]) {
+    calls = 0;
+    await assert.rejects(fetchSourceReference(reference, { cacheDirectory: directory, fetchImpl: async () =>
+      ++calls === 1 ? new Response('', { status: 404 }) : new Response(body), sleep: async () => {} }), /encoding|checksum differs/);
+    assert.deepEqual(fs.readdirSync(directory), []);
+  }
+  await assert.rejects(fetchSourceReference(reference, { fetchImpl: async () => new Response(bytes,
+    { headers: { 'content-length': String(3 * 1024 * 1024) } }), sleep: async () => {} }), /exceeds limit/);
+});
+
+test('source cache rechecks SHA-256 on every hit and rejects corrupt cached bytes before refetch', async t => {
+  const { bytes, reference } = sourceFixture();
+  const directory = fs.mkdtempSync(path.join(tmpdir(), 'init-source-test-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  await fetchSourceReference(reference, { cacheDirectory: directory, fetchImpl: async () => new Response(bytes) });
+  const cached = await fetchSourceReference(reference, { cacheDirectory: directory, fetchImpl: async () => {
+    assert.fail('verified cache should avoid network');
+  } });
+  assert.equal(cached.retrieval.source, 'checksum-verified-runner-cache');
+  const filename = path.join(directory, fs.readdirSync(directory)[0]);
+  fs.writeFileSync(filename, 'corrupt');
+  let calls = 0;
+  const recovered = await fetchSourceReference(reference, { cacheDirectory: directory, fetchImpl: async () => {
+    calls++;
+    return new Response(bytes);
+  } });
+  assert.equal(calls, 1);
+  assert.deepEqual(recovered.bytes, bytes);
+  assert.deepEqual(fs.readFileSync(filename), bytes);
+});
+
+test('source cache key and mirror paths bind repository, revision, member and SHA-256', async () => {
+  const { reference } = sourceFixture();
+  const key = sourceReferenceCacheKey([reference]);
+  for (const replacement of [{ sha256: '2'.repeat(64) }, { revision: '2'.repeat(40) }, { member: 'security/selinux/hooks.c' },
+    { repository: 'https://android.googlesource.com/platform/system/core' }]) {
+    assert.notEqual(sourceReferenceCacheKey([{ ...reference, ...replacement }]), key);
+  }
+  const aosp = REFERENCES.find(item => item.id === 'a10-selinux');
+  assert.equal(sourceReferenceEndpoints(aosp).length, 1);
+  assert.equal(sourceReferenceEndpoints(aosp)[0].url, `${aosp.repository}/+/${aosp.revision}/${aosp.member}?format=TEXT`);
+  for (const replacement of [{ revision: 'main' }, { member: '../Kconfig' }, { repository: 'https://example.com/linux' }]) {
+    await assert.rejects(fetchSourceReference({ ...reference, ...replacement }, { fetchImpl: async () => {
+      assert.fail('invalid reference must not make a request');
+    } }), /Invalid pinned source/);
   }
 });

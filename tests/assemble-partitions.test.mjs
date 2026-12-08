@@ -4,7 +4,8 @@ import * as fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { PARTITION_INPUTS, requirePartitionRunner, validatePartitionSources, validateLogicalFstab, assessDonorLayout,
-  partitionAllocation, parseRawTimes, parseTimeBatch, timestampWrites, validateProductTree, compareTrees } from '../scripts/assemble-partitions.mjs';
+  partitionAllocation, parseRawTimes, parseTimeBatch, timestampWrites, validateProductTree, compareTrees,
+  treeDifferences, symlinkModeCorrections } from '../scripts/assemble-partitions.mjs';
 
 const hash = 'a'.repeat(64);
 const context = Buffer.from('u:object_r:system_file:s0\0').toString('hex');
@@ -142,6 +143,73 @@ test('product copies require populated donor content, labels and a contained har
   brokenLinks[2].inode += 1;
   assert.throws(() => compareTrees(source, brokenLinks), /hardlink/);
   assert.throws(() => compareTrees(source, [...copied.slice(0, -1), copied[0]]), /duplicate/);
+});
+
+test('bounded copy diagnostics show every differing metadata field and preserve complete snapshots', () => {
+  const source = productTree();
+  const copied = structuredClone(source);
+  Object.assign(copied[1], { uid: 999, gid: 777, links: 1, mode: 0o600, bytes: 11, sha256: 'b'.repeat(64), xattrs: {} });
+  Object.assign(copied[3], { mode: 0o644, target: '/unexpected' });
+  const diff = treeDifferences(source, copied, false);
+  assert.equal(diff.mismatchCount, 2);
+  assert.deepEqual(diff.mismatches[0].fields, ['mode', 'uid', 'gid', 'links', 'xattrs', 'bytes', 'sha256']);
+  assert.equal(diff.mismatches[0].before.type, 'regular');
+  assert.equal(diff.mismatches[0].after.type, 'regular');
+  assert.equal(diff.mismatches[0].before.mode, 0o644);
+  assert.equal(diff.mismatches[0].after.mode, 0o600);
+  assert.equal(diff.mismatches[0].before.sha256, hash);
+  assert.equal(diff.mismatches[0].after.sha256, 'b'.repeat(64));
+  assert.equal(diff.mismatches[1].before.target, '/system/product/app.apk');
+  assert.equal(diff.mismatches[1].after.target, '/unexpected');
+  const bounded = treeDifferences(source, copied, false, 1);
+  assert.equal(bounded.mismatchCount, 2);
+  assert.equal(bounded.reportedMismatchCount, 1);
+  assert.equal(bounded.truncated, true);
+  copied[1].xattrs = { 'user.large': 'ff'.repeat(100000) };
+  const large = treeDifferences(source, copied, false);
+  assert.equal(large.mismatches[0].after.xattrs.truncated, true);
+  assert.ok(large.mismatches[0].after.xattrs.bytes > 1024);
+  assert.ok(JSON.stringify(large).length < 12000);
+  assert.throws(() => treeDifferences(source, copied, false, 1000), /bounded/);
+  const changedType = structuredClone(source);
+  changedType[3].type = 'regular';
+  assert.ok(treeDifferences(source, changedType, false).mismatches[0].fields.includes('type'));
+});
+
+test('offline symlink mode correction preserves inode type and never accepts unresolved owner, target, capability or content drift', () => {
+  const source = productTree();
+  source[3].mode = 0o644;
+  const copied = source.map(item => ({ ...item, inode: item.inode + 100 }));
+  copied[3].mode = 0o777;
+  assert.throws(() => compareTrees(source, copied, false), /metadata/);
+  const corrections = symlinkModeCorrections(source, copied);
+  assert.deepEqual(corrections, [{ path: 'legacy-link', inode: 112, beforeMode: 0o777, donorMode: 0o644,
+    rawMode: 0o120644, command: 'set_inode_field <112> mode 0xa1a4' }]);
+  assert.equal(corrections[0].rawMode & 0xf000, 0xa000);
+  assert.equal(copied[3].mode, 0o777);
+  assert.throws(() => compareTrees(source, copied), /metadata/);
+  const corrected = structuredClone(copied);
+  corrected[3].mode = source[3].mode;
+  compareTrees(source, corrected);
+  assert.deepEqual(symlinkModeCorrections(source, corrected), []);
+  for (const mutate of [
+    item => { item.uid = 1000; }, item => { item.target = '/wrong'; },
+    item => { item.xattrs = { 'security.selinux': context }; },
+    item => { item.links = 2; }, item => { item.type = 'regular'; },
+  ]) {
+    const invalid = structuredClone(copied);
+    mutate(invalid[3]);
+    assert.throws(() => symlinkModeCorrections(source, invalid), /metadata/);
+  }
+  const regularMode = structuredClone(copied);
+  regularMode[1].mode = 0o600;
+  assert.throws(() => symlinkModeCorrections(source, regularMode), /metadata/);
+  const corruptContent = structuredClone(copied);
+  corruptContent[1].sha256 = 'b'.repeat(64);
+  assert.throws(() => symlinkModeCorrections(source, corruptContent), /metadata/);
+  const brokenGraph = structuredClone(copied);
+  brokenGraph[2].inode++;
+  assert.throws(() => symlinkModeCorrections(source, brokenGraph), /hardlink/);
 });
 
 function sourceFixture() {

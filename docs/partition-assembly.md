@@ -1,7 +1,8 @@
 # Assembly kandidat partisi dengan isi donor Android 10
 
 Status: **builder siap ditinjau/dijalankan di GitHub Actions; image hasil tahap
-ini belum dibangun**. Builder menghasilkan kandidat parsial dengan blocker
+ini belum berhasil dibangun**. Run pertama `48015185504` gagal pada perbandingan
+copy product; catatan diagnostik ada di bawah. Builder menghasilkan kandidat parsial dengan blocker
 eksplisit. Ia belum menghasilkan susunan akhir lima logical partition, super,
 ZIP installer, atau bukti boot. Status job Actions sukses juga dapat berarti
 persiapan parsial selesai sementara gate ROM tetap tertutup.
@@ -165,3 +166,34 @@ Tes lokal awal: `node --test tests/*.test.mjs` menghasilkan 156 lulus, satu tes
 integrasi AVB bertool khusus dilewati, nol gagal. Validator juga menerima tiga
 laporan kecil run sumber aktual tanpa membuka/mengunduh image. Verifikasi image
 dan filesystem nyata masih harus dijalankan di Actions setelah review parent.
+
+## Kegagalan copy run 48015185504 dan koreksi yang ditambahkan
+
+Run pertama gagal **sebelum penerimaan copy** pada path
+`priv-app/ims/lib/arm64/libimscamera_jni.so`. `source-integrity.json` mengonfirmasi
+semua tujuh input ZIP/image/laporan tetap identik dan cleanup mount berhasil.
+Laporan error lama belum menyimpan field yang berbeda; penyebab symlink mode
+non-0777 masih hipotesis sampai inventaris aktual run berikutnya membuktikannya.
+
+Builder kini menyimpan inventaris hasil copy ke artifact evidence **sebelum**
+perbandingan. Laporan kecil `product-copied-immediate-differences.json` mencatat
+total mismatch dan paling banyak 24 entri, masing-masing dengan field berbeda
+dan snapshot `type/mode/uid/gid/links/xattrs/target/bytes/sha256`. Nilai field besar
+dibatasi 1024 byte dan diberi preview, ukuran serta checksum; seluruh nilai asli
+tetap berada di inventaris lengkap pada GitHub. Target symlink tidak diikuti.
+
+Linux tidak menyediakan chmod pada symlink. Jika dan hanya jika perbandingan
+inventaris aktual menunjukkan **hanya mode symlink** yang berbeda, builder
+menyiapkan `set_inode_field <inode> mode` lewat debugfs pada image independen yang
+sudah di-unmount. Nilai raw mode menyertakan type `S_IFLNK` serta seluruh bit
+izin donor; bukan memaksa 0777. Semua field lain termasuk owner, capability,
+xattrs, target, byte/hash dan graph hardlink harus tepat sebelum koreksi itu
+diizinkan. Drift lain tetap menyebabkan kegagalan dengan laporan field lengkap;
+capability/xattrs tidak diabaikan atau ditulis ulang tanpa diagnosis.
+
+Sesudah koreksi mode dan pemulihan raw timestamp, filesystem diperiksa, dimount
+ulang read-only, dan inventaris persisted disimpan sebelum `compareTrees`
+asli memeriksa **semua field** termasuk mode dan raw times. Symlink alias legacy
+yang dibuat dalam salinan system menjalani kontrol mode yang sama. Memilih
+rencana koreksi bukan bukti koreksi berhasil; `verificationPending` pada laporan
+koreksi harus dibaca bersama hasil perbandingan persisted/job.

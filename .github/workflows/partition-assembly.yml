@@ -102,7 +102,7 @@ jobs:
         if: always()
         with:
           name: vayu-a10-partition-assembly-inventories
-          path: partition-assembly-evidence/*.json.gz
+          path: partition-assembly-evidence/*.gz
           if-no-files-found: warn
           retention-days: 7
       - name: Publish partial candidates inside GitHub only

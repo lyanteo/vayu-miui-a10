@@ -606,3 +606,48 @@ jalur SD/dual boot yang telah lulus.
   key eksperimen sementara di runner, tanpa logical chain. Workflow self-test
   membuat sembilan metadata signed sintetis dan memverifikasi kontrol korupsi;
   hasil generation nyata belum tersedia. Private key tidak dipublish/diunggah.
+- Gabungan namespace/policy/AVB dipublish pada commit
+  `d931ffe94376ed5591c037669a2c61126773de10`. Masing-masing didispatch sekali:
+  namespace `48016451372`, policy service `48016463860`, dan AVB boot-only
+  `48016474027`. Jangan dispatch ulang commit tersebut.
+- Namespace `48016451372` selesai gagal pada resolver `ROM symlink cycle:
+  /odm/etc/build.prop`. Laporan kecil sudah dibaca; provenance/probe belum
+  selesai. Owner diminta membedakan cycle nyata, batas hop dan projection ODM
+  yang belum lengkap, tetap tanpa fallback ke filesystem HP/host.
+- AVB `48016474027` selesai gagal pada self-test sintetis, sebelum pemrosesan
+  ROM: `Corruption control did not produce an integrity rejection`. Tidak ada
+  artifact laporan karena self-test hanya menyimpan hasil saat sukses. Log job
+  `147306642878` (99.034 byte) dibaca; owner diminta memperbaiki kontrol dengan
+  bukti dan menyimpan laporan kegagalan yang aman, tanpa mengabaikan kontrol.
+- Policy service `48016463860` selesai gagal pada `Unsafe image path` saat
+  `collectPartition` melakukan listing root. Laporan error dan log job
+  `147306607059` (121.854 byte) telah diambil; owner diminta memperbaiki
+  validasi path dengan tes serta diagnostik spesifik tanpa melemahkan guard.
+  Watcher `sh_254b0d411001CPA8xGFrRylZqW` sudah selesai. Namespace watcher
+  `sh_254b0d288001CgMfnP6GycXa71` dan AVB
+  `sh_254b0d42200121xjZB1ZCuh03a` sudah selesai.
+- Handoff init source-reference resilience diterima dan hash empat file cocok:
+  retry terbatas untuk network/429/5xx, mirror kernel pada commit/path yang sama,
+  checksum wajib, batas transfer/decode, dan cache kecil yang selalu dihash
+  ulang. Salah checksum/base64/ukuran menghentikan pengambilan; tidak memilih
+  mirror lain untuk melewati kegagalan integritas. Actual references diselesaikan
+  sebelum ekstraksi ROM besar. Hasil enforcement tetap belum terbukti.
+- Handoff koreksi partition diterima: inventaris copy/persisted disimpan sebelum
+  compare, laporan mismatch dibatasi, serta koreksi raw mode hanya diizinkan
+  bila drift aktual hanya mode symlink dan semua field/graph lain cocok. Image
+  di-unmount sebelum debugfs, lalu raw times dipulihkan dan compare asli tetap
+  wajib lolos sesudah remount read-only. Penyebab kegagalan lama belum terbukti.
+- Perbaikan setup VINTF siap publish hanya pada workflow, SHA-256
+  `b71b8093360d91ef7485c7ee148a92d01d8be6a28250da8c7cae8507753a8751`:
+  exact NDK lengkap dipakai langsung; SDK Manager ditemukan melalui path absolut
+  SDK yang sama. Parent memeriksa sintaks Bash; 17 fixture setup milik agen lolos.
+- Suite parent sesudah review init/partition/setup: **197 tes, 196 pass, nol
+  fail, satu skip integrasi AVB bertool khusus**. Hasil generation AVB aktual
+  dan hasil runner retry init/VINTF/partition belum tersedia pada catatan ini.
+- Sesi kelanjutan `ses_dab4de074ffezNOoSVlhtvNsXM` telah dibuat, tetapi respons
+  awalnya masih mengalami retry transport provider. Parent
+  `ses_dab6aedbfffeDPadu4PzvVWo3W` tetap memegang publish/dispatch; sesi kelanjutan
+  diberi instruksi hanya read-only sampai serah-terima eksplisit untuk mencegah
+  dua penerbit. Agen task tetap bekerja pada file miliknya saja.
+- Sesi kelanjutan sudah mengirim ACK: belum membuat perubahan atau dispatch,
+  akan menyampaikan satu review read-only lalu idle menunggu release parent.

@@ -8,6 +8,12 @@ analyzer, sebelum laporan analisis terbentuk. Run
 berhasil mengumpulkan bukti statis dan laporan kecilnya telah dibaca. Tidak ada
 klaim bahwa permissive sudah diterima atau port dapat boot.
 
+Retry [48013855567](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48013855567)
+gagal saat mengambil referensi `linux-kconfig` karena HTTP 429. Run gagal itu
+tidak menghasilkan laporan analisis lengkap atau bukti enforcement baru.
+Pengambilan referensi kini diperbaiki sebagaimana dijelaskan di bawah; hasil
+Actions dari perbaikan jaringan ini belum tersedia.
+
 Input tetap adalah donor raphael Android 10 `V12.0.6.0.QFKMIXM` dan base vayu
 Android 11 `V12.0.6.0.RJUMIXM`. ZIP diperiksa MD5 serta SHA-256 terhadap laporan
 layout [47996562939](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47996562939).
@@ -59,6 +65,30 @@ tidak perlu diunduh. Laporan sukses tetap bukan hasil boot.
    memakai `bebc6082da0a9f5d47a1ea2edc099bf671058bd4` (v4.14). Daftar checksum
    lengkap ada dalam skrip/laporan; ini referensi perilaku, belum source MIUI
    yang terbukti identik dengan binary/kernel stock.
+
+Referensi kecil yang lolos checksum disimpan di cache runner
+`init-permissive-source-cache/`; key cache mengikat daftar repository, commit,
+path dan SHA-256. Setiap cache hit wajib dihitung ulang SHA-256 sebelum dipakai.
+Cache korup diabaikan dan referensi diambil ulang; byte yang gagal checksum
+tidak dapat menjadi referensi valid. Cache source ini terpisah dari cache ZIP ROM.
+
+Setiap endpoint mendapat maksimal tiga percobaan untuk HTTP 429/5xx atau kegagalan
+request jaringan. `Retry-After` dibatasi maksimal dua detik per jeda; fallback
+backoff 250/500 ms. HTTP permanen seperti 404 langsung mencoba endpoint berikutnya.
+Untuk dua referensi Linux, endpoint awal
+`https://raw.githubusercontent.com/torvalds/linux/COMMIT/PATH` memiliki fallback
+Gitiles kanonis
+`https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/COMMIT/PATH?format=TEXT`.
+COMMIT/PATH tetap identik, body Gitiles didekode base64, dan SHA-256 tetap wajib.
+Respons HTTP sukses dengan checksum salah, base64 rusak atau ukuran berlebih
+langsung menggagalkan audit; tidak diloloskan lewat mirror lain. Batas body
+transfer 2 MiB dan source terdekode 1 MiB. Laporan mencatat endpoint/status
+percobaan atau bahwa cache terverifikasi dipakai.
+
+Referensi diselesaikan sebelum ekstraksi ROM besar. Seluruh referensi tetap
+wajib; kegagalan jaringan tidak mengizinkan audit melewati pemeriksaan source.
+Kedua URL mirror kanonis sudah diperiksa langsung sebagai teks kecil: Kconfig
+4.041 byte dan selinuxfs.c 44.507 byte cocok dengan SHA-256 yang sudah dipin.
 
 ## Hasil aktual dan perbaikan hitungan
 
@@ -191,8 +221,10 @@ Tes sintetis memeriksa parsing ELF, mapping VA, relocation ke GOT/PLT, branch
 signed, disassembly/FDE yang rusak, xref, invalidasi fakta pada unknown/join/call,
 pemisahan SP/zero register, pemisahan callsite/PLT, guard CMP/CSET dan bahwa
 fakta argumen lokal tidak membuka gate. Replay excerpt juga wajib membedakan
-teks dari pemeriksaan raw encoding. **20/20 tes audit init lokal lolos** setelah
-perbaikan ini.
+teks dari pemeriksaan raw encoding. Enam tes jaringan/cache tambahan memakai
+fetch dan sleep injection untuk memeriksa retry 429/5xx, fallback mirror tepat,
+kegagalan jaringan, batas percobaan, penolakan checksum/base64/ukuran dan cache
+korup. **26/26 tes audit init lokal lolos** setelah perbaikan ini.
 Jalankan `node --test tests/*.test.mjs`; byte/disassembly ROM asli tetap harus
 diperiksa lewat Actions.
 

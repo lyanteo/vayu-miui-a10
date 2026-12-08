@@ -240,6 +240,68 @@ export function compareTrees(source, candidate, compareTimes = true) {
   }
 }
 
+// Small reports keep field values bounded; complete inventories stay in the
+// separate evidence artifact. This is diagnostic only, never an equality gate.
+export function treeDifferences(source, candidate, compareTimes = true, limit = 24) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 64) throw new Error('Invalid bounded mismatch limit');
+  const keys = ['type', 'mode', 'uid', 'gid', 'links', 'xattrs', 'target', 'bytes', 'sha256', ...(compareTimes ? ['rawTimes'] : [])];
+  const bounded = value => {
+    const text = JSON.stringify(value ?? null);
+    const bytes = Buffer.from(text);
+    return bytes.length <= 1024 ? value ?? null : { truncated: true, bytes: bytes.length, sha256: hash(bytes), preview: bytes.subarray(0, 512).toString() };
+  };
+  const snapshot = item => item ? Object.fromEntries(keys.map(key => [key, bounded(item[key])])) : null;
+  const indexed = new Map(candidate.map(item => [item.path, item]));
+  const expectedPaths = new Set(source.map(item => item.path));
+  const mismatches = [];
+  let mismatchCount = 0;
+  const add = (name, fields, before, after) => {
+    mismatchCount++;
+    if (mismatches.length < limit) mismatches.push({ path: bounded(name || '/'), fields,
+      sourceInode: before?.inode ?? null, candidateInode: after?.inode ?? null,
+      before: snapshot(before), after: snapshot(after) });
+  };
+  if (indexed.size !== candidate.length) add('/', ['duplicate-candidate-path'], null, null);
+  const mapping = new Map();
+  const reverse = new Map();
+  for (const before of source) {
+    const after = indexed.get(before.path);
+    const fields = after ? keys.filter(key => !same(before[key], after[key])) : ['missing-candidate-path'];
+    if (after && before.type !== 'directory' && after.type !== 'directory') {
+      if ((mapping.has(before.inode) && mapping.get(before.inode) !== after.inode)
+        || (reverse.has(after.inode) && reverse.get(after.inode) !== before.inode)) fields.push('hardlink-graph');
+      mapping.set(before.inode, after.inode);
+      reverse.set(after.inode, before.inode);
+    }
+    if (fields.length) add(before.path, fields, before, after);
+  }
+  for (const after of candidate) if (!expectedPaths.has(after.path)) add(after.path, ['unexpected-candidate-path'], null, after);
+  return { sourceNodes: source.length, candidateNodes: candidate.length, compareTimes, mismatchCount,
+    reportedMismatchCount: mismatches.length, truncated: mismatchCount > mismatches.length,
+    maxReportedMismatches: limit, maxFieldBytes: 1024, mismatches };
+}
+
+// Linux does not provide chmod on symlinks. Correct only observed symlink-mode
+// drift on an unmounted independent ext4 copy; all other copy fields must match.
+export function symlinkModeCorrections(source, candidate) {
+  if (source.length !== candidate.length || new Set(candidate.map(item => item.path)).size !== candidate.length) throw new Error('Cannot correct incomplete or duplicate copy inventories');
+  const expected = new Map(source.map(item => [item.path, item]));
+  const corrections = [];
+  const projected = candidate.map(after => {
+    const before = expected.get(after.path);
+    if (!before || before.type !== 'symlink' || after.type !== 'symlink' || before.mode === after.mode) return after;
+    if (![before.mode, after.mode].every(value => Number.isInteger(value) && value >= 0 && value <= 0o7777)
+      || !Number.isInteger(after.inode) || after.inode < 2 || after.inode > 0xffffffff) throw new Error('Invalid symlink inode or permission bits');
+    corrections.push({ path: after.path, inode: after.inode, beforeMode: after.mode, donorMode: before.mode,
+      rawMode: 0xa000 | before.mode, command: `set_inode_field <${after.inode}> mode 0x${(0xa000 | before.mode).toString(16)}` });
+    return { ...after, mode: before.mode };
+  });
+  // This projection authorizes inode writes, not acceptance of the actual copy.
+  // The persisted candidate must later pass the original strict comparison.
+  compareTrees(source, projected, false);
+  return corrections;
+}
+
 function run(command, args, options = {}) {
   return execFileSync(command, args, { encoding: 'utf8', timeout: 300000, maxBuffer: 32 * MiB,
     stdio: ['ignore', 'pipe', 'pipe'], ...options });
@@ -306,6 +368,26 @@ function restoreTimes(image, entries, work, tag) {
   const commands = path.join(work, `${tag}-restore.debugfs`);
   fs.writeFileSync(commands, timestampWrites(entries).join('\n') + '\n', { flag: 'wx' });
   run('debugfs', ['-w', '-f', commands, image]);
+}
+
+function correctSymlinkModes(image, corrections, work, reports, evidence, tag) {
+  fs.writeFileSync(path.join(evidence, `${tag}-mode-corrections.json.gz`), gzipSync(Buffer.from(JSON.stringify(corrections))));
+  const summary = { corrections: corrections.length, authorization: 'only symlink mode differs; all other copied fields matched strictly',
+    verificationPending: true, entries: corrections.slice(0, 24).map(item => ({ ...item, path: item.path.slice(0, 256) })),
+    entriesTruncated: corrections.length > 24 };
+  fs.writeFileSync(path.join(reports, `${tag}-mode-corrections.json`), JSON.stringify(summary, null, 2));
+  if (!corrections.length) return;
+  const commands = path.join(work, `${tag}-mode.debugfs`);
+  fs.writeFileSync(commands, corrections.map(item => item.command).join('\n') + '\n', { flag: 'wx' });
+  const output = run('debugfs', ['-w', '-f', commands, image]);
+  fs.writeFileSync(path.join(evidence, `${tag}-mode-debugfs.txt.gz`), gzipSync(Buffer.from(output)));
+}
+
+function saveDifferences(reports, evidence, name, source, candidate, compareTimes) {
+  saveInventory(evidence, name, candidate);
+  const differences = treeDifferences(source, candidate, compareTimes);
+  fs.writeFileSync(path.join(reports, `${name}-differences.json`), JSON.stringify(differences, null, 2));
+  return differences;
 }
 
 function applyMetadata(filename, template) {
@@ -518,12 +600,15 @@ async function main() {
       fs.rmdirSync(path.join(product, 'lost+found'));
       run('cp', ['--archive', '--preserve=all', '--no-dereference', '--', `${sourceRoot}/.`, product], { timeout: 600000 });
       const copied = await tree(product);
-      compareTrees(productTree, copied, false);
+      saveDifferences(reportRoot, evidence, 'product-copied-immediate', productTree, copied, false);
+      const modeCorrections = symlinkModeCorrections(productTree, copied);
       unmount(product);
+      correctSymlinkModes(images.product, modeCorrections, work, reportRoot, evidence, 'product-copy');
       restoreTimes(images.product, copied.map(item => ({ ...item, rawTimes: productTree.find(source => source.path === item.path).rawTimes })), work, 'product');
       fsck(images.product, reportRoot, 'product-after');
       const persisted = mount(images.product, 'product-read');
       const persistedTree = rawTimes(images.product, await tree(persisted), work, 'product-persisted');
+      saveDifferences(reportRoot, evidence, 'product-persisted-checked', productTree, persistedTree, true);
       compareTrees(productTree, persistedTree);
       productSummary = saveInventory(evidence, 'product-persisted', persistedTree);
       productMetadataPreserved = true;
@@ -544,7 +629,12 @@ async function main() {
       const rootNode = await nodeInfo(rootAlias);
       const aliasNode = await nodeInfo(embedded);
       expectedAliases = [{ ...productTree[0], type: 'directory' }, { ...alias, target: '/product' }];
+      const expectedLegacyAlias = [{ ...alias, path: 'system/product', target: '/product' }];
+      const actualLegacyAlias = [{ ...aliasNode, path: 'system/product' }];
+      saveDifferences(reportRoot, evidence, 'legacy-product-alias-immediate', expectedLegacyAlias, actualLegacyAlias, false);
+      const aliasModeCorrections = symlinkModeCorrections(expectedLegacyAlias, actualLegacyAlias);
       unmount(writableSystem);
+      correctSymlinkModes(images.system, aliasModeCorrections, work, reportRoot, evidence, 'legacy-product-alias');
       restoreTimes(images.system, [...parentMetadata, { ...rootNode, rawTimes: productTree[0].rawTimes },
         { ...aliasNode, rawTimes: alias.rawTimes }], work, 'system');
       fsck(images.system, reportRoot, 'system-after');
@@ -572,12 +662,12 @@ async function main() {
     }
     const rootAliasAfter = productMountpointsAdapted ? rawTimes(images.system, [await nodeInfo(path.join(finalSystem, 'product')),
       await nodeInfo(path.join(finalSystem, 'system/product'))], work, 'final-product-aliases') : [];
+    saveInventory(evidence, 'final-product-mountpoints', rootAliasAfter);
     for (const [index, expected] of expectedAliases.entries()) {
       const actual = rootAliasAfter[index];
       if (['type', 'mode', 'uid', 'gid', 'xattrs', 'rawTimes', ...(expected.type === 'symlink' ? ['target'] : [])]
         .some(key => !same(expected[key], actual[key]))) throw new Error('Product directory or legacy symlink metadata/timestamps differ');
     }
-    saveInventory(evidence, 'final-product-mountpoints', rootAliasAfter);
     unmount(finalSystem);
     const vendor = mount(images.vendor, 'vendor-read');
     directory(path.join(vendor, 'etc'));
