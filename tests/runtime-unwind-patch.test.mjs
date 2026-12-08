@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCxxUnwindPatch } from '../scripts/runtime-unwind-patch.mjs';
+import { addDynamicNeededInPlace, validateCxxUnwindPatch } from '../scripts/runtime-unwind-patch.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 test('C++ unwind attachment preserves versioned ABI and dependency order and requires the correct bridge exports', () => {
   const before = { abi: 'ELF32-machine40', soname: 'libc++.so', needed: ['libc.so', 'libdl.so'],
@@ -12,4 +15,75 @@ test('C++ unwind attachment preserves versioned ABI and dependency order and req
   assert.throws(() => validateCxxUnwindPatch(before, { ...after, versionedImports: [] }, bridge), /versionedImports/);
   assert.throws(() => validateCxxUnwindPatch(before, after, { ...bridge, abi: 'ELF64-machine183' }), /ABI/);
   assert.throws(() => validateCxxUnwindPatch(before, after, { ...bridge, versionedExports: [{ name: '_Unwind_Resume', version: 'LIBC' }] }), /exports/);
+});
+
+test('in-place DT_NEEDED insertion keeps the original dynamic entries and uses zero-filled ELF space', () => {
+  const bytes = Buffer.alloc(0x400);
+  bytes.write('7f454c46', 0, 'hex');
+  bytes[4] = 1;
+  bytes[5] = 1;
+  bytes.writeUInt16LE(2, 16);
+  bytes.writeUInt32LE(52, 28);
+  bytes.writeUInt16LE(32, 42);
+  bytes.writeUInt16LE(2, 44);
+  bytes.writeUInt32LE(0x300, 32);
+  bytes.writeUInt16LE(40, 46);
+  bytes.writeUInt16LE(4, 48);
+  bytes.writeUInt16LE(2, 50);
+  const load = 52;
+  bytes.writeUInt32LE(1, load);
+  bytes.writeUInt32LE(0, load + 4);
+  bytes.writeUInt32LE(0, load + 8);
+  bytes.writeUInt32LE(0x300, load + 16);
+  bytes.writeUInt32LE(0x300, load + 20);
+  const dynamicHeader = load + 32;
+  bytes.writeUInt32LE(2, dynamicHeader);
+  bytes.writeUInt32LE(0x100, dynamicHeader + 4);
+  bytes.writeUInt32LE(0x100, dynamicHeader + 8);
+  bytes.writeUInt32LE(32, dynamicHeader + 16);
+  bytes.writeUInt32LE(32, dynamicHeader + 20);
+  const dynamic = 0x100;
+  bytes.writeUInt32LE(1, dynamic);
+  bytes.writeUInt32LE(1, dynamic + 4);
+  bytes.writeUInt32LE(5, dynamic + 8);
+  bytes.writeUInt32LE(0x200, dynamic + 12);
+  bytes.writeUInt32LE(10, dynamic + 16);
+  bytes.writeUInt32LE(9, dynamic + 20);
+  bytes.writeUInt32LE(0, dynamic + 24);
+  bytes.writeUInt32LE(0, dynamic + 28);
+  bytes.writeUInt32LE(0, 0x200);
+  bytes.write('libc.so\0', 0x201);
+  bytes.write('\0.dynamic\0.dynstr\0.shstrtab\0', 0x280);
+  const section = (index, name, type, address, offset, size) => {
+    const start = 0x300 + index * 40;
+    bytes.writeUInt32LE(name, start);
+    bytes.writeUInt32LE(type, start + 4);
+    bytes.writeUInt32LE(address, start + 12);
+    bytes.writeUInt32LE(offset, start + 16);
+    bytes.writeUInt32LE(size, start + 20);
+  };
+  section(1, 1, 6, 0x100, 0x100, 32);
+  section(2, 18, 3, 0, 0x280, 28);
+  section(3, 10, 3, 0x200, 0x200, 9);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vayu-cxx-patch-'));
+  const filename = path.join(directory, 'libc++.so');
+  fs.writeFileSync(filename, bytes);
+  addDynamicNeededInPlace(filename, 'libvayu_unwind_compat.so');
+  const patched = fs.readFileSync(filename);
+  assert.equal(patched.readUInt32LE(dynamic), 1);
+  assert.equal(patched.readUInt32LE(dynamic + 4), 9);
+  assert.equal(patched.readUInt32LE(dynamic + 8), 1);
+  assert.equal(patched.readUInt32LE(dynamic + 16), 5);
+  assert.equal(patched.readUInt32LE(dynamic + 20), 0x400);
+  assert.equal(patched.readUInt32LE(dynamic + 24), 10);
+  assert.equal(patched.readUInt32LE(dynamic + 28), 34);
+  assert.equal(patched.readUInt32LE(dynamic + 32), 0);
+  assert.equal(patched.subarray(0x409, 0x409 + Buffer.byteLength('libvayu_unwind_compat.so\0')).toString(), 'libvayu_unwind_compat.so\0');
+  assert.equal(patched.readUInt32LE(load + 16), 0x422);
+  assert.equal(patched.readUInt32LE(load + 20), 0x422);
+  assert.equal(patched.readUInt32LE(0x300 + 40 + 20), 40);
+  assert.equal(patched.readUInt32LE(0x300 + 3 * 40 + 12), 0x400);
+  assert.equal(patched.readUInt32LE(0x300 + 3 * 40 + 16), 0x400);
+  assert.equal(patched.readUInt32LE(0x300 + 3 * 40 + 20), 34);
+  fs.rmSync(directory, { recursive: true, force: true });
 });

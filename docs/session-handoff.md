@@ -132,19 +132,47 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   yang memakai `-N` tidak boleh dianggap validasi tersebut. Skrip sedang
   ditambah laporan asal atribut/keanggotaan untuk menyusun adaptasi yang tepat.
   Tidak ada neverallow dihapus dan tidak ada policy dimuat ke HP.
+- Run `47925195621` menyelesaikan dua probe metadata tambahan: manifest kosong
+  dan matrix kosong metadata 2.0 sama-sama ditolak pada kedua ABI; probe AIDL
+  metadata 1.0 juga ditolak. Total 62 fixture/ABI dan seluruh kontrol lolos.
+- Run `47925278802` menyelesaikan provenance 16 konflik/delapan allow SELinux.
+  Aturan registrasi stock hanya mengizinkan domain `vendor_vpsservice`,
+  `vendor_perfservice`, `vendor_dataservice_app`, berbeda dari domain donor.
+  Konflik ashmem/install_recovery juga nyata; jangan menghapus neverallow atau
+  menambah pengecualian agar kandidat tampak lolos. Dokumen policy mencatatnya.
+- Commit `0f8bac326cdbe5a0d87739589ed9ba074052d689` dikirim untuk menguji
+  penambahan `DT_NEEDED libvayu_unwind_compat.so` pada salinan libc++ VNDK 30.
+  `native-runtime-bundle.yml` sudah didispatch dengan `unwind_run=47902098330`,
+  `include_binder=true`, `include_namespace=true`, `patch_cxx_unwind=true`.
+  Jangan dispatch ulang. Watcher latar aktif `sh_25278cea8001FulH033RO2Syvf`.
+  Tes QEMU memuat libc++ sebelum library diagnostik dan mempunyai kontrol
+  negatif libc++ stock yang wajib gagal pada simbol unwind. Source cache tetap
+  utuh; ini patch file diagnostik, belum pemasangan runtime ke image.
+  Semua 37 tes lokal lolos sebelum dispatch. Run `47926605688` selesai gagal:
+  kontrol negatif libc++ stock kedua ABI lolos dan ARM64 lolos, tetapi ARM32
+  mengalami `SIGSEGV` pada fault `0x1f` setelah catch lintas-library, saat
+  cleanup/resume. Bundle patched tidak diterbitkan; laporan dan salinan ELF
+  diagnostik dipertahankan di temporary OpenCode.
+- Pemeriksaan lokal terhadap ELF `libc++.so` nyata menunjukkan patch awal juga
+  harus menyelaraskan ukuran section `.dynamic` dengan `PT_DYNAMIC` serta lokasi
+  dan ukuran `.dynstr` dengan `DT_STRTAB`/`DT_STRSZ`. `scripts/runtime-unwind-patch.mjs`
+  kini melakukan sinkronisasi metadata tersebut dan test synthetic menutupinya.
+  Seluruh 38 test lokal lulus. Verifikasi ARM32/ARM64 nyata masih menunggu run
+  Actions baru; perbaikan ini tetap hanya salinan diagnostik.
 
 ## Langkah berikutnya
 
-1. Baca `AGENTS.md`, `port-plan.json` dan `docs/assembly-plan.md`.
-2. Periksa pekerjaan GitHub yang masih aktif sebelum dispatch baru. Run
-   `47920142659` sudah selesai sukses dan tes native sudah dijalankan.
-3. Audit gabungan sudah selesai pada run `47914885796`; tidak perlu diulang
-   tanpa perubahan baru. Lanjutkan namespace memakai temuan pada
-   `docs/namespace-runtime.md`. Jangan memasukkan kandidat unwind ke model tanpa
-   jalur `DT_NEEDED`/visibilitas namespace yang nyata.
-4. Jalankan/baca workflow `vintf-parser.yml` yang baru setelah memeriksa run
-   yang sudah ada, lalu lanjutkan Binder, namespace, VINTF/SELinux dan boot berdasarkan
-   bukti; jangan menganggap penggantian deklarasi versi sebagai implementasi.
+1. Jalankan ulang `node --test tests/*.test.mjs` setelah perubahan patch ELF.
+2. Publish perubahan kode dan dokumentasi melalui sinkronisasi GitHub; jangan
+   dispatch sebelum status Actions terbaru diperiksa.
+3. Setelah publish, periksa job aktif dan dispatch `native-runtime-bundle.yml`
+   dengan `unwind_run=47902098330`, Binder, namespace dan patch C++ aktif hanya
+   jika tidak ada run aktif atau run commit yang sama.
+4. Baca laporan run baru. Jika QEMU kedua ABI lolos, verifikasi bundle lalu
+   jalankan `test-native-runtime.mjs` tanpa preload seperti sebelumnya. Jangan
+   mengubah `namespaceValidated`, `readyToPackage` atau status boot menjadi true.
+5. Audit gabungan `47914885796`, VINTF dan policy tetap merupakan hasil terpisah;
+   jangan menganggap patch ELF menyelesaikan SELinux, VINTF, HAL, IPC driver atau boot.
 
 ## Orkestrasi lokal
 
