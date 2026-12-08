@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { assertCrossBuildHost, inspectElfIdentity, targets, compileArguments, localeGuard,
-  parseDepfile, auditSelectedClosure, manualLinkArguments } from '../scripts/hal-light-adapter-cross-build.mjs';
+  parseDepfile, auditSelectedClosure, manualLinkArguments, targetAtApi, platformCompileApi, historicalApi29,
+  parsePlatformSymbols, verifyBinder30Exports, binder30Pins, auditQbionicImports, qBionicPins,
+  collectIncludeRoots, evaluateApi29Control } from '../scripts/hal-light-adapter-cross-build.mjs';
 import { fetchSourceResponse } from '../scripts/hal-light-adapter-runner.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -101,6 +104,93 @@ test('manual Android compile uses Q headers, VINTF-stable real generated code an
     assert.ok(args.includes('-D__ANDROID_VNDK__=1'));
     assert.ok(args.includes(`-D${localeGuard}=1`));
     assert.ok(!args.some(value => /__ndk1|--unresolved-symbols|--allow-multiple-definition/.test(value)));
+  }
+});
+
+test('API30 platform diagnostics keep API29 controls and availability annotations fully active', () => {
+  assert.equal(platformCompileApi, 30);
+  assert.equal(historicalApi29.run, '48037580351');
+  assert.equal(historicalApi29.reportSha256, '85d436e6d8a04c7000537a79304f764189948d599c3f613a8b5616289689aeb2');
+  for (const target of targets) {
+    const args = compileArguments(target, ['/Q/include'], { api: 30 });
+    assert.equal(args[1], target.target.replace(/29$/, '30'));
+    assert.equal(compileArguments(target, [])[1], target.target);
+    assert.equal(manualLinkArguments(target)[1], target.target); // Q/29 CRT and runtime are retained.
+    assert.ok(!args.some(arg => /Wno.*avail|ANDROID_API__|INTRODUCED_IN|fno.*avail/.test(arg)));
+    assert.throws(() => targetAtApi(target, 31), /reviewed API29/);
+  }
+});
+
+test('the real include_vndk logging tree participates without importing a different libc++', () => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'hal-light-adapter-includes-'));
+  try {
+    const logging = path.join(root, 'system/core/liblog/include_vndk');
+    const binder = path.join(root, 'frameworks/native/libs/binder/ndk/include_platform');
+    const cxx = path.join(root, 'external/libcxx/include');
+    for (const directory of [logging, binder, cxx]) fs.mkdirSync(directory, { recursive: true });
+    const result = collectIncludeRoots(root);
+    assert.ok(result.includes(logging));
+    assert.ok(result.includes(binder));
+    assert.ok(!result.includes(cxx));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('R Binder API30 permission needs exact real provider hash, ABI and every versioned default export', () => {
+  for (const target of targets) {
+    const provider = { abi: `ELF${target.class === 1 ? '32' : '64'}-machine${target.machine}`,
+      path: '/verified/libbinder_ndk.so', sha256: binder30Pins[target.arch],
+      versionedExports: [...historicalApi29.binderAvailabilitySymbols, 'AIBinder_markVintfStability']
+        .map(name => ({ name, version: 'LIBBINDER_NDK30', default: true })) };
+    assert.equal(verifyBinder30Exports(provider, target).passed, true);
+    for (const override of [{ sha256: '0'.repeat(64) }, { abi: 'ELF64-machine62' },
+      { versionedExports: provider.versionedExports.slice(1) },
+      { versionedExports: provider.versionedExports.map(def => ({ ...def, version: 'LIBBINDER_NDK' })) },
+      { versionedExports: provider.versionedExports.map(def => ({ ...def, default: false })) }]) {
+      assert.equal(verifyBinder30Exports({ ...provider, ...override }, target).passed, false);
+    }
+    assert.equal(verifyBinder30Exports(null, target).passed, false);
+  }
+});
+
+test('API29 rejection controls cannot pass on arbitrary compiler failures, crashes, or a missing expected error', () => {
+  const log = historicalApi29.binderAvailabilitySymbols.map(name => `error: '${name}' is unavailable: introduced in Android 30`).join('\n');
+  const exit = { exit: 1, signal: null, error: null };
+  assert.equal(evaluateApi29Control(log, exit).passed, true);
+  assert.equal(evaluateApi29Control('fatal error: log/log.h file not found', exit).passed, false);
+  assert.equal(evaluateApi29Control(log.replace('AStatus_getDescription', 'other_symbol'), exit).passed, false);
+  for (const override of [{ exit: 0 }, { signal: 'SIGSEGV' }, { error: 'timeout' }]) {
+    assert.equal(evaluateApi29Control(log, { ...exit, ...override }).passed, false);
+  }
+});
+
+test('platform ELF reads retain weak API30 imports separately from required symbols', () => {
+  const text = `Symbol table '.dynsym' contains 4 entries:\n   1: 00000000 0 FUNC GLOBAL DEFAULT UND AStatus_getDescription@LIBBINDER_NDK30 (2)\n   2: 00000000 0 FUNC WEAK DEFAULT UND memfd_create@LIBC_R (3)\n   3: 00001000 8 FUNC GLOBAL DEFAULT 1 close@@LIBC\n`;
+  const parsed = parsePlatformSymbols(text);
+  assert.deepEqual(parsed.versionedImports, [{ name: 'AStatus_getDescription', version: 'LIBBINDER_NDK30' }]);
+  assert.deepEqual(parsed.weakImports, [{ name: 'memfd_create', version: 'LIBC_R', weak: true }]);
+  assert.equal(parsed.allVersionedImports.length, 2);
+});
+
+const qProviders = (abi = 'ELF64-machine183') => ['libc.so', 'libm.so', 'libdl.so'].map(name => ({ name, abi,
+  sha256: qBionicPins[abi][name], source: `/system/lib64/bootstrap/${name}`, sourceRole: 'donor',
+  sourceRomVersion: 'V12.0.6.0.QFKMIXM', versionedExports: name === 'libc.so'
+    ? [{ name: 'close', version: 'LIBC', default: true }] : [] }));
+test('all strong and weak API30 Bionic imports must match actual Q exports rather than SDK catalog names', () => {
+  const catalogs = { api29: ['close'], api30: ['close', 'memfd_create'] };
+  const object = { path: 'compiled-api30-object', abi: 'ELF64-machine183', allVersionedImports: [
+    { name: 'close', version: null, weak: false }, { name: 'memfd_create', version: 'LIBC_R', weak: true }] };
+  let result = auditQbionicImports([object], qProviders(), catalogs);
+  assert.equal(result.passed, false);
+  assert.equal(result.gaps.length, 1);
+  assert.equal(result.gaps[0].name, 'memfd_create');
+  assert.equal(result.gaps[0].weak, true);
+  assert.equal(result.gaps[0].introducedAfter29InNdkCatalog, true);
+  assert.equal(result.api30CatalogUsedAsRuntimeProvider, false);
+  result = auditQbionicImports([{ ...object, allVersionedImports: object.allVersionedImports.slice(0, 1) }], qProviders(), catalogs);
+  assert.equal(result.passed, true);
+  for (const replace of [provider => ({ ...provider, sourceRole: 'base' }),
+    provider => ({ ...provider, sha256: '0'.repeat(64) }), provider => ({ ...provider, abi: 'ELF32-machine40' })]) {
+    assert.equal(auditQbionicImports([{ ...object, allVersionedImports: object.allVersionedImports.slice(0, 1) }], qProviders().map(replace), catalogs).passed, false);
   }
 });
 

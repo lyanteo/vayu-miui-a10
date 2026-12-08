@@ -1,7 +1,7 @@
 # Lights HAL HIDL 2.0 to AIDL V1 adapter
 
-Status: **reviewable source candidate; not built against the full platform,
-installed, registered in a ROM, IPC-tested, or device-tested**. The focused
+Status: **the first API29 Android build failed; host core controls passed.
+The API30 mixed-runtime follow-up has no Actions result yet**. The focused
 manual workflow checks pinned source, compiles the real translation core for
 host tests, cross-compiles the actual Android wrapper/service and official
 generated AIDL source for ARM32/ARM64, then attempts a real-library link from
@@ -131,10 +131,13 @@ it does not install or use the empty AOSP sample implementation.
 it does not assume a full Soong checkout is required for object compilation:
 
 1. Refuses phones, ordinary Linux, other repositories and self-hosted runners.
-   It uses exact NDK `27.2.12479018`, target API 29, Q libc++ headers and
+   It uses exact NDK `27.2.12479018`, Q libc++ headers and
    `std::__1`. It skips only Q's conflicting POSIX locale fallback via
    `_LIBCPP_SUPPORT_XLOCALE_POSIX_L_FALLBACK_H`, the existing VINTF build's
-   source-backed guard, leaving the sysroot declarations intact.
+   source-backed guard, leaving the sysroot declarations intact. API29 remains
+   a required rejection control. The follow-up compiles API30 platform
+   declarations after checking the actual R Binder provider; linking retains
+   API29 CRT and real Q bionic. No ROM version declaration changes.
 2. Checks out only Q libc++ `include/` and the pinned VNDK snapshot's
    `arm/include/`, `arm64/include/` trees, including real generated HIDL, AIDL,
    Binder NDK and native transitive headers. The exact Git commit/tree is
@@ -202,3 +205,37 @@ one external AVB-tool test skipped**. An earlier failure in another owner's
 `system-ext-runtime-relocation.test.mjs` was resolved in the parallel workspace;
 this task did not edit that file. These are source checks; the C++ host controls
 and Android objects still need the runner.
+
+## Actual first build and reviewed follow-up
+
+Run [48037580351](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48037580351)
+on commit `c63667a` verified all 30 source pins and ran the real translation-core
+C++ controls successfully. Core objects compiled and validated for ARM32/ARM64.
+The Android wrapper and generated AIDL units failed because R Binder inline
+headers reference `AStatus_getDescription`, `AStatus_deleteDescription` and
+`AIBinder_Class_setHandleShellCommand`, declared available from API30 while the
+target was API29. Service compilation also could not find `log/log.h`.
+No service link or execution result exists from that run.
+
+The follow-up adds the original snapshot `include_vndk` logging headers and
+pins their bytes. It retains the API29 failure as a required negative control
+for the wrapper and generated binding, with all three named availability errors.
+It does not disable availability diagnostics or modify upstream declarations.
+An explicit API30 compile profile is permitted only when the exact selected
+R `libbinder_ndk.so` exports all four required `LIBBINDER_NDK30` symbols,
+including the VINTF stability method. Provider hashes remain fixed per ABI.
+
+Every strong and weak Bionic import in compiled objects, selected transitives
+and any linked executable is checked against actual donor Q libc/libm/libdl
+and loader exports, preserving symbol versions and ABI. NDK API29/API30 shared
+objects are read only as export catalogs; they are never linked or counted as
+runtime providers. Real-library link, transitive closure and all Q Bionic
+checks must pass for both ABIs before the diagnostic build can succeed.
+An unavailable real provider, newer Bionic requirement or unresolved service
+symbol remains a concrete blocker. The target API does not prove Android 10
+compatibility, service registration, Binder IPC, hardware or ROM boot.
+
+Parent review ran 17 focused Node tests successfully on the follow-up snapshot.
+The shared full-suite snapshot and actual Actions compilation/link still need
+to be completed before attributing any new Android build result. All service,
+HAL, namespace, SELinux, VINTF, packaging and device gates remain false.

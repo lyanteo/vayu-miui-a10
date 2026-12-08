@@ -18,6 +18,33 @@ export const qCxx = Object.freeze({ repository: 'platform/external/libcxx',
     'include/support/xlocale/__posix_l_fallback.h': '9467cf0a2605bcec2d0db50b0580821ff8f35346fb36c7ec9aed11524192f481' } });
 export const snapshotPin = Object.freeze({ repository: 'platform/prebuilts/vndk/v30',
   revision: '5f9884aa352825291757dfd6694b874ad8c1805e', tree: 'b4003df94aa31ffc53655ff075857b3486b9ff3d' });
+export const platformCompileApi = 30;
+export const historicalApi29 = Object.freeze({ run: '48037580351', commit: 'c63667a',
+  reportSha256: '85d436e6d8a04c7000537a79304f764189948d599c3f613a8b5616289689aeb2',
+  hostCoreControlsPassed: true, coreObjectsValidatedBothAbis: true,
+  androidWrapperAndGeneratedAidlCompiled: false, serviceCompiled: false,
+  binderAvailabilitySymbols: ['AStatus_getDescription', 'AStatus_deleteDescription', 'AIBinder_Class_setHandleShellCommand'],
+  missingServiceHeader: 'log/log.h', installedInRom: false, frameworkHalTested: false });
+export const binder30Pins = Object.freeze({
+  arm: '226d303392fbbe92812af19b3f7bfd05d8d0b1e55b1cd4c5e969acc3bfaaffe7',
+  arm64: '0cc7a65ba916d9c8b474bfbcdb4ccaaad36fbfdbb87e925c35d95e98d247f9b7',
+});
+export const qBionicPins = Object.freeze({
+  'ELF32-machine40': { 'libc.so': '0b060a0860004daaf90b3dd475c8340c4cba746c8a4c6ad738c38a7da690cef6',
+    'libm.so': '108665d9297508d1bdb4b5850a7a748391f7aac58cc09a2cea594a2c216e2e19',
+    'libdl.so': 'ce2a191c190e858f6f8f3b5e05ae46d5ac9bac4d96af6febad3cee4507adcde8' },
+  'ELF64-machine183': { 'libc.so': '8d7537eb652bbf5ec5e40b9016afe3651633fe497413f996291937340797df33',
+    'libm.so': '6dda124742852e008b4fae9e0a3991d140ba1fd018c2f70fe57bf3774ac4a71b',
+    'libdl.so': '930b1ce691555f088854c8c0615582434b30c234100ab6e09892b89035614206' },
+});
+export const snapshotHeaderAnchors = Object.freeze({
+  'frameworks/native/libs/binder/ndk/include_ndk/android/binder_auto_utils.h': '2508e4bcbe1a40d3b047001f231da05dbc0e229a0562f774feacf3761a200da5',
+  'frameworks/native/libs/binder/ndk/include_ndk/android/binder_interface_utils.h': 'c59bd65b997ec6a3a638c8daa2d82594920fc9e654a106c43daff0d38382ba45',
+  'frameworks/native/libs/binder/ndk/include_ndk/android/binder_status.h': '6f56a5f5b3755d5d10b8bc359efa5808cc2356d68f71bde5d195dec8c43e5f6e',
+  'frameworks/native/libs/binder/ndk/include_platform/android/binder_shell.h': '9ad33163a5849625869264748224c425980b96581346de55602f8b89733d8821',
+  'system/core/liblog/include_vndk/log/log.h': '19dce25bd6f59b8daddccca29e77fdb19753866ffcf2a8db608c020a309fbb0d',
+  'system/core/liblog/include_vndk/android/log.h': '6136262451a694b095dc652188a8e2b8f05d4815924b16c3fc1cbb0d956a9ae1',
+});
 const aidlPath = 'include/generated-headers/hardware/interfaces/light/aidl/android.hardware.light-ndk_platform-source/gen';
 export const generatedSources = Object.freeze({
   'ILights.cpp': '2e4f9f5c6f9c414cda19cc63e9e945bfeb8ace711c8f477709370c5baef1a29a',
@@ -43,11 +70,76 @@ export function inspectElfIdentity(bytes, target, expectedType) {
   return `ELF${target.class === 1 ? '32' : '64'}-machine${target.machine}`;
 }
 
-export function compileArguments(target, includes) {
-  return ['-target', target.target, '-std=c++17', '-nostdinc++', '-nostdlib++', '-fPIC',
+export function targetAtApi(target, api) {
+  if (![29, 30].includes(api) || !targets.some(item => item.target === target.target)) throw new Error('Only the reviewed API29 control and API30 mixed-runtime diagnostic targets are allowed');
+  return target.target.replace(/29$/, String(api));
+}
+
+export function compileArguments(target, includes, { api = 29 } = {}) {
+  return ['-target', targetAtApi(target, api), '-std=c++17', '-nostdinc++', '-nostdlib++', '-fPIC',
     '-fno-exceptions', '-fno-rtti', '-D__ANDROID_VNDK__=1', '-DBINDER_STABILITY_SUPPORT=1',
     `-D${localeGuard}=1`, '-O2', '-g', '-Wall', '-Wextra',
     ...includes.flatMap(directory => ['-isystem', directory])];
+}
+
+// Keep the existing corrected symbol reader, adding optional/weak imports for
+// the API-level audit. A weak Bionic reference is still audited against Q.
+export function parsePlatformSymbols(text) {
+  const parsed = parseReadelf(text), weakImports = [];
+  for (const line of text.split('\n')) {
+    const match = line.match(/^\s*\d+:\s+[0-9a-fA-F]+\s+\S+\s+.+?\s+WEAK\s+(?:DEFAULT|PROTECTED|HIDDEN|INTERNAL)\s+UND\s+(\S+)/);
+    if (!match) continue;
+    const raw = match[1];
+    weakImports.push({ name: raw.split('@')[0], version: raw.includes('@') ? raw.replace(/^[^@]*@@?/, '') : null, weak: true });
+  }
+  return { ...parsed, weakImports, allVersionedImports: [...parsed.versionedImports.map(item => ({ ...item, weak: false })), ...weakImports] };
+}
+
+export function verifyBinder30Exports(provider, target) {
+  const names = [...historicalApi29.binderAvailabilitySymbols, 'AIBinder_markVintfStability'];
+  const symbols = names.map(name => ({ name, version: 'LIBBINDER_NDK30',
+    found: (provider?.versionedExports ?? []).some(definition => definition.name === name
+      && definition.version === 'LIBBINDER_NDK30' && definition.default === true) }));
+  return { passed: provider?.abi === `ELF${target.class === 1 ? '32' : '64'}-machine${target.machine}`
+      && provider?.sha256 === binder30Pins[target.arch] && symbols.every(item => item.found),
+    expectedProviderSha256: binder30Pins[target.arch], provider: provider ? {
+      path: provider.path, source: provider.source, abi: provider.abi, sha256: provider.sha256, needed: provider.needed } : null,
+    symbols, compileApi: platformCompileApi, runtimeBionicApi: 29, declarationsUnmodified: true };
+}
+
+export function evaluateApi29Control(log, outcome) {
+  const unavailable = historicalApi29.binderAvailabilitySymbols.map(name => ({ name,
+    found: log.includes(`'${name}' is unavailable: introduced in Android 30`) }));
+  return { api: 29, passed: outcome.exit === 1 && !outcome.signal && !outcome.error && unavailable.every(item => item.found),
+    unavailable, expectedFailure: true, historicalRun: historicalApi29.run };
+}
+
+export function auditQbionicImports(objects, qProviders, catalogs) {
+  const names = new Set(['libc.so', 'libm.so', 'libdl.so', 'ld-android.so']);
+  const providers = qProviders.filter(item => names.has(item.name));
+  const catalog29 = new Set(catalogs.api29), catalog30 = new Set(catalogs.api30);
+  const qNames = new Set(providers.flatMap(item => item.versionedExports.map(definition => definition.name)));
+  const checks = [], gaps = [];
+  for (const object of objects) for (const request of object.allVersionedImports ?? object.versionedImports) {
+    const isBionic = catalog29.has(request.name) || catalog30.has(request.name) || qNames.has(request.name)
+      || /^LIB(?:C|M|DL)(?:_|$)/.test(request.version ?? '') || request.name.startsWith('__loader_');
+    if (!isBionic) continue;
+    const candidates = providers.filter(provider => provider.abi === object.abi
+      && provider.versionedExports.some(definition => providesSymbol(definition, request)));
+    const check = { requester: object.path, abi: object.abi, ...request,
+      introducedAfter29InNdkCatalog: catalog30.has(request.name) && !catalog29.has(request.name),
+      qProviders: candidates.map(({ name, sha256, source }) => ({ name, sha256, source })), passed: candidates.length > 0 };
+    checks.push(check);
+    if (!check.passed) gaps.push(check);
+  }
+  const completeQ = ['libc.so', 'libm.so', 'libdl.so'].every(name => providers.some(item => item.name === name))
+    && new Set(providers.map(item => item.name)).size === providers.length
+    && providers.every(item => item.sourceRole === 'donor' && item.sourceRomVersion === 'V12.0.6.0.QFKMIXM'
+      && (item.name === 'ld-android.so' || qBionicPins[item.abi]?.[item.name] === item.sha256));
+  return { passed: completeQ && checks.length > 0 && gaps.length === 0,
+    completeQProviderSet: completeQ, checks, gaps, weakImportsIncluded: true, api30CatalogUsedAsRuntimeProvider: false,
+    selectedQProviders: providers.map(({ name, abi, sha256, source, sourceRole, sourceRomVersion }) => ({ name, abi, sha256, source, sourceRole, sourceRomVersion })),
+    scope: 'Every strong/weak Bionic import in actual compiled objects or selected-library closure; presence/version evidence, no runtime execution' };
 }
 
 export function manualLinkArguments(target) {
@@ -109,11 +201,11 @@ function checkout(directory, pin, selected) {
   return { directory, pin, blobs };
 }
 
-function collectIncludeRoots(root) {
+export function collectIncludeRoots(root) {
   const result = [];
   const visit = directory => {
     if (directory.includes('/external/libcxx')) return; // Always use the Q libc++ headers.
-    if (['include', 'include_ndk', 'include_platform', 'gen'].includes(path.basename(directory))) result.push(directory);
+    if (['include', 'include_ndk', 'include_platform', 'include_vndk', 'gen'].includes(path.basename(directory))) result.push(directory);
     for (const item of fs.readdirSync(directory, { withFileTypes: true })) if (item.isDirectory()) visit(path.join(directory, item.name));
   };
   visit(root);
@@ -181,7 +273,9 @@ export async function crossBuild({ project, reports }) {
   assertCrossBuildHost();
   fs.mkdirSync(reports, { recursive: true });
   const work = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'hal-light-adapter-build-'));
-  const result = { ndkRevision, api: 29, cxxAbi: 'std::__1', localeGuard, sourcePatched: false,
+  const result = { ndkRevision, api: platformCompileApi, runtimeBionicApi: 29, linkCrtApi: 29,
+    profile: 'API30 platform headers with selected R Binder above real Q bionic; mixed-runtime diagnostic only',
+    historicalApi29, cxxAbi: 'std::__1', localeGuard, sourcePatched: false,
     sourceDirectories: ['arm/include', 'arm64/include', 'Q-libcxx/include'], results: [],
     androidTranslationUnitsCompiled: false, actualGeneratedBindingsCompiled: false, serviceExecuted: false,
     binderDriverIpcTested: false, frameworkHalTested: false, readyToPackage: false, deviceBootTested: false };
@@ -205,12 +299,19 @@ export async function crossBuild({ project, reports }) {
     catch (error) { result.donorInputBlocker = `Optional donor Q libc++/utility closure unavailable/invalid: ${error.message}`; }
     for (const target of targets) {
       const item = { arch: target.arch, abi: `ELF${target.class === 1 ? '32' : '64'}-machine${target.machine}`,
-        translationUnits: [], generatedBindings: [], linked: false, dependencyAudit: null };
+        translationUnits: [], generatedBindings: [], linked: false, dependencyAudit: null,
+        api29Controls: [], api29RejectionControlsPassed: false, compileApi: platformCompileApi, runtimeBionicApi: 29 };
       result.results.push(item);
       const directory = path.join(work, target.arch);
       fs.mkdirSync(directory);
       const includes = [path.join(cxx.directory, 'include'), ...collectIncludeRoots(path.join(snapshot.directory, target.arch, 'include'))];
-      const flags = compileArguments(target, includes);
+      const flags = compileArguments(target, includes, { api: platformCompileApi });
+      for (const [member, expected] of Object.entries(snapshotHeaderAnchors)) {
+        const filename = path.join(snapshot.directory, target.arch, 'include', member);
+        if (hashFile(filename) !== expected) throw new Error(`Real platform header checksum differs: ${target.arch}/${member}`);
+      }
+      item.loggingHeader = { root: `${target.arch}/include/system/core/liblog/include_vndk`,
+        sha256: snapshotHeaderAnchors['system/core/liblog/include_vndk/log/log.h'], fabricated: false };
       for (const [member, expected] of Object.entries(generatedSources)) {
         const name = `${target.arch}/${aidlPath}/android/hardware/light/${member}`;
         if (hashFile(path.join(snapshot.directory, name)) !== expected) throw new Error(`Generated AIDL source SHA-256 differs: ${name}`);
@@ -219,17 +320,68 @@ export async function crossBuild({ project, reports }) {
         ...['core.cpp', 'android.cpp', 'service.cpp'].map(name => ({ name, source: path.join(project, 'compat/hal-light-adapter', name), generated: false })),
         ...Object.keys(generatedSources).map(name => ({ name, source: path.join(snapshot.directory, target.arch, aidlPath, 'android/hardware/light', name), generated: true })),
       ];
+      // Reproduce the original API29 declaration failure without suppressing
+      // availability checks or changing any annotated upstream header.
+      for (const unit of units.filter(unit => ['android.cpp', 'ILights.cpp'].includes(unit.name))) {
+        const args = [...compileArguments(target, includes), '-c', unit.source, '-o', path.join(directory, `api29-control-${unit.name}.o`)];
+        commands.push({ compiler, api: 29, role: 'original-availability-rejection-control', args });
+        const name = `${target.arch}-api29-control-${unit.name}`;
+        const attempt = runCompiler(compiler, args, reports, name);
+        const evidence = evaluateApi29Control(fs.readFileSync(path.join(reports, attempt.diagnostic), 'utf8'), attempt);
+        item.api29Controls.push({ name: unit.name, compilationSucceeded: attempt.passed, ...attempt, ...evidence });
+      }
+      item.api29RejectionControlsPassed = item.api29Controls.length === 2 && item.api29Controls.every(control => control.passed);
+      const inspect = (filename, name, source, sourceRole = null, sourceRomVersion = null) => {
+        const bytes = fs.readFileSync(filename);
+        inspectElfIdentity(bytes, target, 3);
+        const parsed = parsePlatformSymbols(execFileSync(path.join(tools, 'llvm-readelf'), ['--wide', '--dynamic', '--dyn-syms', filename], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }));
+        if (name !== 'ld-android.so' && parsed.soname !== name) throw new Error(`Selected provider SONAME differs: ${name}`);
+        return { path: filename, name, source, sourceRole, sourceRomVersion, abi: item.abi, sha256: sha256(bytes), ...parsed };
+      };
+      const binderEntry = inputs?.files.find(entry => entry.path === `vayu/${target.directory}/libbinder_ndk.so`);
+      const binder = binderEntry ? inspect(path.join(runtimeRoot, binderEntry.path), 'libbinder_ndk.so', binderEntry.source, 'base', inputs.source.base.version) : null;
+      item.binder30Preflight = verifyBinder30Exports(binder, target);
+      if (!item.binder30Preflight.passed) {
+        item.compileBlocker = 'API30 diagnostic requires the exact selected real R Binder provider and all four LIBBINDER_NDK30 exports; no availability suppression or SDK Binder fallback is allowed';
+        continue;
+      }
+      const qProviders = [];
+      for (const name of ['libc.so', 'libm.so', 'libdl.so']) {
+        const entry = inputs.files.find(entry => entry.path === `donor/${target.directory}/${name}`);
+        if (entry) {
+          const provider = inspect(path.join(runtimeRoot, entry.path), name, entry.source, 'donor', inputs.source.donor.version);
+          if (provider.sha256 !== qBionicPins[item.abi][name]) throw new Error(`Donor Q bionic differs from the reviewed provider: ${target.arch}/${name}`);
+          qProviders.push(provider);
+        }
+      }
+      const loader = inputs.files.find(entry => entry.path === `donor/bin/${target.linker}`);
+      if (loader) qProviders.push(inspect(path.join(runtimeRoot, loader.path), 'ld-android.so', loader.source, 'donor', inputs.source.donor.version));
+      const catalogs = { api29: [], api30: [], libraries: [], usedAsLinkInputs: false };
+      const triple = target.arch === 'arm' ? 'arm-linux-androideabi' : 'aarch64-linux-android';
+      for (const api of [29, 30]) for (const name of ['libc.so', 'libm.so', 'libdl.so']) {
+        // SDK ELFs are read only as API export catalogs, never provided to the
+        // linker or counted as runtime providers. Actual imports require Q ELF.
+        const filename = path.join(ndk, 'toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib', triple, String(api), name);
+        const elf = inspect(filename, name, 'NDK API export catalog only');
+        catalogs[`api${api}`].push(...elf.exports);
+        catalogs.libraries.push({ member: path.relative(ndk, filename), api, sha256: elf.sha256, exportCount: elf.exports.length });
+      }
+      item.bionicApiCatalogs = { libraries: catalogs.libraries, usedAsLinkInputs: false };
+      if (qProviders.filter(provider => ['libc.so', 'libm.so', 'libdl.so'].includes(provider.name)).length !== 3) {
+        item.compileBlocker = 'API30 diagnostic has no complete verified donor Q bionic provider set';
+        continue;
+      }
       for (const unit of units) {
         const object = path.join(directory, `${unit.name}.o`), depfile = `${object}.d`;
         const args = [...flags, '-MD', '-MF', depfile, '-c', unit.source, '-o', object];
-        commands.push({ compiler, args });
+        commands.push({ compiler, api: platformCompileApi, role: 'mixed-runtime-platform-compile', args });
         const attempt = runCompiler(compiler, args, reports, `${target.arch}-${unit.name}-compile`);
-        const compiled = { name: unit.name, sourceSha256: hashFile(unit.source), ...attempt };
+        const compiled = { name: unit.name, compileApi: platformCompileApi, sourceSha256: hashFile(unit.source), ...attempt };
         (unit.generated ? item.generatedBindings : item.translationUnits).push(compiled);
         if (!attempt.passed) continue;
         compiled.abi = inspectElfIdentity(fs.readFileSync(object), target, 1);
         compiled.sha256 = hashFile(object);
-        compiled.symbols = parseReadelf(execFileSync(path.join(tools, 'llvm-readelf'), ['--wide', '--symbols', object], { encoding: 'utf8' }));
+        compiled.symbols = parsePlatformSymbols(execFileSync(path.join(tools, 'llvm-readelf'), ['--wide', '--symbols', object], { encoding: 'utf8' }));
         if ([...compiled.symbols.imports, ...compiled.symbols.exports].some(name => name.includes('__ndk1'))) throw new Error('An Android object used the NDK C++ ABI instead of Q platform libc++');
         if (unit.generated && unit.name === 'ILights.cpp' && !compiled.symbols.imports.includes('AIBinder_markVintfStability')) throw new Error('The real generated binding did not retain its VINTF stability import');
         const dependencies = parseDepfile(fs.readFileSync(depfile, 'utf8'));
@@ -247,17 +399,13 @@ export async function crossBuild({ project, reports }) {
       item.platformCxxAbiObserved = [...item.translationUnits, ...item.generatedBindings]
         .some(unit => [...(unit.symbols?.imports ?? []), ...(unit.symbols?.exports ?? [])].some(name => name.includes('St3__1')));
       if ((unitsOk || bindingsOk) && !item.platformCxxAbiObserved) throw new Error('No std::__1 platform ABI reference was observed in the Android objects');
+      const compiledObjects = [...item.translationUnits, ...item.generatedBindings].filter(unit => unit.validated)
+        .map(unit => ({ path: `object:${unit.name}`, abi: item.abi, ...unit.symbols }));
+      item.qBionicObjectAudit = auditQbionicImports(compiledObjects, qProviders, catalogs);
       if (!unitsOk || !inputs) continue;
       try {
       const abi = item.abi;
       const providers = new Map();
-      const inspect = (filename, name, source) => {
-        const bytes = fs.readFileSync(filename);
-        inspectElfIdentity(bytes, target, 3);
-        const parsed = parseReadelf(execFileSync(path.join(tools, 'llvm-readelf'), ['--wide', '--dynamic', '--dyn-syms', filename], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }));
-        if (name !== 'ld-android.so' && parsed.soname !== name) throw new Error(`Selected provider SONAME differs: ${name}`);
-        return { path: filename, name, source, abi, sha256: sha256(bytes), ...parsed };
-      };
       // Explicit policy: real R VNDK/hardware bindings, real selected R Binder
       // closure, Q donor bionic and (when cached) Q libc++. Missing edges remain
       // findings. No anonymous stub, export fabrication or NDK Binder substitute.
@@ -271,7 +419,6 @@ export async function crossBuild({ project, reports }) {
         const entry = donor.files.find(entry => entry.path === `${target.directory}/${name}`);
         if (entry) providers.set(name, { filename: path.join(vintfRoot, entry.path), source: entry.source });
       }
-      const loader = inputs.files.find(entry => entry.path === `donor/bin/${target.linker}`);
       if (loader) providers.set('ld-android.so', { filename: path.join(runtimeRoot, loader.path), source: loader.source });
       const roots = ['android.hardware.light@2.0.so', 'android.hardware.light-V1-ndk_platform.so',
         'libhidlbase.so', 'libbinder_ndk.so', 'libutils.so', 'libc++.so', 'libc.so', 'libm.so', 'libdl.so'];
@@ -286,7 +433,6 @@ export async function crossBuild({ project, reports }) {
       const missingRoots = roots.filter(name => !selected.has(name));
       if (missingRoots.length) { item.linkBlocker = `Real root providers missing: ${missingRoots.join(', ')}`; continue; }
       const executable = path.join(directory, 'vayu.light-hidl-bridge');
-      const triple = target.arch === 'arm' ? 'arm-linux-androideabi' : 'aarch64-linux-android';
       const crtDirectory = path.join(ndk, 'toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib', triple, '29');
       const crtBegin = path.join(crtDirectory, 'crtbegin_dynamic.o');
       const crtEnd = path.join(crtDirectory, 'crtend_android.o');
@@ -303,20 +449,27 @@ export async function crossBuild({ project, reports }) {
       const objects = item.translationUnits.map(unit => ({ path: `object:${unit.name}`, abi,
         needed: roots, versionedImports: unit.symbols.versionedImports, versionedExports: unit.symbols.versionedExports }));
       item.dependencyAudit = auditSelectedClosure(objects, [...selected.values()]);
+      item.qBionicTransitiveAudit = auditQbionicImports([...compiledObjects, ...selected.values()], qProviders, catalogs);
       if (item.linkAttempt.passed) {
         const bytes = fs.readFileSync(executable);
         inspectElfIdentity(bytes, target, 3);
         item.linked = true; item.executableSha256 = sha256(bytes); item.executableBytes = bytes.length;
-        item.executable = parseReadelf(execFileSync(path.join(tools, 'llvm-readelf'), ['--wide', '--dynamic', '--dyn-syms', executable], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }));
+        item.executable = parsePlatformSymbols(execFileSync(path.join(tools, 'llvm-readelf'), ['--wide', '--dynamic', '--dyn-syms', executable], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }));
         // This executable is never executed or installed. Audit unresolved DSO
         // requirements separately despite allowing them through the linker.
         item.executableDependencyAudit = auditSelectedClosure([{ path: executable, abi, ...item.executable }], [...selected.values()]);
+        item.qBionicExecutableAudit = auditQbionicImports([{ path: executable, abi, ...item.executable }, ...selected.values()], qProviders, catalogs);
       }
       } catch (error) { item.linkError = String(error.stack ?? error).slice(-65536); }
     }
   } catch (error) { result.error = String(error.stack ?? error).slice(-65536); }
   result.androidTranslationUnitsCompiled = result.results.length === 2 && result.results.every(item => item.translationUnitsCompiled);
   result.actualGeneratedBindingsCompiled = result.results.length === 2 && result.results.every(item => item.generatedBindingsCompiled);
+  result.api29RejectionControlsPassed = result.results.length === 2 && result.results.every(item => item.api29RejectionControlsPassed);
+  result.qBionicImportsValidated = result.results.length === 2 && result.results.every(item => item.qBionicObjectAudit?.passed === true
+    && item.qBionicTransitiveAudit?.passed === true && item.qBionicExecutableAudit?.passed === true);
+  result.mixedRuntimeLinkAuditsPassed = result.results.length === 2 && result.results.every(item => item.binder30Preflight?.passed === true
+    && item.linked === true && item.executableDependencyAudit?.passed === true) && result.qBionicImportsValidated;
   result.consumedSourceFiles = [...consumed.values()];
   fs.writeFileSync(path.join(reports, 'android-compile-commands.json'), JSON.stringify(commands, null, 2));
   fs.writeFileSync(path.join(reports, 'android-cross-build.json'), JSON.stringify(result, null, 2));

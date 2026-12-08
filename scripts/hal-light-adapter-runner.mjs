@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { assertCrossBuildHost, crossBuild, qCxx } from './hal-light-adapter-cross-build.mjs';
+import { assertCrossBuildHost, crossBuild, qCxx, snapshotHeaderAnchors, historicalApi29 } from './hal-light-adapter-cross-build.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const output = process.env.HAL_LIGHT_REPORT_DIR ?? path.join(process.env.RUNNER_TEMP ?? project, 'hal-light-adapter-reports');
@@ -36,6 +36,7 @@ const sourceFiles = [
   ['binderR', 'libs/binder/ndk/include_ndk/android/binder_status.h', '6f56a5f5b3755d5d10b8bc359efa5808cc2356d68f71bde5d195dec8c43e5f6e'],
   ['binderR', 'libs/binder/ndk/include_platform/android/binder_manager.h', '210d1818d23316c4019dbbd23276659ce7964e19c5a590fee807f91f91f31698'],
   ['binderR', 'libs/binder/ndk/Android.bp', '5bd34a9613e35db86e73d142079906aff73c40d9a18ab787391cda610bc12b95'],
+  ['binderR', 'libs/binder/ndk/libbinder_ndk.map.txt', '17bdc77826ce2fa21732a72130c3b6ccb962521b63f8f11ba20dfbac9d6b3f3c'],
   ['vndk30Headers', 'arm64/include/generated-headers/hardware/interfaces/light/2.0/android.hardware.light@2.0_genc++_headers/gen/android/hardware/light/2.0/ILight.h', 'b70f1835609d5cb145ec63090e8fa14e0eca7d55855451d833cfcca96028c9e7'],
   ['vndk30Headers', 'arm64/include/generated-headers/hardware/interfaces/light/2.0/android.hardware.light@2.0_genc++_headers/gen/android/hardware/light/2.0/types.h', 'd2f9726c781c0f8873947c306588d4f33cb929004ec7bb06366a4586210bae53'],
   ['vndk30Headers', 'arm64/include/generated-headers/hardware/interfaces/light/aidl/android.hardware.light-ndk_platform-source/gen/include/aidl/android/hardware/light/ILights.h', '4a094d2ec930cfc1d8cdabd3fe121136b2f9890518ccde183e48e2e279420518'],
@@ -48,6 +49,7 @@ const sourceFiles = [
   ['vndk30Headers', 'arm64/include/generated-headers/hardware/interfaces/light/aidl/android.hardware.light-ndk_platform-source/gen/android/hardware/light/HwLight.cpp', '8f3e9857825b2785324f9194a61aa7d209ebd48968318aa7bc1f15fa91dc4c22'],
   ['vndk30Headers', 'arm64/include/generated-headers/hardware/interfaces/light/aidl/android.hardware.light-ndk_platform-source/gen/android/hardware/light/HwLightState.cpp', 'c797228728db2417224ded0869556b5d3c0e71fa1fbb00289a3299d866d74049'],
   ...Object.entries(qCxx.anchors).map(([member, hash]) => ['libcxxQ', member, hash]),
+  ...Object.entries(snapshotHeaderAnchors).map(([member, hash]) => ['vndk30Headers', `arm64/include/${member}`, hash]),
 ];
 
 export async function fetchSourceResponse(url, { fetcher = fetch, wait = delay } = {}) {
@@ -121,7 +123,8 @@ export async function run() {
   const report = { schema: 1, status: 'blocked-prerequisite', sourcesVerified: false,
     actualGeneratedBindingsCompiled: false, androidTranslationUnitsCompiled: false, binderIpcTested: false, coreHostTestPassed: false,
     actualGeneratedBindingScope: 'AIDL V1 implementation sources; HIDL 2.0 generated headers are type-checked and its stock compiled provider is used for optional linking',
-    stockLightsServiceElfFetched: false, ...closedGates };
+    stockLightsServiceElfFetched: false, historicalApi29, api29RejectionControlsPassed: false,
+    qBionicImportsValidated: false, mixedRuntimeLinkAuditsPassed: false, ...closedGates };
   let failure;
   let binary;
   try {
@@ -141,9 +144,17 @@ export async function run() {
     report.androidCrossBuild = await crossBuild({ project, reports: output });
     report.androidTranslationUnitsCompiled = report.androidCrossBuild.androidTranslationUnitsCompiled;
     report.actualGeneratedBindingsCompiled = report.androidCrossBuild.actualGeneratedBindingsCompiled;
+    report.api29RejectionControlsPassed = report.androidCrossBuild.api29RejectionControlsPassed;
+    report.qBionicImportsValidated = report.androidCrossBuild.qBionicImportsValidated;
+    report.mixedRuntimeLinkAuditsPassed = report.androidCrossBuild.mixedRuntimeLinkAuditsPassed;
     report.status = report.androidTranslationUnitsCompiled && report.actualGeneratedBindingsCompiled
-      ? 'android-tus-and-generated-aidl-compiled-no-service-execution' : 'android-cross-compile-incomplete';
+      ? report.api29RejectionControlsPassed && report.mixedRuntimeLinkAuditsPassed
+        ? 'api30-mixed-runtime-compile-and-link-audits-passed-no-service-execution'
+        : 'api30-compiled-mixed-runtime-link-audits-incomplete'
+      : 'android-cross-compile-incomplete';
     if (!report.androidTranslationUnitsCompiled || !report.actualGeneratedBindingsCompiled) failure = 'Android cross-compile incomplete; inspect android-cross-build.json and per-unit compiler logs';
+    else if (!report.api29RejectionControlsPassed) failure = 'Original API29 rejection controls were not reproduced with all three exact availability errors';
+    else if (!report.mixedRuntimeLinkAuditsPassed) failure = 'The API30 mixed-runtime diagnostic has unresolved real-library linking or Q bionic/transitive symbol/version audits; inspect per-ABI reports';
   } catch (error) {
     failure = String(error?.message ?? error);
     report.status = !report.sourcesVerified ? 'blocked-source-or-runner-prerequisite'
@@ -153,7 +164,7 @@ export async function run() {
   report.error = failure ?? null;
   fs.mkdirSync(output, { recursive: true });
   fs.writeFileSync(path.join(output, 'hal-light-adapter.json'), JSON.stringify(report, null, 2));
-  const summary = `# Lights HIDL-to-AIDL adapter source/compile check\n\n- Result: ${report.status}\n- Pinned source files verified: ${report.sourceVerification?.files.length ?? 0}\n- Real translation-core host contract tests passed: ${report.coreHostTestPassed}\n- Android core/wrapper/service compiled for both ABIs: ${report.androidTranslationUnitsCompiled}\n- Real generated AIDL binding sources compiled for both ABIs: ${report.actualGeneratedBindingsCompiled}\n- Binder driver IPC tested: ${report.binderDriverIpcTested}\n- HAL installed in ROM/device tested/package-ready: false\n${report.androidCrossBuild?.results?.map(item => `- ${item.arch}: translation units=${item.translationUnitsCompiled ?? false}, generated AIDL=${item.generatedBindingsCompiled ?? false}, linked=${item.linked}, dependency closure=${item.executableDependencyAudit?.passed ?? item.dependencyAudit?.passed ?? false}${item.linkBlocker ? `; ${item.linkBlocker}` : ''}`).join('\n') ?? ''}\n${failure ? `- Blocker: ${failure}\n` : '- The service was never executed. Read android-cross-build.json for real selected-provider link and transitive ABI/symbol gaps; compiling/linking does not validate ROM service integration or IPC.\n'}`;
+  const summary = `# Lights HIDL-to-AIDL adapter source/compile check\n\n- Result: ${report.status}\n- Original API29 run: ${historicalApi29.run}, wrapper/generated/service compile failed; host core and both core objects passed\n- API29 availability rejection controls reproduced: ${report.api29RejectionControlsPassed}\n- Pinned source files verified: ${report.sourceVerification?.files.length ?? 0}\n- Real translation-core host contract tests passed: ${report.coreHostTestPassed}\n- Compile profile: API30 platform headers with real selected R Binder above Q bionic; runtime/CRT remains API29, diagnostic only\n- Android core/wrapper/service compiled for both ABIs: ${report.androidTranslationUnitsCompiled}\n- Real generated AIDL binding sources compiled for both ABIs: ${report.actualGeneratedBindingsCompiled}\n- All actual Bionic imports matched selected Q provider exports: ${report.qBionicImportsValidated}\n- Real-library link and strict transitive audits passed both ABIs: ${report.mixedRuntimeLinkAuditsPassed}\n- Binder driver IPC tested: ${report.binderDriverIpcTested}\n- HAL installed in ROM/device tested/package-ready: false\n${report.androidCrossBuild?.results?.map(item => `- ${item.arch}: R Binder API30 exports=${item.binder30Preflight?.passed ?? false}, translation units=${item.translationUnitsCompiled ?? false}, generated AIDL=${item.generatedBindingsCompiled ?? false}, linked=${item.linked}, dependency closure=${item.executableDependencyAudit?.passed ?? item.dependencyAudit?.passed ?? false}${item.linkBlocker || item.compileBlocker ? `; ${item.linkBlocker ?? item.compileBlocker}` : ''}`).join('\n') ?? ''}\n${failure ? `- Blocker: ${failure}\n` : '- The service was never executed. Read android-cross-build.json for real selected-provider link and transitive ABI/symbol gaps; compiling/linking does not validate ROM service integration or IPC.\n'}`;
   fs.writeFileSync(path.join(output, 'summary.md'), summary);
   console.log(summary);
   if (failure) process.exitCode = 1;
