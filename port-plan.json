@@ -248,6 +248,7 @@
     "initPermissiveUndefinedTargetRetry": "48082060990",
     "vintfConsumerReservedIndexRetry": "48082071939",
     "logicalLiblpArrayParameterRetry": "48082084590",
+    "relocatedNamespaceFinalOutputRetry": "48083691800",
     "diagnosticZip": "48009966565",
     "recoveryAudit": "48007731929",
     "avbSignatureAudit": "48011532177",
@@ -530,7 +531,7 @@
   "policyDomainAdaptation": {
     "status": "strict-controls-passed-migration-blocked-implementation-obligations",
     "latestAttempt": { "run": "48071517506", "commit": "9ced87705ea2a0d5c3d981b1f0ef6604cb9174f8", "status": "success-strict-controls-only-migration-blocked" },
-    "reportSha256": "25513386fe49ba342be9132b86bf4c4515725cf9998e8f572a8f073e10473d",
+    "reportSha256": "25513386fe49ba342be9132b86bf4c4515725cf9998e8f57229a8f073e10473d",
     "latestAttemptReportAvailable": true,
     "workflow": "policy-domain-adaptation.yml",
     "sourceAuditRun": "48029499436",
@@ -723,13 +724,19 @@
     "deviceBootTested": false
   },
   "relocatedNamespaceAudit": {
-    "status": "blocked-report-initialization-before-tool-preflight",
-    "latestAttempt": { "run": "48071539941", "commit": "9ced87705ea2a0d5c3d981b1f0ef6604cb9174f8", "status": "failed-relocation-pin-initialization" },
+    "status": "reviewed-report-correction-published-hosted-retry-in-progress",
+    "latestAttempt": { "run": "48083691800", "commit": "71837f8e6b21f16e393125d86bf4df1337a94ed8", "status": "in-progress-report-not-yet-reviewed" },
+    "previousFailedAttempt": { "run": "48071539941", "commit": "9ced87705ea2a0d5c3d981b1f0ef6604cb9174f8", "status": "failed-relocation-pin-initialization" },
     "latestAttemptReportAvailable": false,
     "latestAttemptJobLogSha256": "237c92ec4e9f7a0d8b79b039ff152c8a6f6076e2337c6e7e48f095059feb8d50",
     "reportedError": "RELOCATED_PINS.relocation has flat field relocationCommit; preflight attempted relocation.commit before host inspection, so source inputs and images were not reached",
     "preparedReportFix": {
-      "status": "flat-pin-final-output-and-cleanup-corrections-independently-reviewed-awaiting-selected-snapshot-and-hosted-retry",
+      "status": "flat-pin-final-output-and-cleanup-corrections-reviewed-published-hosted-retry-in-progress",
+      "commit": "71837f8e6b21f16e393125d86bf4df1337a94ed8",
+      "run": "48083691800",
+      "selectedSnapshotTests": 434,
+      "selectedSnapshotPassed": 428,
+      "selectedSnapshotSkipped": 6,
       "sourceSha256": "0e1924f6b88806f589ca783693167d36d784a57b9b7319371afb2a5f8f67624d",
       "testSha256": "ab8c76454681f8a824ddfee1621adf684cbe021eedb768563fdabd809d7e58f3",
       "docSha256": "182cc51e942c8c5c403e1857f8825059550fd16741cd616fe2b59196b0bc95b4",
@@ -1130,6 +1137,15 @@
       "compilerCondition": "Clang >= 15",
       "scope": "BoringSSL C sources only; warning remains visible, other -Werror checks remain active",
       "cmakeSha256": "d5aabefe1bfcc533a83027ad7d91849b3e40ca0ea450458779e4c067489debc8"
+    },
+    "preparedUnusedVariableFix": {
+      "status": "source-scoped-correction-reviewed-awaiting-selected-snapshot-and-hosted-build",
+      "compilerCondition": "Clang >= 13",
+      "scope": "Only the pinned BoringSSL t_x509.c C translation unit; warning remains visible and all other error checks remain active",
+      "cmakeSha256": "6035bb58d3aea6f8dc31539ff435add8e7b282a3eba92800c4541315a9f9e93e",
+      "sourceAnchorSha256": "4bf058acf71d35da8b6b2ba5b1d82b7543233293ad465ebfd7d6346870d5cfb5",
+      "focusedTestsPassed": 21,
+      "nativeBuildValidated": false
     },
     "preparedCryptoProviderFix": {
       "status": "pinned-android-r-boringssl-source-prepared-awaiting-actions",

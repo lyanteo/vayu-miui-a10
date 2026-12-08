@@ -68,7 +68,8 @@
       "src/crypto/fipsmodule/bn/internal.h": "3e934b5e277ba30d87ad2d744ccaca6960cc5ecb70dd34757f36c1d4395a99c8",
       "src/crypto/fipsmodule/bn/asm/x86_64-gcc.c": "9b0a45d6ed9681dce46b4703edbce634cdd525532fa64d35c2b9d88c04503722",
       "src/crypto/fipsmodule/bn/generic.c": "64fc81bacc3f5098a3736ed234189f86e681841ecead5f30a2bee7c81e743649",
-      "src/crypto/fipsmodule/bn/mul.c": "eee169dd05f8190fe7ba723de44744f01621dbebe2e69a19a385a6e430104820"
+      "src/crypto/fipsmodule/bn/mul.c": "eee169dd05f8190fe7ba723de44744f01621dbebe2e69a19a385a6e430104820",
+      "src/crypto/x509/t_x509.c": "4bf058acf71d35da8b6b2ba5b1d82b7543233293ad465ebfd7d6346870d5cfb5"
     }
   }
 }

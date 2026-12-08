@@ -63,11 +63,16 @@ test('liblp source pins bind the requested complete R commit/tree and every actu
   assert.equal(LIBLP_PINS.boringssl.anchors['src/crypto/fipsmodule/bn/asm/x86_64-gcc.c'], '9b0a45d6ed9681dce46b4703edbce634cdd525532fa64d35c2b9d88c04503722');
   assert.equal(LIBLP_PINS.boringssl.anchors['src/crypto/fipsmodule/bn/generic.c'], '64fc81bacc3f5098a3736ed234189f86e681841ecead5f30a2bee7c81e743649');
   assert.equal(LIBLP_PINS.boringssl.anchors['src/crypto/fipsmodule/bn/mul.c'], 'eee169dd05f8190fe7ba723de44744f01621dbebe2e69a19a385a6e430104820');
+  assert.equal(LIBLP_PINS.boringssl.anchors['src/crypto/x509/t_x509.c'], '4bf058acf71d35da8b6b2ba5b1d82b7543233293ad465ebfd7d6346870d5cfb5');
   const boringsslOptions = cmake.match(/target_compile_options\(aosp_boringssl_crypto PRIVATE([\s\S]*?)\)/)?.[1] ?? '';
   assert.match(boringsslOptions, /-Werror/);
   assert.doesNotMatch(boringsslOptions, /-Wno-error=array-parameter|-Wno-array-parameter/);
   assert.match(cmake, /if\(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 15\)\s+target_compile_options\(aosp_boringssl_crypto PRIVATE\s+"\$<\$<COMPILE_LANGUAGE:C>:-Wno-error=array-parameter>"\)\s+endif\(\)/);
   assert.doesNotMatch(cmake, /add_compile_options\([^)]*-Wno-error=array-parameter/);
+  assert.match(cmake, /if\(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 13\)\s+set_property\(SOURCE "\$\{boringssl\}\/src\/crypto\/x509\/t_x509\.c" APPEND PROPERTY\s+COMPILE_OPTIONS "\$<\$<COMPILE_LANGUAGE:C>:-Wno-error=unused-but-set-variable>"\)\s+endif\(\)/);
+  assert.equal((cmake.match(/-Wno-error=unused-but-set-variable/g) ?? []).length, 1);
+  assert.doesNotMatch(cmake, /(?:add_compile_options|target_compile_options)\([^)]*-Wno-error=unused-but-set-variable/);
+  assert.doesNotMatch(cmake, /-Wno-unused-but-set-variable|-Wno-unused(?:\s|\))|-Wno-error(?:\s|\))/);
   for (const pin of [LIBLP_PINS.core, LIBLP_PINS.extras, LIBLP_PINS.fmtlib, LIBLP_PINS.boringssl]) {
     assert.match(pin.revision, /^[a-f0-9]{40}$/); assert.match(pin.tree, /^[a-f0-9]{40}$/);
     for (const value of Object.values(pin.anchors)) assert.match(value, /^[a-f0-9]{64}$/);

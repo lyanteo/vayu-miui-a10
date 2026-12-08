@@ -1317,7 +1317,7 @@ jalur SD/dual boot yang telah lulus.
   Diagnosis aktual adalah reserved index 1, bukan bukti UND memakai VERDEF >1.
   Freeze dan tes lama tidak berlaku untuk byte koreksi baru.
 - Policy: run `48071517506` sukses sebagai kontrol strict; report 261.858 byte
-  SHA-256 `25513386fe49ba342be9132b86bf4c4515725cf9998e8f5729a8f073e10473d`
+  SHA-256 `25513386fe49ba342be9132b86bf4c4515725cf9998e8f57229a8f073e10473d`
   tetap blocked untuk migrasi. Original 5350/16/8 direproduksi, empat cache utuh,
   tidak ada overlay/candidate migration. Jangan retry kontrol yang sama tanpa
   perubahan implementasi.
@@ -1412,3 +1412,30 @@ jalur SD/dual boot yang telah lulus.
 - Semua report berada pada `vayu-reports-<run>/` di temporary OpenCode; besar
   ROM/image/inventaris tetap di Actions. Gate paket/flash/device boot tetap false;
   profil tanpa enkripsi/permissive hanya untuk kandidat offline.
+- Snapshot namespace `UAEmWB` lulus 434/428/0/enam skip; semua record/approved
+  hash cocok. Terbit pada `71837f8e6b21f16e393125d86bf4df1337a94ed8`, scope
+  `namespace` didispatch sekali. Watcher `sh_2561713c20017zk84jYIb2WcxA` aktif;
+  ID run `48083691800` sudah dikonfirmasi pada HEAD yang sama.
+  jangan dibuat duplikat atau didispatch ulang sebelum hasilnya dibaca.
+- Worker liblp menyerahkan empat file frozen di
+  `vayu-liblp-build-evidence-FqWYZW/freeze.json` (SHA-256 manifest
+  `780c9595c7c90cbdcee7177737c3d77df6d12d231ea56827eefd489c6d97dc4f`).
+  Parent meninjau koreksi warning khusus C `t_x509.c`/Clang >=13, pin source
+  `4bf058acf71d35da8b6b2ba5b1d82b7543233293ad465ebfd7d6346870d5cfb5`, tanpa
+  perubahan source crypto atau pelemahan error lain. Focused 21/21 dan full
+  workspace 451/445/0/enam skip; snapshot terpilih/runner baru masih diperlukan.
+- Hash laporan policy lama dihitung ulang dan salah transkripsinya dikoreksi:
+  SHA-256 aktual `25513386fe49ba342be9132b86bf4c4515725cf9998e8f57229a8f073e10473d`.
+  Seluruh field SHA-256 plan kini harus 64 digit dan nol kunci JSON duplikat;
+  tidak ada perubahan hasil atau retry policy.
+- Stock geometry worker telah freeze tujuh file dalam
+  `stock-liblp-geometry-audit-freeze.json`, hash manifest
+  `d6135f66c6a0b3e89a3296813d489aefe1f26f844d02f33835b43d0c94287df2`.
+  Reviewer `ses_da9ef7dacfferTCYMeE0hNuZtm` meninjau read-only; belum ada native
+  run/arsip GET. Expected ukuran/MD5 tidak dianggap metadata/hardware teramati.
+- Task prerequisite Q0 source build baru `ses_da9e9d895ffes1wmik0lNWSCcZ` hanya
+  prefix `vintf-q-platform-build`, membangun baseline Q penuh sebelum adaptasi
+  AIDL. Task `ses_da9e86bffffePJKICczSighe08` hanya prefix `first-stage-dt-audit`
+  menyiapkan audit DT/fstab offline. Keduanya tidak boleh mengedit shared plan,
+  menjalankan init/driver, mempublikasikan atau mendispatch. Draft dikecualikan
+  dari snapshot sampai freeze/review; semua gate ROM tetap false.

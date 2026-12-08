@@ -1,8 +1,8 @@
 # Native liblp audit of the five measured numeric allocations
 
-Status: **run `48071528930` authenticated inputs and reached the pinned BoringSSL
-build, then failed because newer Clang promoted a pre-existing array-parameter
-bound warning to an error. A provider-scoped warning demotion is prepared and
+Status: **run `48082084590` authenticated inputs and reached the pinned BoringSSL
+build, then failed on `t_x509.c`'s unused-but-set variable after the earlier
+array-parameter correction. A source-scoped warning demotion is prepared and
 awaits parent review.** No native liblp executable or allocator result exists.
 Only the parent session publishes or dispatches this workflow. The allocation
 producer already succeeded once; this work neither repeats that run nor starts
@@ -203,6 +203,44 @@ to Android R's Clang 11. This bounded source review does not establish
 that the new native build or allocator executes; those results require a parent
 reviewed Actions run. Run `48071528930` remains failed.
 
+### Latest unused-but-set failure and translation-unit scope
+
+Run [48082084590](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48082084590)
+at commit `343041294dfae8939e2269fcff291c3ce51e4b9b` remains **failed**. Its
+report SHA-256 is
+`5776b99c541c8c8266bc6d641484e0a45f3efdc37a2c307175fc60608a192ed0`.
+The source report, independent component manifest and stock report authenticated
+with HTTP 206 ranges, with zero logical-image bytes downloaded. The native build
+stopped at `src/crypto/x509/t_x509.c:500:18`, where Clang promoted
+`-Wunused-but-set-variable` to an error. The report records native build,
+execution and assumed allocation validation as false; source integrity passed.
+
+The [exact pinned source](https://android.googlesource.com/platform/external/boringssl/+/0b4ad5e5d41c6ad91df11cdd414d2040644380b8/src/crypto/x509/t_x509.c#497)
+has SHA-256 `4bf058acf71d35da8b6b2ba5b1d82b7543233293ad465ebfd7d6346870d5cfb5`,
+now checked by the runner before and after the build. `X509_NAME_print` declares
+`l` at line 500, sets it to `80 - 2 - obase` at line 502 and decrements it at
+lines 529 and 534. Its value never controls output, a branch or the return value.
+The diagnostic identifies unused bookkeeping in the unchanged source; this
+review does not establish the correctness of the crypto provider as a whole.
+
+[Clang 13 release notes](https://releases.llvm.org/13.0.0/tools/clang/docs/ReleaseNotes.html#new-compiler-flags)
+introduce `-Wunused-but-set-variable`, after Android R's Clang 11.0.2. The exact
+BoringSSL `Android.bp:17-32` uses `-Werror`, `-Wno-unused-parameter` and C99;
+Soong's pinned `cc/config/global.go:31-32` contains both `-Wall` and `-Wno-unused`.
+The host control keeps unused diagnostics enabled. It adds only
+`-Wno-error=unused-but-set-variable` as a source property for **that one C
+translation unit**, guarded by Clang version **13 or newer**. The warning remains
+visible, and other sources and other diagnostics retain their existing policy.
+The earlier array-parameter exception keeps its separate Clang >=15 guard.
+There is no provider source edit, omitted source or replacement implementation.
+
+The workflow retains Ubuntu's installed Clang. Matching Android R's complete
+compiler instead would introduce a separate compiler input and host-dependency
+validation; this bounded correction changes neither the workflow nor its source
+set. Neither historical warning failure is rewritten as success. Native compile,
+link, readback and allocator controls still require the parent's reviewed Actions
+run, and no readiness gate changes.
+
 All source trees must have exact HEAD/tree, clean working trees and matching
 anchors before build and after execution or a build failure. The compilation
 database records every compiled source SHA-256. No AOSP source patch,
@@ -339,3 +377,12 @@ existing optional real-report integration skipped; full suite 422 tests, 414
 passed, zero failed and eight environment/tool integrations skipped**. This
 checks source pins and the compiler-policy scope only; the native BoringSSL
 build, link, readback and allocator controls remain unexecuted.
+
+Unused-but-set correction verification with the supplied small real reports:
+**21/21 liblp tests passed; full workspace 451 tests, 445 passed, zero failed
+and six existing environment/tool integrations skipped**. Both
+`LIBLP_AUDIT_SOURCE_REPORTS` and `RELOCATED_NAMESPACE_AUDIT_INPUT` were supplied.
+That full workspace includes other workers' current drafts and is not a frozen
+publication snapshot. Local Clang and CMake are unavailable; these checks cover
+source pins, warning-policy scope and provenance rejection. Native BoringSSL/liblp
+compile, link, readback and allocator controls remain pending Actions.

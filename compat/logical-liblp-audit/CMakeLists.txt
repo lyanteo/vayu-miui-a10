@@ -48,6 +48,14 @@ if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GRE
   target_compile_options(aosp_boringssl_crypto PRIVATE
     "$<$<COMPILE_LANGUAGE:C>:-Wno-error=array-parameter>")
 endif()
+# The pinned t_x509.c X509_NAME_print assigns/decrements l but never reads it.
+# Clang 13 introduced -Wunused-but-set-variable after Android R's Clang 11.
+# Keep that warning visible only in this unchanged C translation unit; all
+# other sources and diagnostics retain the target's -Werror policy.
+if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 13)
+  set_property(SOURCE "${boringssl}/src/crypto/x509/t_x509.c" APPEND PROPERTY
+    COMPILE_OPTIONS "$<$<COMPILE_LANGUAGE:C>:-Wno-error=unused-but-set-variable>")
+endif()
 set_target_properties(aosp_boringssl_crypto PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
 target_link_libraries(aosp_boringssl_crypto PUBLIC Threads::Threads)
 

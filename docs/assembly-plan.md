@@ -340,7 +340,7 @@ Seluruh run berasal dari commit yang sama tersebut dan tidak didispatch ulang.
 | Run | Hasil aktual | Batas hasil |
 | --- | --- | --- |
 | VINTF `48071507057` | Root scan mencapai donor `bin` (179 ELF), `xbin` (8 ELF) dan `sbin` (absen), lalu berhenti pada `/system/lib/bootstrap/libc.so`: `Undefined ELF symbol references version-definition index`. Semua 15 input tetap identik dan cleanup mount lolos. Report SHA-256 `844d9bb5af849665e8fbcad69847b86bd76cac659b6e696c3deabf3e28acb1e8`. | Consumer closure belum selesai. Bukti terbatas GNU version table menunjukkan `__loader_shared_globals` memakai versym reserved global **1**, yang berbeda makna dari VERDEF base **1**. Diagnosis awal bahwa baris gagal memakai VERDEF >1 dikoreksi; perbaikan harus mempertahankan impor GLOBAL/WEAK dan kandidat providernya. |
-| Policy `48071517506` | Kontrol strict selesai sesuai hasil positif/negatif yang diharapkan, tanpa `-N`; kontrak stock dikompilasi, konflik kandidat historis 5350/16/8 direproduksi dan empat input cache tetap identik. Report SHA-256 `25513386fe49ba342be9132b86bf4c4515725cf9998e8f5729a8f073e10473d`. | Actions sukses tetapi report tetap `blocked-implementation-and-effective-obligations-review`; tidak ada migration candidate, overlay, adaptasi layanan atau policy load yang tervalidasi. |
+| Policy `48071517506` | Kontrol strict selesai sesuai hasil positif/negatif yang diharapkan, tanpa `-N`; kontrak stock dikompilasi, konflik kandidat historis 5350/16/8 direproduksi dan empat input cache tetap identik. Report SHA-256 `25513386fe49ba342be9132b86bf4c4515725cf9998e8f57229a8f073e10473d`. | Actions sukses tetapi report tetap `blocked-implementation-and-effective-obligations-review`; tidak ada migration candidate, overlay, adaptasi layanan atau policy load yang tervalidasi. |
 | liblp `48071528930` | Sumber dan laporan/manifest utuh; build native BoringSSL berhenti pada `x86_64-gcc.c:427:51` karena `-Werror,-Warray-parameter`. Report SHA-256 `547c368c62001cbde970de3655107bd5b05230adc4743c559ffe5a1d309b930b`. | Native control belum dibangun/dijalankan; belum ada hasil allocator. Koreksi yang direview membatasi demosi error untuk warning tersebut pada kompilasi C target BoringSSL dengan Clang >=15, sambil mempertahankan warning dan error lain. Geometri stock tetap tidak diketahui. |
 | Relocated namespace `48071539941` | Gagal menginisialisasi report: pembacaan `relocation.commit` seharusnya memakai field flat `relocationCommit`. Log job `147495386588` SHA-256 `237c92ec4e9f7a0d8b79b039ff152c8a6f6076e2337c6e7e48f095059feb8d50`. | Belum membaca input/image dan belum mencapai tool preflight; tidak ada report JSON. Perbaikan field serta fixture laporan kecil aktual sudah direview, tetapi hash/finalisasi baru memerlukan suite snapshot baru. |
 
@@ -381,6 +381,21 @@ summary, retry output blocked dan error cleanup temporary yang menghasilkan exit
 Suite workspace worker 450/443/0/tujuh skip mencakup draft task lain; ia tidak
 menggantikan pengujian snapshot terpilih untuk publikasi namespace. Snapshot lama
 `vNrUUw` tetap tidak boleh dipublish. Tidak ada policy control yang diulang.
+
+Snapshot namespace `UAEmWB` kemudian lulus **434 tes, 428 pass, nol fail, enam
+skip** dan terbit pada `71837f8e6b21f16e393125d86bf4df1337a94ed8`. Koreksi
+namespace didispatch sekali, dengan satu watcher; hasil runner masih menunggu.
+Run tersebut adalah [48083691800](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48083691800);
+status dispatch tidak menggantikan hasil gagal historis.
+Koreksi liblp berikut telah direview pada source `t_x509.c` yang hash-pinned:
+hanya kompilasi C file tersebut dengan Clang >=13 mendapat demosi
+`unused-but-set-variable`, warning tetap terlihat dan `-Werror` lain tetap aktif.
+Tes khusus 21/21 lolos; build/link/native baru belum tervalidasi.
+
+Pemeriksaan ulang byte laporan policy `48071517506` mengoreksi salah transkripsi
+digest pada plan dan tabel: nilai sebenarnya adalah SHA-256 64 digit
+`25513386fe49ba342be9132b86bf4c4515725cf9998e8f57229a8f073e10473d`.
+Ini koreksi catatan, tanpa run policy baru atau perubahan hasil 5350/16/8.
 
 ## Keputusan system_ext setelah laporan partisi
 
