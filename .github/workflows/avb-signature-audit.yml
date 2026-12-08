@@ -1,0 +1,83 @@
+name: Verify selected stock AVB signatures offline without device trust claims
+
+on:
+  workflow_dispatch:
+    inputs:
+      layout_run:
+        description: Completed stock boot-path report run used to bind ZIP and image identity
+        type: string
+        required: true
+        default: '47996562939'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: avb-signature-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install reference verifier and ZIP readers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3 openssl unzip
+      - name: Fetch and checksum the immutable AOSP verifier
+        run: node scripts/avb-signature-audit.mjs prepare-tool
+      - name: Test including required AOSP/OpenSSL positive and negative controls
+        env:
+          AVB_SIGNATURE_TOOL_PATH: ${{ github.workspace }}/.avb-signature-input/avbtool.py
+          AVB_SIGNATURE_REQUIRE_PROBE: 'true'
+        run: node --test tests/*.test.mjs
+      - name: Identify selected stock ZIP caches
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - name: Restore selected raphael ZIP without changing its cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.donor_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.donor_md5 }}
+          fail-on-cache-miss: true
+      - name: Restore selected vayu ZIP without changing its cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/${{ steps.keys.outputs.base_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.keys.outputs.base_md5 }}
+          fail-on-cache-miss: true
+      - name: Read the completed stock image checksum inventory
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-layout-reports
+          path: avb-layout-input/
+          run-id: ${{ inputs.layout_run }}
+          github-token: ${{ github.token }}
+      - name: Verify embedded-key signatures, exact chain key bytes and corruptions
+        env:
+          LAYOUT_RUN_ID: ${{ inputs.layout_run }}
+        run: node scripts/avb-signature-audit.mjs
+      - name: Publish limited-scope summary
+        if: always()
+        run: |
+          if [ -f avb-signature-reports/summary.md ]; then
+            cat avb-signature-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-avb-signature-reports
+          path: |
+            avb-signature-reports/avb-signatures.json
+            avb-signature-reports/summary.md
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9

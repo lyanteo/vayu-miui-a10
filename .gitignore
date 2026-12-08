@@ -32,6 +32,9 @@ candidate-zip-input/
 candidate-zip-output/
 candidate-zip-reports/
 .candidate-zip-stage-*/
+.avb-signature-input/
+avb-layout-input/
+avb-signature-reports/
 .boot-audit-input/
 policy-reports/
 shim-reports/
