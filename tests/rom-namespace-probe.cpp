@@ -39,6 +39,11 @@ int main(int argc, char** argv) {
     printf("ROM_NAMESPACE_PROPERTY_PRESENT %s=%d\n", names[index], __system_property_find(names[index]) ? 1 : 0);
     if (strcmp(value, argv[index + 3])) return fail(2, "property-fixture", "Property differs from the explicitly supplied file-derived or hypothetical fixture");
   }
+  char sku[PROP_VALUE_MAX] = {};
+  __system_property_get("ro.boot.product.hardware.sku", sku);
+  printf("ROM_NAMESPACE_BOOT_PROPERTY ro.boot.product.hardware.sku=%s\n", sku);
+  printf("ROM_NAMESPACE_BOOT_PROPERTY_PRESENT ro.boot.product.hardware.sku=%d\n",
+      __system_property_find("ro.boot.product.hardware.sku") ? 1 : 0);
   const bool vendor = !strcmp(argv[1], "vendor");
   const char* expectedCxx = argv[6];
   const char* expectedLog = argv[7];

@@ -4,9 +4,11 @@ import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { compileLdSection, configRoutingAudit, executionEvidence, finishStagedSymlinks,
+  fixtureProperties, hypotheticalPropertyBranches, qExpandPropertyPath,
   namespaceAccessible, namespaceClosure, negativeExecutionPassed, parseLdConfig, propertyArea, RomTree,
   propertyScenarios, qPropertyProvenance, readRomProperty, resolutionEvidence, RomResolutionError,
-  selectLdConfig, selectLdSection, stageFile, validateInstalledProvider, validateOdmZipSource } from '../scripts/rom-namespace-audit.mjs';
+  selectLdConfig, selectLdSection, stageFile, validateInstalledProvider, validateOdmZipSource,
+  validateHypotheticalSku } from '../scripts/rom-namespace-audit.mjs';
 import { createHash } from 'node:crypto';
 
 const configText = `dir.system = /system/bin/
@@ -478,6 +480,147 @@ test('property imports respect filters and inline order while dynamic boot impor
   assert.ok(unknownBranch.unresolved.some(item => item.kind === 'vendor-android-version-unknown'));
 });
 
+const skuName = 'ro.boot.product.hardware.sku';
+const skuImports = {
+  '/system/etc/prop.default': 'ro.debuggable=0\n',
+  '/system/build.prop': 'ro.build.version.sdk=29\n',
+  '/vendor/default.prop': 'ro.vndk.version=30\n',
+  '/vendor/build.prop': `ro.vendor.build.version.sdk=30\nimport /vendor/build_\${${skuName}}.prop\n`,
+  '/odm/etc/build.prop': `ro.odm.build.version.sdk=30\nimport /odm/etc/build_\${${skuName}}.prop\n`,
+};
+
+test('Q import expansion preserves unknown versus absent and empty, including defaults, escapes and legacy syntax', () => {
+  const raw = `/vendor/build_\${${skuName}}.prop`;
+  const unknown = qExpandPropertyPath(raw);
+  assert.equal(unknown.status, 'unknown');
+  assert.equal(unknown.expanded, null);
+  assert.equal(unknown.references[0].state, 'unknown');
+  assert.equal(unknown.references[0].value, null);
+  assert.equal(unknown.runtimeAction, 'undetermined-until-preexisting-boot-property-is-known');
+  const absent = qExpandPropertyPath(raw, { [skuName]: { state: 'absent', hypothetical: true } });
+  assert.equal(absent.status, 'rejected');
+  assert.equal(absent.reason, 'property-absent-without-default');
+  assert.equal(absent.runtimeAction, 'log-expansion-error-and-continue-without-import');
+  const empty = qExpandPropertyPath(raw, { [skuName]: { state: 'value', value: '', hypothetical: true } });
+  assert.equal(empty.reason, 'property-empty-without-default');
+  assert.equal(qExpandPropertyPath(`/vendor/\${${skuName}:-fallback}.prop`).status, 'unknown');
+  assert.equal(qExpandPropertyPath(`/vendor/\${${skuName}:-fallback}.prop`, { [skuName]: { state: 'absent' } }).expanded, '/vendor/fallback.prop');
+  assert.equal(qExpandPropertyPath(`/vendor/\${${skuName}}.prop`, { [skuName]: { state: 'value', value: 'IN' } }).expanded, '/vendor/IN.prop');
+  assert.equal(qExpandPropertyPath('/vendor/$$literal.prop').expanded, '/vendor/$literal.prop');
+  assert.equal(qExpandPropertyPath('/vendor/trailing$').expanded, '/vendor/trailing');
+  assert.equal(qExpandPropertyPath('/vendor/${broken').reason, 'missing-closing-brace');
+  assert.equal(qExpandPropertyPath('/vendor/${}').reason, 'empty-property-name');
+  const legacy = qExpandPropertyPath('/vendor/$ro.boot.sku', { 'ro.boot.sku': { state: 'value', value: 'IN' } });
+  assert.equal(legacy.expanded, '/vendor/IN');
+  assert.equal(legacy.references[0].syntax, 'deprecated-unbraced-consumes-rest');
+  assert.equal(qExpandPropertyPath('/vendor/$ro.boot.sku.prop', { 'ro.boot.sku': { state: 'value', value: 'IN' } }).status, 'unknown');
+});
+
+test('unknown SKU import keeps file-derived replay incomplete and never opens a guessed build_.prop or joins defaults-map boot assignments', () => {
+  const requested = [];
+  const inputs = propertyFixture({ ...skuImports, '/vendor/build_.prop': 'ro.vndk.version=99\n',
+    '/system/etc/prop.default': `ro.debuggable=0\n${skuName}=IN\n` });
+  const provenance = qPropertyProvenance(filename => { requested.push(filename); return inputs(filename); }, { vendorAndroidVersion: 30 });
+  assert.equal(provenance.fileReplayComplete, false);
+  assert.equal(provenance.conditionalReplayComplete, false);
+  assert.equal(provenance.bootPropertyStates[skuName].state, 'unknown');
+  assert.equal(provenance.bootPropertyStates[skuName].value, null);
+  assert.equal(provenance.effective['ro.vndk.version'], '30');
+  assert.equal(provenance.effectiveValuesArePartialOrConditional, true);
+  assert.equal(requested.includes('/vendor/build_.prop'), false);
+  assert.equal(requested.includes('/vendor/build_IN.prop'), false);
+  assert.equal(provenance.unresolved.filter(item => item.kind === 'unresolved-property-import').length, 2);
+  assert.ok(provenance.importDecisions.every(item => item.action === 'unresolved-preexisting-property'));
+  assert.ok(provenance.importDecisions.every(item => /^[a-f0-9]{64}$/.test(item.sha256)));
+});
+
+test('explicit absent SKU branch records Q errors and skips just those imports while strict completeness remains false', () => {
+  const inputs = propertyFixture(skuImports);
+  const provenance = qPropertyProvenance(inputs, { vendorAndroidVersion: 30 });
+  const [absent] = hypotheticalPropertyBranches(inputs, provenance, { vendorAndroidVersion: 30 });
+  assert.equal(absent.hypothetical, true);
+  assert.equal(absent.assumption.state, 'absent');
+  assert.equal(absent.replay.fileReplayComplete, false);
+  assert.equal(absent.replay.conditionalReplayComplete, true);
+  assert.equal(absent.replay.importDecisions.filter(item => item.action === 'q-expansion-error-import-not-opened').length, 2);
+  assert.ok(absent.replay.importDecisions.every(item => item.expansion.reason === 'property-absent-without-default'));
+  assert.equal(provenance.fileReplayComplete, false);
+  assert.equal(provenance.bootPropertyStates[skuName].state, 'unknown');
+  const scenarios = propertyScenarios(provenance, [absent]);
+  assert.equal(scenarios.find(item => item.id === 'file-derived').diagnosticEligible, false);
+  assert.equal(scenarios.find(item => item.id === 'hypothetical-vndk30').diagnosticEligible, true);
+  const conditional = scenarios.find(item => item.id === absent.id);
+  assert.equal(conditional.controlProfile, 'modeled-baseline');
+  assert.equal(conditional.diagnosticEligible, true);
+  assert.equal(Object.hasOwn(fixtureProperties(conditional), skuName), false);
+  assert.ok(scenarios.every(item => item.propertyFileReplayComplete === false && item.configSelectionAndSubsetExecutionValidated === false && item.readyToPackage === false));
+});
+
+test('supplied hypothetical SKU reads real branch files in Q order, preserves hashes and cannot become actual property proof', () => {
+  const vendor = 'ro.vndk.version=28\n';
+  const odm = 'ro.vndk.version=29\n';
+  const inputs = propertyFixture({ ...skuImports, '/vendor/build_IN.prop': vendor, '/odm/etc/build_IN.prop': odm });
+  const provenance = qPropertyProvenance(inputs, { vendorAndroidVersion: 30 });
+  const branches = hypotheticalPropertyBranches(inputs, provenance, { vendorAndroidVersion: 30, suppliedSku: 'IN' });
+  const selected = branches.find(item => item.id === 'hypothetical-sku-value');
+  assert.equal(selected.replay.effective['ro.vndk.version'], '29');
+  assert.equal(selected.replay.fileReplayComplete, false);
+  assert.equal(selected.replay.conditionalReplayComplete, true);
+  assert.equal(selected.assumption.value, 'IN');
+  assert.equal(selected.actualBootPropertyProven, false);
+  assert.equal(selected.replay.origins['ro.vndk.version'].sha256, createHash('sha256').update(odm).digest('hex'));
+  assert.equal(selected.replay.origins['ro.vndk.version'].path, '/odm/etc/build_IN.prop');
+  assert.deepEqual(selected.replay.assignments.filter(item => item.name === 'ro.vndk.version').map(item => item.value), ['30', '28', '29']);
+  const scenario = propertyScenarios(provenance, branches).find(item => item.id === selected.id);
+  assert.equal(scenario.properties['ro.vndk.version'], '29');
+  assert.equal(fixtureProperties(scenario)[skuName], 'IN');
+  assert.equal(scenario.hypothetical, true);
+  assert.equal(scenario.stockPropertyAreaVerified, false);
+  assert.equal(scenario.configSelectionAndSubsetExecutionValidated, false);
+  assert.equal(scenario.propertyFileReplayComplete, false);
+  assert.equal(provenance.effective['ro.vndk.version'], '30');
+  assert.equal(provenance.bootPropertyStates[skuName].state, 'unknown');
+  const output = `ROM_NAMESPACE_BOOT_PROPERTY ${skuName}=IN\nROM_NAMESPACE_BOOT_PROPERTY_PRESENT ${skuName}=1\n`;
+  assert.equal(executionEvidence(output, '', { bootAssumption: scenario.bootAssumption }).bootFixtureAssertionPassed, true);
+  assert.equal(executionEvidence(output.replace('=IN', '=OTHER'), '', { bootAssumption: scenario.bootAssumption }).bootFixtureAssertionPassed, false);
+});
+
+test('SKU branch resolution cannot bypass other unknown imports, missing projections, real cycles or missing branch files', () => {
+  const inputs = propertyFixture({ ...skuImports,
+    '/vendor/build.prop': `${skuImports['/vendor/build.prop']}import /vendor/\${ro.boot.other}.prop\n` });
+  const strict = qPropertyProvenance(inputs, { vendorAndroidVersion: 30 });
+  const branches = hypotheticalPropertyBranches(inputs, strict, { vendorAndroidVersion: 30, suppliedSku: 'MISSING' });
+  assert.ok(branches.every(branch => branch.replay.conditionalReplayComplete === false));
+  assert.ok(branches[0].remainingUnknownProperties.includes('ro.boot.other'));
+  assert.ok(branches[1].replay.unresolved.some(item => item.kind === 'unavailable-property-import' && item.target === '/vendor/build_MISSING.prop'));
+  assert.ok(propertyScenarios(strict, branches).every(scenario => scenario.diagnosticEligible === false));
+  const withMissingOdm = filename => filename === '/odm/etc/build.prop' ? { available: false,
+    resolution: { status: 'missing-projection', requested: filename, logical: filename, chain: [] } } : propertyFixture(skuImports)(filename);
+  const missing = qPropertyProvenance(withMissingOdm, { vendorAndroidVersion: 30 });
+  const failed = hypotheticalPropertyBranches(withMissingOdm, missing, { vendorAndroidVersion: 30 });
+  assert.equal(failed[0].replay.conditionalReplayComplete, false);
+  assert.ok(failed[0].replay.unresolved.some(item => item.kind === 'property-path-resolution-blocked'));
+  const cyclic = filename => {
+    if (filename === '/odm/etc/build.prop') throw new RomResolutionError({ status: 'symlink-cycle', requested: filename,
+      logical: filename, linksFollowed: 2, chain: [{ kind: 'repeated-resolution-state', path: filename }] });
+    return propertyFixture(skuImports)(filename);
+  };
+  const cycleReplay = qPropertyProvenance(cyclic, { vendorAndroidVersion: 30 });
+  const cycleBranches = hypotheticalPropertyBranches(cyclic, cycleReplay, { vendorAndroidVersion: 30 });
+  assert.equal(cycleBranches[0].replay.conditionalReplayComplete, false);
+  assert.equal(cycleBranches[0].replay.unresolved.find(item => item.path === '/odm/etc/build.prop').resolution.status, 'symlink-cycle');
+});
+
+test('hypothetical SKU inputs reject traversal, separators and fabricated actual-boot provenance', () => {
+  for (const value of ['../IN', 'IN/OTHER', 'IN\\OTHER', 'IN..OTHER', 'a'.repeat(65), 'IN\n', '${ro.boot.sku}']) assert.throws(() => validateHypotheticalSku(value), /Hypothetical SKU/);
+  assert.equal(validateHypotheticalSku(''), null);
+  assert.equal(validateHypotheticalSku('IN_1'), 'IN_1');
+  assert.throws(() => qPropertyProvenance(propertyFixture(skuImports), { vendorAndroidVersion: 30,
+    hypotheticalBootProperties: { [skuName]: { state: 'proven-actual', value: 'IN' } } }), /explicitly hypothetical/);
+  assert.throws(() => fixtureProperties({ hypothetical: false, properties: {}, bootAssumption: { property: skuName, state: 'value', value: 'IN' } }), /explicit hypothetical SKU/);
+  assert.throws(() => fixtureProperties({ hypothetical: true, properties: {}, bootAssumption: { property: skuName, state: 'value', value: '' } }), /must be nonempty/);
+});
+
 test('file-derived VNDK29 and its selected config stay unchanged by the separate synthetic VNDK30 scenario', () => {
   const provenance = qPropertyProvenance(propertyFixture({ '/system/build.prop': 'ro.build.version.sdk=29\n',
     '/vendor/default.prop': 'ro.vndk.version=29\n' }), { vendorAndroidVersion: 30 });
@@ -507,6 +650,7 @@ test('negative controls reject QEMU crash exit codes, signals, timeouts and unre
   assert.equal(negativeExecutionPassed({ ...result, exit: 139 }, baseline), false);
   assert.equal(negativeExecutionPassed({ ...result, signal: 'SIGSEGV' }, baseline), false);
   assert.equal(negativeExecutionPassed({ ...result, error: 'ETIMEDOUT' }, baseline), false);
+  assert.equal(negativeExecutionPassed({ ...result, bootFixtureAssertionPassed: false }, baseline), false);
   assert.equal(negativeExecutionPassed({ ...result, exit: 1 }, baseline), false);
   assert.equal(negativeExecutionPassed(result, [{ passed: true }, { passed: false }]), false);
   assert.equal(negativeExecutionPassed({ ...result, mode: 'stock-cxx', exit: 1, propertyObserved: false, diagnostics: [] }, baseline,

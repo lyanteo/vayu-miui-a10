@@ -4,7 +4,8 @@ import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { auditDependencyClosure, evaluateParserResults, findCompiler, HIDL_HELPER_EXPORTS, HIDL_HELPER_SONAME,
-  NDK_REVISION, parseExecution, parseHidlHelperControls, parseModelControls, syntheticFixtures, validateHidlHelper } from '../scripts/build-vintf-backport.mjs';
+  NDK_REVISION, PARSER_RUNTIME_INFO_SYMBOLS, parseExecution, parseHidlHelperControls, parseModelControls, projectParserScope, projectParserSource,
+  syntheticFixtures, validateHidlHelper, validateParserScope } from '../scripts/build-vintf-backport.mjs';
 
 const arm64 = 'ELF64-machine183';
 const arm32 = 'ELF32-machine40';
@@ -85,6 +86,75 @@ test('R FqInstance helper exports only the two additions and retains the origina
   assert.equal(auditDependencyClosure(root, [hidl, elf('libbase.so', [], [], ['base_api'])]).passed, false);
 });
 
+test('parser source projection removes only the bounded RuntimeInfo diagnostic formatter', () => {
+  // Exact function from pinned R parse_string.cpp (AOSP, Apache-2.0).
+  const removed = String.raw`std::string dump(const RuntimeInfo& ki, bool verbose) {
+    std::ostringstream oss;
+
+    oss << "kernel = " << ki.osName() << "/" << ki.nodeName() << "/" << ki.osRelease() << "/"
+        << ki.osVersion() << "/" << ki.hardwareId() << ";" << ki.mBootAvbVersion << "/"
+        << ki.mBootVbmetaAvbVersion << ";"
+        << "kernelSepolicyVersion = " << ki.kernelSepolicyVersion() << ";";
+
+    if (verbose) {
+        oss << "\n\ncpu info:\n" << ki.cpuInfo();
+    }
+
+    oss << "\n#CONFIG's loaded = " << ki.kernelConfigs().size() << ";\n";
+
+    if (verbose) {
+        for (const auto& pair : ki.kernelConfigs()) {
+            oss << pair.first << "=" << pair.second << "\n";
+        }
+    }
+
+    return oss.str();
+}`;
+  const prefix = 'std::string dump(const HalManifest &vm) { return vm.string(); }\n\n';
+  const suffix = '\n\nstd::string toFQNameString(const std::string& value) { return value; }\n'
+    + 'bool parse(const std::string& s, FqInstance* fqInstance) { return fqInstance->setTo(s); }\n';
+  const source = prefix + removed + suffix;
+  const projection = projectParserScope(source);
+  assert.equal(projection.removedFunction, 'dump(const RuntimeInfo&, bool)');
+  assert.equal(projection.source.includes('RuntimeInfo'), false);
+  assert.equal(projection.source.includes('dump(const HalManifest &vm)'), true);
+  assert.equal(projection.source.includes('toFQNameString'), true);
+  assert.notEqual(projection.originalSha256, projection.projectedSha256);
+  assert.equal(projection.removedSha256.length, 64);
+  assert.equal(projection.source, prefix + suffix);
+  assert.equal(projection.removedSource, removed);
+  assert.equal(projection.removedBytes, 712);
+  assert.equal(projection.allOtherSourceBytesPreserved, true);
+  assert.equal(source.slice(0, projection.start) + projection.removedSource + source.slice(projection.end), source);
+  for (const invalid of [source.replace('ki.cpuInfo()', 'ki.notInPinnedSource()'),
+    `${source}\n${source.slice(source.indexOf('std::string dump(const RuntimeInfo'))}`,
+    source.replace('\n\nstd::string toFQNameString', '\n\nnamespace changed'),
+    source.replace('std::string dump(const RuntimeInfo& ki, bool verbose) {', '')]) {
+    assert.throws(() => projectParserScope(invalid), /RuntimeInfo|target|boundar|one pinned/);
+  }
+  // A valid tiny scope fixture cannot substitute for the complete pinned file.
+  assert.throws(() => projectParserSource(source), /translation-unit source changed/);
+  assert.throws(() => projectParserSource(null), /translation-unit source changed/);
+});
+
+test('parser ELF scope gate rejects any retained RuntimeInfo reference on imports or exports', () => {
+  assert.equal(validateParserScope(elf('parser.so')), true);
+  assert.equal(validateParserScope(elf('parser.so', [], [
+    '_ZNK7android5vintf11RuntimeInfo6osNameEv',
+  ])), false);
+  assert.equal(validateParserScope(elf('parser.so', [], [], [
+    '_ZNK7android5vintf11RuntimeInfo13kernelConfigsEv',
+  ])), false);
+  const parser = elf('parser.so');
+  for (const symbol of [...PARSER_RUNTIME_INFO_SYMBOLS, '_ZN7android5vintf11RuntimeInfoUnreviewedEv']) {
+    for (const item of [elf('parser.so', [], [symbol]), elf('parser.so', [], [], [symbol]),
+      { ...parser, versionedImports: [{ name: symbol, version: 'VINTF_R' }] },
+      { ...parser, versionedExports: [{ name: symbol, version: null }] }]) assert.equal(validateParserScope(item), false);
+  }
+  assert.equal(validateParserScope({}), false);
+  assert.equal(validateParserScope(null), false);
+});
+
 test('Q/R FqInstance controls require matching layouts, every semantic check and one successful execution', () => {
   const value = { schema: 1, qLayout: [112, 8, 136, 8], rLayout: [112, 8, 136, 8], controls:
     ['layout', 'q-object-r-read', 'r-set-q-read', 'copy-round-trip', 'invalid-instance-pair', 'q-destroy']
@@ -141,7 +211,9 @@ test('synthetic AIDL model observations require the five named positive and nega
 });
 
 function resultsFor(fixtures) {
-  return [arm32, arm64].map(abi => ({ abi, modelControlsPassed: true, localeHeaderControlPassed: true, hidlHelperControlPassed: true,
+  return [arm32, arm64].map(abi => ({ abi, modelControlsPassed: true, parserScopePassed: true,
+    parserSourceProjectionPassed: true,
+    localeHeaderControlPassed: true, hidlHelperControlPassed: true,
     hidlHelperExportsPassed: true, hidlHelperDependencies: { passed: true }, hidlHelperControlDependencies: { passed: true }, platformCxxAbi: true,
     parserDependencies: { passed: true }, harnessDependencies: { passed: true }, localeHeaderDependencies: { passed: true },
     donor: fixtures.map(item => ({ fixture: item.name, executionPassed: true, parsed: item.expectedDonor ?? false })),
@@ -173,6 +245,9 @@ test('backport verification requires both ABIs, donor control, rejection control
     copy => { copy[0].hidlHelperExportsPassed = false; },
     copy => { copy[0].hidlHelperDependencies.passed = false; },
     copy => { copy[0].hidlHelperControlDependencies.passed = false; },
+    copy => { copy[0].parserScopePassed = false; },
+    copy => { copy[0].parserSourceProjectionPassed = false; },
+    copy => { delete copy[1].parserSourceProjectionPassed; },
     copy => { copy[0].platformCxxAbi = false; },
   ];
   for (const change of variants) {

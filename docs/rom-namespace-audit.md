@@ -61,10 +61,104 @@ lain tidak tersedia, resolver menandainya sebagai `missing-projection` dan
 menyimpan chain view yang belum diproyeksikan hanya sebagai metadata. Isi donor
 atau file host tidak menggantikan input itu. `qPropertyProvenance` mempertahankan
 assignment yang sudah terbaca tetapi menambahkan `property-path-resolution-blocked`;
-`fileReplayComplete` tetap false. Closure dan QEMU kedua skenario dihentikan
+`fileReplayComplete` tetap false. Proyeksi hilang atau cycle tidak dapat
+diselesaikan dengan asumsi SKU; closure dan QEMU skenario terkait dihentikan
 dengan laporan parsial, gate false dan exit gagal. Cycle/hop-limit pada path
 properti yang diperlukan juga tetap membuat provenance tidak lengkap. Perbaikan
-ini belum dijalankan pada image nyata oleh task; parent menangani run verifikasi.
+ini dijalankan pada image nyata pada run 48029486907; dua import dinamis masih
+menghalangi replay.
+
+## Hasil run nyata 48029486907
+
+Run [48029486907](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48029486907)
+memverifikasi system image dari assembly `48008314146`, cache vendor vayu dan
+ZIP vayu terpilih. ODM stock direkonstruksi secara read-only di runner dengan
+SHA-256 image `53ecb435…a70a7924` (1.179.648 byte); hash sumber/transfer/cache
+serta system image diperiksa ulang. `/odm/etc/build.prop` sekarang benar-benar
+terbaca dari proyeksi ODM dan tercatat 2.950 byte. Ini menyelesaikan kesalahan
+proyeksi pada percobaan audit, bukan memvalidasi ODM untuk framework Q.
+
+Pada model **tanpa** mount ODM, laporan baru mereproduksi cycle metadata dua
+symlink (`/odm/etc -> /vendor/odm/etc`, `/vendor/odm -> /odm`). Sesudah mount
+ODM nyata, kedua path `/odm/etc/build.prop` dan `/vendor/odm` terselesaikan.
+Karena laporan lama tidak merekam chain, ini tidak membuktikan persis kondisi
+runtime yang menghasilkan error lama `48016451372`.
+
+File-derived property replay tetap incomplete: import vendor baris 573
+`/vendor/build_${ro.boot.product.hardware.sku}.prop` dan import ODM baris 70
+`/odm/etc/build_${ro.boot.product.hardware.sku}.prop` memerlukan nilai boot SKU
+yang tidak tersedia dalam file replay ini. `ro.vndk.version=30` dari
+`/vendor/default.prop:4` dan versi policy vendor 30.0 berhasil dibaca, tetapi
+belum membuktikan pemilihan properti saat init berjalan. Tidak ada konfigurasi
+linker dipilih, closure atau QEMU dijalankan: kedua skenario berhenti fail-closed,
+`configSelectionAndSubsetExecutionValidated=false`, seluruh gate ROM tetap false.
+Workflow gagal pada blocker dua import tersebut; hasil Actions hijau pada tahap
+tes/penyiapan saja tidak membuka gate.
+
+## Revisi cabang boot SKU sesudah run 48029486907
+
+Source Q `init/util.cpp` kini dipatok ke SHA-256
+`3f8043b6ba6ba401b2d0e377505e8b3a95329f86a6cac419e8491ba22c3b9fe6`.
+`expand_props` memakai `GetProperty(name, "")` pada area properti yang sudah
+diinisialisasi. Ia tidak membaca map default yang sedang digabungkan. Untuk
+properti yang memang tidak ada atau nilainya kosong, ekspansi tanpa default
+nonkosong gagal; `LoadProperties` mencatat error lalu melanjutkan baris berikut
+tanpa membuka file import. Ketiadaan nilai dalam input audit tidak membuktikan
+bahwa properti itu tidak ada saat boot.
+
+Model membedakan `unknown`, `absent` dan `value` (termasuk string kosong).
+`unknown` tetap memiliki nilai null dan hasil ekspansi yang belum diketahui;
+ia tidak diganti string kosong, tidak membentuk `build_.prop`, dan tidak
+mengambil nilai dari properti aktif HP atau map defaults. `${name:-default}`
+juga belum dapat diputuskan bila state nama masih unknown. Semantik `$$`,
+trailing `$`, `${name}`, default kosong/nonkosong serta sintaks legacy `$name`
+yang mengonsumsi sisa string ditangani mengikuti referensi Q.
+
+Report schema 3 menambahkan `importDecisions` berisi source path/resolved/hash,
+baris, urutan, ekspresi mentah, referensi state, hasil ekspansi, target dan
+action/error. Dua import SKU asli tetap masuk `unresolved` pada replay utama.
+Nilai `effective` dari map yang belum lengkap ditandai
+`effectiveValuesArePartialOrConditional=true`; itu hanya assignment yang sudah
+terbaca, bukan bukti nilai efektif sesudah semua import boot. File-derived
+tidak mendapat selection, closure atau probe selama replay ini incomplete.
+
+Jika SKU adalah salah satu state unknown, audit membuat cabang terpisah
+`hypothetical-sku-absent`, dengan asumsi eksplisit bahwa properti itu belum ada
+sebelum defaults. Kedua import menghasilkan error Q
+`property-absent-without-default` dan action
+`q-expansion-error-import-not-opened`; error dipertahankan dalam laporan.
+`conditionalReplayComplete` dapat true untuk cabang ini, tetapi
+`fileReplayComplete` tetap false karena asumsi itu hipotetis. Cabang ini bukan
+penetapan SKU aktual sebagai absent.
+
+Input workflow opsional `hypothetical_boot_sku` menambah satu cabang
+`hypothetical-sku-value`. Nilai harus token filename aman sepanjang 1–64 karakter;
+slash, traversal, substitusi properti dan kontrol ditolak. Tidak ada SKU yang
+ditebak otomatis dari nama file. Cabang ini benar-benar membuka file import
+vendor/ODM yang sesuai dari proyeksi image, menyimpan hash serta perubahan nilai
+menurut urutan Q. Missing file/proyeksi, cycle atau properti boot unknown lain
+tetap membuat cabang itu incomplete dan tidak eligible untuk probe. Nilai yang
+dipasok selalu hipotetis; audit ini belum memiliki jalur input bukti boot SKU
+aktual yang tervalidasi.
+
+`hypothetical-vndk30` memakai replay cabang absent yang selesai di bawah asumsi,
+kemudian menyisipkan VNDK30/lite=false hanya dalam fixture kontrol privat.
+Cabang SKU memakai provider/config hasil modelnya sendiri, termasuk VNDK29
+bila file import nyata menimpanya. Fixture branch menyertakan state SKU
+hipotetis: nilai hanya ditulis bila state `value`, dan tidak disisipkan untuk
+state `absent`. Probe mencatat value/presence SKU; verifier harus mencocokkannya
+dengan asumsi yang dicatat. Ini observasi fixture, bukan observasi SKU boot HP.
+
+Hanya cabang yang `diagnosticEligible` berdasarkan replay kondisional lengkap
+yang boleh melanjutkan closure/probe. Pada kasus dua import unknown tersebut,
+cabang absent dan fixture kontrol VNDK30 dapat diuji sementara file-derived
+tetap blocked. Input atau error lain tidak dibuang untuk membuka jalur ini.
+`hypotheticalDiagnosticsCompleted` memerlukan seluruh skenario hipotetis yang
+diminta eligible dan lolos; `eligibleHypotheticalDiagnosticsCompleted` hanya
+merangkum subset eligible. `diagnosticsCompleted` tetap false dan job tetap
+exit gagal jika provenance file-derived belum lengkap, walaupun seluruh
+diagnostik hipotetis lolos. Seluruh gate ROM tetap false. Revisi ini belum
+menjalankan ulang image/QEMU; parent menangani publish dan dispatch berikutnya.
 
 Petunjuk laporan teks historis run `47858948335` menunjukkan
 `base-vendor/default.prop:4` berisi `ro.vndk.version=30`, dengan SHA-256 file
@@ -123,8 +217,8 @@ Alias root donor untuk product/product_services diikuti dalam model image;
 tidak ada fallback pembacaan ke filesystem HP atau host runner.
 
 Import statis ditelusuri dengan filter dan urutan inline yang sama. Import
-dinamis dengan properti boot, branch ODM yang belum diketahui, atau import
-hilang menghasilkan blocker provenance. Nilai `${ro.boot.*}` tidak ditebak
+dinamis dengan properti boot unknown, branch ODM yang belum diketahui, atau
+import hilang menghasilkan blocker provenance. Nilai `${ro.boot.*}` tidak ditebak
 dari map yang sedang dibangun, karena `expand_props` init membaca properti
 yang sudah diinisialisasi sebelumnya. Fixture dari replay yang belum lengkap
 tidak dieksekusi sebagai skenario file-derived lengkap. Debug ramdisk tidak
@@ -169,7 +263,7 @@ menunjukkan `open` config yang berhasil; `errno` dari kegagalan tidak dihitung
 sebagai descriptor. Probe juga mencatat nilai dan status hadir/tidak hadir
 `ro.vndk.version`, `ro.vndk.lite` serta `ro.build.version.sdk`.
 
-Report schema 2 memisahkan dua objek `scenarios`:
+Report schema 3 memisahkan objek `scenarios`:
 
 - `file-derived` menyalin nilai yang benar-benar ditemukan oleh replay file
   tanpa default VNDK30, default SDK29 atau penyisipan `ro.vndk.lite=false`.
@@ -183,8 +277,11 @@ Report schema 2 memisahkan dua objek `scenarios`:
   hanya ke property-area fixture terpisah. Perbedaan terhadap nilai file
   dicatat dalam `hypotheticalChanges`, termasuk ketika nilai VNDK sama. Skenario
   ini selalu hipotetis dan tidak mengubah file image atau assembler.
+- `hypothetical-sku-absent` dan opsi `hypothetical-sku-value` memakai replay
+  kondisional di bawah asumsi SKU masing-masing. Keduanya tetap hipotetis dan
+  tidak dapat mengubah kelengkapan replay utama.
 
-Keduanya memakai property-area fixture hasil rekonstruksi untuk menjalankan
+Skenario eligible memakai property-area fixture hasil rekonstruksi untuk menjalankan
 linker asli. `propertyAreaIsFixture=true`, `stockPropertyAreaVerified=false`
 dan `bootPropertySelectionValidated=false` selalu tercatat. Path config dan
 provider yang diharapkan dipasok eksplisit dari model skenario; probe vendor
@@ -208,7 +305,7 @@ ulang hash image dan cache dilakukan sesudah diagnostik.
 
 `fixtureBaselinePassed`, `fixtureControlsPassed` dan `fixtureDiagnosticsPassed`
 hanya merangkum assertion fixture pada skenario tersebut. `diagnosticsCompleted`
-dapat true jika replay dan kedua skenario selesai dengan kontrol yang diwajibkan;
+dapat true jika replay utama lengkap dan seluruh skenario selesai dengan kontrol yang diwajibkan;
 job berhasil tidak menyatakan bahwa ROM kompatibel atau boot. Inventaris closure
 lengkap ditulis bertahap di runner agar dua skenario tidak memerlukan satu string
 JSON besar dalam memori.

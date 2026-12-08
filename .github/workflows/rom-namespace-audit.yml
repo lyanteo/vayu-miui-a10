@@ -13,6 +13,11 @@ on:
         type: string
         required: true
         default: 'bee48ad6f54bf93cb0e08035e0a5eb7dc7e59712'
+      hypothetical_boot_sku:
+        description: Optional hypothetical SKU filename token; never actual boot evidence
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -87,12 +92,14 @@ jobs:
         env:
           SYSTEM_ASSEMBLY_RUN_ID: ${{ inputs.system_assembly_run }}
           SYSTEM_ASSEMBLY_COMMIT: ${{ inputs.system_assembly_commit }}
+          HYPOTHETICAL_BOOT_SKU: ${{ inputs.hypothetical_boot_sku }}
         run: |
           ulimit -c 0
           sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_RUN_ID=$GITHUB_RUN_ID" \
             "ANDROID_HOME=$ANDROID_HOME" "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" \
             "ANDROID_NDK_LATEST_HOME=$ANDROID_NDK_LATEST_HOME" \
             "SYSTEM_ASSEMBLY_RUN_ID=$SYSTEM_ASSEMBLY_RUN_ID" "SYSTEM_ASSEMBLY_COMMIT=$SYSTEM_ASSEMBLY_COMMIT" \
+            "HYPOTHETICAL_BOOT_SKU=$HYPOTHETICAL_BOOT_SKU" \
             node scripts/rom-namespace-audit.mjs
       - name: Publish bounded audit summary
         if: always()

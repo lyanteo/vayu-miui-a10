@@ -1,8 +1,8 @@
 # Investigasi backport parser VINTF Android 11
 
-Status: **konflik header locale telah dilewati; retry Actions membangun library
-lengkap dan menguji kontrol locale, tetapi subset parser masih terhenti pada
-ketidakcocokan header HIDL Q/R**.
+Status: **run 48029521627 membangun parser kedua ABI tetapi delapan dependency
+RuntimeInfo per ABI menghentikan fixture; proyeksi source khusus parser sedang
+divalidasi parent dan belum dijalankan pada Actions**.
 Workflow [`vintf-backport.yml`](../.github/workflows/vintf-backport.yml) membangun
 source AOSP R asli untuk API 29 dan menguji pemakaiannya dengan dependency donor
 Android 10. Seluruh pemeriksaan ELF asli dan build dilakukan di GitHub Actions.
@@ -88,8 +88,44 @@ lolos pada kedua ABI. Kontrol ini menguji kompatibilitas data dan metode yang
 dibutuhkan oleh backport; ia tidak membuktikan keseluruhan API HIDL atau ABI
 framework. Source headers R/Q menunjukkan penambahan dua deklarasi/metode
 tersebut tanpa mengubah field data `FqInstance`; hash sumber baru dicatat di
-builder. Hasil kontrol dan compile parser setelah perubahan **belum diuji oleh
-Actions**.
+builder. Run `48029521627` kemudian membuktikan kontrol dan build parser tersebut
+lolos, dengan blocker RuntimeInfo yang terpisah berikut ini.
+
+## RuntimeInfo: hasil aktual dan pembatasan source parser
+
+Run [48029521627](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48029521627)
+mengompilasi helper, library penuh dan parser pada kedua ABI. Kontrol locale dan
+layout/perilaku FqInstance lulus, kontrol donor menjalankan 71/71 fixture per ABI,
+tetapi closure parser/harness memiliki delapan import RuntimeInfo tanpa provider:
+`osName`, `nodeName`, `osRelease`, `osVersion`, `hardwareId`,
+`kernelSepolicyVersion`, `cpuInfo`, `kernelConfigs`. Fixture parser tetap 0/71,
+dan kontrol model AIDL tidak dijalankan.
+
+Seluruh delapan panggilan berada dalam satu formatter diagnostik
+`dump(const RuntimeInfo&, bool)` pada source `parse_string.cpp` R yang dipin.
+Subset parser memang mengecualikan implementasi RuntimeInfo, tetapi source
+string tersebut sebelumnya masih menyertakan formatter yang memanggilnya.
+Perbaikan membuat salinan translation unit khusus parser dan menghapus tepat
+712 byte fungsi formatter tersebut. Seluruh byte prefix/suffix, parser string,
+dump manifest, konversi FQName dan AIDL tetap sama. Build penuh memakai source
+asli; checkout upstream tidak diubah. Tidak ada method RuntimeInfo di-stub.
+
+Tiga checksum wajib: input `parse_string.cpp` 16.595 byte SHA-256
+`5fddf6c3318fd89c1bbe8286fc390fc554cde6650c8025632012c92194562ab1`, fungsi yang
+dihapus SHA-256 `b966b04322629b7b00ac596ed7082e4c8386a0588772f7e0a7768008f44f3770`,
+dan hasil 15.883 byte SHA-256
+`54449fa683a8e17647cdd3d71a81f9fcaff01e2fcc313c889e2365545be2e0e7`.
+Perubahan source, body, batas fungsi atau output menggagalkan proyeksi. Parent
+memeriksa langsung source kecil dari commit terpilih dan ketiga hash tersebut.
+
+Link kini memakai `--no-undefined` tanpa allowance lama `--allow-shlib-undefined`.
+Audit dependency transitif tetap wajib dan terpisah dari hasil link. Parser
+**dan** harness harus memiliki inventory import/export lengkap tanpa referensi
+RuntimeInfo sebelum fixture boleh dijalankan. Gate baru memerlukan proyeksi
+source pinned serta kontrol dependency/layout/QEMU kedua ABI. Belum ada ELF
+hasil proyeksi atau fixture baru di Actions, sehingga gate parser tetap false.
+API statis Q yang hilang, 57/44 export donor, VINTF ROM lengkap dan HAL tetap
+menjadi blocker walaupun subset ini nantinya lulus.
 
 ## Implementasi yang disiapkan
 
@@ -102,7 +138,8 @@ build terpisah untuk ARM32 dan ARM64:
    seluruh gap import transitif serta export donor yang hilang.
 2. `libvintf_backport_parser.so` memakai 17 source parser/model R yang sama tanpa
    `VintfObject`, `RuntimeInfo`, `RuntimeInfo-target`, `PropertyFetcher` dan
-   `KernelConfigParser`. Ini library parser diagnostik terpisah. Tidak ada stub
+   `KernelConfigParser`, serta formatter RuntimeInfo dengan proyeksi tepat di
+   atas. Ini library parser diagnostik terpisah. Tidak ada stub
    yang mengganti kelima source tersebut; keduanya memakai SONAME tersendiri.
 
 Kedua build memakai header libc++ Android 10 dengan ABI `std::__1`, header NDK
@@ -128,8 +165,9 @@ sintetis, bukan pemeriksaan kompatibilitas manifest/matrix ROM lengkap.
 
 Semua commit dan tree diselesaikan dari Gitiles secara read-only. Workflow
 fetch commit tepat, memeriksa commit/tree, status checkout bersih, dan anchor
-SHA-256 yang disimpan di `SOURCES` dalam builder. Tidak ada patch pada source
-AOSP. Tag merupakan keterangan provenance; build menggunakan commit berikut.
+SHA-256 yang disimpan di `SOURCES` dalam builder. Checkout AOSP tetap utuh;
+salinan parser `parse_string.cpp` diproyeksikan secara eksplisit sebagaimana
+dicatat di atas. Tag merupakan keterangan provenance; build menggunakan commit berikut.
 
 | Repository AOSP | Tag | Commit |
 | --- | --- | --- |

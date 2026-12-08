@@ -112,10 +112,49 @@ Parent kelanjutan meninjau 18 file lights dan empat file relokasi runtime.
 Suite workspace saat pengambilalihan: **259 tes, 258 pass, nol fail, satu skip
 integrasi AVB**. Source init/VINTF/namespace yang masih dikerjakan pemilik tidak
 otomatis termasuk batch publish. Workflow lights akan menguji core host serta
-compile/link Android; relokasi akan mencoba image provisional offline dengan
-perbandingan inode/xattr/hardlink/empat timestamp mentah yang ketat. Belum ada
-hasil runner dari kedua opsi tersebut, dan opsi relokasi belum dipilih sebagai
-layout ROM akhir.
+compile/link Android; relokasi mencoba image provisional offline dengan
+perbandingan inode/xattr/hardlink/empat timestamp mentah yang ketat. Hasil
+aktual kedua workflow berikut telah tersedia; opsi relokasi belum dipilih
+sebagai layout ROM akhir.
+
+Batch 28 file yang direview dipublish pada commit
+`c63667a329592b33430b3c6e06a4d178f84534c7`; snapshot tepat yang dipublish lulus
+259 tes (258 pass, nol fail, satu skip tool AVB). Setelah pengecekan HEAD dan
+run terdahulu, tiga workflow didispatch sekali: Binder
+[48037567982](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48037567982),
+lights [48037580351](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48037580351)
+dan relokasi mode `build-offline-candidate`
+[48037592728](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48037592728).
+Ketiganya sudah selesai. Lights `48037580351` gagal: 30 source pin dan core host C++ controls lulus; object
+core ARM32/ARM64 berhasil dikompilasi. Wrapper/generated AIDL berhenti pada API
+Binder R yang dianotasi Android 30 saat target masih 29, dan service kehilangan
+include `log/log.h`. Belum ada link atau eksekusi layanan. Follow-up build
+diserahkan pemilik lights dengan audit provider nyata tetap wajib.
+
+Binder `48037567982` berhasil membangun endpoint kedua ABI dan guest-init,
+lalu menjalankan kernel guest Android common 5.10. Laporan menyatakan
+`guestKernelExecutionTested=true`, tetapi hasil akhir gagal `supervisor-boot`
+pada kedua ABI. Serial berisi release `5.10.272-binder-ipc-diag+`, 16 round trip
+per ABI serta kontrol driver negatif yang lulus; verifier lama hanya menerima
+suffix tanpa `+`. Review identitas kernel dan replay log menjadi follow-up,
+tanpa mengubah laporan historis menjadi sukses atau menyamakan guest dengan
+kernel stock vayu. Gate Binder IPC keseluruhan tetap false.
+
+Relokasi `48037592728` sukses dengan laporan SHA-256
+`aa8387f0881237d77eb8802d4a229d7e8f9d262f65cc55986ad6aa6d81be153a`.
+586 provider (293/ABI) lolos copy persisted beserta ukuran inode, owner/mode,
+semua xattr, hardlink dan empat waktu mentah. Seluruh delapan input identik,
+cleanup mount serta fsck lolos. Output system 4.429.185.024 byte SHA-256
+`1cff58fbf6e43b4aab8315baeabd3e8a01ffe1421c6b638d2e9e272f9e86689a` dan
+system_ext 185.597.952 byte SHA-256
+`1e01d7c745929ea92f190f80ead9662f20a67bc0d1b03ea675c3147c280dee11`.
+586 host VFS lookup cocok; 2.344 perbandingan static filename lookup memberi
+nol perubahan identitas. Audit membaca 5.010 ELF yang terlihat langsung; tidak
+ada provider relokasi yang memakai ORIGIN. Model tetap bersyarat config30 dan
+belum mengeksekusi linker. Dengan vendor/product/ODM parent, total konservatif
+lima image 7.442.792.448 dari group 9.122.611.200 byte (sisa 1.679.818.752 sebelum
+reserve AVB). Ini belum geometry liblp/alokasi final. Inventaris penuh dan kedua
+image tetap di GitHub. Tidak ada framework/placeholder A11 ditambahkan.
 
 ## Keputusan system_ext setelah laporan partisi
 
@@ -123,11 +162,10 @@ Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.
 Sumber calon `product_services` terbukti tidak ada, jadi tidak ada image
 system_ext berisi, placeholder, atau wholesale Android 11 yang dapat dibuat dari
 subtree tersebut. Opsi lain yang sedang dinilai adalah relokasi 586 provider
-runtime nyata dari system donor ke partisi system_ext. Builder provisional telah
-direview tetapi **belum menghasilkan candidate**: report lama tidak menyimpan
-seluruh metadata inode/xattr/link/timestamp yang diperlukan untuk copy ketat,
-sehingga builder wajib mengambil inventory image aktual di runner. Canonical
-path baru memerlukan audit namespace,
+runtime nyata dari system donor ke partisi system_ext. Run `48037592728` telah
+menghasilkan candidate provisional dengan inventory aktual dan copy persisted
+ketat sebagaimana dicatat di atas. Opsi tetap belum dipilih sebagai layout akhir.
+Canonical path baru memerlukan audit namespace,
 SELinux serta konsumen linker terhadap layout final. Pin linker Q
 `linker_config.cpp` mengharuskan search path dikanonisasi sementara permitted
 path tetap literal; simulasi path harus mempertahankan perbedaan ini. AVB reserve,

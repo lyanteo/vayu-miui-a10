@@ -25,6 +25,23 @@ export const HIDL_HELPER_EXPORTS = [
   '_ZNK7android10FqInstance9getFqNameEv',
   '_ZN7android10FqInstance5setToERKNS_6FQNameERKNSt3__112basic_stringIcNS4_11char_traitsIcEENS4_9allocatorIcEEEE',
 ];
+export const PARSER_RUNTIME_INFO_SCOPE = 'dump(const RuntimeInfo&, bool)';
+export const PARSER_RUNTIME_INFO_SYMBOLS = [
+  '_ZNK7android5vintf11RuntimeInfo6osNameEv',
+  '_ZNK7android5vintf11RuntimeInfo8nodeNameEv',
+  '_ZNK7android5vintf11RuntimeInfo9osReleaseEv',
+  '_ZNK7android5vintf11RuntimeInfo9osVersionEv',
+  '_ZNK7android5vintf11RuntimeInfo10hardwareIdEv',
+  '_ZNK7android5vintf11RuntimeInfo21kernelSepolicyVersionEv',
+  '_ZNK7android5vintf11RuntimeInfo7cpuInfoEv',
+  '_ZNK7android5vintf11RuntimeInfo13kernelConfigsEv',
+];
+export const PARSER_SOURCE_PROJECTION = Object.freeze({
+  originalSha256: '5fddf6c3318fd89c1bbe8286fc390fc554cde6650c8025632012c92194562ab1',
+  removedSha256: 'b966b04322629b7b00ac596ed7082e4c8386a0588772f7e0a7768008f44f3770',
+  projectedSha256: '54449fa683a8e17647cdd3d71a81f9fcaff01e2fcc313c889e2365545be2e0e7',
+  removedBytes: 712,
+});
 
 // Revisions and trees resolved from the named AOSP release tags, not guessed.
 // Anchor SHA-256 values were independently read from Gitiles at these commits.
@@ -81,6 +98,7 @@ export const SOURCES = [
       'include/fmt/format.h': 'bf415210486c28992dd74ae0fd0122f0b76bf1778693acd3faac79813e3038f3',
     } },
 ];
+export const PARSER_SOURCE_SHA256 = SOURCES.find(source => source.id === 'vintf-r').anchors['parse_string.cpp'];
 
 // Exactly the libvintf Android.bp source list plus its Android target source.
 export const FULL_SOURCES = ['parse_string.cpp', 'parse_xml.cpp', 'CompatibilityMatrix.cpp',
@@ -141,6 +159,83 @@ export function validateHidlHelper(elf, abi) {
     && HIDL_HELPER_EXPORTS.every(name => definitions.some(item => item.name === name && item.version === null))
     && !(elf.versionedImports ?? []).some(item => item.name.includes('__ndk1'))
     && elf.needed.includes('libhidl-gen-utils.so');
+}
+
+export function validateParserScope(elf) {
+  if (!elf || !['imports', 'exports', 'versionedImports', 'versionedExports'].every(key => Array.isArray(elf[key]))) return false;
+  const symbols = [...elf.imports, ...elf.exports,
+    ...elf.versionedImports.map(item => item?.name), ...elf.versionedExports.map(item => item?.name)];
+  if (symbols.some(name => typeof name !== 'string')) return false;
+  return PARSER_RUNTIME_INFO_SYMBOLS.every(name => !symbols.includes(name))
+    && !symbols.some(name => name.includes('RuntimeInfo'));
+}
+
+// Project only the parser-relevant portion of the exact pinned R source. The
+// removed function is a diagnostic RuntimeInfo formatter, not parser logic;
+// fail closed if its source boundaries drift instead of guessing a new scope.
+export function projectParserScope(source) {
+  if (typeof source !== 'string') throw new Error('Expected pinned parser source text');
+  const signature = 'std::string dump(const RuntimeInfo& ki, bool verbose) {';
+  const occurrences = [...source.matchAll(/std::string dump\(const RuntimeInfo& ki, bool verbose\) \{/g)].length;
+  if (occurrences !== 1) throw new Error(`Expected one pinned RuntimeInfo formatter, found ${occurrences}`);
+  const signatureStart = source.indexOf(signature);
+  if (signatureStart < 0) throw new Error(`Parser source scope target missing: ${PARSER_RUNTIME_INFO_SCOPE}`);
+  const start = source.lastIndexOf('\n', signatureStart) + 1;
+  const bodyStart = source.indexOf('{', signatureStart + signature.length - 1);
+  let depth = 0;
+  let end = -1;
+  let quoted = false;
+  let escaped = false;
+  let lineComment = false;
+  let blockComment = false;
+  for (let index = bodyStart; index < source.length; index += 1) {
+    const character = source[index];
+    const next = source[index + 1];
+    if (lineComment) { if (character === '\n') lineComment = false; continue; }
+    if (blockComment) { if (character === '*' && next === '/') { blockComment = false; index += 1; } continue; }
+    if (quoted) {
+      if (escaped) escaped = false;
+      else if (character === '\\') escaped = true;
+      else if (character === '"') quoted = false;
+      continue;
+    }
+    if (character === '/' && next === '/') { lineComment = true; index += 1; continue; }
+    if (character === '/' && next === '*') { blockComment = true; index += 1; continue; }
+    if (character === '"') { quoted = true; continue; }
+    if (character === '{') depth += 1;
+    else if (character === '}' && --depth === 0) { end = index + 1; break; }
+  }
+  if (end < 0 || !source.slice(end).startsWith('\n\nstd::string toFQNameString')) {
+    throw new Error('Parser source scope target has unexpected boundaries');
+  }
+  const removedSource = source.slice(start, end);
+  const projectedSource = source.slice(0, start) + source.slice(end);
+  if (Buffer.byteLength(removedSource) !== PARSER_SOURCE_PROJECTION.removedBytes
+      || sha256(Buffer.from(removedSource)) !== PARSER_SOURCE_PROJECTION.removedSha256) {
+    throw new Error('Pinned RuntimeInfo dump body changed');
+  }
+  const runtimeInfoCalls = ['osName', 'nodeName', 'osRelease', 'osVersion', 'hardwareId',
+    'kernelSepolicyVersion', 'cpuInfo', 'kernelConfigs'];
+  if (projectedSource.includes('RuntimeInfo') || !projectedSource.includes('std::string dump(const HalManifest &vm)')
+    || runtimeInfoCalls.some(name => !removedSource.includes(`ki.${name}()`))) {
+    throw new Error('Parser source scope projection did not remove only the RuntimeInfo dump');
+  }
+  return { source: projectedSource, removedSource, originalSha256: sha256(Buffer.from(source)),
+    projectedSha256: sha256(Buffer.from(projectedSource)), removedSha256: sha256(Buffer.from(removedSource)),
+    removedFunction: PARSER_RUNTIME_INFO_SCOPE, start, end, removedBytes: Buffer.byteLength(removedSource),
+    originalBytes: Buffer.byteLength(source), projectedBytes: Buffer.byteLength(projectedSource),
+    allOtherSourceBytesPreserved: true };
+}
+
+// Production validates the complete upstream file as well as the exact removed
+// function and resulting output. Scope fixtures cannot substitute for that file.
+export function projectParserSource(source) {
+  if (typeof source !== 'string' || sha256(Buffer.from(source)) !== PARSER_SOURCE_PROJECTION.originalSha256) {
+    throw new Error('Pinned parser translation-unit source changed');
+  }
+  const projection = projectParserScope(source);
+  if (projection.projectedSha256 !== PARSER_SOURCE_PROJECTION.projectedSha256) throw new Error('Pinned parser projection changed');
+  return { ...projection, pinnedSourceVerified: true };
 }
 
 export function parseHidlHelperControls(run) {
@@ -234,14 +329,16 @@ export function evaluateParserResults(fixtures, results) {
   const modelControlsPassed = completeAbis && results.every(result => result.modelControlsPassed === true);
   const localeHeaderControlsPassed = completeAbis && results.every(result => result.localeHeaderControlPassed === true);
   const hidlHelperControlsPassed = completeAbis && results.every(result => result.hidlHelperControlPassed === true);
+  const parserSourceScopePassed = completeAbis && results.every(result => result.parserSourceProjectionPassed === true);
   const dependencyChecksPassed = completeAbis && results.every(result => result.parserDependencies?.passed === true
     && result.harnessDependencies?.passed === true && result.localeHeaderDependencies?.passed === true
     && result.hidlHelperDependencies?.passed === true && result.hidlHelperControlDependencies?.passed === true
-    && result.hidlHelperExportsPassed === true && result.platformCxxAbi === true);
+    && result.hidlHelperExportsPassed === true && result.parserScopePassed === true
+    && result.parserSourceProjectionPassed === true && result.platformCxxAbi === true);
   return { donorExecutionsCompleted, donorControlPassed, backportFixturesPassed, aidlIdentityPassed, modelControlsPassed,
-    localeHeaderControlsPassed, hidlHelperControlsPassed, dependencyChecksPassed,
+    localeHeaderControlsPassed, hidlHelperControlsPassed, parserSourceScopePassed, dependencyChecksPassed,
     parserBackportVerified: donorControlPassed && backportFixturesPassed && aidlIdentityPassed && modelControlsPassed
-      && localeHeaderControlsPassed && hidlHelperControlsPassed && dependencyChecksPassed,
+      && localeHeaderControlsPassed && hidlHelperControlsPassed && parserSourceScopePassed && dependencyChecksPassed,
     fullLibraryDropInReady: false, fullVintfCompatibilityValidated: false, frameworkHalTested: false,
     installedInRom: false, readyToPackage: false, deviceBootTested: false, phonePartitionsWritten: false };
 }
@@ -378,7 +475,7 @@ function dependencyFlags(directory) {
   return [`-L${path.join(vintfRoot, directory)}`, `-L${path.join(runtimeRoot, 'donor', directory)}`,
     '-Wl,--no-as-needed', ...['libbase.so', 'libhidl-gen-utils.so', 'liblog.so', 'libselinux.so',
       'libtinyxml2.so', 'libz.so', 'libc++.so', 'libc.so', 'libm.so', 'libdl.so'].map(name => `-l:${name}`),
-    '-Wl,--allow-shlib-undefined', '-Wl,-z,now'];
+    '-Wl,--no-undefined', '-Wl,-z,now'];
 }
 
 function buildHidlHelper(compiler, target, directory, commands) {
@@ -403,24 +500,47 @@ function buildLibrary(compiler, target, directory, full, commands) {
   const objects = path.join(work, directory, kind);
   fs.mkdirSync(objects, { recursive: true });
   const filename = path.join(binaries, directory, `libvintf_backport_${kind}.so`);
+  let parserSourceProjection = null;
+  const projectionRecord = () => parserSourceProjection ? {
+    removedFunction: parserSourceProjection.removedFunction,
+    originalSha256: parserSourceProjection.originalSha256,
+    projectedSha256: parserSourceProjection.projectedSha256,
+    removedSha256: parserSourceProjection.removedSha256,
+    pinnedSourceVerified: parserSourceProjection.pinnedSourceVerified,
+    allOtherSourceBytesPreserved: parserSourceProjection.allOtherSourceBytesPreserved,
+    originalBytes: parserSourceProjection.originalBytes,
+    projectedBytes: parserSourceProjection.projectedBytes,
+    removedBytes: parserSourceProjection.removedBytes,
+  } : null;
   try {
     const objectFiles = [];
     for (const file of full ? FULL_SOURCES : PARSER_SOURCES) {
       const object = path.join(objects, `${file}.o`);
-      const args = [...commonFlags(target, 'r'), '-fPIC', '-MMD', '-MF', `${object}.d`, '-c', path.join(sourceDirectory('vintf-r'), file), '-o', object];
+      let source = path.join(sourceDirectory('vintf-r'), file);
+      if (!full && file === 'parse_string.cpp') {
+        const original = fs.readFileSync(source, 'utf8');
+        parserSourceProjection = projectParserSource(original);
+        source = path.join(objects, 'projected-source', file);
+        fs.mkdirSync(path.dirname(source), { recursive: true });
+        fs.writeFileSync(source, parserSourceProjection.source, { flag: 'wx' });
+        fs.writeFileSync(path.join(output, `${directory}-parser-source-projection.json`), JSON.stringify(projectionRecord(), null, 2));
+      }
+      const args = [...commonFlags(target, 'r'), '-fPIC', '-MMD', '-MF', `${object}.d`, '-c', source, '-o', object];
       commands.push({ executable: compiler, args });
       command(compiler, args, `${directory}-${kind}-${file}`);
       objectFiles.push(object);
     }
-    // Shared-library link permits unresolved references so the ELF audit can
-    // expose exact missing R imports against the original donor closure.
+    // Object imports must resolve at link time; the separate ABI/version-aware
+    // ELF closure audit still checks every selected DSO afterward.
     const args = [...commonFlags(target, 'r'), '-shared', ...objectFiles, `-Wl,-soname,${path.basename(filename)}`,
       ...hidlHelperFlags(directory), ...dependencyFlags(directory), '-o', filename];
     commands.push({ executable: compiler, args });
     command(compiler, args, `${directory}-${kind}-link`);
-    return { built: true, filename, sourceFiles: full ? FULL_SOURCES : PARSER_SOURCES };
+    return { built: true, filename, sourceFiles: full ? FULL_SOURCES : PARSER_SOURCES,
+      ...(projectionRecord() ? { sourceProjection: projectionRecord() } : {}) };
   } catch (error) {
-    return { built: false, error: error.message, sourceFiles: full ? FULL_SOURCES : PARSER_SOURCES };
+    return { built: false, error: error.message, sourceFiles: full ? FULL_SOURCES : PARSER_SOURCES,
+      ...(projectionRecord() ? { sourceProjection: projectionRecord() } : {}) };
   }
 }
 
@@ -491,7 +611,8 @@ async function main() {
       ['ELF64-machine183', 'lib64', 'aarch64-linux-android29', 'qemu-aarch64', 'linker64'],
     ]) {
       fs.mkdirSync(path.join(binaries, directory), { recursive: true });
-      const result = { abi, donor: [], backport: [], modelControlsPassed: false, localeHeaderControlPassed: false,
+      const result = { abi, donor: [], backport: [], modelControlsPassed: false, parserScopePassed: false,
+        parserSourceProjectionPassed: false, localeHeaderControlPassed: false,
         hidlHelperControlPassed: false, hidlHelperExportsPassed: false, platformCxxAbi: false };
       report.results.push(result);
       try {
@@ -504,7 +625,7 @@ async function main() {
         const donorExecutable = path.join(binaries, directory, 'original-vintf-control');
         const donorArgs = [...commonFlags(target), path.join(project, 'tests/vintf-parser.cpp'),
           `-L${path.join(vintfRoot, directory)}`, '-Wl,--no-as-needed', '-l:libvintf.so', '-l:libc++.so',
-          '-Wl,--allow-shlib-undefined', '-Wl,-z,now', '-o', donorExecutable];
+          '-Wl,--no-undefined', '-Wl,-z,now', '-o', donorExecutable];
         commands.push({ executable: compiler, args: donorArgs });
         command(compiler, donorArgs, `${directory}-donor-harness-link`);
         const donorHarness = inspectElf(donorExecutable);
@@ -576,6 +697,14 @@ async function main() {
         }
         result.parserBuild = buildLibrary(compiler, target, directory, false, commands);
         if (!result.parserBuild.built) throw new Error(result.parserBuild.error);
+        const projection = result.parserBuild.sourceProjection;
+        result.parserSourceProjectionPassed = projection?.pinnedSourceVerified === true
+          && projection.allOtherSourceBytesPreserved === true
+          && projection.originalSha256 === PARSER_SOURCE_SHA256
+          && projection.projectedSha256 === PARSER_SOURCE_PROJECTION.projectedSha256
+          && projection.removedSha256 === PARSER_SOURCE_PROJECTION.removedSha256
+          && projection.removedBytes === PARSER_SOURCE_PROJECTION.removedBytes;
+        if (!result.parserSourceProjectionPassed) throw new Error('Parser source projection differs from pinned input, scope or output');
         const parser = inspectElf(result.parserBuild.filename);
         if (parser.abi !== abi || parser.soname !== 'libvintf_backport_parser.so'
           || !parser.exports.some(name => name.includes('gHalManifestConverter'))
@@ -583,6 +712,7 @@ async function main() {
           || !parser.exports.some(name => name.includes('hasAidlInstance') && name.includes('St3__1'))) throw new Error('Backport parser export, SONAME or ABI differs');
         result.parserBuild.sha256 = parser.sha256;
         result.parserDependencies = auditDependencyClosure(parser, [hidlHelper, ...parserProviders]);
+        result.parserScopePassed = result.parserBuild.sourceProjection?.pinnedSourceVerified === true && validateParserScope(parser);
         const executable = path.join(binaries, directory, 'backport-vintf-parser');
         const harnessArgs = [...commonFlags(target, 'r'), path.join(project, 'tests/vintf-backport.cpp'),
           `-L${path.join(binaries, directory)}`, '-Wl,--no-as-needed', '-l:libvintf_backport_parser.so',
@@ -590,13 +720,16 @@ async function main() {
         commands.push({ executable: compiler, args: harnessArgs });
         command(compiler, harnessArgs, `${directory}-backport-harness-link`);
         const harness = inspectElf(executable);
+        result.parserScopePassed &&= validateParserScope(harness);
         result.harnessSha256 = harness.sha256;
         result.harnessDependencies = auditDependencyClosure(harness, [parser, hidlHelper, ...parserProviders]);
         result.platformCxxAbi = harness.abi === abi
           && [parser, harness].every(item => ![...item.imports, ...item.exports].some(name => name.includes('__ndk1')))
           && harness.imports.some(name => name.includes('St3__1'));
         // Do not run a parser against opportunistic Android 11 providers.
-        if (!result.parserDependencies.passed || !result.harnessDependencies.passed || !result.platformCxxAbi) throw new Error('Backport parser/harness has donor dependency or platform libc++ ABI gaps');
+        if (!result.parserScopePassed || !result.parserDependencies.passed || !result.harnessDependencies.passed || !result.platformCxxAbi) {
+          throw new Error('Backport parser retains out-of-scope RuntimeInfo references or has donor dependency/platform libc++ ABI gaps');
+        }
         result.backport = executeFixtures(qemu, linker, executable, libraryPath, report.fixtures, 'backport', directory);
         const model = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${libraryPath}`, '-E', 'LD_BIND_NOW=1', linker, executable, '--model-controls'],
           { encoding: 'utf8', timeout: 15000, maxBuffer: 256 * 1024 });
@@ -614,7 +747,7 @@ async function main() {
     fs.writeFileSync(path.join(output, 'vintf-backport.json'), JSON.stringify(report, null, 2));
     const summary = '# Android 11 VINTF backport investigation\n\n'
       + `Status: ${report.status}. Parser subset verified: ${report.parserBackportVerified}. Original donor control passed: ${report.donorControlPassed}.\n\n`
-      + report.results.map(item => `- ${item.abi}: locale header control=${item.localeHeaderControlPassed}, Q/R FqInstance control=${item.hidlHelperControlPassed}; full library built=${item.fullBuild?.built ?? false}, full donor + source helper dependency check=${item.fullDependencies?.passed ?? false}; parser built=${item.parserBuild?.built ?? false}, parser fixtures=${item.backport.length}/${report.fixtures.length}, AIDL model controls=${item.modelControlsPassed}.`).join('\n')
+      + report.results.map(item => `- ${item.abi}: locale header control=${item.localeHeaderControlPassed}, Q/R FqInstance control=${item.hidlHelperControlPassed}; full library built=${item.fullBuild?.built ?? false}, full donor + source helper dependency check=${item.fullDependencies?.passed ?? false}; parser built=${item.parserBuild?.built ?? false}, pinned parser scope=${item.parserScopePassed}, parser fixtures=${item.backport.length}/${report.fixtures.length}, AIDL model controls=${item.modelControlsPassed}.`).join('\n')
       + '\n\nThe full R library and the parser subset are separate diagnostic binaries. XML parsing and synthetic AIDL identity/matching controls do not establish a drop-in framework ABI, full stock VINTF compatibility, HAL clients, IPC, hardware or boot support. Integer AIDL versions are not part of the R schema; the historical integer-version probe remains a negative control. Stock XML bytes and original caches are unchanged. No ROM image or phone partition is modified.\n';
     fs.writeFileSync(path.join(output, 'summary.md'), summary);
     fs.writeFileSync(path.join(binaries, 'diagnostic-only.json'), JSON.stringify({ schema: 1, status: report.status,

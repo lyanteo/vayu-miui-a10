@@ -1,10 +1,37 @@
 # Opsi relokasi runtime privat ke system_ext
 
-Status: **implementasi offline provisional; belum dijalankan pada runner**.
+Status: **run 48037592728 membangun candidate offline provisional; kompatibilitas belum terbukti**.
 Ini opsi terpisah untuk menilai relokasi 586 provider nyata, 293 per ABI, dari
 `/system/lib{,64}/vayu-vendor-runtime` ke
 `/system_ext/lib{,64}/vayu-vendor-runtime`. Framework tetap donor Android 10.
-Belum ada keputusan memakai opsi ini, hash image hasil, atau bukti boot.
+Belum ada keputusan memakai opsi ini atau bukti boot. Hash image hasil sudah
+diukur pada run berikut.
+
+## Hasil run 48037592728
+
+Run pada commit `c63667a329592b33430b3c6e06a4d178f84534c7` selesai sukses.
+586 provider lolos copy persisted, seluruh field inode/xattr/hardlink/empat
+timestamp mentah cocok, framework/linker config tetap sama, seluruh delapan
+input identik dan cleanup/fsck lolos. Report SHA-256
+`aa8387f0881237d77eb8802d4a229d7e8f9d262f65cc55986ad6aa6d81be153a`.
+System 4.429.185.024 byte SHA-256
+`1cff58fbf6e43b4aab8315baeabd3e8a01ffe1421c6b638d2e9e272f9e86689a`,
+system_ext 185.597.952 byte SHA-256
+`1e01d7c745929ea92f190f80ead9662f20a67bc0d1b03ea675c3147c280dee11`.
+
+586 host lookup cocok; 2.344 static direct-name comparisons menunjukkan nol
+perubahan identitas dengan search canonical dan permitted literal. Audit membaca
+5.010 ELF yang terlihat langsung; provider relokasi tidak memiliki ORIGIN path.
+Dengan tiga image parent, alokasi konservatif lima image 7.442.792.448 byte,
+sisa group 1.679.818.752 sebelum reserve AVB. Geometry liblp dan alokasi final
+tetap belum tervalidasi. Image/inventaris penuh tetap di GitHub; hanya laporan
+kecil ditinjau di HP.
+
+Sebagian blocker di report diwarisi dari empat-image parent (misalnya absennya
+mountpoint lama); hasil build baru mencatat mountpoint nyata serta payload
+system_ext. Blocker namespace/runtime, SELinux/restorecon, first-stage Xiaomi,
+AVB/liblp, VINTF/HAL dan boot tetap berlaku. `optionSelected=false` dan seluruh
+gate kesiapan tetap false.
 
 Hanya empat file baru milik opsi ini yang diperlukan:
 `scripts/system-ext-runtime-relocation.mjs`,

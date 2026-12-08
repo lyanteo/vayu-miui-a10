@@ -862,3 +862,70 @@ jalur SD/dual boot yang telah lulus.
 - Gate package/flash/device boot, SELinux, VINTF/HAL, namespace, AVB trust,
   permissive dan plaintext-data tetap false. Semua kerja besar tetap di GitHub;
   tidak ada partisi/driver/init ROM/SELinux aktif HP disentuh.
+- Batch 28 file dipublish pada commit `c63667a329592b33430b3c6e06a4d178f84534c7`.
+  Snapshot tepat yang dipublish (remote baseline ditambah file terpilih, draft
+  owner dikecualikan) lulus 259 tes: 258 pass, 0 fail, 1 skip AVB. Manifest
+  source/hash: temporary OpenCode `vayu-reviewed-batch-Z3MlPL.json`.
+- Tiga dispatch unik sudah dikonfirmasi; jangan ulang:
+
+  | Workflow | Run | Watcher sesi ini |
+  | --- | --- | --- |
+  | Binder include retry | `48037567982` | `sh_25525fd29001Ilo8jePMhRQird` |
+  | Lights cross-build/link | `48037580351` | `sh_25525fd3a001OGbbd9qWEd6J1F` |
+  | Relokasi build offline | `48037592728` | `sh_25525fd47001xSiMfsgKhwGEyt` |
+
+  Ketiganya in-progress saat ID diperoleh. Watcher hanya mengambil laporan kecil;
+  image/inventaris lengkap tetap di GitHub. Record dispatch berada di temporary
+  `vayu-reviewed-batch-Z3MlPL-dispatch.json`.
+- Lights `48037580351` telah selesai gagal; watcher selesai dan laporan kecil
+  71.159 byte dibaca di `vayu-reports-48037580351/`. Pin 30 source, host core
+  controls serta kedua object core lolos. Wrapper/generated AIDL gagal pada
+  availability API30 Binder saat target29; service gagal include log/log.h.
+  Pemilik lights diminta memperbaiki konfigurasi platform dengan provider nyata,
+  mempertahankan kegagalan API29, tanpa stub/suppress/versi ROM buatan. Belum link.
+- Handoff namespace SKU final diterima lima file freeze (script SHA-256
+  `fe825eafa96b4ae1c3ea221aa2a4b6629a71daccb7ad754c5d32fc7be366786d`),
+  31/31 tes fokus. Nilai SKU boot aktual tetap unknown; branch absent/value
+  hanya hipotetis, diagnostics actual tetap false dan exit tetap gagal saat
+  replay strict belum lengkap. Review parent/run baru belum selesai.
+- Handoff VINTF terakhir menggantikan seluruh klaim ready: worker berhenti pada
+  edit parsial yang sempat menduplikasi deklarasi. Parent mengambil alih tiga
+  file builder/test/doc; source yang terbaca saat takeover SHA-256
+  `2298e7793c2ec19a09eb9e96effb045d08fb9f3f3ac93362d55f470fa7806bb3`
+  sudah satu set deklarasi dan lolos sintaks, tetapi integrasi proyeksi source,
+  gate RuntimeInfo, tes dan dokumen belum lengkap. Jangan publish/dispatch
+  VINTF sebelum parent selesai meninjau dan menjalankan suite snapshot aktual.
+- Konflik kepemilikan ditemukan: sesi lama `ses_dab0aa0e0ffe5L8yl46R5TM709`
+  terbangun oleh handoff dan kembali mengedit VINTF. Eksekusinya dihentikan lewat
+  API interrupt dan diberi instruksi no-mutations; seluruh byte sebelumnya
+  disimpan di temporary `vayu-vintf-takeover-GJvn7p`. Parent saat ini menyatukan
+  perubahan secara eksplisit. Tidak ada perubahan dibuang atau GitHub dispatch
+  yang diduplikasi.
+- Relokasi `48037592728` selesai sukses; watcher selesai dan laporan kecil
+  12.026 byte dibaca. Report SHA-256
+  `aa8387f0881237d77eb8802d4a229d7e8f9d262f65cc55986ad6aa6d81be153a`, semua
+  delapan input tetap identik; 586 provider persisted/lookup cocok, 2.344 static
+  comparisons nol perubahan, 5.010 consumer ELF dibaca. Dua image dan inventaris
+  tetap di GitHub; output hash/ukuran serta alokasi konservatif dicatat pada
+  assembly plan. Opsi tetap provisional/unselected dan semua gate ROM false.
+- Binder `48037567982` selesai gagal; guest/endpoints kini benar-benar dibangun
+  dan guest QEMU berjalan kedua ABI. 16 transaksi/ABI dan kontrol negatif
+  tercatat, tetapi strict check `supervisor-boot` menolak kernel release
+  `5.10.272-binder-ipc-diag+`; gate IPC overall masih false. Owner Binder diminta
+  review semantik source/build release dan fixture log nyata tanpa melonggarkan
+  identitas. Laporan kecil ada di `vayu-reports-48037567982/`.
+- Parent melengkapi VINTF: input parse_string R, fungsi dump RuntimeInfo 712 byte
+  dan hasil proyeksi memiliki hash tetap; byte lain tetap identik. Link
+  --no-undefined, audit dependency serta larangan simbol RuntimeInfo di parser
+  dan harness menjadi syarat baru. Source kecil aktual telah dicocokkan dan
+  sepuluh tes fokus lulus; suite snapshot lengkap/runner masih diperlukan.
+- Owner relokasi menerima follow-up file BARU `logical-avb-allocation` untuk
+  menghitung reserve numeric lima image dengan avbtool asli yang dipin dan
+  menghasilkan manifest diagnostik yang dapat ditinjau. Tidak boleh signing,
+  native-libLP substitute, installer atau memilih opsi sebagai kompatibel.
+- Follow-up implementasi loader SELinux diberikan kepada owner lama
+  `ses_dab8dd8f8ffeh1CstZuGG10gUe`, hanya file baru berprefix
+  `selinux-system-ext-backport`. Targetnya patch source Q yang ditambatkan
+  checksum untuk discovery CIL/mapping/hash serta pembaca context system_ext;
+  bukan menghapus konflik neverallow, stub policy atau proof pemuatan/boot.
+  Belum ada handoff/source result atau dispatch untuk task ini.

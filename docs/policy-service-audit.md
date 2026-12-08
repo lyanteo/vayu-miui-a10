@@ -1,12 +1,13 @@
 # Audit implementasi layanan dan loader SELinux
 
-Status: **perbaikan root path debugfs siap ditinjau; adaptasi belum diselesaikan**.
+Status: **audit statis ROM selesai; adaptasi policy/layanan belum diselesaikan**.
 Parent mempublish task pada commit `38f264a`; run
 [48012690574](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48012690574)
 gagal pada tokenizer init lama. Retry
 [48016463860](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48016463860)
 pada commit `d931ffe` berhenti kemudian pada guard path. Perbaikan root di bawah
-belum dijalankan dengan ROM asli di runner. Task ini hanya mengubah file
+telah dijalankan pada run `48029499436`; hasil audit statis aktual dijelaskan
+di bawah, dengan adaptasi policy dan pemuatan tetap belum terselesaikan. Task ini hanya mengubah file
 khususnya sendiri:
 [`scripts/policy-service-audit.mjs`](../scripts/policy-service-audit.mjs),
 [`tests/policy-service-audit.test.mjs`](../tests/policy-service-audit.test.mjs),
@@ -27,7 +28,15 @@ memuat policy. Laporan lokal berada di temporary OpenCode:
 `vayu-policy-service-text-audit/policy-service-audit.json`.
 
 Verifikasi task terakhir setelah root-path fix: **20/20 tes policy-service
-lolos**. Suite gabungan owner pada snapshot yang sama menghasilkan **229 pass,
+lolos**. Run aktual [48029499436](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48029499436)
+menyelesaikan audit hosted-static: strict controls jalan, 28 native files
+diinspeksi, 501 APK manifest dibaca, cache ROM tetap utuh, dan audit tidak
+menjalankan executable/init ROM. Tiga konflik registrasi, tiga konflik ashmem,
+serta dua konflik capability install_recovery tetap memerlukan implementasi/
+audit. Stock Q loader tidak memuat system_ext CIL dan konteks libselinux masih
+perlu integrasi. Tidak ada rule dihapus dan kandidat adaptasi tidak dibuat.
+
+Suite gabungan owner pada snapshot yang sama menghasilkan **229 pass,
 0 fail, 1 skip dari 230 tes**; suite parent berikutnya tetap perlu diulang setelah
 integrasi semua handoff. Skip berasal dari tes AVB yang memerlukan avbtool
 checksum-pinned pada workflow terpisah. Laporan teks lokal 94.029 byte tetap mempertahankan

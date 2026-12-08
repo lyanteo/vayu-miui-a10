@@ -1,10 +1,8 @@
 # Kandidat integritas AVB offline — DO NOT FLASH
 
-Status: run awal `48016474027` pada commit `d931ffe` gagal dalam self-test
-sintetis sebelum restore input ROM. Perbaikan classifier/laporan disiapkan;
-**belum ada retry generation atau hasil kandidat ROM baru**.
-Parent `ses_dab4de074ffezNOoSVlhtvNsXM` satu-satunya penerbit dan
-dispatcher. Seluruh gate trust perangkat, rollback, `avbReady`, paket, flash dan
+Status: run `48029508314` membuat dan memverifikasi **hanya** subset AVB boot/DTBO
+offline. Ini bukan rantai AVB ROM lengkap atau bukti trust perangkat. Parent
+sesi kelanjutan satu-satunya penerbit/dispatcher. Seluruh gate trust perangkat, rollback, `avbReady`, paket, flash dan
 boot tetap false. Custom signing ini hanya memeriksa integritas offline.
 Bootloader perangkat yang dilaporkan locked belum memiliki kepercayaan yang
 terbukti terhadap key eksperimen; tidak ada private key Xiaomi yang tersedia
@@ -23,9 +21,11 @@ image logical belum lengkap.
 | `boot-only` | Boot kandidat run `48000222985`, DTBO stock vayu dan laporan kontrol stock. Membuat salinan `boot.img`, `dtbo.img`, serta `vbmeta.img` dengan dua descriptor hash. Tidak membuat `vbmeta_system` atau descriptor logical |
 | `complete` | Exact lima image `system/system_ext/product/vendor/odm` beserta ukuran/reserve akhir eksplisit. Membuat hashtree SHA-256 untuk kelimanya, hash boot/DTBO, `vbmeta_system` bertanda tangan child, dan `vbmeta` root yang mengikat seluruh byte key child pada rollback location 2 |
 
-Worker partisi `ses_dab6dc52dffeKp3Cv0GaATKPW4` saat ini hanya menyiapkan empat
-image `system/vendor/product/odm`. `system_ext` Android 10 belum memiliki source
-yang direview; `product_services` tetap embedded. Field `partitionSizeBytes`,
+Run partisi `48017428758` menyiapkan empat image `system/vendor/product/odm`.
+`product_services` donor terbukti tidak ada (0 node/file/byte), sehingga tidak
+dapat menjadi sumber `system_ext`. Builder relokasi 586 provider privat kini
+direview sebagai opsi provisional; run `48037592728` belum memiliki hasil saat
+catatan dispatch dibuat. Field `partitionSizeBytes`,
 `avbReserveBytes` masih null dan `partitionSizeFinalized=false`. Pembulatan
 `allocationBytes` ke 1 MiB hanya batas kapasitas, bukan reserve AVB. Kontrak ini
 **memblokir complete mode sebelum key dibuat**. Tidak ada image kosong pengganti,
@@ -163,12 +163,31 @@ tetapi log lama tidak cukup untuk membuktikan teks output proses yang tidak
 direkam. Classifier baru mencocokkan template AOSP lengkap beserta syarat
 exit/signature/target di atas; tidak melewati kontrol untuk memaksa sukses.
 
+### Retry boot-only `48029508314`
+
+Retry [48029508314](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48029508314)
+berhasil membangun output diagnostik boot-only dari boot candidate terpin,
+DTBO stock dan cache vayu terverifikasi. Self-test sintetis menghasilkan 9
+signed metadata blobs, 45 kontrol signature ditolak, 7 kontrol payload dan
+5 kontrol hashtree dengan byte dipulihkan, serta salah-key ditolak; file/key
+sintetis dibersihkan. Image output (`boot`, `dtbo`, `vbmeta`) dan manifest hanya
+tersedia pada artifact GitHub `vayu-a10-avb-boot-only-NOT-FLASHABLE`;
+tidak diunduh ke HP. Prefix payload terjaga dan sumber tidak berubah.
+
+Mode tersebut sengaja melaporkan lima logical image hilang, tidak membangun
+`vbmeta_system`/chain logical atau hashtree system. Key eksperimen tidak
+dipercaya perangkat; rollback index 0 hanya diagnostik, state rollback dan
+trust Xiaomi tidak diketahui. `avbReady`, `readyToPackage`, `readyToFlash`,
+safe boot dan uji perangkat tetap false. Run sukses hanya menyatakan kontrol
+integritas subset offline selesai; jangan gunakan untuk boot/flash.
+
 Tes lokal pada [`avb-candidate.test.mjs`](../tests/avb-candidate.test.mjs)
 memeriksa guard runner, kontrak empat image yang harus blocked, provenance,
 alokasi/reserve, path confinement, footer bounds, pelestarian prefix dan penolakan
 flag/key/descriptor yang salah. Tidak membuat key kandidat pada HP. Hasil nyata
-boot-only/full chain dan synthetic generation masih memerlukan Actions milik
-parent. Seluruh shared plan, assembly, handoff dan file worker partisi tidak
+boot-only tercatat pada run `48029508314`; complete chain tetap blocked sampai
+lima image logical dan alokasi final tervalidasi. Seluruh shared plan, assembly,
+handoff dan file worker partisi tidak
 diubah oleh task ini.
 
 Validasi persiapan: suite penuh **178/178 lolos, nol skip**, termasuk sepuluh
@@ -186,5 +205,5 @@ penuh **222/222 lolos, nol skip**, dengan verifier signature AOSP/OpenSSL wajib.
 Checksum source pinned serta keempat template penolakan dan pesan signature
 positif diperiksa dari source asli. YAML diuji untuk memastikan self-test tetap
 memblokir job dan kedua file laporan sintetis masuk upload/step summary saat
-gagal. Ini validasi lokal kode classifier/report; belum ada hasil retry generation
-di GitHub dan tidak ada key/image ROM baru dibuat di HP.
+gagal. Validasi kode ini dilanjutkan oleh retry `48029508314` yang lolos self-test
+dan membangun subset boot-only di runner; bukan ROM lengkap atau flashable image.

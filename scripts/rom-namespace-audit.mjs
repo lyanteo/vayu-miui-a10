@@ -45,19 +45,86 @@ const sourceDigests = {
 const initSourceDigests = {
   'init/property_service.cpp': '76faf8a43782208858638eca7cfaa82f53af452ea5206484c0ae4300c6e0672d',
   'init/init.cpp': '6b63a57a736a6f586fbc990fc978b4e5156eddafeb2e7f73765cc9d4a9c264f8',
+  'init/util.cpp': '3f8043b6ba6ba401b2d0e377505e8b3a95329f86a6cac419e8491ba22c3b9fe6',
 };
 const linkerProperties = ['ro.vndk.version', 'ro.vndk.lite', 'ro.build.version.sdk'];
+const skuProperty = 'ro.boot.product.hardware.sku';
 const relevantProperty = name => /^ro\.(?:vndk(?:\.|$)|(?:build|vendor\.build|system\.build|odm\.build|product\.build|product_services\.build|system_ext\.build)\.version\.|debuggable$|treble\.enabled$|product\.first_api_level$)/.test(name);
+
+// Q init/util.cpp: expand_props reads the already initialized property area,
+// never the defaults map under construction. Unknown does not mean absent.
+export function qExpandPropertyPath(input, propertyStates = {}) {
+  let expanded = '';
+  let position = 0;
+  const references = [];
+  const finish = (status, reason = null) => ({ status, raw: input,
+    expanded: status === 'expanded' ? expanded : null, references, reason,
+    sourceFunction: 'Q init/util.cpp expand_props',
+    runtimeAction: status === 'expanded' ? 'load-expanded-filename'
+      : status === 'unknown' ? 'undetermined-until-preexisting-boot-property-is-known' : 'log-expansion-error-and-continue-without-import' });
+  while (position < input.length) {
+    const dollar = input.indexOf('$', position);
+    if (dollar < 0) { expanded += input.slice(position); return finish('expanded'); }
+    expanded += input.slice(position, dollar);
+    position = dollar + 1;
+    if (input[position] === '$') { expanded += '$'; position++; continue; }
+    if (position === input.length) return finish('expanded'); // Q drops a trailing single '$'.
+    let name;
+    let fallback = '';
+    let syntax;
+    if (input[position] === '{') {
+      const end = input.indexOf('}', position + 1);
+      if (end < 0) return finish('rejected', 'missing-closing-brace');
+      const expression = input.slice(position + 1, end);
+      const separator = expression.indexOf(':-');
+      name = separator < 0 ? expression : expression.slice(0, separator);
+      fallback = separator < 0 ? '' : expression.slice(separator + 2);
+      position = end + 1;
+      syntax = 'braced';
+    } else {
+      name = input.slice(position);
+      position = input.length;
+      syntax = 'deprecated-unbraced-consumes-rest';
+    }
+    if (!name) return finish('rejected', 'empty-property-name');
+    const supplied = Object.hasOwn(propertyStates, name) ? propertyStates[name] : null;
+    const state = supplied?.state ?? 'unknown';
+    if (!['unknown', 'absent', 'value'].includes(state) || state === 'value' && typeof supplied.value !== 'string') throw new Error('Invalid preexisting property state');
+    const reference = { name, state, value: state === 'value' ? supplied.value : null, defaultValue: fallback,
+      syntax, hypothetical: supplied?.hypothetical === true, evidence: supplied?.evidence ?? null };
+    references.push(reference);
+    if (state === 'unknown') return finish('unknown', 'preexisting-property-state-unknown');
+    const value = state === 'value' ? supplied.value : '';
+    if (!value && !fallback) return finish('rejected', state === 'absent' ? 'property-absent-without-default' : 'property-empty-without-default');
+    expanded += value || fallback;
+  }
+  return finish('expanded');
+}
+
+export function validateHypotheticalSku(value) {
+  if (value === undefined || value === '') return null;
+  if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(value) || value.includes('..')) throw new Error('Hypothetical SKU must be a single safe filename token (1-64 characters); it is never actual boot evidence');
+  return value;
+}
 
 // Q loads a whole map before calling PropertySet: later file assignments can
 // replace ro.* entries here. This is distinct from writes to an already
 // initialized property area, where ro.* is write-once. Do not apply R's paths.
-export function qPropertyProvenance(readFile, { vendorAndroidVersion = null } = {}) {
+export function qPropertyProvenance(readFile, { vendorAndroidVersion = null, hypotheticalBootProperties = {} } = {}) {
+  const bootStates = {};
+  for (const [name, item] of Object.entries(hypotheticalBootProperties)) {
+    if (!/^ro\.boot\.[A-Za-z0-9_.-]+$/.test(name) || !['absent', 'value'].includes(item?.state)
+      || item.state === 'value' && typeof item.value !== 'string') throw new Error('Boot property assumptions must be explicitly hypothetical absent/value states');
+    bootStates[name] = { ...item, hypothetical: true, evidence: null };
+  }
+  const hypothetical = Object.keys(bootStates).length > 0;
   const inventory = new Map();
   const files = [];
   const loadOrder = [];
   const assignments = [];
   const unresolved = [];
+  const importDecisions = [];
+  const bootPropertyStates = { ...bootStates };
   const effective = new Map();
   function inspect(filename) {
     if (inventory.has(filename)) return inventory.get(filename);
@@ -108,16 +175,42 @@ export function qPropertyProvenance(readFile, { vendorAndroidVersion = null } = 
       const line = raw.trim();
       if (!line || line.startsWith('#')) continue;
       if (line.startsWith('import ')) {
-        if (filter) continue; // Q ignores import directives when a filter is active.
+        const decision = { path: filename, resolved: item.resolved, sha256: item.sha256, source: item.source,
+          line: index + 1, text: line, loadOrder: entry.order, hypothetical };
+        importDecisions.push(decision);
+        if (filter) { decision.action = 'ignored-under-active-filter'; continue; }
         const match = line.match(/^import\s+(\S+)(?:\s+(\S+))?$/);
-        if (!match || !match[1].startsWith('/') || match[1].includes('$')) {
-          // expand_props reads properties already initialized before defaults,
-          // not the map being built here. Never substitute guessed ro.boot.*.
-          unresolved.push({ kind: 'unresolved-property-import', path: filename, line: index + 1, text: line });
+        if (!match) {
+          decision.action = 'invalid-import-syntax';
+          unresolved.push({ kind: 'unresolved-property-import', path: filename, line: index + 1, text: line, reason: decision.action });
           continue;
         }
-        const target = path.posix.normalize(match[1]);
+        const expansion = qExpandPropertyPath(match[1], bootStates);
+        decision.expansion = expansion;
+        decision.filter = match[2] ?? null;
+        for (const reference of expansion.references) bootPropertyStates[reference.name] = {
+          state: reference.state, value: reference.value, hypothetical: reference.hypothetical, evidence: reference.evidence };
+        if (expansion.status === 'unknown') {
+          decision.action = 'unresolved-preexisting-property';
+          unresolved.push({ kind: 'unresolved-property-import', path: filename, line: index + 1, text: line, expansion });
+          continue;
+        }
+        if (expansion.status === 'rejected') {
+          decision.action = 'q-expansion-error-import-not-opened';
+          // Known absence/empty is a conditional Q error-and-continue outcome.
+          // Unknown remains unresolved above, never silently assigned absence.
+          continue;
+        }
+        if (!expansion.expanded.startsWith('/') || expansion.expanded.includes('\0')) {
+          decision.action = 'unsupported-expanded-path';
+          unresolved.push({ kind: 'unresolved-property-import', path: filename, line: index + 1, text: line, expansion });
+          continue;
+        }
+        const target = path.posix.normalize(expansion.expanded);
+        decision.target = target;
+        decision.action = 'load-expanded-file';
         if (!load(target, match[2] ?? null, [...stack, filename], { path: filename, line: index + 1 })) {
+          decision.action = 'expanded-file-unavailable';
           unresolved.push({ kind: 'unavailable-property-import', path: filename, line: index + 1, target });
         }
         continue;
@@ -154,7 +247,9 @@ export function qPropertyProvenance(readFile, { vendorAndroidVersion = null } = 
   const origins = Object.fromEntries([...effective]);
   return { model: 'AOSP android-10.0.0_r47 property_load_boot_defaults file-map replay', vendorAndroidVersion,
     files, loadOrder, assignments, effective: Object.fromEntries([...effective].map(([name, item]) => [name, item.value])), origins,
-    unresolved, fileReplayComplete: unresolved.length === 0, runtimePropertyStateObserved: false,
+    unresolved, importDecisions, bootPropertyStates, hypothetical,
+    conditionalReplayComplete: unresolved.length === 0, fileReplayComplete: !hypothetical && unresolved.length === 0,
+    effectiveValuesArePartialOrConditional: hypothetical || unresolved.length !== 0, runtimePropertyStateObserved: false,
     donorInitLoadOrderControlFlowVerified: false, propertyPermissionsValidated: false, initExecuted: false,
     assumptions: ['supplied system/root/vendor projection only; final partition mounts are not established',
       'no preexisting ro.vndk.* before file defaults; SELinux acceptance of each assignment is not executed',
@@ -162,21 +257,67 @@ export function qPropertyProvenance(readFile, { vendorAndroidVersion = null } = 
       'AOSP source order is a reference; path strings in Xiaomi init cannot prove its control flow'] };
 }
 
-export function propertyScenarios(provenance) {
+export function hypotheticalPropertyBranches(readFile, provenance, { vendorAndroidVersion = null, suppliedSku = null } = {}) {
+  const unknowns = [...new Set((provenance.importDecisions ?? []).flatMap(item => item.expansion?.references
+    .filter(reference => reference.state === 'unknown').map(reference => reference.name) ?? []))];
+  if (!unknowns.includes(skuProperty)) return [];
+  const assumptions = [{ id: 'hypothetical-sku-absent', state: { state: 'absent' },
+    reason: 'Assume SKU is absent before defaults; Q logs expansion errors and does not open either import' }];
+  const sku = validateHypotheticalSku(suppliedSku ?? '');
+  if (sku !== null) assumptions.push({ id: 'hypothetical-sku-value', state: { state: 'value', value: sku },
+    reason: 'Explicit workflow SKU string for conditional replay; no actual boot/SKU provenance is asserted' });
+  return assumptions.map(({ id, state, reason }) => {
+    const replay = qPropertyProvenance(readFile, { vendorAndroidVersion, hypotheticalBootProperties: { [skuProperty]: state } });
+    return { id, hypothetical: true, reason, assumption: { property: skuProperty, ...state, hypothetical: true, evidence: null },
+      remainingUnknownProperties: Object.entries(replay.bootPropertyStates).filter(([, value]) => value.state === 'unknown').map(([name]) => name),
+      replay, actualBootPropertyProven: false, appliedToRomImage: false };
+  });
+}
+
+export function propertyScenarios(provenance, branches = []) {
   const properties = Object.fromEntries(linkerProperties.filter(name => Object.hasOwn(provenance.effective, name)).map(name => [name, provenance.effective[name]]));
   const scenario = (id, hypothetical, values) => ({ id, hypothetical, properties: values,
     propertyFileReplayComplete: provenance.fileReplayComplete,
     propertyOrigins: hypothetical ? null : Object.fromEntries(linkerProperties.map(name => [name, provenance.origins[name] ?? null])),
     propertyInputKind: hypothetical ? 'synthetic-override-for-hypothesis' : 'reconstructed-from-supplied-image-files-under-Q-source-order',
+    controlProfile: hypothetical ? 'private-vndk30' : 'modeled-baseline',
+    diagnosticEligible: provenance.fileReplayComplete,
     propertyAreaIsFixture: true, stockPropertyAreaVerified: false, bootPropertySelectionValidated: false,
     selections: [], models: [], closures: [], runtimeResults: [], runtimeFixtures: [], findings: [],
     configSelectionAndSubsetExecutionValidated: false, fullRomNamespaceValidated: false, namespaceValidated: false,
     readyToPackage: false, readyToFlash: false, deviceBootTested: false });
-  return [scenario('file-derived', false, properties),
-    { ...scenario('hypothetical-vndk30', true, { ...properties, 'ro.vndk.version': '30', 'ro.vndk.lite': 'false' }),
+  const base = branches.find(branch => branch.id === 'hypothetical-sku-absent');
+  const controlBase = base?.replay ?? provenance;
+  const controlProperties = Object.fromEntries(linkerProperties.filter(name => Object.hasOwn(controlBase.effective, name)).map(name => [name, controlBase.effective[name]]));
+  const result = [scenario('file-derived', false, properties),
+    { ...scenario('hypothetical-vndk30', true, { ...controlProperties, 'ro.vndk.version': '30', 'ro.vndk.lite': 'false' }),
+      diagnosticEligible: base ? base.replay.conditionalReplayComplete : provenance.fileReplayComplete,
+      bootBranch: base?.id ?? null, conditionalReplayComplete: controlBase.conditionalReplayComplete,
+      bootAssumption: base?.assumption ?? null,
       hypotheticalChanges: [{ name: 'ro.vndk.version', fileDerivedValue: properties['ro.vndk.version'] ?? null, value: '30' },
         { name: 'ro.vndk.lite', fileDerivedValue: properties['ro.vndk.lite'] ?? null, value: 'false' }],
       appliedToRomImage: false }];
+  for (const branch of branches) result.push({ ...scenario(branch.id, true,
+    Object.fromEntries(linkerProperties.filter(name => Object.hasOwn(branch.replay.effective, name)).map(name => [name, branch.replay.effective[name]]))),
+    controlProfile: 'modeled-baseline', diagnosticEligible: branch.replay.conditionalReplayComplete,
+    conditionalReplayComplete: branch.replay.conditionalReplayComplete, propertyInputKind: 'conditional-image-file-replay-with-hypothetical-boot-property',
+    bootBranch: branch.id, bootAssumption: branch.assumption, propertyOrigins: branch.replay.origins, appliedToRomImage: false });
+  return result;
+}
+
+export function fixtureProperties(scenario) {
+  const properties = { ...scenario.properties };
+  const assumption = scenario.bootAssumption;
+  if (assumption) {
+    if (!scenario.hypothetical || assumption.property !== skuProperty || !['absent', 'value'].includes(assumption.state)) throw new Error('Only an explicit hypothetical SKU state can enter a fixture');
+    if (assumption.state === 'value') {
+      const sku = validateHypotheticalSku(assumption.value);
+      if (sku === null) throw new Error('A hypothetical SKU value must be nonempty; absence is a separate explicit state');
+      properties[skuProperty] = sku;
+    }
+    else delete properties[skuProperty];
+  }
+  return properties;
 }
 
 export function validateInstalledProvider(item) {
@@ -563,7 +704,7 @@ async function sourceAudit() {
     if (!response.ok) throw new Error(`AOSP source HTTP ${response.status}: ${name}`);
     const text = await response.text();
     if (hash(text) !== sha256) throw new Error(`AOSP source digest changed: ${name}`);
-    const relevant = /get_ld_config_file|kLdConfigArchFilePath|USE_LD_CONFIG_FILE|ro\.vndk|file_is_in_dir|file_is_under_dir|ContextsPreSplit|PROP_AREA_(MAGIC|VERSION)|sizeof\(prop_info\)|property_load_boot_defaults|load_properties_from_file\("\/(?:system|prop|default|vendor|odm|product|factory)|it->second = value|Read-only property|process_kernel_dt\(\)|process_kernel_cmdline\(\)|export_kernel_boot_props\(\)/;
+    const relevant = /get_ld_config_file|kLdConfigArchFilePath|USE_LD_CONFIG_FILE|ro\.vndk|file_is_in_dir|file_is_under_dir|ContextsPreSplit|PROP_AREA_(MAGIC|VERSION)|sizeof\(prop_info\)|property_load_boot_defaults|load_properties_from_file\("\/(?:system|prop|default|vendor|odm|product|factory)|it->second = value|Read-only property|process_kernel_dt\(\)|process_kernel_cmdline\(\)|export_kernel_boot_props\(\)|expand_props\(|prop_val.empty\(|def_val.empty\(|GetProperty\(prop_name|Could not expand filename|load_properties_from_file\(expanded_filename/;
     return { name, url, sha256, lines: text.split('\n').length,
       evidence: text.split('\n').flatMap((line, index) => relevant.test(line) ? [{ line: index + 1, text: line.trim() }] : []) };
   }));
@@ -643,12 +784,14 @@ function assertHostMutationPath(root, filename) {
   }
 }
 
-export function executionEvidence(stdout, stderr, { properties = {}, expectedConfig = null } = {}) {
+export function executionEvidence(stdout, stderr, { properties = {}, expectedConfig = null, bootAssumption = null } = {}) {
   const lines = `${stdout}\n${stderr}`.split('\n');
   const configReads = lines.filter(line => /(?:open|openat)\(/.test(line) && /ld\.config[^"\s]*\.txt/.test(line) && /\)\s*=\s*[0-9]+\s*$/.test(line));
   return { propertyObserved: linkerProperties.every(name => stdout.includes(`ROM_NAMESPACE_PROPERTY ${name}=${properties[name] ?? ''}\n`)
       && stdout.includes(`ROM_NAMESPACE_PROPERTY_PRESENT ${name}=${Object.hasOwn(properties, name) ? 1 : 0}\n`)),
     selectedConfigRead: Boolean(expectedConfig) && configReads.some(line => line.includes(`"${expectedConfig}"`)),
+    bootFixtureAssertionPassed: !bootAssumption || stdout.includes(`ROM_NAMESPACE_BOOT_PROPERTY ${skuProperty}=${bootAssumption.state === 'value' ? bootAssumption.value : ''}\n`)
+      && stdout.includes(`ROM_NAMESPACE_BOOT_PROPERTY_PRESENT ${skuProperty}=${bootAssumption.state === 'value' ? 1 : 0}\n`),
     fallbackWarning: /couldn't read .*using default configuration|undefined namespace|list of shared_libs.*empty/.test(stderr),
     providerAssertionsPassed: stdout.includes('ROM_NAMESPACE_SUBSET_PASS\n'),
     namespaceDenialObserved: stdout.includes('ROM_NAMESPACE_DENIAL outside-file namespace-accessibility\n'),
@@ -660,6 +803,7 @@ export function negativeExecutionPassed(result, baseline, log = '') {
     && result.diagnostics?.some(line => line.startsWith('ROM_NAMESPACE_FAIL provider-'));
   const unwindRejected = result.mode === 'stock-cxx' && result.exit === 1 && /cannot locate symbol.*[Uu]nwind/.test(log);
   return Boolean(baseline.length === 2 && baseline.every(item => item.passed) && !result.error && !result.signal
+    && result.bootFixtureAssertionPassed !== false
     && (providerRejected || unwindRejected));
 }
 
@@ -672,9 +816,9 @@ function executeProbe(root, abi, role, mode, scenario, expectation, properties =
   { encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024, env: { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' } });
   const stdout = run.stdout ?? '';
   const stderr = run.stderr ?? '';
-  const evidence = executionEvidence(stdout, stderr, { properties, expectedConfig: expectation.config });
+  const evidence = executionEvidence(stdout, stderr, { properties, expectedConfig: expectation.config, bootAssumption: scenario.bootAssumption });
   const passed = run.status === 0 && !run.error && evidence.propertyObserved && evidence.selectedConfigRead
-    && !evidence.fallbackWarning && evidence.providerAssertionsPassed && evidence.namespaceDenialObserved;
+    && evidence.bootFixtureAssertionPassed && !evidence.fallbackWarning && evidence.providerAssertionsPassed && evidence.namespaceDenialObserved;
   // QEMU's complete syscall trace remains on the runner. Only bounded diagnostic
   // excerpts and successful config reads go into the small report artifact.
   const log = [...evidence.diagnostics, ...evidence.configReads,
@@ -683,15 +827,16 @@ function executeProbe(root, abi, role, mode, scenario, expectation, properties =
   fs.writeFileSync(path.join(reports, `${scenario.id}-${abi.directory}-${role}-${mode}.txt`), log);
   fs.writeFileSync(path.join(path.dirname(root), `${abi.directory}-${role}-${mode}-syscalls.txt`), `${stdout}\n${stderr}`);
   return { abi: abi.abi, role, mode, scenario: scenario.id, hypothetical: scenario.hypothetical,
-    propertyInputKind: scenario.propertyInputKind, propertyAreaIsFixture: true, stockPropertyAreaVerified: false,
+    propertyInputKind: scenario.propertyInputKind, bootAssumption: scenario.bootAssumption ?? null,
+    propertyAreaIsFixture: true, stockPropertyAreaVerified: false,
     properties, expected: expectation, exit: run.status, signal: run.signal, error: run.error?.message ?? null, passed, ...evidence };
 }
 
 async function runtimeAudit({ tree, work, report, configurations, stagePaths, runtime, inspect }) {
   const builds = new Map();
   for (const scenario of report.scenarios) {
-    if (!scenario.hypothetical && !report.propertyProvenance.fileReplayComplete) {
-      scenario.runtimeBlocker = 'File-derived property replay is incomplete; its fixture is not executed as a completed provenance scenario';
+    if (!scenario.diagnosticEligible) {
+      scenario.runtimeBlocker = 'This scenario has an unresolved property replay; unknown file-derived boot input is not executed as absence';
       continue;
     }
     try { await runtimeScenario({ tree, work, scenario, configurations, stagePaths, runtime, inspect, builds }); }
@@ -740,7 +885,7 @@ async function runtimeScenario({ tree, work, scenario, configurations, stagePath
     const privateCxx = path.join(root, `system/${abi.directory}/${privateName}/libc++.so`);
     for (const filename of [propertyFile, candidateFile, privateCxx]) assertHostMutationPath(root, filename);
     const setProperties = properties => {
-      fs.writeFileSync(propertyFile, propertyArea(properties));
+      fs.writeFileSync(propertyFile, propertyArea(fixtureProperties({ ...scenario, properties })));
       fs.chownSync(propertyFile, 0, 0);
       fs.chmodSync(propertyFile, 0o444);
     };
@@ -771,7 +916,7 @@ async function runtimeScenario({ tree, work, scenario, configurations, stagePath
       result.passed = negativeExecutionPassed(result, baseline, log);
       negatives.push(result);
     };
-    if (scenario.hypothetical) {
+    if (scenario.controlProfile === 'private-vndk30') {
       negative('config-path-drift', () => fs.writeFileSync(candidateFile, candidateBytes.toString().replaceAll(privateName, 'vayu-missing-runtime')),
         () => fs.writeFileSync(candidateFile, candidateBytes));
       const wrongSection = candidateBytes.toString().replace(/^(dir\.)vendor(\s*=\s*\/vendor\/bin\/?\s*)$/m, '$1system$2');
@@ -803,11 +948,13 @@ async function runtimeScenario({ tree, work, scenario, configurations, stagePath
     scenario.runtimeFixtures.push({ abi: abi.abi, probeSha256: await fileHash(build.probe), markerSha256: await fileHash(build.marker),
       qemuSha256: await fileHash(abi.qemu), linkerSha256: await fileHash(tree.file(`/system/bin/${abi.linker}`).physical),
       stagedRegularFiles: staged.size, stagedVendorExecutables: 0, propertyAreaIsFixture: true,
-      propertyInputKind: scenario.propertyInputKind, values: scenario.properties, stockPropertyAreaVerified: false,
+      propertyInputKind: scenario.propertyInputKind, values: fixtureProperties(scenario), bootAssumption: scenario.bootAssumption ?? null,
+      stockPropertyAreaVerified: false,
       propertyAreaSha256: await fileHash(propertyFile), sectionRules: parseLdConfig(candidateBytes.toString()).directories.filter(item => item.section === 'vendor'),
       isolation: { chroot: true, uid: 65534, networkNamespace: true, pidNamespace: true, privateMountNamespace: true,
         deviceNodes: 0, procMounted: true, procScope: 'private runner PID namespace; required for linker realpath_fd canonicalization',
         ldLibraryPathUsed: false, ldConfigOverrideUsed: false, initExecuted: false } });
+    fs.rmSync(root, { recursive: true }); // release this private ABI root before the next fixture
   }
 }
 
@@ -841,7 +988,7 @@ async function main() {
   const odmArchive = path.join(project, '.rom-cache/roms', `${base.md5}.zip`);
   const odmImage = path.join(work, 'stock-odm.img');
   let odmSource = null;
-  const report = { schema: 2, run: process.env.GITHUB_RUN_ID, source: manifest.source, systemAssembly: provenance,
+  const report = { schema: 3, run: process.env.GITHUB_RUN_ID, source: manifest.source, systemAssembly: provenance,
     systemImage: manifest.image, runtimeBundleRun: manifest.runtimeBundleRun, runtimeBundleSha256: manifest.runtimeBundleSha256,
     sourceAudit: source, vendorScope: 'checksum-verified stock vayu vendor; no graphics/media/fstab overlays applied',
     configurations: [], scenarios: [], findings: [],
@@ -853,6 +1000,9 @@ async function main() {
       error: 'ROM symlink cycle: /odm/etc/build.prop',
       oldDiagnosticDistinguishedCycleFromHopLimit: false, oldReportContainedChain: false,
       exactOldChainEstablished: false, requiresNewRunnerEvidence: true },
+    previousBootImportBlocker: { run: '48029486907', odmProjectionSucceeded: true,
+      unknownBootProperty: skuProperty, imports: [{ path: '/vendor/build.prop', line: 573 }, { path: '/odm/etc/build.prop', line: 70 }],
+      actualBootValueEstablished: false },
     donorRuntimeIdentities: [],
     configSelectionAndSubsetExecutionValidated: false, fullRomNamespaceValidated: false, namespaceValidated: false,
     binderDriverIpcTested: false, frameworkHalTested: false, romInitExecuted: false, deviceBootTested: false,
@@ -919,11 +1069,11 @@ async function main() {
     report.vendorPolicyVersion = { path: '/vendor/etc/selinux/plat_sepolicy_vers.txt', available: Boolean(policyVersion),
       value: policyVersionText || null, sha256: policyVersion ? await fileHash(policyVersion.physical) : null,
       use: 'choose Q property loader ODM branch; never infer this from the unrelated vendor SDK property' };
-    report.propertyProvenance = qPropertyProvenance(filename => readRomProperty(tree, filename,
+    const propertyReader = filename => readRomProperty(tree, filename,
       logical => logical.startsWith('/vendor/') ? `verified-stock-vayu-vendor:${base.version}`
         : logical.startsWith('/odm/') ? `verified-stock-vayu-odm:${base.version}:${report.odmSource.image.sha256}`
-          : `verified-system-component:${manifest.run}`),
-    { vendorAndroidVersion });
+          : `verified-system-component:${manifest.run}`);
+    report.propertyProvenance = qPropertyProvenance(propertyReader, { vendorAndroidVersion });
     report.propertyProvenance.sourceReferences = source.references.filter(item => item.name.startsWith('init/'));
     report.propertyProvenance.sourceReferenceErrors = source.errors;
     const initFile = tree.file('/system/bin/init');
@@ -933,21 +1083,25 @@ async function main() {
       stringPresenceProvesLoadOrder: false, actualInitLoadOrderExecuted: false };
     report.propertyProvenance.partitionProjection = Object.keys(projections);
     report.propertyProvenance.missingProjections = missingProjections;
-    report.scenarios = propertyScenarios(report.propertyProvenance);
+    const suppliedSku = validateHypotheticalSku(process.env.HYPOTHETICAL_BOOT_SKU ?? '');
+    report.hypotheticalSkuInput = { supplied: suppliedSku !== null, value: suppliedSku, hypothetical: true,
+      source: 'explicit workflow input only; never read from current phone properties', actualBootEvidence: null };
+    report.propertyBranches = hypotheticalPropertyBranches(propertyReader, report.propertyProvenance, { vendorAndroidVersion, suppliedSku });
+    report.scenarios = propertyScenarios(report.propertyProvenance, report.propertyBranches);
     report.previousBlocker.resolvedByNewRun = report.propertyProvenance.files.some(item => item.path === '/vendor/default.prop' && item.available && item.loaded);
     if (!report.propertyProvenance.fileReplayComplete) report.findings.push({ kind: 'property-file-replay-incomplete', unresolved: report.propertyProvenance.unresolved });
     // Save provenance before ELF closure or a compiler/isolation blocker can fail.
     save();
-    if (!report.propertyProvenance.fileReplayComplete) {
+    if (!report.propertyProvenance.fileReplayComplete && !report.scenarios.some(scenario => scenario.diagnosticEligible)) {
       report.status = 'property-provenance-incomplete-closure-and-runtime-not-executed';
       report.diagnosticsCompleted = false;
       report.actualInitPropertySelectionValidated = false;
-      report.runtimeBlocker = 'Property provenance is incomplete; required ODM projection or another property-path/import input is unresolved';
+      report.runtimeBlocker = 'Property provenance is incomplete and no fully resolved hypothetical branch is available; source/projection/import errors remain visible';
       for (const scenario of report.scenarios) scenario.runtimeBlocker = report.runtimeBlocker;
       const summary = '# ROM namespace audit blocked on property provenance\n\n'
         + `System run ${provenance.id}; previous namespace run 48016451372 reached the old symlink limit without saving its chain. The new report separates missing projection, repeated resolution state, symlink hop limit and ordinary missing files.\n\n`
         + `Property replay is incomplete (${report.propertyProvenance.unresolved.length} unresolved inputs); stock ODM projection available=${report.odmSource?.available === true}. Bounded logical path chains, source image identities, and metadata-only unprojected layout diagnostics are saved; none are substituted for ODM contents.\n\n`
-        + 'Assignments read before the blocker remain visible with file hashes and source order. File-derived and hypothetical scenarios remain separate and neither executes closure or QEMU while this gate is blocked. All namespace/package/flash/device gates remain false. No ROM init, driver or phone partition was accessed.\n';
+        + 'Assignments and unknown boot property states remain visible with file hashes and source order. No file-derived or hypothetical branch has complete diagnostic inputs, so closure and QEMU do not run. All namespace/package/flash/device gates remain false. No ROM init, driver or phone partition was accessed.\n';
       fs.writeFileSync(path.join(reports, 'summary.md'), summary);
       process.exitCode = 1;
       return;
@@ -955,6 +1109,7 @@ async function main() {
     const original = read('/system/etc/ld.config.29.txt');
     const candidate = read('/system/etc/ld.config.30.txt');
     report.configRoutingAudit = configRoutingAudit(candidate, report.propertyProvenance.effective['ro.vndk.version'] ?? '');
+    report.configRoutingAudit.scope = 'installed-config-text-only; version is a partial file-map value when provenance is incomplete';
     if (candidate !== vendorRuntimeConfig(original) || hash(candidate) !== manifest.linkerConfig?.sha256) throw new Error('Candidate linker config differs from the assembly transformation');
     for (const item of manifest.protectedFrameworkFiles ?? []) {
       if (hash(fs.readFileSync(tree.file(`/system/${item.name}`).physical)) !== item.sha256) throw new Error(`Protected framework input changed: ${item.name}`);
@@ -986,7 +1141,7 @@ async function main() {
     const closureFile = path.join(work, 'full-namespace-closures.ndjson');
     let closureScenarios = 0;
     const recordClosure = value => { fs.appendFileSync(closureFile, `${JSON.stringify(value)}\n`); closureScenarios++; };
-    for (const { scenario, abi } of report.scenarios.flatMap(scenario => abis.map(abi => ({ scenario, abi })))) {
+    for (const { scenario, abi } of report.scenarios.filter(scenario => scenario.diagnosticEligible).flatMap(scenario => abis.map(abi => ({ scenario, abi })))) {
       const vndkVersion = scenario.properties['ro.vndk.version'] ?? '';
       const vndkLite = ['1', 'true', 'y', 'yes', 'on'].includes(scenario.properties['ro.vndk.lite']);
       for (const role of ['framework', 'vendor']) {
@@ -1081,7 +1236,7 @@ async function main() {
       const baseline = scenario.runtimeResults.filter(item => item.mode === 'baseline');
       const controls = scenario.runtimeResults.filter(item => item.mode !== 'baseline');
       scenario.fixtureBaselinePassed = baseline.length === 4 && baseline.every(item => item.passed);
-      scenario.fixtureControlsPassed = scenario.hypothetical
+      scenario.fixtureControlsPassed = scenario.controlProfile === 'private-vndk30'
         ? controls.length === 10 && controls.every(item => item.passed)
         : controls.length === scenario.selections.filter(item => item.role === 'vendor' && item.path !== '/system/etc/ld.config.30.txt').length
           && controls.every(item => item.passed);
@@ -1092,14 +1247,23 @@ async function main() {
     // donor-init property load, even when every real linker probe passes.
     report.configSelectionAndSubsetExecutionValidated = false;
     report.actualInitPropertySelectionValidated = false;
+    const hypotheses = report.scenarios.filter(scenario => scenario.hypothetical);
+    const eligibleHypotheses = hypotheses.filter(scenario => scenario.diagnosticEligible);
+    report.eligibleHypotheticalDiagnosticsCompleted = source.errors.length === 0 && eligibleHypotheses.length > 0
+      && eligibleHypotheses.every(scenario => scenario.fixtureDiagnosticsPassed);
+    report.hypotheticalDiagnosticsCompleted = source.errors.length === 0 && hypotheses.length > 0
+      && hypotheses.every(scenario => scenario.diagnosticEligible && scenario.fixtureDiagnosticsPassed);
     report.diagnosticsCompleted = source.errors.length === 0 && report.propertyProvenance.fileReplayComplete
-      && report.scenarios.length === 2 && report.scenarios.every(scenario => scenario.fixtureDiagnosticsPassed);
+      && report.scenarios.every(scenario => scenario.diagnosticEligible && scenario.fixtureDiagnosticsPassed);
     report.status = report.diagnosticsCompleted ? 'file-property-replay-and-separated-fixture-probes-completed-rom-unvalidated'
-      : 'property-provenance-or-fixture-probe-blocked-rom-unvalidated';
+      : !report.propertyProvenance.fileReplayComplete && report.hypotheticalDiagnosticsCompleted
+        ? 'file-derived-incomplete-hypothetical-fixtures-completed-rom-unvalidated'
+        : 'property-provenance-or-fixture-probe-blocked-rom-unvalidated';
     save();
     const summary = '# ROM linker configuration audit\n\n'
       + `System assembly run ${provenance.id}, commit ${provenance.headSha}. Checked ${report.verifiedInstalledProviders} installed providers. Earlier run 48012662439 read vendor/build.prop alone and failed before config execution; its blocker remains recorded.\n\n`
-      + `Q source-order file replay gives ro.vndk.version=${report.propertyProvenance.effective['ro.vndk.version'] ?? '<absent>'}, from ${report.propertyProvenance.origins['ro.vndk.version']?.path ?? '<none>'}. Replay complete for supplied projection: ${report.propertyProvenance.fileReplayComplete}. File hashes, all relevant assignments and override history are recorded. Actual donor-init property state has not been executed or observed.\n\n`
+      + `Q source-order observed file-map value ro.vndk.version=${report.propertyProvenance.effective['ro.vndk.version'] ?? '<not observed>'}, from ${report.propertyProvenance.origins['ro.vndk.version']?.path ?? '<none>'}. File-derived replay complete: ${report.propertyProvenance.fileReplayComplete}; values remain partial when unknown imports can override them. Actual boot SKU is ${report.propertyProvenance.bootPropertyStates[skuProperty]?.state ?? 'unknown'}. File hashes, import decisions and override history are recorded. Actual donor-init property state has not been executed or observed.\n\n`
+      + `Hypothetical fixture diagnostics completed=${report.hypotheticalDiagnosticsCompleted}. This does not resolve file-derived completeness, unknown boot SKU or any ROM gate.\n\n`
       + report.scenarios.map(scenario => `${scenario.id}: properties ${JSON.stringify(scenario.properties)}; fixture diagnostics passed=${scenario.fixtureDiagnosticsPassed}; model selects config30=${scenario.candidateConfigSelectedByModel}. Hypothetical=${scenario.hypothetical}.`).join('\n\n') + '\n\n'
       + 'File-derived and synthetic VNDK30 property fixtures have separate results. Neither fixture is labeled stock verified, and neither changes a ROM image. The real donor linker uses the image config in private, unprivileged QEMU chroots. No LD_LIBRARY_PATH, LD_CONFIG_FILE override, Android init, HAL/service, Binder driver, updater or guest kernel is run. Full inventories and syscall traces stay on the runner.\n\n'
       + 'The closure audit selects ordered namespace/ABI providers and reports missing edges; it does not prove relocation or all process load orders. Framework SP-HAL/VNDK routing, VINTF, SELinux, IPC, hardware and boot remain unvalidated. All ROM/package/flash/device gates remain false.\n';
