@@ -72,6 +72,71 @@ export function sourceReferenceEndpoints(reference) {
   return endpoints;
 }
 
+function sleb128(data, state, label = 'packed relocation integer') {
+  let value = 0n, shift = 0n, byte;
+  for (let count = 0; count < 10; count++) {
+    if (state.offset >= data.length) throw new Error(`Truncated ${label}`);
+    byte = data[state.offset++];
+    value |= BigInt(byte & 0x7f) << shift;
+    shift += 7n;
+    if (!(byte & 0x80)) {
+      if (byte & 0x40) value -= 1n << shift;
+      if (value < -(1n << 63n) || value >= (1n << 63n)) throw new Error(`Overflowing ${label}`);
+      return value;
+    }
+  }
+  throw new Error(`Oversized ${label}`);
+}
+
+function packedInteger(value, label) {
+  if (value < 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error(`Invalid ${label}`);
+  return Number(value);
+}
+
+export function parseAndroidPackedRela(data, { maxRelocations = 1_000_000 } = {}) {
+  if (!Number.isSafeInteger(maxRelocations) || maxRelocations < 0 || maxRelocations > 1_000_000) throw new Error('Invalid packed RELA budget');
+  if (data.subarray(0, 4).toString() !== 'APS2') throw new Error('Invalid Android packed RELA magic');
+  const state = { offset: 4 }, count = packedInteger(sleb128(data, state, 'packed RELA count'), 'packed RELA count');
+  let address = packedInteger(sleb128(data, state, 'packed RELA initial offset'), 'packed RELA initial offset');
+  if (count > maxRelocations) throw new Error('Android packed RELA count exceeds limit');
+  const relocations = [];
+  let runningAddend = 0n;
+  let previousAddress = address;
+  while (relocations.length < count) {
+    const groupSize = packedInteger(sleb128(data, state, 'packed RELA group size'), 'packed RELA group size');
+    const flags = packedInteger(sleb128(data, state, 'packed RELA group flags'), 'packed RELA group flags');
+    if (!groupSize || relocations.length + groupSize > count || flags > 15 || ((flags & 4) && !(flags & 8))) {
+      throw new Error('Invalid Android packed RELA group');
+    }
+    const offsetDelta = flags & 2 ? sleb128(data, state, 'packed RELA offset delta') : null;
+    const info = flags & 1 ? sleb128(data, state, 'packed RELA info') : null;
+    if (offsetDelta !== null && offsetDelta <= 0n) throw new Error('Packed RELA offset delta must increase');
+    const groupedAddend = (flags & 12) === 12;
+    if (!(flags & 8)) runningAddend = 0n;
+    if (groupedAddend) runningAddend += sleb128(data, state, 'packed RELA addend group delta');
+    for (let index = 0; index < groupSize; index++) {
+      const delta = offsetDelta ?? sleb128(data, state, 'packed RELA offset');
+      if (delta <= 0n) throw new Error('Packed RELA offset delta must increase');
+      address += packedInteger(delta, 'packed RELA offset delta');
+      if (!Number.isSafeInteger(address) || address < 0) throw new Error('Packed RELA address outside supported range');
+      if (address <= previousAddress) throw new Error('Packed RELA relocation addresses drift or overlap');
+      previousAddress = address;
+      const rawInfo = BigInt.asUintN(64, info ?? sleb128(data, state, 'packed RELA info'));
+      if ((flags & 8) && !groupedAddend) runningAddend += sleb128(data, state, 'packed RELA addend');
+      const rawAddend = runningAddend;
+      if (rawAddend < -(1n << 63n) || rawAddend >= (1n << 63n)) throw new Error('Packed RELA addend overflow');
+      const symbolIndex = Number(rawInfo >> 32n), type = Number(rawInfo & 0xffffffffn);
+      if (!Number.isSafeInteger(symbolIndex)) throw new Error('Packed RELA symbol index outside supported range');
+      relocations.push({ address, type, symbolIndex, addend: rawAddend.toString(),
+        pointer: rawAddend >= 0n && rawAddend <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(rawAddend) : null,
+        format: 'android-packed-rela' });
+    }
+  }
+  const padding = data.subarray(state.offset);
+  if (padding.length > 7 || padding.some(byte => byte !== 0)) throw new Error('Trailing nonzero or excessive Android packed RELA data');
+  return relocations;
+}
+
 function retryDelay(response, attempt) {
   const header = response?.headers?.get?.('retry-after');
   let requested;
@@ -257,20 +322,63 @@ export function parseElf64(bytes) {
         section: bytes.readUInt16LE(p + 6), value: u64(p + 8, 'symbol value'), size: u64(p + 16, 'symbol size') };
     }));
   }
-  const relocations = [];
-  for (const section of sections.filter(item => item.type === 4)) {
-    if (section.entrySize !== 24 || section.size % 24 || !symbolTables.has(section.link)) throw new Error('Invalid ELF RELA table');
-    for (let p = section.offset; p < section.offset + section.size; p += 24) {
-      const info = bytes.readBigUInt64LE(p + 8), symbolIndex = Number(info >> 32n);
-      const symbol = symbolTables.get(section.link)[symbolIndex];
-      if (!symbol) throw new Error('Relocation symbol index out of bounds');
-      const addend = bytes.readBigInt64LE(p + 16);
-      relocations.push({ address: u64(p, 'relocation address'), type: Number(info & 0xffffffffn),
-        symbol: symbol.name, symbolIndex, addend: addend.toString(),
-        pointer: addend >= 0n && addend <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(addend) : null });
+  const relocations = [], relocationAddresses = new Set();
+  const addRelocation = item => {
+    if (relocationAddresses.has(item.address)) throw new Error(`Duplicate ELF relocation address ${hex(item.address)}`);
+    relocationAddresses.add(item.address);
+    relocations.push(item);
+  };
+  const symbolName = (section, symbolIndex) => {
+    if (!symbolIndex) return '';
+    const table = symbolTables.get(section.link), symbol = table?.[symbolIndex];
+    if (!symbol) throw new Error('Relocation symbol index out of bounds');
+    return symbol.name;
+  };
+  for (const section of sections) {
+    if (section.type === 4) {
+      if (section.entrySize !== 24 || section.size % 24 || !symbolTables.has(section.link)) throw new Error('Invalid ELF RELA table');
+      for (let p = section.offset; p < section.offset + section.size; p += 24) {
+        const info = bytes.readBigUInt64LE(p + 8), symbolIndex = Number(info >> 32n);
+        const addend = bytes.readBigInt64LE(p + 16);
+        addRelocation({ address: u64(p, 'relocation address'), type: Number(info & 0xffffffffn),
+          symbol: symbolName(section, symbolIndex), symbolIndex, addend: addend.toString(),
+          pointer: addend >= 0n && addend <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(addend) : null, format: 'rela' });
+      }
+    } else if (section.type === 0x60000002) {
+      const packed = parseAndroidPackedRela(bytes.subarray(section.offset, section.offset + section.size));
+      for (const item of packed) addRelocation({ ...item, symbol: symbolName(section, item.symbolIndex) });
+    } else if ([19, 0x6fffff00].includes(section.type)) {
+      if (section.entrySize !== 8 || section.size % 8) throw new Error('Invalid ELF64 RELR table');
+      const data = bytes.subarray(section.offset, section.offset + section.size);
+      let next = null;
+      const relativeAt = address => {
+        if (address % 8) throw new Error('RELR relocation address is not 8-byte aligned');
+        const file = offsetFor(address, 8);
+        if (file === null) throw new Error('RELR address is outside file-backed load segments');
+        const addend = bytes.readBigUInt64LE(file);
+        addRelocation({ address, type: 1027, symbol: '', symbolIndex: 0, addend: addend.toString(),
+          pointer: addend <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(addend) : null, format: 'relr' });
+      };
+      for (let cursor = 0; cursor < data.length; cursor += 8) {
+        const word = data.readBigUInt64LE(cursor);
+        if (!(word & 1n)) {
+          const address = safeInteger(word, 'RELR address');
+          relativeAt(address);
+          next = word + 8n;
+        } else {
+          if (next === null) throw new Error('RELR bitmap without a base address');
+          for (let bit = 1n; bit < 64n; bit++) if ((word >> bit) & 1n) {
+            const address = safeInteger(next + (bit - 1n) * 8n, 'RELR bitmap address');
+            relativeAt(address);
+          }
+          next += 63n * 8n;
+        }
+      }
     }
   }
+  const relocationMap = new Map(relocations.map(item => [item.address, item]));
   return { bytes, segments, sections, executable, relocations, symbols: [...symbolTables.values()].flat(),
+    relocationAt: address => relocationMap.get(address) ?? null,
     entry: u64(24, 'entry point'), offsetFor,
     isCode: address => executable.some(item => address >= item.address && address + 4 <= item.address + item.size) };
 }
@@ -287,6 +395,8 @@ export function decodeAarch64(word, pc) {
   }
   if (mask(word, 0x7f000000, 0x11000000)) return { kind: 'add', rd, rn,
     value: ((word >>> 10) & 0xfff) * (word & 0x400000 ? 4096 : 1), wide: Boolean(word >>> 31) };
+  if (mask(word, 0x7f000000, 0x51000000)) return { kind: 'subtract', rd, rn,
+    value: ((word >>> 10) & 0xfff) * (word & 0x400000 ? 4096 : 1), wide: Boolean(word >>> 31) };
   if (mask(word, 0x7f800000, 0x52800000) || mask(word, 0x7f800000, 0x12800000)
     || mask(word, 0x7f800000, 0x72800000)) {
     const wide = Boolean(word >>> 31), shift = ((word >>> 21) & 3) * 16;
@@ -295,6 +405,21 @@ export function decodeAarch64(word, pc) {
       value: Number(BigInt.asUintN(wide ? 64 : 32,
         mask(word, 0x7f800000, 0x12800000) ? ~(BigInt((word >>> 5) & 0xffff) << BigInt(shift))
           : BigInt((word >>> 5) & 0xffff) << BigInt(shift))) };
+  }
+  if (mask(word, 0x7f800000, 0x32000000) && rn === 31) {
+    const wide = Boolean(word >>> 31), width = wide ? 64 : 32, n = (word >>> 22) & 1;
+    const immr = (word >>> 16) & 0x3f, imms = (word >>> 10) & 0x3f;
+    const selector = (n << 6) | ((~imms) & 0x3f);
+    const length = 31 - Math.clz32(selector);
+    if (length < 1) return { kind: 'unknown' };
+    const elementBits = 1 << length;
+    if (elementBits > width || (!wide && n) || (imms & (elementBits - 1)) === elementBits - 1) return { kind: 'unknown' };
+    const ones = (1n << BigInt((imms & (elementBits - 1)) + 1)) - 1n;
+    const rotation = immr & (elementBits - 1), maskValue = (1n << BigInt(elementBits)) - 1n;
+    const element = ((ones >> BigInt(rotation)) | (ones << BigInt((elementBits - rotation) % elementBits))) & maskValue;
+    let value = 0n;
+    for (let bit = 0; bit < width; bit += elementBits) value |= element << BigInt(bit);
+    return { kind: 'constant', rd, value: Number(value), wide, immediateClass: 'logical-orr-zero-alias' };
   }
   if (mask(word, 0x7fe0ffe0, 0x2a0003e0)) return { kind: 'move', rd, rn: (word >>> 16) & 31, wide: Boolean(word >>> 31) };
   if (mask(word, 0x7f80001f, 0x7100001f)) return { kind: 'compare-immediate', rn,
@@ -305,11 +430,18 @@ export function decodeAarch64(word, pc) {
     condition: ((word >>> 12) & 15) ^ 1, wide: Boolean(word >>> 31) };
   if (mask(word, 0xffc00000, 0xf9400000)) return { kind: 'load', rd, rn, displacement: ((word >>> 10) & 0xfff) * 8 };
   if (mask(word, 0xffc00000, 0xb9400000)) return { kind: 'load-word', rd, rn, displacement: ((word >>> 10) & 0xfff) * 4 };
+  if (mask(word, 0xffc00000, 0xb9000000)) return { kind: 'store-word', rd, rn, displacement: ((word >>> 10) & 0xfff) * 4 };
+  if (mask(word, 0xffc00000, 0xf9000000)) return { kind: 'store-x', rd, rn, displacement: ((word >>> 10) & 0xfff) * 8 };
+  if (mask(word, 0xffe00c00, 0xf8000000)) return { kind: 'store-x-unscaled', rd, rn,
+    displacement: signed((word >>> 12) & 0x1ff, 9) };
+  if (mask(word, 0xffc00000, 0xa9000000)) return { kind: 'store-pair-x', rd, rn: (word >>> 5) & 31,
+    second: (word >>> 10) & 31, displacement: signed((word >>> 15) & 0x7f, 7) * 8 };
   if (mask(word, 0xff000000, 0x58000000)) return { kind: 'literal', rd, loadAddress: pc + signed((word >>> 5) & 0x7ffff, 19) * 4 };
   if (mask(word, 0x7c000000, 0x14000000)) return { kind: word >>> 31 ? 'call' : 'branch', target: pc + signed(word & 0x3ffffff, 26) * 4 };
   if (mask(word, 0xff000010, 0x54000000)) return { kind: 'conditional', condition: word & 15,
     target: pc + signed((word >>> 5) & 0x7ffff, 19) * 4 };
-  if (mask(word, 0x7e000000, 0x34000000)) return { kind: 'conditional', target: pc + signed((word >>> 5) & 0x7ffff, 19) * 4 };
+  if (mask(word, 0x7e000000, 0x34000000)) return { kind: 'conditional', condition: (word & 0x01000000) ? 'nonzero' : 'zero',
+    register: rd, wide: Boolean(word >>> 31), target: pc + signed((word >>> 5) & 0x7ffff, 19) * 4 };
   if (mask(word, 0x7e000000, 0x36000000)) return { kind: 'conditional', target: pc + signed((word >>> 5) & 0x3fff, 14) * 4 };
   if (mask(word, 0xfffffc1f, 0xd63f0000)) return { kind: 'indirect-call', rn };
   if (mask(word, 0xfffffc1f, 0xd61f0000)) return { kind: 'indirect-branch', rn };
@@ -380,9 +512,9 @@ export function mapPlt(elf, instructions) {
       || add.rn !== 16 || add.rd !== 16 || branch?.kind !== 'indirect-branch' || branch.rn !== 17) continue;
     const slot = item.value + load.displacement;
     if (item.value + add.value !== slot) continue;
-    const relocations = elf.relocations.filter(rel => rel.address === slot && [1025, 1026].includes(rel.type) && rel.symbol);
-    if (relocations.length !== 1) continue;
-    result.set(item.address, { symbol: relocations[0].symbol, got: slot, relocationType: relocations[0].type,
+    const relocation = elf.relocationAt(slot);
+    if (!relocation || ![1025, 1026].includes(relocation.type) || !relocation.symbol) continue;
+    result.set(item.address, { symbol: relocation.symbol, got: slot, relocationType: relocation.type,
       instructions: [item, load, add, branch].map(ins => ins.address) });
   }
   return result;
@@ -473,6 +605,332 @@ export function enforcementArgumentRelation(instructions, call, frames = []) {
   return result;
 }
 
+function writesRegister(item, register) {
+  return ['constant', 'move', 'movk', 'add', 'subtract', 'load', 'load-word', 'literal'].includes(item.kind)
+    && item.rd === register;
+}
+
+function writesStackOffset(item, offset) {
+  if (item.rn !== 31) return false;
+  if (['store-word', 'store-x', 'store-x-unscaled'].includes(item.kind)) return item.displacement === offset;
+  if (item.kind === 'store-pair-x') return item.displacement === offset || item.displacement + 8 === offset;
+  return false;
+}
+
+export function reviewBoundedCandidate(instructions, { start = -Infinity, end = Infinity,
+  mismatchAddresses = [], zeroStoreAddress = null, watchedRegisters = [], watchedStackOffsets = [] } = {}) {
+  const rows = instructions.filter(item => item.address >= start && item.address < end);
+  const at = new Map(rows.map(item => [item.address, item]));
+  const branches = mismatchAddresses.filter(Number.isSafeInteger).map(address => at.get(address)).filter(item => item?.kind === 'conditional');
+  const mismatchBranches = branches.map(item => ({ address: item.address, target: item.target,
+    targetSkipsZeroStore: Number.isSafeInteger(zeroStoreAddress) ? item.target > zeroStoreAddress : null }));
+  const clobbers = rows.filter(item => watchedRegisters.some(register => writesRegister(item, register))
+    || watchedStackOffsets.some(offset => writesStackOffset(item, offset)))
+    .map(item => ({ address: item.address, kind: item.kind, register: item.rd ?? null,
+      stackOffset: watchedStackOffsets.find(offset => writesStackOffset(item, offset)) ?? null }));
+  return { mismatchBranches, allMismatchBranchesSkipZeroStore: mismatchBranches.length > 0
+    && mismatchBranches.every(item => item.targetSkipsZeroStore === true), recognizedClobbers: clobbers,
+  proofEligible: false };
+}
+
+function findSetenforceDataflow(elf, instructions, frames, facts, plt, call) {
+  if (!call?.region) return { status: 'unresolved', reason: 'No unique enforcement FDE',
+    callbackToArgumentDataflowProven: false, callbackInvocationReachableFromActualInitEntryProven: false,
+    policyOrKernelAcceptanceProven: false };
+  const byAddress = new Map(instructions.map(item => [item.address, item]));
+  const within = frame => instructions.filter(item => item.address >= frame.start && item.address < frame.end);
+  const caller = within(call.region), callAt = new Map(caller.map(item => [item.address, item]));
+  const nearFrame = (address, frame, slop = 16) => address >= frame.start - slop && address < frame.end;
+  const readerCandidates = frames.filter(frame => {
+    const markerInFrame = facts.xrefs.some(item => item.marker === '/proc/cmdline' && nearFrame(item.address, frame));
+    const calledFromCaller = caller.some(item => item.kind === 'call' && item.target === frame.start);
+    return markerInFrame && calledFromCaller;
+  });
+  const readerFrame = readerCandidates.length === 1 ? readerCandidates[0] : null;
+  const callbackKeyXref = facts.xrefs.find(item => item.marker === 'androidboot.selinux' && item.region);
+  const callbackValueXref = facts.xrefs.find(item => item.marker === 'permissive' && item.region);
+  const callbackKeyFrame = callbackKeyXref ? regionFor(callbackKeyXref.address, frames) : null;
+  const callbackValueFrame = callbackValueXref ? regionFor(callbackValueXref.address, frames) : null;
+  const callbackFrame = callbackKeyFrame?.start === callbackValueFrame?.start
+    && callbackKeyFrame?.end === callbackValueFrame?.end ? callbackKeyFrame : null;
+  if (!readerFrame || !callbackFrame) return { status: 'unresolved', reason: 'Reader or key/value callback region missing',
+    callbackToArgumentDataflowProven: false, callbackInvocationReachableFromActualInitEntryProven: false,
+    policyOrKernelAcceptanceProven: false };
+  const readerCall = readerFrame ? facts.calls.find(item => item.kind === 'call' && item.target === readerFrame.start
+    && item.region?.start === call.region.start && item.region?.end === call.region.end) : null;
+  const getenforce = facts.calls.find(item => item.invocationSite && item.symbol === 'security_getenforce'
+    && item.region?.start === call.region.start && item.address < (readerCall?.address ?? call.address));
+  if (!readerCall || !getenforce) return { status: 'unresolved', reason: 'Direct command-line reader or kernel-state call missing',
+    callbackToArgumentDataflowProven: false, callbackInvocationReachableFromActualInitEntryProven: false,
+    policyOrKernelAcceptanceProven: false };
+
+  const reader = within(readerFrame), readerAt = new Map(reader.map(item => [item.address, item]));
+  const callback = within(callbackFrame), callbackAt = new Map(callback.map(item => [item.address, item]));
+  const readFile = facts.calls.find(item => item.invocationSite && /ReadFileToString/.test(item.symbol ?? '')
+    && item.region?.start === readerFrame.start);
+  const cmdlineRefs = facts.xrefs.filter(item => item.marker === '/proc/cmdline' && nearFrame(item.address, readerFrame));
+  const readerLoopCall = reader.find(item => item.kind === 'indirect-call'
+    && item.address >= readerFrame.start && item.address < readerFrame.end);
+  const dispatchWords = readerLoopCall ? [readerAt.get(readerLoopCall.address - 28), readerAt.get(readerLoopCall.address - 24),
+    readerAt.get(readerLoopCall.address - 20), readerAt.get(readerLoopCall.address - 16), readerAt.get(readerLoopCall.address - 12),
+    readerAt.get(readerLoopCall.address - 8), readerAt.get(readerLoopCall.address - 4), readerLoopCall] : [];
+  const dispatchPattern = dispatchWords.length === 8
+    && dispatchWords[0]?.kind === 'load' && dispatchWords[0].rd === 0 && dispatchWords[0].rn === 19 && dispatchWords[0].displacement === 0x20
+    && dispatchWords[1]?.kind === 'conditional' && dispatchWords[1].condition === 'zero' && dispatchWords[1].register === 0
+    && dispatchWords[2]?.kind === 'load' && dispatchWords[2].rd === 8 && dispatchWords[2].rn === 0 && dispatchWords[2].displacement === 0
+    && dispatchWords[3]?.kind === 'add' && dispatchWords[3].rd === 2 && dispatchWords[3].rn === 21 && dispatchWords[3].value === 0x18
+    && dispatchWords[4]?.kind === 'add' && dispatchWords[4].rd === 3 && dispatchWords[4].rn === 31 && dispatchWords[4].value === 8
+    && dispatchWords[5]?.kind === 'move' && dispatchWords[5].rd === 1 && dispatchWords[5].rn === 21
+    && dispatchWords[6]?.kind === 'load' && dispatchWords[6].rd === 8 && dispatchWords[6].rn === 8 && dispatchWords[6].displacement === 0x30
+    && readerLoopCall.kind === 'indirect-call' && readerLoopCall.rn === 8;
+
+  const hasStraightLine = (start, end) => {
+    const rows = caller.filter(item => item.address >= start && item.address < end);
+    if (!rows.length || rows[0].address !== start || rows.at(-1).address !== end - 4) return false;
+    for (let index = 0; index < rows.length; index++) {
+      const item = rows[index];
+      if (item.address !== start + index * 4
+        || ['call', 'indirect-call', 'branch', 'conditional', 'indirect-branch', 'return', 'unknown'].includes(item.kind)) return false;
+    }
+    return true;
+  };
+  const candidates = [], candidateObservations = [];
+  for (const item of caller) {
+    if (item.kind !== 'constant' || item.addressing !== 'adrp' || item.rd !== 9) continue;
+    const baseAdd = callAt.get(item.address + 8), tableAdd = caller.find(candidate => candidate.address > baseAdd?.address
+      && candidate.address < readerCall.address && candidate.kind === 'add' && candidate.rd === 8
+      && candidate.rn === 9 && candidate.value === 0x10);
+    if (baseAdd?.kind !== 'add' || baseAdd.rd !== 9 || baseAdd.rn !== 9 || baseAdd.value !== 0x210 || !tableAdd) continue;
+    const pair = caller.find(candidate => candidate.kind === 'store-pair-x' && candidate.address > tableAdd.address
+      && candidate.address < readerCall.address && candidate.rn === 31 && candidate.displacement === 0x40
+      && candidate.rd === 8 && candidate.second === 10);
+    if (!pair) continue;
+    const capture = caller.find(candidate => candidate.kind === 'add' && candidate.rd === 10 && candidate.rn === 31
+      && candidate.value === 0x20 && candidate.address < pair.address && candidate.address > baseAdd.address);
+    const statusInit = caller.find(candidate => candidate.kind === 'store-word' && candidate.rn === 31
+      && candidate.displacement === 0x20 && candidate.address < pair.address && candidate.address > baseAdd.address);
+    const statusOne = statusInit ? caller.find(candidate => candidate.kind === 'constant' && candidate.rd === statusInit.rd
+      && candidate.value === 1 && candidate.address < statusInit.address && candidate.address > getenforce.address) : null;
+    const wrapperArg = caller.find(candidate => candidate.kind === 'add' && candidate.rd === 1 && candidate.rn === 31
+      && candidate.value === 0x40 && candidate.address < readerCall.address && candidate.address > pair.address);
+    const wrapperPtrStore = caller.find(candidate => candidate.kind === 'store-x' && candidate.rn === 31
+      && candidate.rd === 21 && candidate.displacement === 0x60 && candidate.address > pair.address
+      && candidate.address < readerCall.address);
+    const wrapperPtrValue = wrapperPtrStore ? caller.find(candidate => candidate.kind === 'add' && candidate.rd === 21
+      && candidate.rn === 31 && candidate.value === 0x40 && candidate.address < wrapperPtrStore.address
+      && candidate.address > baseAdd.address) : null;
+    const setupCandidateReview = reviewBoundedCandidate(caller, { start: item.address, end: readerCall.address,
+      watchedRegisters: [8, 9, 10, 21], watchedStackOffsets: [0x20, 0x40, 0x60] });
+    const candidateObservation = { setupAddress: item.address, baseAdd: baseAdd?.address ?? null,
+      tableAdd: tableAdd?.address ?? null, pair: pair?.address ?? null, capture: capture?.address ?? null,
+      statusInit: statusInit?.address ?? null, statusOne: statusOne?.address ?? null,
+      wrapperArg: wrapperArg?.address ?? null, wrapperPtrStore: wrapperPtrStore?.address ?? null,
+      wrapperPtrValue: wrapperPtrValue?.address ?? null, straightLine: hasStraightLine(item.address, readerCall.address),
+      setupCandidateReview };
+    candidateObservations.push(candidateObservation);
+    if (!capture || !statusInit || !statusOne || !wrapperArg || !wrapperPtrStore || !wrapperPtrValue
+      || !hasStraightLine(item.address, readerCall.address)) continue;
+    const vtable = item.value + baseAdd.value + tableAdd.value;
+    const virtualSlot = vtable + 0x30;
+    const relocation = elf.relocationAt(virtualSlot);
+    candidates.push({ vtable, virtualSlot, captureSlot: capture.value, initialStatus: statusOne.value,
+      callbackObjectAt: pair.address, wrapperPointerAt: wrapperPtrStore.address,
+      relocation: relocation?.type === 1027 && relocation.pointer !== null ? relocation : null,
+      callbackTargetMatchesCode: relocation?.type === 1027 && relocation.pointer === callbackFrame.start,
+      relocationCount: relocation ? 1 : 0, setupCandidateReview });
+  }
+  const vtableEvidence = candidates.length === 1 ? candidates[0] : null;
+  const callbackCompareCalls = facts.calls.filter(item => item.invocationSite
+    && /basic_string.*compareEmmPKc/i.test(item.symbol ?? '')
+    && item.region?.start === callbackFrame.start && item.region?.end === callbackFrame.end);
+  const keyCompare = callbackCompareCalls.find(item => item.address > callbackKeyXref.address && item.address < callbackValueXref.address);
+  const valueCompare = callbackCompareCalls.find(item => item.address > callbackValueXref.address);
+  const keyMismatch = keyCompare ? callbackAt.get(keyCompare.address + 4) : null;
+  const valueMismatch = valueCompare ? callbackAt.get(valueCompare.address + 4) : null;
+  const capturedPointerLoad = callback.find(item => item.kind === 'load' && item.rd === 8 && item.rn === 20 && item.displacement === 8
+    && item.address > (valueMismatch?.address ?? Infinity));
+  const writeZero = capturedPointerLoad ? callback.find(item => item.kind === 'store-word' && item.rd === 31
+    && item.rn === 8 && item.displacement === 0 && item.address === capturedPointerLoad.address + 4) : null;
+  const callbackCandidateReview = reviewBoundedCandidate(callback, {
+    mismatchAddresses: [keyMismatch?.address, valueMismatch?.address], zeroStoreAddress: writeZero?.address ?? null,
+    watchedRegisters: [8, 20], watchedStackOffsets: [] });
+  const statusReload = caller.find(item => item.kind === 'load-word' && item.rd === call.argumentRelation?.comparisonRegister
+    && item.rn === 31 && item.displacement === call.argumentRelation?.precedingStackLoad?.offset
+    && item.address < call.address && item.address > readerCall.address);
+  const getenforceSaved = caller.find(item => item.kind === 'move' && item.rd === call.argumentRelation?.mismatchGuard?.kernelRegister
+    && item.rn === 0 && item.address > getenforce.address && item.address < readerCall.address);
+  const readCallContext = readFile ? { address: readFile.address, symbol: readFile.symbol,
+    pathReference: cmdlineRefs.find(item => item.address < readFile.address)?.address ?? null,
+    pathObjectBuiltAt: reader.find(item => item.kind === 'add' && item.rd === 0 && item.rn === 31
+      && readerAt.get(item.address + 4)?.kind === 'add' && readerAt.get(item.address + 4).rd === 1
+      && readerAt.get(item.address + 4).rn === 31)?.address ?? null } : null;
+  const candidateDataflowPatternMatched = Boolean(readerCall && getenforce && vtableEvidence?.callbackTargetMatchesCode
+    && dispatchPattern && readCallContext && readCallContext.pathReference !== null
+    && readCallContext.pathObjectBuiltAt !== null && keyCompare && valueCompare && keyMismatch?.kind === 'conditional'
+    && keyMismatch.register === 0 && keyMismatch.condition === 'nonzero' && valueMismatch?.kind === 'conditional'
+    && valueMismatch.register === 0 && valueMismatch.condition === 'nonzero' && capturedPointerLoad && writeZero
+    && statusReload && getenforceSaved && call.argumentRelation?.rawEncodingValidated
+    && call.argumentRelation?.mismatchGuard?.rawEncodingValidated);
+  const callbackDataflowProven = false;
+  const unresolvedReasons = [
+    'Candidate register and stack writes are observed but no complete def-use or no-clobber proof is implemented.',
+    'Mismatch branch targets are observed without proving that every target skips the zero store.',
+    'ReadFileToString path construction is nearby evidence, not proof of the actual call argument binding.',
+    'The reader wrapper, x19 container and callback x20 closure are not proven identical across indirect dispatch.',
+    'Status reload and security_getenforce return preservation are candidates without a complete caller-saved/clobber proof.',
+    'Callback invocation from the actual init entry and runtime policy/kernel acceptance remain unproven.',
+  ];
+  return { status: 'partial-static-callback-candidate', candidatePatternMatched: candidateDataflowPatternMatched,
+    proofScope: 'Bounded candidate observations in the checksum-pinned donor ELF; proof flags remain false.',
+    unresolvedReasons,
+    commandLineReader: { region: readerFrame, path: '/proc/cmdline', pathStringReference: readCallContext?.pathReference ?? null,
+      candidateCount: readerCandidates.length,
+      readFileCall: readCallContext, readerCalledFromEnforcementFunction: readerCall.address,
+      inputFlagW0IsZeroAtReaderCall: callAt.get(readerCall.address - 4)?.kind === 'move'
+        && callAt.get(readerCall.address - 4).rd === 0 && callAt.get(readerCall.address - 4).rn === 31,
+      readsAreStaticEvidenceNotExecution: true },
+    caller: { region: call.region, getenforceCallSite: getenforce.address,
+      returnPreservedInRegister: getenforceSaved ? `w${getenforceSaved.rd}` : null,
+      statusInitiallyOneAtStackOffset: vtableEvidence?.captureSlot ?? null,
+      callbackVtableAddress: vtableEvidence ? hex(vtableEvidence.vtable) : null,
+      callbackVtableSlot: vtableEvidence ? hex(vtableEvidence.virtualSlot) : null,
+      callbackVtableRelocation: vtableEvidence?.relocation ?? null,
+      callbackTargetAddress: vtableEvidence?.relocation?.pointer === undefined || vtableEvidence?.relocation?.pointer === null
+        ? null : hex(vtableEvidence.relocation.pointer),
+      callbackTargetMatchesMarkerFunctionRegion: vtableEvidence?.callbackTargetMatchesCode ?? false,
+      capturedStatusPointerIsCallerStackAddress: false,
+      candidateCapturedStatusPointerMatchesCallerOffset: vtableEvidence?.captureSlot === 0x20 && Boolean(vtableEvidence),
+      initialStatusValue: vtableEvidence?.initialStatus ?? null, callbackObjectAt: vtableEvidence?.callbackObjectAt ?? null,
+      wrapperPointerAt: vtableEvidence?.wrapperPointerAt ?? null,
+      candidateObservations,
+      setupCandidateReview: vtableEvidence?.setupCandidateReview ?? null,
+      readerCallSite: readerCall.address, statusReload: statusReload?.address ?? null,
+      statusRegister: statusReload ? `w${statusReload.rd}` : null,
+      callbackFlowProven: callbackDataflowProven },
+    callback: { region: callbackFrame, keyXref: callbackKeyXref.address, keyCompareCall: keyCompare?.address ?? null,
+      valueXref: callbackValueXref.address, valueCompareCall: valueCompare?.address ?? null,
+      compareSymbol: keyCompare?.symbol ?? null, mismatchBranchesSkipStore: false,
+      candidateMismatchBranchesSkipStore: callbackCandidateReview.allMismatchBranchesSkipZeroStore,
+      candidateMismatchBranches: callbackCandidateReview.mismatchBranches,
+      closureRegister: 20, capturedPointerLoad: capturedPointerLoad?.address ?? null,
+      zeroStore: writeZero?.address ?? null, pointerAliasToCallerStackSlotProven: false,
+      candidatePointerAliasToCallerStackSlot: vtableEvidence?.captureSlot === 0x20,
+      callbackEntryReachabilityProven: false },
+    parser: { region: readerFrame, callbackDispatch: readerLoopCall?.address ?? null,
+      dispatchPatternValidated: dispatchPattern, keyArgumentRegister: dispatchPattern ? 1 : null,
+      valueArgumentRegister: dispatchPattern ? 2 : null, valueOffsetFromKeyObject: dispatchPattern ? 0x18 : null,
+      callbackObjectLoadOffset: dispatchPattern ? 0x20 : null, callbackVtableSlotOffset: dispatchPattern ? 0x30 : null,
+      commandLineIterationAndInvocationSemanticsMatchedToSource: false },
+    argument: call.argumentRelation, callbackToArgumentDataflowProven: callbackDataflowProven,
+    candidateObservations, callbackCandidateReview,
+    callbackInvocationReachableFromActualInitEntryProven: false, policyOrKernelAcceptanceProven: false };
+}
+
+export function analyzePermissiveDataflow(elf, instructions, frames, facts, call) {
+  return findSetenforceDataflow(elf, instructions, frames, facts, mapPlt(elf, instructions), call);
+}
+
+function donorSetupDispatch(elf, instructions, frames, facts, call) {
+  const setupXref = facts.xrefs.find(item => item.marker === 'selinux_setup'
+    && regionFor(item.address, frames));
+  if (!setupXref || !call?.region) return { proven: false, reason: 'Donor setup xref or enforcement callsite missing' };
+  const setupFrame = setupXref ? regionFor(setupXref.address, frames) : null;
+  const caller = setupFrame ? instructions.filter(item => item.address >= setupFrame.start
+    && item.address < setupFrame.end) : [];
+  const byAddress = new Map(caller.map(item => [item.address, item]));
+  const setupAddress = markerAddresses(elf, 'selinux_setup')[0];
+  const setupCall = facts.calls.find(item => item.invocationSite && item.symbol === 'strcmp'
+    && item.address > setupXref.address && item.address <= setupXref.address + 12
+    && item.region?.start === setupFrame?.start);
+  const loadArgv1 = setupCall ? caller.find(item => item.kind === 'load' && item.rd === 21 && item.rn === 19
+    && item.displacement === 8 && item.address < setupCall.address && item.address >= setupCall.address - 0x30) : null;
+  const compareBranch = setupCall ? byAddress.get(setupCall.address + 4) : null;
+  const dispatch = compareBranch?.kind === 'conditional' && compareBranch.condition === 'zero'
+    ? byAddress.get(compareBranch.target) : null;
+  const targetCall = dispatch ? caller.find(item => item.kind === 'call' && item.address >= dispatch.address
+    && item.address <= dispatch.address + 8) : null;
+  const callFact = targetCall ? facts.calls.find(item => item.address === targetCall.address && item.invocationSite) : null;
+  const setupStringPage = setupCall ? byAddress.get(setupCall.address - 12) : null;
+  const setupStringAdd = setupCall ? byAddress.get(setupCall.address - 8) : null;
+  const setupStringAddress = setupStringPage?.kind === 'constant' && setupStringPage.addressing === 'adrp'
+    && setupStringAdd?.kind === 'add' && setupStringAdd.rd === 1 && setupStringAdd.rn === 1
+    ? setupStringPage.value + setupStringAdd.value : null;
+  const getArgv = caller.find(item => item.kind === 'move' && item.rd === 19 && item.rn === 1
+    && item.address < (loadArgv1?.address ?? Infinity) && item.address >= (loadArgv1?.address ?? Infinity) - 0x40);
+  const argc = caller.find(item => item.kind === 'move' && item.rd === 20 && item.rn === 0
+    && item.address < (loadArgv1?.address ?? Infinity) && item.address >= (loadArgv1?.address ?? Infinity) - 0x40);
+  const argcGuard = argc ? caller.find(item => item.kind === 'compare-immediate' && item.rn === 20 && item.value === 2
+    && item.address > argc.address && item.address < (loadArgv1?.address ?? -Infinity)) : null;
+  const argcGuardBranch = argcGuard ? byAddress.get(argcGuard.address + 4) : null;
+  const strcmpArg = setupCall ? byAddress.get(setupCall.address - 4) : null;
+  const targetRegion = callFact?.target === call.region?.start ? call.region : regionFor(callFact?.target ?? -1, frames);
+  const candidatePatternMatched = Boolean(setupCall && setupAddress !== undefined && loadArgv1 && getArgv && argc && argcGuard
+      && argcGuardBranch?.kind === 'conditional' && argcGuardBranch.condition === 11
+      && argcGuardBranch.target > loadArgv1.address && strcmpArg?.kind === 'move' && strcmpArg.rd === 0 && strcmpArg.rn === 21
+      && compareBranch?.kind === 'conditional' && compareBranch.condition === 'zero'
+      && dispatch?.kind === 'move' && dispatch.rd === 0 && dispatch.rn === 19 && targetCall && callFact
+    && targetRegion?.start === call.region?.start);
+  const dispatchReview = reviewBoundedCandidate(caller, { start: argc?.address ?? -Infinity,
+    end: targetCall ? targetCall.address + 4 : Infinity, watchedRegisters: [0, 19, 20, 21] });
+  return { proven: false, candidatePatternMatched,
+    scope: 'Bounded argv/strcmp/dispatch candidate in this ELF; donor entry proof remains false.',
+    unresolvedReasons: [
+      'Nearby copies and loads are not a complete no-clobber proof for argc, argv or strcmp arguments.',
+      'The strcmp input string is compared to the marker address as an observation, but exact argument flow is not proven.',
+      'The conditional branch target and enforcement call are observed without global entry reachability proof.',
+    ],
+    argumentVectorRegister: getArgv ? 'x19 copied from entry x1' : null, argcRegister: argc ? 'w20 copied from entry w0' : null,
+    argcGuard: argcGuard?.address ?? null, argv1Load: loadArgv1?.address ?? null,
+    argcGuardBranch: argcGuardBranch ? { address: argcGuardBranch.address, condition: argcGuardBranch.condition,
+      target: hex(argcGuardBranch.target) } : null,
+    strcmpArgv1Register: strcmpArg?.kind === 'move' && strcmpArg.rd === 0 && strcmpArg.rn === 21 ? 'x21' : null,
+    comparedStringAddress: setupAddress === undefined ? null : hex(setupAddress),
+    strcmpInputAddress: setupStringAddress === null ? null : hex(setupStringAddress),
+    strcmpInputMatchesSetupString: setupStringAddress !== null && setupStringAddress === setupXref?.target,
+    strcmpCallSite: setupCall?.address ?? null,
+    compareResultZeroBranch: compareBranch?.address ?? null, branchTarget: dispatch?.address ?? null,
+    dispatchCallSite: targetCall?.address ?? null, dispatchTarget: callFact?.target === undefined ? null : hex(callFact.target),
+    enforcementFunctionRegion: call.region, exactSourceBuildMatch: false, globalEntryReachabilityProven: false,
+    dispatchReview };
+}
+
+export function firstStageHandoffCandidate(elf, instructions, frames, facts) {
+  const pathXref = facts.xrefs.find(item => item.marker === '/system/bin/init'
+    && regionFor(item.address, frames));
+  const setupXref = facts.xrefs.find(item => item.marker === 'selinux_setup'
+    && regionFor(item.address, frames)?.start === regionFor(pathXref?.address ?? -1, frames)?.start);
+  if (!pathXref || !setupXref) return { status: 'unresolved', reason: 'First-stage path/argv marker references not co-located' };
+  const functionRegion = regionFor(pathXref.address, frames);
+  const rows = instructions.filter(item => item.address >= functionRegion.start && item.address < functionRegion.end);
+  const at = new Map(rows.map(item => [item.address, item]));
+  const pathRef = at.get(pathXref.address), setupRef = at.get(setupXref.address);
+  const arrayStore = rows.find(item => item.kind === 'store-pair-x' && item.rd === pathRef?.rd
+    && item.second === setupRef?.rd && item.rn === 29 && item.displacement === -0x30);
+  const nullStore = arrayStore ? rows.find(item => item.kind === 'store-x-unscaled' && item.rd === 31 && item.rn === 29
+    && item.displacement === -0x20 && item.address > arrayStore.address && item.address < arrayStore.address + 8) : null;
+  const pathArgument = arrayStore ? rows.find(item => item.kind === 'move' && item.rd === 0 && item.rn === pathRef.rd
+    && item.address > arrayStore.address && item.address < arrayStore.address + 0x40) : null;
+  const argvArgument = pathArgument ? rows.find(item => item.kind === 'subtract' && item.rd === 1 && item.rn === 29
+    && item.value === 0x30 && item.address > arrayStore.address && item.address < pathArgument.address) : null;
+  const callsite = argvArgument ? rows.find(item => item.kind === 'call' && item.address === argvArgument.address + 4) : null;
+  const callee = callsite ? facts.calls.find(item => item.address === callsite.address && item.invocationSite) : null;
+  const calleeFrame = callee ? regionFor(callee.target, frames) : null;
+  return { status: callsite && nullStore ? 'argv-shaped-first-stage-call-candidate' : 'unresolved',
+    functionRegion, pathAddress: pathRef ? hex(pathRef.target) : null,
+    modeAddress: setupRef ? hex(setupRef.target) : null, argvStorage: arrayStore ? { fpOffset: -0x30,
+      firstPointer: 'path', secondPointer: 'selinux_setup', nullPointerOffset: -0x20, metadataStore: arrayStore.address,
+      nullStore: nullStore?.address ?? null } : null,
+    callsite: callsite ? { address: callsite.address, target: callee ? hex(callee.target) : null, targetFrame: calleeFrame,
+      x0Path: pathArgument.address, x1Argv: argvArgument.address, invocationSymbol: callee?.symbol ?? null,
+      candidateMatchesExecvArgumentShape: true } : null,
+    calleeResolvedAsExecv: callee?.symbol === 'execv',
+    execveSyscallLinkProven: false, targetCodeIncludedInCurrentReport: Boolean(calleeFrame),
+    candidateArgvShapeObserved: Boolean(callsite && nullStore), sourceDisassemblyArgvShapeProven: false,
+    unresolvedReasons: ['The path/register chain and callee identity are candidate observations without a complete no-clobber proof.',
+      'The candidate call is not linked to an AArch64 execve syscall #221 or actual first-stage entry reachability.'],
+    globalFirstStageReachabilityProven: false };
+}
+
 // Old small reports contain text only, without per-instruction raw words. Replay
 // their narrow CMP/CSET suffix without upgrading it to raw-encoding proof.
 function excerptInstructions(lines) {
@@ -513,7 +971,7 @@ export function reviewReportExcerpts(report) {
     encodingAndWholeImageControlFlowAvailable: false, permissiveControlFlowProven: false, executed: false };
 }
 
-function focusedCode(instructions, frames, facts) {
+function focusedCode(instructions, frames, facts, extraRegions = []) {
   const selected = new Map();
   const select = (address, reason) => {
     const frame = regionFor(address, frames);
@@ -524,6 +982,7 @@ function focusedCode(instructions, frames, facts) {
   };
   for (const call of facts.calls) if (call.invocationSite && /^security_(?:get|set)enforce$/.test(call.symbol ?? '')) select(call.address, call.symbol);
   for (const item of facts.xrefs) if (['androidboot.selinux', 'permissive', 'selinux_setup'].includes(item.marker)) select(item.address, item.marker);
+  for (const item of extraRegions) select(item.address, item.reason);
   // Include a /proc/cmdline region if an enforcement region calls its entry.
   for (const item of facts.xrefs.filter(item => item.marker === '/proc/cmdline')) {
     const frame = regionFor(item.address, frames);
@@ -568,9 +1027,7 @@ export function localFacts(elf, instructions, plt, ranges = []) {
     targets.set(address, values);
   }
   const readPointer = address => {
-    const relocations = elf.relocations.filter(item => item.address === address);
-    if (relocations.length > 1) return undefined;
-    const relocation = relocations[0];
+    const relocation = elf.relocationAt(address);
     if (relocation) {
       if ([1025, 1026].includes(relocation.type) && relocation.symbol && relocation.addend === '0') {
         return { kind: 'import', symbol: relocation.symbol, got: address };
@@ -690,6 +1147,12 @@ export function analyzeStatic(elf, instructions, frames = []) {
     localX0IsZero: numeric(item.arguments[0]) === 0, context: context(instructions, item.address, 16, 12),
     argumentRelation: enforcementArgumentRelation(instructions, item, frames),
     enclosingRegionInstructions: item.region ? (item.region.end - item.region.start) / 4 : null }));
+  const callbackDataflow = setenforce.length === 1
+    ? findSetenforceDataflow(elf, instructions, frames, facts, plt, setenforce[0])
+    : { status: 'unresolved', reason: `Expected exactly one static setenforce callsite; found ${setenforce.length}` };
+  const setupDispatch = setenforce.length === 1 ? donorSetupDispatch(elf, instructions, frames, facts, setenforce[0])
+    : { proven: false, reason: 'Enforcement function region unavailable' };
+  const handoff = firstStageHandoffCandidate(elf, instructions, frames, facts);
   const dispatches = facts.calls.filter(item => item.transferRole === 'plt-dispatch' && relevant.test(item.symbol ?? ''));
   const priority = item => /^security_/.test(item.symbol ?? '') ? 0 : /^execv/.test(item.symbol ?? '') ? 1
     : facts.xrefs.some(ref => ['androidboot.selinux', 'permissive', 'selinux_setup'].includes(ref.marker)
@@ -709,14 +1172,19 @@ export function analyzeStatic(elf, instructions, frames = []) {
   return { report: { entry: hex(elf.entry), instructionSlots: slots, objdumpInstructions: instructions.length,
     completeDisassemblyCoverage: slots === instructions.length,
     unwindRegions: frames.length, pltBindings: [...plt].map(([address, binding]) => ({ address, ...binding })),
-    unsupportedRelocationSections: elf.sections.filter(item => [9, 19, 0x60000001, 0x60000002, 0x6fffff00].includes(item.type))
+    relocationFormats: [...new Set(elf.relocations.map(item => item.format ?? 'rela'))],
+    relocationCount: elf.relocations.length,
+    unsupportedRelocationSections: elf.sections.filter(item => [9, 0x60000001].includes(item.type))
       .map(item => ({ name: item.name, type: item.type, bytes: item.size })),
     strings, relevantCallSiteCount: calls.length, relevantCallsOmitted: Math.max(0, remaining.length - 64),
     relevantCalls: remaining.slice(0, 64)
       .map(item => ({ ...item, context: context(instructions, item.address, 4, 5) })),
     setenforceCalls: setenforce, setenforcePltDispatches: dispatches.filter(item => item.symbol === 'security_setenforce'),
     relevantPltDispatches: dispatches.filter(item => item.symbol !== 'security_setenforce'),
-    focusedCodeRegions: focusedCode(instructions, frames, facts), keyValueRegionPairs: pairs,
+    commandLineToEnforcementDataflow: callbackDataflow, donorSetupDispatch: setupDispatch,
+    firstStageHandoffCandidate: handoff,
+    focusedCodeRegions: focusedCode(instructions, frames, facts, handoff.callsite?.targetFrame
+      ? [{ address: handoff.callsite.targetFrame.start, reason: 'candidate-first-stage-argv-call-callee' }] : []), keyValueRegionPairs: pairs,
     execveSyscallCandidates: facts.syscalls.filter(item => item.immediate === 0 && numeric(item.x8) === 221)
       .map(item => ({ ...item, context: context(instructions, item.address, 8, 4) })),
     permissiveControlFlowProven: false, executed: false }, full: { frames, ...facts } };
@@ -845,44 +1313,53 @@ async function main() {
       || JSON.stringify(kernel.options) !== JSON.stringify(bootReport.kernel.config.options)) throw new Error('Kernel config differs from boot candidate run');
     for (const source of sources) if (await fileHash(source.archive) !== source.checksum.sha256) throw new Error('Original ROM cache changed');
     const obligations = [
-      { id: 'first-stage-handoff', proven: false,
-        unresolved: 'Prove /system/bin/init and argv={path,selinux_setup,NULL} reach the execv/execve implementation after first-stage mount; static stripped vayu libc calls may have no symbol bindings.' },
-      { id: 'donor-entry-dispatch', proven: false,
-        unresolved: 'Prove actual argv[1] strcmp(selinux_setup) success dispatches to the policy/enforcement setup region; source reference is not a binary build identity.' },
-      { id: 'cmdline-to-enforcement-argument', proven: false,
-        unresolved: 'Prove /proc/cmdline parsing installs the identified callback, both exact key/value comparisons select permissive, and the resulting false value reaches x0 at security_setenforce. Same-region xrefs and graph paths do not prove these data dependencies.' },
+      { id: 'first-stage-handoff', proven: false, evidence: inits.firstStage.firstStageHandoffCandidate,
+        unresolved: 'The binary may construct the exact {path, selinux_setup, NULL} argv shape at an unsymbolized callee. Resolve that callee and prove a path to AArch64 execve syscall #221; matching upstream source is not binary proof.' },
+      { id: 'donor-entry-dispatch', proven: inits.donor.donorSetupDispatch.proven === true,
+        evidence: inits.donor.donorSetupDispatch,
+        unresolved: inits.donor.donorSetupDispatch.proven
+          ? 'The checksum-pinned donor statically dispatches argv[1]==selinux_setup to its enforcement function. First-stage entry reachability is still unresolved.'
+          : 'Prove the donor argv[1] strcmp(selinux_setup)==0 branch reaches the policy/enforcement setup function.' },
+      { id: 'cmdline-to-enforcement-argument', proven: inits.donor.commandLineToEnforcementDataflow.callbackToArgumentDataflowProven === true,
+        evidence: inits.donor.commandLineToEnforcementDataflow,
+        unresolved: inits.donor.commandLineToEnforcementDataflow.callbackToArgumentDataflowProven
+          ? 'The pinned ELF statically connects /proc/cmdline key/value callback matching to a zero setenforce argument. Whole-program entry reachability, runtime parsing and kernel/policy acceptance remain unproven.'
+          : 'Prove callback registration/dispatch, exact key/value matching, captured stack-slot aliasing and the resulting status reaching x0 at security_setenforce.' },
       { id: 'kernel-and-policy-acceptance', proven: false,
         unresolved: 'DEVELOP=y config supports a userspace toggle in the pinned upstream reference. Actual kernel implementation, policy load, permission to setenforce and return success are not proven.' },
     ];
+    const endToEndBootBehaviorProven = obligations.every(item => item.proven === true);
     const report = { schema: 1, run: process.env.GITHUB_RUN_ID, profileRun: profile.run, bootRun: bootReport.run, layoutRun: layout.run,
-      status: 'static-evidence-collected-control-flow-unresolved',
+      status: endToEndBootBehaviorProven ? 'static-analysis-complete-runtime-unvalidated' : 'static-candidates-collected-boot-unvalidated',
       sources: sources.map(({ rom, checksum }) => ({ rom, checksum })), references, inits, kernel,
       stockCmdline: header.cmdline, candidateCmdline: bootReport.boot.header.cmdline, donorInitInode: metadata,
       tools: { objdump: execFileSync('llvm-objdump-18', ['--version'], { encoding: 'utf8' }).trim(),
         readelf: execFileSync('readelf', ['--version'], { encoding: 'utf8' }).trim() },
       proofObligations: obligations,
       analysisLimits: ['Only supported straight-line instruction encodings produce register facts; unknown instructions, control-flow joins and branches discard facts. Function calls clobber caller-saved registers. PC-relative addresses carry an unknown load bias and cannot be treated as integer zero.',
-        'CMP/CSET argument relations describe a conditional instruction suffix and optional mismatch guard. The compared register, callback-to-stack dependency, unknown indirect entries and global reachability remain unproven.',
+        'CMP/CSET argument relations describe a conditional instruction suffix and optional mismatch guard. Cross-region callback observations retain raw stack, relocation, key/value, branch, store and reload candidates, but proof remains false because complete def-use/no-clobber and indirect argument binding are not implemented.',
         'Calls/tail transfers outside PLT are invocation sites. A relocation-bound terminal BR inside the same PLT entry is a separate dispatch record, never another invocation site. Counts describe static sites, not runtime invocations.',
         'Unwind FDE ranges group evidence; they do not prove source-level function identity, callback invocation or global reachability.',
         'FDE ranges outside one aligned file-backed executable section are rejected and reported; they never group code or provide reachability evidence.',
         'Syntactic CFG paths ignore predicates and assume call fallthrough; no such path alone is a semantic proof.',
-        'No stack/mutable-memory propagation, C++ string semantics, lambda/callback model or interprocedural return-value proof is implemented.',
+        'No general stack/mutable-memory propagation, complete C++ string semantics, lambda/callback model or arbitrary interprocedural return-value proof is implemented; the permissive callback is a bounded explicit pattern.',
         'Full disassembly/readelf/relocation-callgraph evidence is a separate artifact; the small report caps contexts and xrefs.'],
       originalZipCachesUnchanged: true, initPatched: false, candidateArtifactsCreated: false,
       initExecuted: false, kernelExecuted: false, emulationUsed: false, installedInRom: false,
-      permissiveControlFlowProven: false, permissiveBootValidated: false, policyLoadValidated: false,
+       permissiveControlFlowProven: false, staticCommandLineDataflowProven: inits.donor.commandLineToEnforcementDataflow.callbackToArgumentDataflowProven === true,
+       donorSetupDispatchProven: inits.donor.donorSetupDispatch.proven === true,
+       permissiveBootValidated: false, policyLoadValidated: false,
       namespaceValidated: false, fullRomNamespaceValidated: false, binderDriverIpcTested: false, fullVintfCompatibilityValidated: false,
       safeBootPathValidated: false, readyToPackage: false, readyToFlash: false, deviceBootTested: false,
       phonePartitionsWritten: false, currentPhoneSelinuxChanged: false };
     const json = JSON.stringify(report, null, 2);
     if (Buffer.byteLength(json) > 1024 * 1024) throw new Error('Small report exceeds 1 MiB; inspect separate evidence on runner');
     fs.writeFileSync(path.join(reports, 'init-permissive.json'), json);
-    const summary = '# Static init permissive audit\n\n'
+     const summary = '# Static init permissive audit\n\n'
       + `Verified the fixed vayu first-stage and raphael Android 10 init checksums against profile ${INPUTS.profileRun}; kernel/DTB and cmdline provenance match boot run ${INPUTS.bootRun}.\n\n`
-      + `Donor: ${inits.donor.setenforceCalls.length} relocation-bound security_setenforce invocation site(s), ${inits.donor.setenforcePltDispatches.length} separate PLT dispatch(es); ${inits.donor.setenforceCalls.filter(item => item.localX0IsZero).length} with a conservative local zero argument fact. Static site counts and conditional CMP/CSET relations do not prove a permissive boot.\n\n`
+       + `Donor: ${inits.donor.setenforceCalls.length} relocation-bound security_setenforce invocation site(s), ${inits.donor.setenforcePltDispatches.length} separate PLT dispatch(es). Static donor dispatch proof: ${inits.donor.donorSetupDispatch.proven}. /proc/cmdline callback-to-argument candidate proof: ${inits.donor.commandLineToEnforcementDataflow.callbackToArgumentDataflowProven}. These static results do not prove first-stage handoff, runtime policy acceptance or a permissive boot.\n\n`
       + `Kernel userspace enforcement-toggle support configured: ${kernel.userspaceEnforcementToggleConfigured}. CONFIG_SECURITY_SELINUX_BOOTPARAM controls selinux= enable/disable; androidboot.selinux=permissive requires init handling. Upstream reference is pinned, actual MIUI source identity is unproven.\n\n`
-      + obligations.map(item => `- ${item.id}: unresolved. ${item.unresolved}`).join('\n')
+      + obligations.map(item => `- ${item.id}: ${item.proven ? 'statically verified within stated scope' : 'unresolved'}. ${item.unresolved}`).join('\n')
       + '\n\nNo init/kernel was executed or patched. No candidate was created. Boot, policy, namespace, packaging and device-test gates remain false. Read JSON and separate static evidence even if this audit job succeeds.\n';
     fs.writeFileSync(path.join(reports, 'summary.md'), summary);
     console.log(summary);

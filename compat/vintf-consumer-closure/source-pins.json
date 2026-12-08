@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "sources": [
+    { "role": "q", "repository": "platform/frameworks/base", "revision": "57bb140be9e48cf08acba131f7463e461777bb8e", "tree": "b2be6e47b87e029355de4de713685713fb39a34e", "member": "core/jni/android_os_VintfObject.cpp", "sha256": "1ef8c44cc02d363739c105099b47834b15da1d233271328fc6835478ea90af8e" },
+    { "role": "q", "repository": "platform/system/hwservicemanager", "revision": "2f6fdb3bd53ee11afc79d2d7bf59c03d40461f71", "tree": "b10e44bb55e43be04d1af35be8807a7dd7b7a621", "member": "Vintf.cpp", "sha256": "1b0f6d66491b40fc9f750786ff9e91ff7ef36bab5b80f8d6c4f8c3ce69474711" },
+    { "role": "q", "repository": "platform/system/hwservicemanager", "revision": "2f6fdb3bd53ee11afc79d2d7bf59c03d40461f71", "tree": "b10e44bb55e43be04d1af35be8807a7dd7b7a621", "member": "ServiceManager.cpp", "sha256": "c304b798b112a97e62f5d81a6c19b5858710c2fb3815118091f8a0df252cf512" },
+    { "role": "q", "repository": "platform/system/libvintf", "revision": "b97e5e203e886abdad78f6589943262a3a4aa94a", "tree": "6fe4e505c9b03965593319125eba9c7d8ac9bb8b", "member": "check_vintf.cpp", "sha256": "00624af68a110d0251b84f8a117a372d0df2dbc16f3628038b02f0d893111f0e" },
+    { "role": "q", "repository": "platform/system/core", "revision": "5aa0e4241029c80617a8e98b07f7f48ab6b3a3d7", "tree": "4c771c3635f08242bc49ac2b1381ec85eb0806bf", "member": "init/Android.bp", "sha256": "c925c25f7a7dd4311a49da48c051dd784277bc53df18281cc2aa4227e9a6611e" },
+    { "role": "r", "repository": "platform/frameworks/base", "revision": "34a1b9c951c38537ab96b69bc308f6e0884823f5", "tree": "2b7738b532ff78a379dee164cccaf9d514953234", "member": "core/jni/android_os_VintfObject.cpp", "sha256": "dfd69942cb310ee3db8b16a069b4b6d1504d74e82d12fe982d979a0328b3040d" },
+    { "role": "r", "repository": "platform/system/hwservicemanager", "revision": "69adf78248e8e5f4631766235654031f52c1b965", "tree": "4a0265ca7aaa935b2587f71a3d03f40e22c0ae17", "member": "Vintf.cpp", "sha256": "aae11c471d33a49869083176528bf4ded46ffa7635dc303ee4f6f7e049f11c7f" },
+    { "role": "r", "repository": "platform/system/hwservicemanager", "revision": "69adf78248e8e5f4631766235654031f52c1b965", "tree": "4a0265ca7aaa935b2587f71a3d03f40e22c0ae17", "member": "ServiceManager.cpp", "sha256": "8c8ed5ae90752c0affc176653045fbead7e9efd7a7f87822d8c4301ed1d42744" },
+    { "role": "r", "repository": "platform/system/libvintf", "revision": "051c48ed6675fcc009bec5ae1d41108dbb4cf332", "tree": "9b5c25ed92fb6ab85d6beac8deb536d06d61c458", "member": "check_vintf.cpp", "sha256": "85612567a5d8342f90214cfbd3b8dc541601b18c29052dfd10b2be9e567f2767" },
+    { "role": "r", "repository": "platform/system/core", "revision": "6072de17cd812daf238092695f26a552d3122f8c", "tree": "a8c5c6b5144cb27cd55cb602c231840dd3d1905e", "member": "init/Android.bp", "sha256": "2d50db572bf958086332b3b3dd1acaa621bbed5385b44594e3301f2cdd92df84" }
+  ]
+}

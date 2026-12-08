@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { assertCrossBuildHost, inspectElfIdentity, targets, compileArguments, localeGuard,
   parseDepfile, auditSelectedClosure, manualLinkArguments, targetAtApi, platformCompileApi, historicalApi29,
   parsePlatformSymbols, verifyBinder30Exports, binder30Pins, auditQbionicImports, qBionicPins,
-  collectIncludeRoots, evaluateApi29Control } from '../scripts/hal-light-adapter-cross-build.mjs';
+  collectIncludeRoots, evaluateApi29Control, selectRuntimeCandidates, verifyPrivateLoaderProxy, privateLoaderPins,
+  parseDefinedSymbols, parseArchiveExtractions, explainStaticLinkGaps, compilerRt, ndkLinkPins,
+  historicalApi30, atomicControlSource, evaluateAtomicCodegen, evaluateAtomicLinkPair } from '../scripts/hal-light-adapter-cross-build.mjs';
 import { fetchSourceResponse } from '../scripts/hal-light-adapter-runner.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -121,6 +123,98 @@ test('API30 platform diagnostics keep API29 controls and availability annotation
   }
 });
 
+test('baseline atomics is an explicit ARM64 backend choice and never changes API availability or ARM32 flags', () => {
+  const arm64 = targets[1];
+  for (const api of [29, 30]) {
+    const original = compileArguments(arm64, ['/Q/include'], { api });
+    const baseline = compileArguments(arm64, ['/Q/include'], { api, atomics: 'armv8-baseline' });
+    assert.deepEqual(baseline.filter(argument => !['-march=armv8-a', '-mno-outline-atomics'].includes(argument)), original);
+    assert.ok(baseline.includes('-march=armv8-a'));
+    assert.ok(baseline.includes('-mno-outline-atomics'));
+    assert.equal(baseline[1], arm64.target.replace(/29$/, String(api)));
+    assert.ok(!baseline.some(argument => /Wno.*avail|ANDROID_API__|INTRODUCED_IN|mno-fmv/.test(argument)));
+  }
+  assert.ok(!compileArguments(targets[0], []).some(argument => /outline-atomics|march=armv8-a/.test(argument)));
+  assert.throws(() => compileArguments(targets[0], [], { atomics: 'armv8-baseline' }), /ARM64 only/);
+  assert.throws(() => compileArguments(arm64, [], { atomics: 'ignore-weak-imports' }), /ARM64 only/);
+  assert.match(atomicControlSource, /fetch_add\(value, std::memory_order_acq_rel\)/);
+  assert.match(atomicControlSource, /compare_exchange_strong\(\*expected, value, std::memory_order_acq_rel, std::memory_order_acquire\)/);
+});
+
+const atomicCases = [
+  ['vayu_atomic_add_acq_rel', 'atomicrmw add ptr %p, i64 %value acq_rel, align 8', 'ldaxr', 'stlxr', '__aarch64_ldadd8_acq_rel'],
+  ['vayu_atomic_add_relaxed', 'atomicrmw add ptr %p, i64 %value monotonic, align 8', 'ldxr', 'stxr', '__aarch64_ldadd8_relax'],
+  ['vayu_atomic_exchange_acq_rel', 'atomicrmw xchg ptr %p, i64 %value acq_rel, align 8', 'ldaxr', 'stlxr', '__aarch64_swp8_acq_rel'],
+  ['vayu_atomic_compare_acq_rel', 'cmpxchg ptr %p, i64 %expected, i64 %value acq_rel acquire, align 8', 'ldaxr', 'stlxr', '__aarch64_cas8_acq_rel'],
+];
+const atomicIrFixture = atomicCases.map(([name, operation]) => `define i64 @${name}(ptr %p, i64 %value) {\n  %result = ${operation}\n  ret i64 0\n}`).join('\n');
+const atomicDisassemblyFixture = atomicCases.map(([name, , load, store]) => `0000000000000000 <${name}>:\n  0: ${load} x8, [x0]\n  4: add x9, x8, x1\n  8: ${store} w10, x9, [x0]\n  c: cbnz w10, 0x0 <${name}>\n 10: ret\n`).join('\n');
+const atomicEvidence = profile => ({ profile, ir: atomicIrFixture, disassembly: atomicDisassemblyFixture,
+  symbols: { allVersionedImports: profile === 'armv8-baseline' ? [] : atomicCases.map(item => ({ name: item[4], version: null, weak: false })) },
+  driver: `"-target-feature" "${profile === 'armv8-baseline' ? '-' : '+'}outline-atomics"` });
+
+test('atomic codegen controls reject weakened ordering, missing instructions, helpers, ignored flags and wrong profiles', () => {
+  for (const profile of ['toolchain-default', 'armv8-baseline']) {
+    const evidence = atomicEvidence(profile);
+    assert.equal(evaluateAtomicCodegen(evidence).passed, true);
+    for (const ir of [atomicIrFixture.replace('acq_rel, align 8', 'monotonic, align 8'),
+      atomicIrFixture.replace('acq_rel acquire', 'acq_rel monotonic'),
+      atomicIrFixture.replace('cmpxchg ptr', 'cmpxchg weak ptr'),
+      atomicIrFixture.replace('atomicrmw xchg', 'atomicrmw add'),
+      atomicIrFixture.replace('vayu_atomic_add_relaxed', 'missing_operation')]) {
+      assert.equal(evaluateAtomicCodegen({ ...evidence, ir }).passed, false);
+    }
+    assert.equal(evaluateAtomicCodegen({ ...evidence, driver: evidence.driver + '\nwarning: flag ignored' }).passed, false);
+    assert.equal(evaluateAtomicCodegen({ ...evidence, driver: atomicEvidence(profile === 'armv8-baseline' ? 'toolchain-default' : 'armv8-baseline').driver }).passed, false);
+  }
+  const baseline = atomicEvidence('armv8-baseline');
+  for (const disassembly of [atomicDisassemblyFixture.replace('ldaxr x8', 'ldxr x8'),
+    atomicDisassemblyFixture.replace('stlxr w10', 'stxr w10'), atomicDisassemblyFixture.replace('cbnz w10', 'nop'),
+    atomicDisassemblyFixture.replace('cbnz w10', 'cbnz w11'), atomicDisassemblyFixture.replace('cbnz w10, 0x0', 'cbnz w10, 0x4'),
+    atomicDisassemblyFixture.replace('stlxr w10, x9, [x0]', 'stlxr w10, x9, [x2]'),
+    atomicDisassemblyFixture.replace('10: ret', '10: bl 0x0'),
+    atomicDisassemblyFixture.replace('4: add x9, x8, x1', '4: ldaddal x9, x8, [x0]'),
+    atomicDisassemblyFixture.replace('4: add x9, x8, x1', '4: <unknown>')]) {
+    assert.equal(evaluateAtomicCodegen({ ...baseline, disassembly }).passed, false);
+  }
+  for (const request of [{ name: '__aarch64_ldadd8_acq_rel', version: null, weak: false },
+    { name: 'memfd_create', version: null, weak: true }]) {
+    assert.equal(evaluateAtomicCodegen({ ...baseline, symbols: { allVersionedImports: [request] } }).passed, false);
+  }
+  const original = atomicEvidence('toolchain-default');
+  assert.equal(evaluateAtomicCodegen({ ...original, symbols: { allVersionedImports: [] } }).passed, false);
+  assert.equal(evaluateAtomicCodegen({ ...original, symbols: { allVersionedImports: original.symbols.allVersionedImports.map(request => ({ ...request, weak: true })) } }).passed, false);
+});
+
+test('actual link controls must retain default weak failures and prove removal of the helper-to-probe extraction', () => {
+  const reference = '/ndk/builtins.a(outline_atomic_ldadd8_4.S.o)';
+  const helper = { role: 'extracted-builtins', member: 'builtins.a(outline_atomic_ldadd8_4.S.o)',
+    definitions: [{ name: '__aarch64_ldadd8_acq_rel' }], imports: [], references: [] };
+  const probe = { role: 'extracted-builtins', member: 'builtins.a(cpu_model_aarch64.c.o)', sha256: 'verified-member-hash',
+    definitions: [{ name: '__aarch64_have_lse_atomics' }], imports: [{ name: 'memfd_create', version: null, weak: true }],
+    references: [{ reference, symbol: '__aarch64_have_lse_atomics' }] };
+  const gaps = ['default-control.so', 'ndk:builtins.a(cpu_model_aarch64.c.o)'].map(requester => ({ requester, name: 'memfd_create', version: null, weak: true }));
+  const original = { linked: true, path: 'default-control.so', staticLinkEvidence: { allInputsVerified: true, inputs: [helper, probe] },
+    qBionicAudit: { completeQProviderSet: true, passed: false, gaps } };
+  const baseline = { linked: true, staticLinkEvidence: { allInputsVerified: true, inputs: [] },
+    executable: { allVersionedImports: [] }, qBionicAudit: { passed: true, gaps: [] } };
+  assert.equal(evaluateAtomicLinkPair(original, baseline).passed, true);
+  for (const override of [{ linked: false }, { staticLinkEvidence: { ...original.staticLinkEvidence, allInputsVerified: false } },
+    { staticLinkEvidence: { ...original.staticLinkEvidence, inputs: [helper, { ...probe, references: [] }] } },
+    { staticLinkEvidence: { ...original.staticLinkEvidence, inputs: [probe] } },
+    { qBionicAudit: { ...original.qBionicAudit, passed: true } },
+    { qBionicAudit: { ...original.qBionicAudit, gaps: [] } },
+    { qBionicAudit: { ...original.qBionicAudit, gaps: gaps.map(gap => ({ ...gap, weak: false })) } },
+    { qBionicAudit: { ...original.qBionicAudit, gaps: [...gaps, { ...gaps[0], name: 'new_api' }] } }]) {
+    assert.equal(evaluateAtomicLinkPair({ ...original, ...override }, baseline).passed, false);
+  }
+  for (const override of [{ linked: false }, { qBionicAudit: { passed: false, gaps } },
+    { staticLinkEvidence: { ...baseline.staticLinkEvidence, inputs: [helper] } },
+    { executable: { allVersionedImports: [{ name: 'memfd_create', version: null, weak: true }] } }]) {
+    assert.equal(evaluateAtomicLinkPair(original, { ...baseline, ...override }).passed, false);
+  }
+});
+
 test('the real include_vndk logging tree participates without importing a different libc++', () => {
   const root = fs.mkdtempSync(path.join(tmpdir(), 'hal-light-adapter-includes-'));
   try {
@@ -171,10 +265,14 @@ test('platform ELF reads retain weak API30 imports separately from required symb
   assert.equal(parsed.allVersionedImports.length, 2);
 });
 
-const qProviders = (abi = 'ELF64-machine183') => ['libc.so', 'libm.so', 'libdl.so'].map(name => ({ name, abi,
+const privateApis = ['android_create_namespace', 'android_dlwarning', 'android_get_LD_LIBRARY_PATH',
+  'android_update_LD_LIBRARY_PATH', 'android_get_exported_namespace', 'android_init_anonymous_namespace',
+  'android_link_namespaces', 'android_set_application_target_sdk_version'];
+const qProviders = (abi = 'ELF64-machine183') => ['libc.so', 'libm.so', 'libdl.so', 'ld-android.so'].map(name => ({ name, abi,
   sha256: qBionicPins[abi][name], source: `/system/lib64/bootstrap/${name}`, sourceRole: 'donor',
   sourceRomVersion: 'V12.0.6.0.QFKMIXM', versionedExports: name === 'libc.so'
-    ? [{ name: 'close', version: 'LIBC', default: true }] : [] }));
+    ? [{ name: 'close', version: 'LIBC', default: true }] : name === 'ld-android.so'
+      ? privateApis.map(name => ({ name: `__loader_${name}`, version: 'PRIVATE', default: true })) : [] }));
 test('all strong and weak API30 Bionic imports must match actual Q exports rather than SDK catalog names', () => {
   const catalogs = { api29: ['close'], api30: ['close', 'memfd_create'] };
   const object = { path: 'compiled-api30-object', abi: 'ELF64-machine183', allVersionedImports: [
@@ -192,6 +290,71 @@ test('all strong and weak API30 Bionic imports must match actual Q exports rathe
     provider => ({ ...provider, sha256: '0'.repeat(64) }), provider => ({ ...provider, abi: 'ELF32-machine40' })]) {
     assert.equal(auditQbionicImports([{ ...object, allVersionedImports: object.allVersionedImports.slice(0, 1) }], qProviders().map(replace), catalogs).passed, false);
   }
+});
+
+test('explicit R service provider selection cannot be overwritten by cached Q utilities or duplicate identities', () => {
+  for (const target of targets) {
+    const entry = path => ({ path, source: `source:${path}`, sha256: hash(path) });
+    const directory = target.directory;
+    const runtime = ['liblog.so', 'libbinder_ndk.so', 'libdl_android.so', 'libutils.so', 'libcutils.so']
+      .flatMap(name => [entry(`vayu/${directory}/${name}`), entry(`vndk30/${directory}/${name}`), entry(`donor/${directory}/${name}`)]);
+    runtime.push(...['libc.so', 'libm.so', 'libdl.so'].map(name => entry(`donor/${directory}/${name}`)), entry(`donor/bin/${target.linker}`));
+    const donor = ['libc++.so', 'liblog.so', 'libutils.so', 'libcutils.so'].map(name => entry(`${directory}/${name}`));
+    const result = selectRuntimeCandidates(runtime, donor, target);
+    for (const name of ['liblog.so', 'libutils.so', 'libcutils.so', 'libdl_android.so', 'libbinder_ndk.so']) {
+      assert.equal(result.selected.find(item => item.name === name).path, `vayu/${directory}/${name}`);
+    }
+    assert.equal(result.selected.find(item => item.name === 'libc++.so').cache, 'donor-vintf');
+    assert.equal(result.selected.find(item => item.name === 'ld-android.so').path, `donor/bin/${target.linker}`);
+    const missing = selectRuntimeCandidates(runtime.filter(item => item.path !== `vayu/${directory}/liblog.so`), donor, target);
+    assert.ok(!missing.selected.some(item => item.name === 'liblog.so'));
+    assert.deepEqual(missing.missing.find(item => item.name === 'liblog.so').requiredMembers, [`vayu/${directory}/liblog.so`]);
+    assert.throws(() => selectRuntimeCandidates([...runtime, runtime[0]], donor, target), /Ambiguous runtime/);
+    assert.throws(() => selectRuntimeCandidates(runtime, [...donor, donor[0]], target), /Ambiguous donor/);
+  }
+});
+
+const privateProxy = target => ({ name: 'libdl_android.so', soname: 'libdl_android.so', path: '/verified/R/libdl_android.so',
+  abi: `ELF${target.class === 1 ? '32' : '64'}-machine${target.machine}`, sha256: privateLoaderPins[target.arch],
+  source: '/vayu/system/bootstrap/libdl_android.so', sourceRole: 'base', sourceRomVersion: 'V12.0.6.0.RJUMIXM',
+  needed: ['ld-android.so'], allVersionedImports: privateApis.map(name => ({ name: `__loader_${name}`, version: null, weak: true })),
+  versionedExports: privateApis.map(name => ({ name, version: 'LIBDL_ANDROID', default: true })) });
+
+test('the R private proxy requires its real identity and every weak loader reference to match the exact Q loader', () => {
+  for (const target of targets) {
+    const provider = privateProxy(target), loader = qProviders(provider.abi).find(item => item.name === 'ld-android.so');
+    assert.equal(verifyPrivateLoaderProxy(provider, loader, target).passed, true);
+    for (const override of [{ sha256: '0'.repeat(64) }, { abi: 'ELF64-machine62' }, { sourceRole: 'donor' },
+      { needed: ['ld-android.so', 'libc.so'] }, { allVersionedImports: provider.allVersionedImports.slice(1) },
+      { allVersionedImports: provider.allVersionedImports.map(request => ({ ...request, weak: false })) },
+      { allVersionedImports: provider.allVersionedImports.map(request => ({ ...request, version: 'NEW_PRIVATE' })) },
+      { versionedExports: provider.versionedExports.map(definition => ({ ...definition, version: 'LIBDL' })) }]) {
+      assert.equal(verifyPrivateLoaderProxy({ ...provider, ...override }, loader, target).passed, false);
+    }
+    for (const override of [{ sha256: '0'.repeat(64) }, { sourceRomVersion: 'V12.0.6.0.RJUMIXM' },
+      { versionedExports: loader.versionedExports.slice(1) }]) {
+      assert.equal(verifyPrivateLoaderProxy(provider, { ...loader, ...override }, target).passed, false);
+    }
+  }
+});
+
+test('private Bionic imports only resolve through the verified actual dependency without relabeling R as Q', () => {
+  const target = targets[1], proxy = privateProxy(target), providers = qProviders();
+  const consumer = { path: '/verified/R/libvndksupport.so', abi: proxy.abi, needed: ['libdl_android.so'],
+    allVersionedImports: [{ name: 'android_get_exported_namespace', version: 'LIBDL_ANDROID', weak: false }] };
+  const catalogs = { api29: ['close'], api30: ['close', 'memfd_create'] };
+  assert.equal(auditQbionicImports([consumer], providers, catalogs).passed, false);
+  const result = auditQbionicImports([consumer], providers, catalogs, proxy);
+  assert.equal(result.passed, true);
+  assert.deepEqual(result.checks[0].qProviders, []);
+  assert.equal(result.checks[0].selectedPrivateProxy.sha256, privateLoaderPins.arm64);
+  assert.equal(auditQbionicImports([{ ...consumer, needed: ['libdl.so'] }], providers, catalogs, proxy).passed, false);
+  const wrongVersion = { ...consumer, allVersionedImports: [{ ...consumer.allVersionedImports[0], version: 'LIBDL_ANDROID_NEW' }] };
+  assert.equal(auditQbionicImports([wrongVersion], providers, catalogs, proxy).passed, false);
+  // Even a verified private proxy cannot satisfy memfd_create or a newer libc.
+  const newer = { ...consumer, allVersionedImports: [...consumer.allVersionedImports, { name: 'memfd_create', version: null, weak: true }] };
+  assert.equal(auditQbionicImports([newer], providers, catalogs, proxy).gaps[0].name, 'memfd_create');
+  assert.equal(auditQbionicImports([consumer], providers.filter(item => item.name !== 'ld-android.so'), catalogs, proxy).passed, false);
 });
 
 test('compiler depfiles preserve escaped paths and continuation boundaries for source hashing', () => {
@@ -231,6 +394,54 @@ test('selected platform closure tracks transitive Binder version gaps and never 
   assert.equal(result.symbolParser, 2);
   assert.equal(result.libraries.length, 3);
   assert.throws(() => auditSelectedClosure([root], [light, light]), /Ambiguous/);
+});
+
+test('a selected sibling root or an unversioned definition cannot repair a DSO versioned dependency', () => {
+  const request = { name: '__android_log_call_aborter', version: 'LIBLOG_R' };
+  const base = elf('libbase.so', ['liblog.so'], [request]);
+  const qLog = elf('liblog.so', [], [], [{ name: request.name, version: null, default: true }]);
+  const unrelated = elf('unrelated.so', [], [], [{ ...request, default: true }]);
+  assert.equal(auditSelectedClosure([base, unrelated], [qLog]).passed, false);
+  const rLog = elf('liblog.so', [], [], [{ ...request, default: true }]);
+  const result = auditSelectedClosure([base], [rLog, unrelated]);
+  assert.equal(result.passed, true);
+  assert.equal(result.resolutions[0].provider, 'liblog.so');
+  assert.ok(!result.libraries.some(item => item.path === 'unrelated.so'));
+});
+
+test('static link provenance parses exact LLD extraction records and includes hidden/local definitions', () => {
+  const text = 'reference\textracted\tsymbol\n/build/core.o\t/ndk/builtins.a(outline_atomic_ldadd8_4.S.o)\t__aarch64_ldadd8_acq_rel\n';
+  assert.deepEqual(parseArchiveExtractions(text), [{ reference: '/build/core.o', archive: '/ndk/builtins.a',
+    member: 'outline_atomic_ldadd8_4.S.o', symbol: '__aarch64_ldadd8_acq_rel' }]);
+  assert.deepEqual(parseArchiveExtractions('reference\textracted\tsymbol\n'), []);
+  assert.throws(() => parseArchiveExtractions(text.replace('reference', 'wrong')), /Invalid LLD/);
+  assert.throws(() => parseArchiveExtractions(text.replace('builtins.a(outline_atomic_ldadd8_4.S.o)', 'plain.o')), /archive member/);
+  const symbols = parseDefinedSymbols(`Symbol table '.symtab' contains 4 entries:\n  1: 00001000 8 OBJECT LOCAL HIDDEN 2 __dso_handle\n  2: 00002000 4 FUNC GLOBAL HIDDEN 1 __aarch64_ldadd8_acq_rel\n  3: 00000000 0 FUNC GLOBAL DEFAULT UND close\n`);
+  assert.deepEqual(symbols.map(definition => definition.name), ['__dso_handle', '__aarch64_ldadd8_acq_rel']);
+  assert.equal(symbols[0].binding, 'LOCAL');
+});
+
+test('object-only gaps require actual final definitions and unique verified CRT/archive evidence', () => {
+  const abi = 'ELF64-machine183', gap = { requester: 'object:android.cpp', abi, name: '__dso_handle', version: null };
+  const audit = { missingDependencies: [], symbolGaps: [gap] };
+  const definitions = [{ name: '__dso_handle', binding: 'GLOBAL', visibility: 'HIDDEN', section: '2' }];
+  const inputs = [{ member: 'API29/crtbegin_dynamic.o', abi, sha256: ndkLinkPins.arm64.crtBegin, verified: true, definitions }];
+  const evidence = { abi, linkPassed: true, inputs, finalDefinitions: [{ ...definitions[0], binding: 'LOCAL' }], finalImports: [] };
+  const result = explainStaticLinkGaps(audit, evidence);
+  assert.equal(result.passed, true);
+  assert.equal(result.explained[0].sha256, ndkLinkPins.arm64.crtBegin);
+  assert.deepEqual(audit.symbolGaps, [gap]); // Raw failure remains reviewable.
+  for (const override of [{ linkPassed: false }, { finalDefinitions: [] }, { finalImports: [{ name: '__dso_handle', weak: true }] },
+    { inputs: [{ ...inputs[0], verified: false }] }, { inputs: [{ ...inputs[0], abi: 'ELF32-machine40' }] }, { inputs: [...inputs, ...inputs] }]) {
+    assert.equal(explainStaticLinkGaps(audit, { ...evidence, ...override }).passed, false);
+  }
+  for (const override of [{ requester: 'libbase.so' }, { version: 'LIBC_R' }, { abi: 'ELF32-machine40' }]) {
+    assert.equal(explainStaticLinkGaps({ ...audit, symbolGaps: [{ ...gap, ...override }] }, evidence).passed, false);
+  }
+  assert.equal(explainStaticLinkGaps({ ...audit, missingDependencies: [{ name: 'missing.so' }] }, evidence).passed, false);
+  assert.equal(historicalApi30.run, '48042683461');
+  assert.equal(historicalApi30.transitiveAuditsPassed, false);
+  assert.equal(compilerRt.anchors['compiler-rt/lib/builtins/cpu_model/aarch64/fmv/android.inc'], '99c4caf6f602aa55d082e4b0b835744e0d9f748df08ec67abebbee851dc6a349');
 });
 
 test('rate-limit retries preserve the same immutable URL and bound Retry-After without waiting in tests', async () => {

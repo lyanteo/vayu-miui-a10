@@ -1,0 +1,178 @@
+# Actual VINTF consumer closure supplement
+
+Status: **source frozen for parent review; workflow undispatched**. There are no new
+actual ROM ELF counts from this task. The frozen prior gate remains
+`blocked-required-donor-imports` in run
+[48050021883](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48050021883),
+commit `6061af40189d276ce26b181a248efb49257422c6`. Its small report SHA-256 is
+`4abbdc9d92cb2d77cb4be6e82e614a6fbf98ce1ec51a19401b6d6400debe2204`.
+That library-only inventory found one ARM32 direct consumer/25 strong requests
+and two ARM64 direct consumers/45 requests. The one uncovered required API per
+ABI is Q's static `VintfObject::CheckCompatibility(vector<string>, error, flags)`
+from `libandroid_runtime.so`. Full R still lacks 57/44 original export names.
+
+[`vintf-consumer-closure.yml`](../.github/workflows/vintf-consumer-closure.yml)
+adds a bounded actual-ELF audit. It always exits nonzero: even completed static
+evidence does not establish runtime provider selection, Q object layout,
+ownership, virtual calls, package-XML semantics or ROM compatibility. No facade,
+stub, symbol alias, XML change or parser fixture rerun is included.
+
+## Fixed inputs and provenance
+
+Only GitHub-hosted Linux x64 in `lyanteo/vayu-miui-a10` may execute the real audit.
+The guard runs before image caches, inspection tools and runtime directories.
+The script runs as the normal runner user and uses `sudo` only for offline
+loop-image mount/unmount. Restored caches are never saved or replaced.
+
+| Input | Fixed identity | Required SHA-256 |
+| --- | --- | --- |
+| Donor ROM ZIP cache | raphael Q `V12.0.6.0.QFKMIXM`, MD5 `07255317488e52a0962470a8e2622475` | `a62da1906f49eff0bbea7c992a75742577e7681f2b2d497fba44ca8ee549dd56` |
+| Reconstructed donor system | `system.new.dat.br` with the unique `system.transfer.list` member | `dc042ad0f776723b6ff117e368545456a6c77978ba99faa7e761c3ffaec404f6` |
+| Stock vayu vendor cache | vayu R `V12.0.6.0.RJUMIXM`, selected extractor key | `92f2b01b76aece17a86f3f20a8c3ea3c5b27863f0e3074a4210110ee44b69dbd` |
+| Vendor cache source ZIP identity | MD5 `eccd7da42b35f027c314b508d4675e31`, metadata only; base ZIP not downloaded | `f719ac40851716032ed5ae85a073537511839603ddb8b926ba854ce772439339` |
+| Backport report ZIP | run `48041621348`, artifact `16159506024`, 245029 bytes | `463e7a0d26609af3f9b579b530d3f0a284106af640496965d5c9d57268d8ceea` |
+| Backport report member | `vintf-backport.json` | `50ae29fc732506d008dbf2cbcc1a5cba083bf8f74e3a5c4394023fbdf05ec853` |
+| Backport binary ZIP | same run, artifact `16159257896`, 9472469 bytes | `7a579e098955dbb1e14c3e4dba1fb9fc7f16355f29c7bc7f33c935a5989a6ab8` |
+
+ROM/archive and source-system hashes come from the actual small source report
+of system assembly run `48008314146`. The stock-vendor and source-archive hashes
+come from actual vendor assembly run `48009325230`. The donor vendor image is
+reconstructed from the same SHA-256/MD5-verified donor ZIP, with its resulting
+hash recorded before and after inspection; no independent historical donor-vendor
+image hash is invented. The existing streaming OTA extractor avoids a separate
+large DAT file. This original-source audit does not claim the provisional
+system_ext relocation or vendor overlays have been audited as final runtime
+placement.
+
+The existing strict successful-run/commit/workflow/repository/artifact/expiry/
+length/digest checks are reused for the two small backport archives. The entire
+downloaded ZIP is hashed before named unique members are used. Original Q
+`libvintf.so`, full R DSO and FqInstance helper hashes are checked per ABI.
+Original/R 57/44 missing-name sets must reproduce the pinned report. The
+candidate's diagnostic SONAME remains `libvintf_backport_full.so`; this audit
+does not treat it as an installed replacement of `libvintf.so`.
+
+The original ZIP, all consumed vendor-cache metadata/marker/image, reconstructed
+images, APEX payloads and extracted candidate files are rehashed after success
+or failure. Mounts use `ro,noload,nodev,nosuid,noexec,loop`; the effective
+read-only flags are checked in mountinfo. Cleanup unmounts every recorded view;
+temporary trees are removed only after all mounts are gone. Input mismatch or
+cleanup failure keeps `auditCompleted=false`. A cache miss, expired artifact or
+unsupported ELF retains a bounded blocker and partial detailed evidence; there
+is no latest-run, alternate-ROM or automatic cache repair fallback.
+
+## Exact scan and evidence limits
+
+The scan covers regular files in donor system `bin`, `xbin`, `sbin`, `lib`,
+`lib64`, embedded product `bin/xbin/lib/lib64`, system_ext
+`bin/xbin/lib/lib64`, product_services `bin/lib/lib64`, and `apex`. `bin/hw` is
+included recursively. Packaged donor APEX payload `bin/lib/lib64` trees are
+inspected separately. A regular root `/init` is inspected; its aliases are
+recorded without following Android absolute symlinks into the host. Donor and
+stock vayu vendor `bin/xbin/lib/lib64` trees are included, with roles kept
+separate. Critical-name records report every observed donor `init`,
+`hwservicemanager`, `checkvintf` and `check_vintf` ELF, or an empty observation.
+An absent filename never proves an unused implementation.
+
+Every observed ARM32/ARM64 ELF keeps its exact hash and full GNU `readelf`
+file/program-header, dynamic, dynsym and version-table output. A separate binary
+table reader records GLOBAL and WEAK undefined rows, export binding/visibility,
+type, size, version index/hidden/default bits and the verneed provider filename.
+It bounds section/string/symbol/chain references and cross-checks strong
+name/version rows and exports against existing `symbolParser: 2`. The additional
+schema is `closureParser: 1`; it does not rewrite old inventories. A static
+ET_EXEC lacking dynsym, including a sectionless static executable with auditable
+program headers, is recorded as lacking dynamic-symbol visibility; empty rows
+never establish no import/caller use. A dynamic ELF missing required table
+evidence fails closed.
+
+Direct consumers are actual `DT_NEEDED libvintf.so` entries. Their undefined
+requests are intersected with the exact same-ABI original provider and compared
+with that one R candidate. Named versions must match; unversioned requests
+require unversioned/default definitions. Another ABI, unrelated library or
+transitive provider cannot cover a replacement's own export obligation. A
+request whose verneed names another library is separately identified. Weak
+requests remain weak; absence does not become a proven mandatory load failure.
+FUNC definition lengths are evidence rather than equality tests. OBJECT/TLS
+sizes must match when the request specifies a nonzero size; unknown data size,
+NOTYPE and mismatched type remain explicit obligations. Equal sizes never
+establish C++ object compatibility.
+
+Non-direct consumer summaries retain VINTF namespace requests and possible
+lookup imports with VINTF string hints. Compiler/template-only intersections
+outside direct consumers remain in full per-ELF evidence. Exact demangled
+requests are saved with the detailed consumer report. `dlsym`/`dlvsym`/`dlopen`/
+`android_dlopen_ext` imports and bounded NUL-delimited VINTF string hints are
+leads, not proven dynamic lookup targets. Computed names and alternative lookup
+mechanisms remain unexcluded.
+
+The two static graphs enumerate observed candidates in donor-control roles and
+donor-system/stock-vayu-vendor/candidate roles, respectively. They track the
+full R DSO and its separately pinned FqInstance helper transitively. Symbol
+provider evidence is restricted to each object's reachable candidate graph;
+verneed requests additionally retain their named library. Ambiguous and absent
+same-ABI `DT_NEEDED` candidates are preserved. No Android namespace, load order,
+interposition, APEX activation or symlink alias resolution is fabricated. Even
+one static candidate is not a proven runtime binding. The mixed graph retains
+the original Q provider explicitly and does not simulate replacement loading.
+
+Bounds are 512 MiB per native file, 64 MiB per detailed readelf/parsed member,
+40000 entries per declared subtree, depth 24, and 512 nodes per graph. Exceeding
+a bound is an incomplete audit. Native code embedded in APKs, paths outside
+declared trees, alias-only paths, inline field access and indirect virtual calls
+are not established by this scan. `consumerCoverageComplete` stays false.
+
+## Q caller contracts to compare with actual observations
+
+Ten new small Q/R files are pinned by commit/tree/SHA-256 in
+[`source-pins.json`](../compat/vintf-consumer-closure/source-pins.json).
+The existing 21 frozen library-source pins are reused read-only. These are
+upstream references, not proof of MIUI's exact compiler/source tree.
+
+| Q source reference | Required boundary and R difference |
+| --- | --- |
+| [Framework JNI](https://android.googlesource.com/platform/frameworks/base/+/57bb140be9e48cf08acba131f7463e461777bb8e/core/jni/android_os_VintfObject.cpp), lines 62–94, 112–121, 137–166 | JNI consumes returned `shared_ptr<const HalManifest>`/matrix objects, converter globals and model/container references. Package-XML inputs and DISABLE_AVB_CHECK reach the static Q API. These contracts cannot be replaced with an unconditional status or R instance alias. |
+| [hwservicemanager Vintf.cpp](https://android.googlesource.com/platform/system/hwservicemanager/+/2f6fdb3bd53ee11afc79d2d7bf59c03d40461f71/Vintf.cpp), lines 29–35, 57–63, 84–90 | Q returned manifests feed `getTransport` and `getInstances`; R calls `getHidlTransport` and changes iteration. Independently compiled Q clients and callback/ownership controls are needed. Actual ELF imports determine the concrete consumed subset. |
+| [Q check_vintf.cpp](https://android.googlesource.com/platform/system/libvintf/+/b97e5e203e886abdad78f6589943262a3a4aa94a/check_vintf.cpp), lines 125–134, 225–229 | File-based manifest/matrix parsing and instance compatibility use full model objects and real error results. Presence/name/imports of the shipped executable are still an actual scan question. |
+| [Q init build](https://android.googlesource.com/platform/system/core/+/5aa0e4241029c80617a8e98b07f7f48ab6b3a3d7/init/Android.bp) | An upstream shared-library list cannot establish MIUI init's direct or transitive VINTF use. Both root and system init observations, static ELF visibility limits and actual needed edges remain explicit. |
+
+Existing pinned Q/R library findings retain the changed HalGroup virtual
+signature/slots, MatrixInstance's prepended format field, removed manifest
+member and extended KernelInfo embedded in RuntimeInfo. Returned smart
+pointers, containers, converter objects, destruction and possible Q-compiled
+inline/virtual operations require independent ARM32/ARM64 ABI and lifetime
+controls. Dynamic import name/type/size coverage cannot close those obligations.
+
+## Reports and local validation
+
+`vayu-a10-vintf-consumer-closure-reports` contains only the bounded JSON
+conclusions (maximum 256 KiB) and summary. Full inventories, per-file
+`readelf`/parsed ELF, demangled consumer requests, omitted entries, progress and
+transitive graphs stay in `vayu-a10-vintf-consumer-closure-evidence` on GitHub.
+ROMs, images and full native inventories must not be downloaded to the phone.
+If conclusions grow beyond the cap, detailed source/results are moved to a
+separate compressed evidence member and the small report links those fields.
+
+Local focused tests construct small real ARM ELF table layouts and check
+version-provider chains, malformed/truncated tables, both ABIs, weak imports,
+type/data-size distinctions, transitive ambiguity/reachability, static ET_EXEC,
+symlink guards, integrity failure and rejection before local runtime writes.
+The GNU readelf fixture cross-check explicitly skips Android Toybox locally;
+the workflow installs GNU binutils first and sets
+`VINTF_CONSUMER_REQUIRE_GNU_READELF=1`, making missing GNU tools a failed test.
+The actual hosted scan independently requires strict GNU-format comparisons for
+every observed ELF. No ELF is executed in these checks.
+
+Final local checks on 2026-12-08: 16 focused tests, 15 pass and one explicit GNU
+readelf skip; full shared-workspace suite 377 tests, 370 pass, seven skips and
+zero failures. Other owners' concurrent drafts were left unchanged. All 10 new
+Q/R caller sources and all 21 frozen library-source pins were fetched and
+verified against their commit/tree/SHA-256 identities. No actual ROM image,
+full inventory or binary artifact was downloaded locally. Hosted fixture and
+real ELF results remain pending.
+
+The sole parent publishes and dispatches after review. This owner changes only
+the five new task files, leaves existing VINTF/backport files frozen, and does
+not edit shared plan/handoff files. All full VINTF, FCM5, framework/HAL, namespace,
+package, flash, boot and device-test gates remain false. No ROM init, phone
+driver, partition write, current SELinux change or reboot is involved.

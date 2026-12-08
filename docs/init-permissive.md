@@ -9,10 +9,12 @@ berhasil mengumpulkan bukti statis dan laporan kecilnya telah dibaca. Tidak ada
 klaim bahwa permissive sudah diterima atau port dapat boot.
 
 Retry [48013855567](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48013855567)
-gagal saat mengambil referensi `linux-kconfig` karena HTTP 429. Run gagal itu
-tidak menghasilkan laporan analisis lengkap atau bukti enforcement baru.
-Pengambilan referensi kini diperbaiki sebagaimana dijelaskan di bawah; hasil
-Actions dari perbaikan jaringan ini belum tersedia.
+gagal saat mengambil referensi `linux-kconfig` karena HTTP 429. Ketahanan fetch
+berikutnya mempertahankan commit/path/SHA tetap, mencoba ulang terbatas dan
+memakai mirror Gitiles hanya untuk source Linux yang sama. Run
+[48017418867](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48017418867)
+berhasil mengumpulkan laporan analisis baru; keberhasilan itu bukan bukti
+permissive boot.
 
 Input tetap adalah donor raphael Android 10 `V12.0.6.0.QFKMIXM` dan base vayu
 Android 11 `V12.0.6.0.RJUMIXM`. ZIP diperiksa MD5 serta SHA-256 terhadap laporan
@@ -91,6 +93,16 @@ Kedua URL mirror kanonis sudah diperiksa langsung sebagai teks kecil: Kconfig
 4.041 byte dan selinuxfs.c 44.507 byte cocok dengan SHA-256 yang sudah dipin.
 
 ## Hasil aktual dan perbaikan hitungan
+
+Run `48017418867` memeriksa ulang SHA-256 init vayu/donor, kernel/DTB serta
+cmdline dari pin kandidat; semuanya cocok. Setiap source referensi yang dipakai
+tercatat checksum-verified. Tidak ada argumen `security_setenforce(0)` yang dapat
+dibuktikan dari nilai lokal. Satu lokasi invocation yang terikat relocation dan
+satu dispatch PLT adalah bukti statis terpisah, bukan dua pemanggilan runtime.
+Empat kewajiban tetap terbuka: handoff first-stage ke `selinux_setup`, dispatch
+entry donor, callback/dataflow `/proc/cmdline` sampai argumen enforcement, serta
+penerimaan oleh kernel dan policy. Init/kernel tidak dipatch atau dijalankan;
+permissive boot, packaging dan device-test gate tetap false.
 
 Pada donor, laporan run `48010356550` menunjukkan `BL` di **`0x72774`** menuju
 entry PLT **`0xb2410`**. Entry itu berakhir dengan `BR x17` di **`0xb241c`**,
@@ -190,7 +202,8 @@ target branch, target call serta awal FDE menghapus fakta antarbasic-block;
 call menghapus register caller-saved. Stack, memori mutable, semantik string C++,
 lambda/callback dan return value lintas fungsi belum dimodelkan. Pembacaan
 pointer numerik dari segmen writable tidak dipakai sebagai fakta konstanta.
-Format relocation packed/RELR yang belum didukung ditampilkan sebagai batas.
+Format relocation packed/RELR dibaca dengan decoder bounded; format rusak,
+drift alamat atau data trailing nonzero tetap menjadi batas keras.
 Alamat PC-relative dibedakan dari integer karena load bias PIE belum diketahui;
 alamat link-time nol tidak dianggap argumen integer nol.
 
@@ -208,6 +221,33 @@ metode pembuktian yang dapat diperiksa. Tidak ada patch init atau kandidat
 biner yang dibuat; patch harus menunggu invariant struktur dan checksum yang
 dibuktikan pada binary asli.
 
+## Review source setelah run 48017418867
+
+Review lokal terakhir hanya menyentuh analyzer, tesnya, dokumentasi ini dan
+workflow audit. Tidak ada dispatch Actions baru dan tidak ada laporan biner baru;
+karena itu hasil run `48017418867` tetap menjadi snapshot evidence terakhir.
+
+Analyzer kini membaca relocation Android packed `APS2` dengan batas jumlah,
+semantik grouped offset/info/addend dan padding nol yang dibatasi. Tabel RELR
+dibuka menjadi binding relocation relatif yang juga melewati pemeriksaan alamat
+file-backed, duplikasi dan rentang integer. Data packed dengan group tidak sah,
+delta addend yang terpotong atau trailing byte nonzero ditolak. Hasil ini hanya
+memperbaiki pembacaan sumber pada run berikutnya; ia tidak mengubah laporan lama
+yang tidak memiliki raw word.
+
+Pemeriksa callback menyimpan kandidat reader, relocation vtable, perbandingan
+key/value, branch target, store nol, reload slot dan clobber yang dikenali sebagai
+observasi. Ia tidak menaikkan `callbackToArgumentDataflowProven`: register dan
+slot stack belum memiliki def-use/no-clobber lengkap, branch target belum dibuktikan
+selalu melewati store nol, dan argumen `ReadFileToString`, wrapper parser, closure
+callback, reload status serta return `security_getenforce` belum terikat tepat.
+Pemeriksa donor juga hanya menyimpan kandidat `argv[1]`/`strcmp`/dispatch; exact
+string argument, no-clobber dan reachability belum menjadi proof. Handoff
+first-stage ke `execve` syscall, reachability dari entry aktual, callback
+invocation global, policy load, penerimaan kernel dan hasil runtime tetap gate
+terpisah dan false. Replay laporan lama tetap tidak dapat menaikkan
+`rawEncodingValidated` atau proof dataflow.
+
 ## Artifact dan pengujian
 
 `vayu-a10-init-permissive-reports` berisi JSON kecil (maksimal 1 MiB), summary dan
@@ -217,14 +257,15 @@ graf call/xref dan referensi source gzip tersimpan terpisah dalam
 tetap di runner; hanya laporan kecil diperlukan pada HP. Tidak ada artifact
 kandidat dan tidak ada remote commit/dispatch dilakukan oleh penambahan ini.
 
-Tes sintetis memeriksa parsing ELF, mapping VA, relocation ke GOT/PLT, branch
-signed, disassembly/FDE yang rusak, xref, invalidasi fakta pada unknown/join/call,
-pemisahan SP/zero register, pemisahan callsite/PLT, guard CMP/CSET dan bahwa
-fakta argumen lokal tidak membuka gate. Replay excerpt juga wajib membedakan
-teks dari pemeriksaan raw encoding. Enam tes jaringan/cache tambahan memakai
-fetch dan sleep injection untuk memeriksa retry 429/5xx, fallback mirror tepat,
-kegagalan jaringan, batas percobaan, penolakan checksum/base64/ukuran dan cache
-korup. **26/26 tes audit init lokal lolos** setelah perbaikan ini.
+Tes sintetis memeriksa parsing ELF, mapping VA, relocation ke GOT/PLT, RELR,
+Android packed RELA, branch signed, disassembly/FDE yang rusak, xref,
+invalidasi fakta pada unknown/join/call, pemisahan SP/zero register, pemisahan
+callsite/PLT, guard CMP/CSET, bounded callback candidate dan bahwa fakta argumen
+lokal tidak membuka gate. Replay excerpt juga wajib membedakan teks dari
+pemeriksaan raw encoding. Enam tes jaringan/cache tambahan memakai fetch dan
+sleep injection untuk memeriksa retry 429/5xx, fallback mirror tepat, kegagalan
+jaringan, batas percobaan, penolakan checksum/base64/ukuran dan cache korup.
+**31/31 tes audit init lokal lolos** setelah review source ini.
 Jalankan `node --test tests/*.test.mjs`; byte/disassembly ROM asli tetap harus
 diperiksa lewat Actions.
 

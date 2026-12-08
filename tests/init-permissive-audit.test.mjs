@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { INPUTS, REFERENCES, parseElf64, decodeAarch64, parseObjdump, parseFrameRanges, reviewFrameRanges, markerAddresses,
   mapPlt, localFacts, syntacticPath, analyzeStatic, assessKernelConfig, enforcementArgumentRelation,
-  reviewReportExcerpts, fetchSourceReference, sourceReferenceEndpoints, sourceReferenceCacheKey } from '../scripts/init-permissive-audit.mjs';
+  reviewReportExcerpts, fetchSourceReference, sourceReferenceEndpoints, sourceReferenceCacheKey,
+  parseAndroidPackedRela, analyzePermissiveDataflow, firstStageHandoffCandidate, reviewBoundedCandidate } from '../scripts/init-permissive-audit.mjs';
 
 // Small synthetic ELF, not a ROM executable. Virtual/file addresses are equal.
 function fixture() {
@@ -60,6 +61,46 @@ function fixture() {
   return { bytes, words };
 }
 
+function sleb(value) {
+  let remaining = BigInt(value), bytes = [];
+  while (true) {
+    let byte = Number(remaining & 0x7fn);
+    remaining >>= 7n;
+    const sign = (byte & 0x40) !== 0;
+    const done = (remaining === 0n && !sign) || (remaining === -1n && sign);
+    if (!done) byte |= 0x80;
+    bytes.push(byte);
+    if (done) return Buffer.from(bytes);
+  }
+}
+
+function appendNamedSection(bytes, name, type, data, link = 0, entrySize = 0) {
+  const oldNameEnd = bytes.indexOf(0, 0x900);
+  const oldShstr = bytes.subarray(0x900, 0x1000).indexOf(Buffer.from('\0', 'utf8'), 1);
+  const existingNamesEnd = (() => {
+    const currentSize = Number(bytes.readBigUInt64LE(0x1000 + 7 * 64 + 32));
+    return 0x900 + currentSize;
+  })();
+  assert.ok(oldNameEnd > 0 && oldShstr > 0 && existingNamesEnd < 0x1000);
+  const nameOffset = existingNamesEnd - 0x900;
+  const nameBytes = Buffer.from(`${name}\0`);
+  nameBytes.copy(bytes, existingNamesEnd);
+  const shstr = 0x1000 + 7 * 64;
+  bytes.writeBigUInt64LE(BigInt(bytes.readBigUInt64LE(shstr + 32) + BigInt(nameBytes.length)), shstr + 32);
+  const dataOffset = 0xa00;
+  data.copy(bytes, dataOffset);
+  const count = bytes.readUInt16LE(60);
+  const p = 0x1000 + count * 64;
+  bytes.writeUInt32LE(nameOffset, p);
+  bytes.writeUInt32LE(type, p + 4);
+  bytes.writeBigUInt64LE(2n, p + 8);
+  bytes.writeBigUInt64LE(BigInt(dataOffset), p + 24);
+  bytes.writeBigUInt64LE(BigInt(data.length), p + 32);
+  bytes.writeUInt32LE(link, p + 40);
+  bytes.writeBigUInt64LE(BigInt(entrySize), p + 56);
+  bytes.writeUInt16LE(count + 1, 60);
+}
+
 function ins(words) {
   return [...words].sort(([a], [b]) => a - b).map(([address, word]) => ({ address, word,
     text: `${address.toString(16)}: synthetic`, ...decodeAarch64(word, address) }));
@@ -81,6 +122,38 @@ test('ELF parser checks ABI, address mappings, symbols and relocation indexes', 
   assert.throws(() => parseElf64(wrongSymbol), /symbol index/);
   const truncated = bytes.subarray(0, 100);
   assert.throws(() => parseElf64(truncated), /Truncated/);
+});
+
+test('packed Android RELA decodes grouped fields, zero-addend groups, padding and drift', () => {
+  const values = [
+    Buffer.from('APS2'), sleb(3), sleb(0x1000),
+    sleb(2), sleb(0xb), sleb(8), sleb(1027), sleb(0x10), sleb(0x20),
+    sleb(1), sleb(0x3), sleb(8), sleb(1027),
+  ];
+  const relocations = parseAndroidPackedRela(Buffer.concat(values));
+  assert.deepEqual(relocations.map(item => [item.address, item.type, item.addend, item.format]), [
+    [0x1008, 1027, '16', 'android-packed-rela'],
+    [0x1010, 1027, '48', 'android-packed-rela'],
+    [0x1018, 1027, '0', 'android-packed-rela'],
+  ]);
+  assert.deepEqual(parseAndroidPackedRela(Buffer.concat([...values, Buffer.from([0, 0])])).length, 3);
+  assert.throws(() => parseAndroidPackedRela(Buffer.concat([...values, Buffer.from([1])])), /Trailing nonzero/);
+  assert.throws(() => parseAndroidPackedRela(Buffer.concat([Buffer.from('APS2'), sleb(2), sleb(0), sleb(1), sleb(8)])), /Truncated/);
+  assert.throws(() => parseAndroidPackedRela(Buffer.concat([Buffer.from('APS2'), sleb(1), sleb(0), sleb(1), sleb(16)])), /Invalid Android packed RELA group/);
+  assert.throws(() => parseAndroidPackedRela(Buffer.concat([Buffer.from('APS2'), sleb(1), sleb(0), sleb(1), sleb(3), sleb(0), sleb(1027)])), /offset delta must increase/);
+});
+
+test('ELF parser expands RELR base and bitmap entries into relocation bindings', () => {
+  const { bytes } = fixture();
+  bytes.writeBigUInt64LE(0x200n, 0x480);
+  const relr = Buffer.alloc(16);
+  relr.writeBigUInt64LE(0x480n, 0);
+  relr.writeBigUInt64LE(1n | (1n << 1n) | (1n << 3n), 8);
+  appendNamedSection(bytes, '.relr.dyn', 19, relr, 0, 8);
+  const elf = parseElf64(bytes);
+  assert.deepEqual(elf.relocations.filter(item => item.format === 'relr').map(item => [item.address, item.pointer]), [
+    [0x480, 0x200], [0x488, 0], [0x498, 0],
+  ]);
 });
 
 test('ELF parser rejects ambiguous virtual mappings and executable file/VA disagreement', () => {
@@ -205,6 +278,8 @@ test('positive local argument evidence leaves complete permissive proof and exec
   assert.equal(result.report.setenforcePltDispatches.length, 1);
   assert.equal(result.report.setenforcePltDispatches[0].address, 0x30c);
   assert.equal(result.report.setenforcePltDispatches[0].invocationSite, false);
+  assert.equal(result.report.donorSetupDispatch.proven, false);
+  assert.equal(result.report.commandLineToEnforcementDataflow.callbackToArgumentDataflowProven, false);
 });
 
 function conditionalArgumentFixture() {
@@ -283,6 +358,49 @@ test('replay of old report excerpts distinguishes text-derived relations from ra
   const incompatible = structuredClone(report);
   incompatible.inits.donor.sha256 = '0'.repeat(64);
   assert.throws(() => reviewReportExcerpts(incompatible), /identity differs/);
+});
+
+test('dataflow helpers fail closed without checksum-pinned raw regions', () => {
+  const { bytes, words } = fixture(), elf = parseElf64(bytes), instructions = ins(words);
+  const frames = [{ start: 0x200, end: 0x214, source: 'synthetic' }];
+  const facts = localFacts(elf, instructions, mapPlt(elf, instructions), frames);
+  const call = facts.calls.find(item => item.symbol === 'security_setenforce');
+  const dataflow = analyzePermissiveDataflow(elf, instructions, frames, facts, call);
+  assert.equal(dataflow.callbackToArgumentDataflowProven, false);
+  assert.equal(firstStageHandoffCandidate(elf, instructions, frames, facts).status, 'unresolved');
+  assert.equal(dataflow.policyOrKernelAcceptanceProven, false);
+});
+
+test('bounded callback candidate records branch targets without opening proof', () => {
+  const instructions = ins(new Map([
+    [0x200, 0x35000040], // cbnz w0, 0x208
+    [0x204, 0xb90023e8], // str w8, [sp, #0x20]
+    [0x208, 0xd65f03c0],
+  ]));
+  const review = reviewBoundedCandidate(instructions, { mismatchAddresses: [0x200], zeroStoreAddress: 0x204 });
+  assert.deepEqual(review.mismatchBranches, [{ address: 0x200, target: 0x208, targetSkipsZeroStore: true }]);
+  assert.equal(review.allMismatchBranchesSkipZeroStore, true);
+  assert.equal(review.proofEligible, false);
+
+  const nonSkipping = reviewBoundedCandidate(instructions, { mismatchAddresses: [0x200], zeroStoreAddress: 0x20c });
+  assert.equal(nonSkipping.mismatchBranches[0].targetSkipsZeroStore, false);
+  assert.equal(nonSkipping.allMismatchBranchesSkipZeroStore, false);
+  assert.equal(nonSkipping.proofEligible, false);
+});
+
+test('bounded callback candidate records recognized register and stack clobbers', () => {
+  const instructions = ins(new Map([
+    [0x200, 0x91008129], // add x9, x9, #0x20
+    [0x204, 0xb90023e8], // str w8, [sp, #0x20]
+    [0x208, 0xd65f03c0],
+  ]));
+  const review = reviewBoundedCandidate(instructions, { start: 0x200, end: 0x20c,
+    watchedRegisters: [9], watchedStackOffsets: [0x20] });
+  assert.deepEqual(review.recognizedClobbers, [
+    { address: 0x200, kind: 'add', register: 9, stackOffset: null },
+    { address: 0x204, kind: 'store-word', register: 8, stackOffset: 0x20 },
+  ]);
+  assert.equal(review.proofEligible, false);
 });
 
 test('PC-relative addresses include an unknown load bias and cannot prove a literal zero argument', () => {

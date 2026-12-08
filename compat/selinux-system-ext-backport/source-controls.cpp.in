@@ -1,0 +1,292 @@
+// HOST TEST ONLY. The marked regions are exact pinned source functions or
+// selector fragments. Boundary doubles below never open files, load a policy,
+// execute secilc, write properties, or run Android init.
+#include <algorithm>
+#include <cassert>
+#include <cerrno>
+#include <cstring>
+#include <iostream>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <unistd.h>
+#include <selinux/selinux.h>
+#include <selinux/label.h>
+#ifdef NDEBUG
+#error Source controls require active assertions
+#endif
+
+static std::map<std::string, std::string> files;
+static std::set<std::string> unreadable, fail_read;
+static std::vector<std::string> selected, property_reads, hash_reads;
+static bool open_failure, trie_failure, wrote_property, write_failure;
+static unsigned restorecon_calls;
+struct selabel_handle { int host_test_only; };
+static selabel_handle handle;
+struct NullLog { template<class T> NullLog& operator<<(const T&) { return *this; } };
+#define LOG(level) NullLog{}
+#define PLOG(level) NullLog{}
+#define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
+static int mock_access(const char* name, int mode) {
+    if (!files.count(name)) { errno = ENOENT; return -1; }
+    if (mode != F_OK && unreadable.count(name)) { errno = EACCES; return -1; }
+    return 0;
+}
+namespace android { namespace base {
+static bool ReadFileToString(const char* name, std::string* contents, bool follow_symlinks) {
+    assert(follow_symlinks);
+    hash_reads.emplace_back(name);
+    if (!files.count(name) || unreadable.count(name) || fail_read.count(name)) return false;
+    *contents = files.at(name);
+    return true;
+}
+} }
+static selabel_handle* capture(const selinux_opt* options, unsigned count) {
+    selected.clear();
+    for (unsigned i = 0; i < count; ++i) selected.emplace_back(options[i].value);
+    return open_failure ? nullptr : &handle;
+}
+static int mock_selinux_log(int, const char*, ...) { return 0; }
+static selabel_handle* mock_selabel_open(unsigned, const selinux_opt* opts, unsigned count) { return capture(opts, count); }
+static selabel_handle* selinux_android_file_context(const selinux_opt* opts, unsigned count) { return capture(opts, count); }
+static selabel_handle* selinux_android_service_open_context_handle(const selinux_opt* opts, unsigned count) { return capture(opts, count); }
+struct PropertyInfoEntry {};
+static bool LoadPropertyInfoFromFile(const std::string& name, std::vector<PropertyInfoEntry>*) {
+    property_reads.push_back(name);
+    return files.count(name) && !unreadable.count(name) && !fail_read.count(name);
+}
+static bool BuildTrie(const std::vector<PropertyInfoEntry>&, const char*, const char*, std::string*, std::string*) { return !trie_failure; }
+static bool WriteStringToFile(const std::string&, const char* path, int mode, int uid, int gid, bool follow) {
+    assert(std::string(path) == "/dev/__properties__/property_info" && mode == 0444 && uid == 0 && gid == 0 && !follow);
+    wrote_property = !write_failure;
+    return !write_failure;
+}
+static int mock_restorecon(const char*, unsigned) { ++restorecon_calls; return 0; }
+#define access mock_access
+#define selabel_open mock_selabel_open
+#define selinux_log mock_selinux_log
+#define selinux_android_restorecon mock_restorecon
+
+@@READ@@
+
+@@VERSION@@
+
+@@FIND@@
+
+static std::vector<std::string> compiler_arguments;
+static bool capture_cil_arguments() {
+    const char* plat_policy_cil_file = "/system/etc/selinux/plat_sepolicy.cil";
+    const char* kDebugRamdiskSEPolicy = "/host-test-debug-policy-unused";
+    const bool use_userdebug_policy = false;
+    constexpr int SEPOLICY_VERSION = 30;
+    char compiled_sepolicy[] = "/host-test-output-unused";
+@@CIL@@
+    compiler_arguments.clear();
+    for (const char* value : compile_args) if (value) compiler_arguments.emplace_back(value);
+    return true;
+}
+
+@@PLATFORM@@
+
+@@SERVICES@@
+
+static void capture_seapp_selector() {
+    size_t i, files_len = 0;
+@@SEAPP@@
+    selected.assign(seapp_contexts_files, seapp_contexts_files + files_len);
+}
+
+@@PROPERTY@@
+
+static void reset() {
+    files.clear(); unreadable.clear(); fail_read.clear(); selected.clear(); property_reads.clear();
+    hash_reads.clear(); compiler_arguments.clear(); open_failure = false; trie_failure = false;
+    wrote_property = false; write_failure = false; restorecon_calls = 0;
+}
+static void pass(const char* name) { std::cout << "SOURCE_CONTROL_PASS " << name << '\n'; }
+static bool includes(const std::vector<std::string>& values, const std::string& value) {
+    return std::find(values.begin(), values.end(), value) != values.end();
+}
+static void context_case(const char* kind, void (*reader)()) {
+    reset();
+    for (const std::string part : {"plat", "system_ext", "product", "vendor", "odm"}) {
+        const std::string mount = part == "plat" ? "system" : part;
+        files["/" + mount + "/etc/selinux/" + part + "_" + kind + "_contexts"] = "fixture";
+    }
+    reader();
+    const bool service = std::string(kind) == "service";
+    std::vector<std::string> expected;
+    for (const std::string part : {"plat", "system_ext", "product", "vendor", "odm"}) {
+        if ((part == "system_ext" && !EXPECT_SYSTEM_EXT) || (part == "odm" && service)) continue;
+        expected.push_back("/" + (part == "plat" ? "system" : part) + "/etc/selinux/" + part + "_" + kind + "_contexts");
+    }
+    assert(selected == expected); // also checks five-entry capacity and order
+    const std::string ext = "/system_ext/etc/selinux/system_ext_" + std::string(kind) + "_contexts";
+    const std::string root = "/system_ext_" + std::string(kind) + "_contexts";
+    files[root] = "lower-priority";
+    reader(); assert(includes(selected, ext) == bool(EXPECT_SYSTEM_EXT)); assert(!includes(selected, root));
+    files.erase(ext); files[root] = "fallback";
+    reader(); assert(includes(selected, root) == bool(EXPECT_SYSTEM_EXT));
+    unreadable.insert(root); reader(); assert(!includes(selected, root));
+    files.erase(root); reader(); assert(!includes(selected, root) && !includes(selected, ext));
+    // Existing vendor legacy fallback and all old paths must still work.
+    const std::string vendor = "/vendor/etc/selinux/vendor_" + std::string(kind) + "_contexts";
+    files.erase(vendor);
+    files["/vendor/etc/selinux/nonplat_" + std::string(kind) + "_contexts"] = "legacy";
+    reader(); assert(includes(selected, "/vendor/etc/selinux/nonplat_" + std::string(kind) + "_contexts"));
+    files.erase("/vendor/etc/selinux/nonplat_" + std::string(kind) + "_contexts");
+    files["/nonplat_" + std::string(kind) + "_contexts"] = "legacy-root";
+    reader(); assert(includes(selected, "/nonplat_" + std::string(kind) + "_contexts"));
+    pass(kind);
+}
+static void seed_hashes(const std::string& pc) {
+    reset();
+    files[pc] = "not-a-real-policy";
+    for (const std::string part : {"plat", "system_ext", "product"}) {
+        const std::string mount = part == "plat" ? "system" : part;
+        files["/" + mount + "/etc/selinux/" + part + "_sepolicy_and_mapping.sha256"] = part + "\nignored second line";
+        files[pc + "." + part + "_sepolicy_and_mapping.sha256"] = part + "\n";
+    }
+}
+int main() {
+    // Complete actual Q/R-backported functions; only file I/O is a double.
+    const std::string pc = "/vendor/etc/selinux/precompiled_sepolicy";
+    const std::string actual_ext = "/system_ext/etc/selinux/system_ext_sepolicy_and_mapping.sha256";
+    const std::string pc_ext = pc + ".system_ext_sepolicy_and_mapping.sha256";
+    seed_hashes(pc);
+    std::string selected_policy;
+    assert(FindPrecompiledSplitPolicy(&selected_policy) && selected_policy == pc);
+    for (unsigned scenario = 0; scenario < 10; ++scenario) {
+        seed_hashes(pc);
+        switch (scenario) {
+            case 0: files.erase(actual_ext); break;
+            case 1: files.erase(pc_ext); break;
+            case 2: files.erase(actual_ext); files.erase(pc_ext); break;
+            case 3: files[actual_ext] = ""; break;
+            case 4: files[pc_ext] = ""; break;
+            case 5: files[pc_ext] = "different\n"; break;
+            case 6: unreadable.insert(actual_ext); break;
+            case 7: unreadable.insert(pc_ext); break;
+            case 8: fail_read.insert(actual_ext); break;
+            case 9: fail_read.insert(pc_ext); break;
+        }
+        assert(FindPrecompiledSplitPolicy(&selected_policy) == !bool(EXPECT_SYSTEM_EXT));
+    }
+    // Required pairs, including both absent, follow R. No optional-pair rule is invented.
+    for (const std::string part : {"plat", "product"}) {
+        seed_hashes(pc); files[pc + "." + part + "_sepolicy_and_mapping.sha256"] = "wrong";
+        assert(!FindPrecompiledSplitPolicy(&selected_policy));
+        seed_hashes(pc); fail_read.insert("/" + std::string(part == "plat" ? "system" : "product") + "/etc/selinux/" + part + "_sepolicy_and_mapping.sha256");
+        assert(!FindPrecompiledSplitPolicy(&selected_policy));
+    }
+    pass("precompiled-required-hashes");
+
+    seed_hashes(pc); files["/odm/etc/selinux/precompiled_sepolicy"] = "preferred-but-incomplete";
+    assert(!FindPrecompiledSplitPolicy(&selected_policy));
+    assert(!includes(hash_reads, pc + ".plat_sepolicy_and_mapping.sha256")); // no retry of vendor
+    unreadable.insert("/odm/etc/selinux/precompiled_sepolicy");
+    assert(FindPrecompiledSplitPolicy(&selected_policy) && selected_policy == pc);
+    seed_hashes("/odm/etc/selinux/precompiled_sepolicy");
+    assert(FindPrecompiledSplitPolicy(&selected_policy) && selected_policy == "/odm/etc/selinux/precompiled_sepolicy");
+    reset(); selected_policy = "stale";
+    assert(!FindPrecompiledSplitPolicy(&selected_policy) && selected_policy.empty());
+    pass("precompiled-odm-precedence");
+
+    reset(); files["/vendor/etc/selinux/plat_sepolicy_vers.txt"] = "30.0\n";
+    files["/vendor/etc/selinux/vendor_sepolicy.cil"] = "present-only";
+    files["/vendor/etc/selinux/plat_pub_versioned.cil"] = "present-only";
+    const std::string extcil = "/system_ext/etc/selinux/system_ext_sepolicy.cil";
+    const std::string extmap = "/system_ext/etc/selinux/mapping/30.0.cil";
+    const std::string product = "/product/etc/selinux/product_sepolicy.cil";
+    files[product] = "present-only";
+    for (unsigned present = 0; present < 4; ++present) {
+        files.erase(extcil); files.erase(extmap);
+        if (present & 1) files[extcil] = "not parsed by this control";
+        if (present & 2) files[extmap] = "not parsed by this control";
+        assert(capture_cil_arguments());
+        std::vector<std::string> expected = {"/system/bin/secilc", "/system/etc/selinux/plat_sepolicy.cil",
+            "-m", "-M", "true", "-G", "-N", "-c", "30", "/system/etc/selinux/mapping/30.0.cil",
+            "-o", "/host-test-output-unused", "-f", "/sys/fs/selinux/null"};
+        if (EXPECT_SYSTEM_EXT && (present & 1)) expected.push_back(extcil);
+        if (EXPECT_SYSTEM_EXT && (present & 2)) expected.push_back(extmap);
+        expected.push_back(product);
+        expected.push_back("/vendor/etc/selinux/plat_pub_versioned.cil");
+        expected.push_back("/vendor/etc/selinux/vendor_sepolicy.cil");
+        assert(compiler_arguments == expected);
+    }
+    // F_OK selects even an unreadable file; readability/content/strict compile are outside this slice.
+    files[extcil] = "present"; unreadable.insert(extcil);
+    assert(capture_cil_arguments() && includes(compiler_arguments, extcil) == bool(EXPECT_SYSTEM_EXT));
+    assert(includes(compiler_arguments, "-N")); // historical/unvalidated runtime flag; never a strict-policy pass
+    pass("cil-independent-optionals");
+    files.erase("/vendor/etc/selinux/plat_pub_versioned.cil");
+    assert(!capture_cil_arguments());
+    files.erase("/vendor/etc/selinux/vendor_sepolicy.cil");
+    assert(capture_cil_arguments());
+    assert(includes(compiler_arguments, "/vendor/etc/selinux/nonplat_sepolicy.cil"));
+    assert(!includes(compiler_arguments, "/vendor/etc/selinux/plat_pub_versioned.cil"));
+    files["/odm/etc/selinux/odm_sepolicy.cil"] = "present";
+    files["/product/etc/selinux/mapping/30.0.cil"] = "present";
+    assert(capture_cil_arguments() && compiler_arguments.back() == "/odm/etc/selinux/odm_sepolicy.cil");
+    assert(includes(compiler_arguments, "/product/etc/selinux/mapping/30.0.cil"));
+    files["/vendor/etc/selinux/plat_sepolicy_vers.txt"] = ""; assert(!capture_cil_arguments());
+    files.erase("/vendor/etc/selinux/plat_sepolicy_vers.txt"); assert(!capture_cil_arguments());
+    pass("cil-existing-vendor-branches");
+
+    context_case("file", [] { selinux_android_file_context_handle(); });
+    context_case("property", [] { selinux_android_prop_context_handle(); });
+    context_case("service", [] { selinux_android_service_context_handle(); });
+    context_case("hwservice", [] { selinux_android_hw_service_context_handle(); });
+    context_case("seapp", capture_seapp_selector);
+    open_failure = true;
+    assert(selinux_android_file_context_handle() == nullptr);
+    assert(selinux_android_prop_context_handle() == nullptr);
+    assert(selinux_android_service_context_handle() == nullptr);
+    assert(selinux_android_hw_service_context_handle() == nullptr);
+    pass("context-open-error");
+
+    reset();
+    files["/system/etc/selinux/plat_property_contexts"] = "present";
+    files["/system_ext/etc/selinux/system_ext_property_contexts"] = "present";
+    files["/vendor/etc/selinux/vendor_property_contexts"] = "present";
+    files["/product/etc/selinux/product_property_contexts"] = "present";
+    files["/odm/etc/selinux/odm_property_contexts"] = "present";
+    CreateSerializedPropertyInfo();
+    std::vector<std::string> expected_reads = {"/system/etc/selinux/plat_property_contexts"};
+    if (EXPECT_SYSTEM_EXT) expected_reads.push_back("/system_ext/etc/selinux/system_ext_property_contexts");
+    expected_reads.push_back("/vendor/etc/selinux/vendor_property_contexts");
+    expected_reads.push_back("/product/etc/selinux/product_property_contexts");
+    expected_reads.push_back("/odm/etc/selinux/odm_property_contexts");
+    assert(wrote_property && property_reads == expected_reads && restorecon_calls == 1);
+    // An unreadable partition system_ext file is skipped, with no per-partition root retry.
+    unreadable.insert("/system_ext/etc/selinux/system_ext_property_contexts");
+    files["/system_ext_property_contexts"] = "root-only"; property_reads.clear();
+    CreateSerializedPropertyInfo(); assert(!includes(property_reads, "/system_ext_property_contexts"));
+    files.erase("/vendor/etc/selinux/vendor_property_contexts");
+    files["/vendor/etc/selinux/nonplat_property_contexts"] = "fallback";
+    CreateSerializedPropertyInfo();
+    assert(includes(property_reads, "/vendor/etc/selinux/nonplat_property_contexts"));
+    reset(); files["/plat_property_contexts"] = "legacy";
+    CreateSerializedPropertyInfo();
+    expected_reads = {"/plat_property_contexts"};
+    if (EXPECT_SYSTEM_EXT) expected_reads.push_back("/system_ext_property_contexts");
+    for (const std::string part : {"vendor", "nonplat", "product", "odm"}) expected_reads.push_back("/" + part + "_property_contexts");
+    assert(wrote_property && property_reads == expected_reads);
+    pass("serialized-property-path-order");
+
+    reset(); files["/system/etc/selinux/plat_property_contexts"] = "present";
+    fail_read.insert("/system/etc/selinux/plat_property_contexts");
+    CreateSerializedPropertyInfo(); assert(!wrote_property && restorecon_calls == 0);
+    fail_read.clear(); files["/system_ext/etc/selinux/system_ext_property_contexts"] = "present";
+    fail_read.insert("/system_ext/etc/selinux/system_ext_property_contexts");
+    CreateSerializedPropertyInfo(); assert(wrote_property); // optional read failure is inherited R behavior
+    trie_failure = true; wrote_property = false;
+    CreateSerializedPropertyInfo(); assert(!wrote_property);
+    trie_failure = false; write_failure = true; restorecon_calls = 0;
+    CreateSerializedPropertyInfo(); assert(!wrote_property && restorecon_calls == 1); // actual Q continues after write failure
+    reset(); CreateSerializedPropertyInfo(); assert(!wrote_property && restorecon_calls == 0);
+    pass("serialized-property-errors");
+    std::cout << "SOURCE_CONTROLS_COMPLETE " << EXPECT_SYSTEM_EXT << '\n';
+}

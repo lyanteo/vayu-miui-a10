@@ -1,0 +1,295 @@
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import test from 'node:test';
+import { CALLER_PINS, GATES, ROM_PINS, checkTrackedFiles, consumerEvidence, crossCheckReadelf, definitionEvidence,
+  neededClosure, parseElf, summarizeConsumers, verifyCallerSources, versionProviderObligations, walkTree } from '../scripts/vintf-consumer-closure.mjs';
+
+// Small real ELF table fixtures. Every test constructs fresh bytes for ARM32 or
+// ARM64; no ROM, image, compiler, linker, emulator or driver is used locally.
+function fixture(wide) {
+  const bytes = Buffer.alloc(8192), width = wide ? 8 : 4, eh = wide ? 64 : 52, sh = wide ? 64 : 40, ph = wide ? 56 : 32;
+  const putWord = (p, n) => wide ? bytes.writeBigUInt64LE(BigInt(n), p) : bytes.writeUInt32LE(n, p);
+  bytes.write('\x7fELF', 0, 'latin1'); bytes[4] = wide ? 2 : 1; bytes[5] = 1; bytes[6] = 1;
+  bytes.writeUInt16LE(3, 16); bytes.writeUInt16LE(wide ? 183 : 40, 18); bytes.writeUInt32LE(1, 20);
+  bytes.writeUInt16LE(eh, wide ? 52 : 40); bytes.writeUInt16LE(sh, wide ? 58 : 46);
+  putWord(wide ? 32 : 28, eh); bytes.writeUInt16LE(ph, wide ? 54 : 42); bytes.writeUInt16LE(2, wide ? 56 : 44);
+  const text = '\0q_api\0optional\0converter\0resolver\0libvintf.so\0libc.so\0consumer.so\0VINTF_Q\0LIBC\0$ORIGIN\0';
+  const str = name => text.indexOf(`${name}\0`), strAt = 256; bytes.write(text, strAt, 'latin1');
+  const symAt = 512, symSize = wide ? 24 : 16;
+  const sym = (i, name, binding, type, section, size) => {
+    const p = symAt + symSize * i; bytes.writeUInt32LE(str(name), p); bytes[p + (wide ? 4 : 12)] = binding * 16 + type;
+    bytes.writeUInt16LE(section, p + (wide ? 6 : 14)); putWord(p + (wide ? 16 : 8), size);
+  };
+  sym(1, 'q_api', 1, 2, 0, 0); sym(2, 'optional', 2, 0, 0, 0);
+  sym(3, 'converter', 1, 1, 7, width); sym(4, 'resolver', 2, 10, 7, 36);
+  const verAt = 768;
+  [0, 2, 3, 4, 1].forEach((n, i) => bytes.writeUInt16LE(n, verAt + i * 2));
+  const needAt = 800;
+  for (const [i, provider, version, index] of [[0, 'libvintf.so', 'VINTF_Q', 2], [1, 'libc.so', 'LIBC', 3]]) {
+    const p = needAt + i * 32;
+    bytes.writeUInt16LE(1, p); bytes.writeUInt16LE(1, p + 2); bytes.writeUInt32LE(str(provider), p + 4);
+    bytes.writeUInt32LE(16, p + 8); bytes.writeUInt32LE(i ? 0 : 32, p + 12);
+    bytes.writeUInt16LE(index, p + 22); bytes.writeUInt32LE(str(version), p + 24);
+  }
+  const defAt = 896;
+  bytes.writeUInt16LE(1, defAt); bytes.writeUInt16LE(4, defAt + 4); bytes.writeUInt16LE(1, defAt + 6);
+  bytes.writeUInt32LE(20, defAt + 12); bytes.writeUInt32LE(str('VINTF_Q'), defAt + 20);
+  const dynAt = 960, dynamic = [[1, str('libvintf.so')], [1, str('libc.so')], [14, str('consumer.so')], [29, str('$ORIGIN')],
+    [5, strAt], [10, text.length], [6, symAt], [11, symSize], [0x6ffffff0, verAt], [0x6ffffffe, needAt], [0x6fffffff, 2],
+    [0x6ffffffc, defAt], [0x6ffffffd, 1], [0, 0]];
+  for (const [i, [tag, value]] of dynamic.entries()) { putWord(dynAt + i * width * 2, tag); putWord(dynAt + i * width * 2 + width, value); }
+  const shoff = 2048, length = shoff + sh * 9; putWord(wide ? 40 : 32, shoff); bytes.writeUInt16LE(9, wide ? 60 : 48); bytes.writeUInt16LE(8, wide ? 62 : 50);
+  const sectionNames = '\0.dynstr\0.dynsym\0.gnu.version\0.gnu.version_r\0.gnu.version_d\0.dynamic\0.data\0.shstrtab\0';
+  bytes.write(sectionNames, 1408, 'latin1');
+  const section = (i, type, offset, size, link = 0, info = 0, entsize = 0, name = '') => {
+    const p = shoff + sh * i; bytes.writeUInt32LE(name ? sectionNames.indexOf(`${name}\0`) : 0, p);
+    bytes.writeUInt32LE(type, p + 4); putWord(p + (wide ? 24 : 16), offset); putWord(p + (wide ? 32 : 20), size);
+    putWord(p + (wide ? 16 : 12), offset);
+    bytes.writeUInt32LE(link, p + (wide ? 40 : 24)); bytes.writeUInt32LE(info, p + (wide ? 44 : 28)); putWord(p + (wide ? 56 : 36), entsize);
+  };
+  section(0, 0, 0, 0); section(1, 3, strAt, text.length, 0, 0, 0, '.dynstr'); section(2, 11, symAt, symSize * 5, 1, 1, symSize, '.dynsym');
+  section(3, 0x6fffffff, verAt, 10, 2, 0, 2, '.gnu.version'); section(4, 0x6ffffffe, needAt, 64, 1, 2, 0, '.gnu.version_r');
+  section(5, 0x6ffffffd, defAt, 28, 1, 1, 0, '.gnu.version_d'); section(6, 6, dynAt, dynamic.length * width * 2, 1, 0, width * 2, '.dynamic');
+  section(7, 1, 1280, 8, 0, 0, 0, '.data'); section(8, 3, 1408, sectionNames.length, 0, 0, 0, '.shstrtab');
+  for (const [i, type, offset, size] of [[0, 1, 0, length], [1, 2, dynAt, dynamic.length * width * 2]]) {
+    const p = eh + i * ph; bytes.writeUInt32LE(type, p);
+    if (wide) { bytes.writeUInt32LE(4, p + 4); putWord(p + 8, offset); putWord(p + 16, offset); putWord(p + 32, size); putWord(p + 40, size); putWord(p + 48, 8); }
+    else { putWord(p + 4, offset); putWord(p + 8, offset); putWord(p + 16, size); putWord(p + 20, size); putWord(p + 24, 4); putWord(p + 28, 4); }
+  }
+  return { bytes: bytes.subarray(0, length), shoff, sh, symAt, symSize, needAt, verAt, defAt };
+}
+const arm32 = 'ELF32-machine40', arm64 = 'ELF64-machine183';
+function symbol(name, options = {}) {
+  return { name, version: null, versionIndex: 1, versionProvider: null, binding: 'GLOBAL', type: 'FUNC', size: 0, default: true, ...options };
+}
+function elf(filename, options = {}) {
+  return { role: 'donorSystem', path: filename, abi: arm64, sha256: 'a'.repeat(64), soname: path.basename(filename), needed: [],
+    imports: [], exports: [], ...options };
+}
+
+test('actual binary tables retain GLOBAL and WEAK type/size/version-to-provider on both ARM ABIs', () => {
+  for (const wide of [false, true]) {
+    const item = parseElf(fixture(wide).bytes);
+    assert.equal(item.abi, wide ? arm64 : arm32);
+    assert.deepEqual(item.needed, ['libvintf.so', 'libc.so']);
+    assert.equal(item.soname, 'consumer.so');
+    assert.deepEqual(item.searchPaths, [{ kind: 'RUNPATH', value: '$ORIGIN' }]);
+    assert.deepEqual(item.imports.map(({ name, binding, type, size, version, versionIndex, versionProvider }) => ({ name, binding, type, size, version, versionIndex, versionProvider })), [
+      { name: 'q_api', binding: 'GLOBAL', type: 'FUNC', size: 0, version: 'VINTF_Q', versionIndex: 2, versionProvider: 'libvintf.so' },
+      { name: 'optional', binding: 'WEAK', type: 'NOTYPE', size: 0, version: 'LIBC', versionIndex: 3, versionProvider: 'libc.so' },
+    ]);
+    assert.equal(item.exports.find(item => item.name === 'converter').size, wide ? 8 : 4);
+    assert.equal(item.exports.find(item => item.name === 'resolver').type, 'IFUNC');
+    assert.equal(item.symbolParser, 2);
+  }
+});
+
+test('binary table parser rejects truncation, unsupported ABI, missing tables and invalid symbol version indices', () => {
+  for (const wide of [false, true]) {
+    const f = fixture(wide);
+    assert.throws(() => parseElf(f.bytes.subarray(0, 100)), /bounds/);
+    let broken = Buffer.from(f.bytes); broken[5] = 2; assert.throws(() => parseElf(broken), /little-endian/);
+    broken = Buffer.from(f.bytes); broken.writeUInt16LE(62, 18); assert.throws(() => parseElf(broken), /ABI/);
+    broken = Buffer.from(f.bytes); broken.fill(0, wide ? 40 : 32, wide ? 48 : 36); assert.throws(() => parseElf(broken), /section evidence/);
+    broken = Buffer.from(f.bytes); broken.writeUInt16LE(99, f.verAt + 2); assert.throws(() => parseElf(broken), /no provider/);
+    broken = Buffer.from(f.bytes); broken.writeUInt16LE(4, f.verAt + 2); assert.throws(() => parseElf(broken), /Undefined.*definition/);
+  }
+});
+
+test('version chains cannot silently truncate, loop, duplicate indices or leave their section', () => {
+  for (const wide of [false, true]) {
+    const f = fixture(wide);
+    for (const [offset, value, format] of [[f.needAt + 12, 0, 'u32'], [f.needAt + 12, 4, 'u32'],
+      [f.needAt + 8, 10000, 'u32'], [f.needAt + 54, 2, 'u16'], [f.needAt + 28, 16, 'u32'], [f.defAt + 24, 8, 'u32']]) {
+      const broken = Buffer.from(f.bytes);
+      broken[format === 'u16' ? 'writeUInt16LE' : 'writeUInt32LE'](value, offset);
+      assert.throws(() => parseElf(broken), /chain|index|count|bounds|progress/);
+    }
+  }
+});
+
+test('static ET_EXEC without dynsym is observed separately and cannot prove no imports or caller use', () => {
+  for (const wide of [false, true]) {
+    const f = fixture(wide), bytes = Buffer.from(f.bytes), eh = wide ? 64 : 52, ph = wide ? 56 : 32;
+    bytes.writeUInt16LE(2, 16); bytes.writeUInt32LE(0, eh + ph); // Remove PT_DYNAMIC.
+    for (const i of [2, 3, 4, 5, 6]) bytes.writeUInt32LE(1, f.shoff + f.sh * i + 4);
+    let item = parseElf(bytes);
+    assert.equal(item.staticExecutableObserved, true); assert.equal(item.dynamicSymbolsAvailable, false);
+    assert.equal(item.undefinedImportCoverage, 'unobservable-no-dynamic-symbol-table'); assert.equal(item.strongImportAbsenceProven, false);
+    assert.deepEqual(item.imports, []);
+    bytes.fill(0, wide ? 40 : 32, wide ? 48 : 36); // Sectionless static EXEC still preserves lack of visibility.
+    item = parseElf(bytes); assert.equal(item.staticExecutableObserved, true); assert.equal(item.strongImportAbsenceProven, false);
+    bytes.writeUInt32LE(2, eh + ph);
+    assert.throws(() => parseElf(bytes), /section evidence/);
+  }
+});
+
+test('extended symbol and version metadata stays separate from corrected symbolParser 2', () => {
+  const item = parseElf(fixture(false).bytes);
+  const text = ` 0x00000001 (NEEDED) Shared library: [libvintf.so]
+ 0x00000001 (NEEDED) Shared library: [libc.so]
+ 0x0000000e (SONAME) Library soname: [consumer.so]
+ 1: 00000000 0 FUNC GLOBAL DEFAULT UND q_api@VINTF_Q (2)
+ 2: 00000000 0 NOTYPE WEAK DEFAULT UND optional@LIBC (3)
+ 3: 00000000 4 OBJECT GLOBAL DEFAULT 7 converter@@VINTF_Q
+ 4: 00000000 36 <OS specific>: 10 WEAK DEFAULT 7 resolver
+`;
+  assert.equal(crossCheckReadelf(item, text), true);
+  assert.throws(() => crossCheckReadelf(item, text.replace('q_api@VINTF_Q', 'q_api@WRONG')), /imports differ/);
+  assert.throws(() => crossCheckReadelf(item, text.replace('[libc.so]', '[other.so]')), /dynamic metadata differ/);
+  assert.equal(item.imports.filter(item => item.binding === 'WEAK').length, 1);
+});
+
+test('real readelf agrees with both generated small ARM ELF fixtures', t => {
+  const reader = ['/usr/bin/readelf', '/system/bin/readelf'].find(filename => {
+    try { fs.accessSync(filename, fs.constants.X_OK); return /GNU readelf/.test(spawnSync(filename, ['--version'], { encoding: 'utf8' }).stdout ?? ''); }
+    catch { return false; }
+  });
+  if (process.env.VINTF_CONSUMER_REQUIRE_GNU_READELF === '1') assert.ok(reader, 'Hosted workflow requires an actual executable GNU readelf');
+  if (!reader) { t.skip('GNU readelf unavailable locally; both binary-table fixtures still run'); return; }
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-consumer-readelf-'));
+  try {
+    for (const wide of [false, true]) {
+      const { bytes } = fixture(wide), filename = path.join(root, wide ? 'arm64-fixture.so' : 'arm32-fixture.so');
+      fs.writeFileSync(filename, bytes);
+      const result = spawnSync(reader, ['--wide', '--dynamic', '--dyn-syms', '--version-info', filename], { encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(crossCheckReadelf(parseElf(bytes), result.stdout), true);
+    }
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('type and data sizes are obligations independent of function length and matching names', () => {
+  const request = { ...symbol('api'), abi: arm64 };
+  let provider = elf('/system/lib64/provider.so', { exports: [symbol('api', { size: 200 })] });
+  assert.equal(definitionEvidence(request, provider).reason, null);
+  assert.equal(definitionEvidence({ ...request, abi: arm32 }, provider).reason, 'wrong-abi');
+  provider = { ...provider, exports: [symbol('api', { type: 'OBJECT', size: 8 })] };
+  assert.equal(definitionEvidence(request, provider).reason, 'symbol-type-differs');
+  assert.equal(definitionEvidence({ ...request, type: 'OBJECT', size: 4 }, provider).reason, 'symbol-data-size-differs');
+  assert.equal(definitionEvidence({ ...request, type: 'OBJECT', size: 0 }, provider).reason, 'request-data-size-unspecified');
+  assert.equal(definitionEvidence({ ...request, type: 'OBJECT', size: 8 }, provider).reason, null);
+  assert.equal(definitionEvidence({ ...request, type: 'NOTYPE' }, provider).reason, 'request-type-unspecified');
+});
+
+test('named versions, default versions and version-index-zero definitions cannot substitute for each other', () => {
+  const request = { ...symbol('api', { version: 'Q' }), abi: arm64 };
+  const provider = elf('/system/lib64/libvintf.so', { exports: [symbol('api')] });
+  assert.equal(definitionEvidence(request, provider).reason, 'version-or-default-absent');
+  const versioned = { ...provider, exports: [symbol('api', { version: 'Q', default: false })] };
+  assert.equal(definitionEvidence(request, versioned).reason, null);
+  assert.equal(definitionEvidence({ ...request, version: null }, versioned).reason, 'version-or-default-absent');
+  const local = { ...provider, exports: [symbol('api', { versionIndex: 0 })] };
+  assert.equal(definitionEvidence({ ...request, version: null }, local).reason, 'version-or-default-absent');
+});
+
+test('executable imports and weak rows supplement the direct set without fabricating a runtime binding', () => {
+  const original = elf('/system/lib64/libvintf.so', { exports: [symbol('GetDeviceHalManifest'), symbol('optional')] });
+  const candidate = elf('/candidate/libvintf_backport_full.so', { role: 'candidate', exports: [] });
+  const executable = elf('/system/bin/hwservicemanager', { soname: null, needed: ['libvintf.so'],
+    imports: [symbol('GetDeviceHalManifest'), symbol('optional', { binding: 'WEAK' })] });
+  const result = summarizeConsumers([executable], original, candidate);
+  assert.equal(result.strongNameVersionGapCount, 1); assert.equal(result.weakNameVersionGapCount, 1);
+  assert.equal(result.directConsumers[0].path, executable.path);
+  assert.equal(result.consumers[0].requests[0].risks.includes('returned-Q-model-ownership-and-inline-access'), true);
+  for (const [key, value] of Object.entries(GATES)) assert.equal(result[key], value, key);
+  const indirect = consumerEvidence({ ...executable, needed: [] }, original, candidate);
+  assert.equal(indirect.requests.every(item => !item.staticVintfObligation), true);
+  const elsewhere = consumerEvidence({ ...executable, imports: [symbol('optional', { version: 'OTHER', versionProvider: 'other.so' })] }, original, candidate);
+  assert.equal(elsewhere.requests[0].staticVintfObligation, false);
+  assert.equal(elsewhere.requests[0].versionNamesAnotherProvider, true);
+});
+
+test('transitive DT_NEEDED graph preserves per-role ambiguity, ABI separation, cycles and unresolved edges', () => {
+  const root = elf('/system/bin/hwservicemanager', { needed: ['libvintf.so', 'not-seen.so'] });
+  const q = elf('/system/lib64/libvintf.so', { needed: ['helper.so'] });
+  const alt = elf('/system/apex/runtime/lib64/libvintf.so');
+  const wrong = elf('/system/lib/libvintf.so', { abi: arm32 });
+  const vendor = elf('/vendor/lib64/libvintf.so', { role: 'baseVendor' });
+  const helper = elf('/system/lib64/helper.so', { needed: ['libvintf.so'] });
+  const index = [q, alt, wrong, vendor, helper], result = neededClosure([root], index, item => item, { roles: ['donorSystem'] });
+  assert.equal(result.objects.length, 4);
+  const vintfEdge = result.edges.find(item => item.from.endsWith(root.path) && item.needed === 'libvintf.so');
+  assert.equal(vintfEdge.status, 'ambiguous-static-candidates'); assert.equal(vintfEdge.candidates.length, 2);
+  assert.equal(result.edges.some(item => item.status === 'not-observed'), true);
+  assert.equal(result.runtimeBindingValidated, false);
+  assert.throws(() => neededClosure([root], index, item => item, { roles: ['donorSystem'], limit: 1 }), /exceeds bound/);
+});
+
+test('version-provider requirements retain their named library and weak status even when another library defines a name', () => {
+  const root = elf('/system/bin/client', { needed: ['libc.so'], imports: [symbol('api', { version: 'LIBC', versionProvider: 'libc.so', binding: 'WEAK' }),
+    symbol('missing-provider', { version: 'Q', versionProvider: 'libvintf.so' })] });
+  const correct = elf('/system/lib64/libc.so', { exports: [symbol('api', { version: 'LIBC' })] });
+  const other = elf('/system/lib64/other.so', { exports: [symbol('missing-provider', { version: 'Q' })] });
+  const obligations = versionProviderObligations(root, { objects: [root, correct, other], edges: [
+    { from: `donorSystem:${root.path}`, candidates: [{ role: 'donorSystem', path: correct.path }] },
+  ] });
+  assert.equal(obligations[0].requiredAtLoad, false); assert.equal(obligations[0].binding, 'WEAK');
+  assert.equal(obligations[0].providerEvidence.length, 1); assert.equal(obligations[0].providerEvidence[0].provider.path, correct.path);
+  assert.equal(obligations[1].declaredVersionProvider, false); assert.equal(obligations[1].providerEvidence.length, 0);
+  assert.equal(obligations.every(item => !item.runtimeBindingValidated), true);
+});
+
+test('unversioned provider evidence excludes unrelated roots even when they export the same name', () => {
+  const root = elf('/system/bin/client', { needed: ['liba.so'], imports: [symbol('api')] });
+  const a = elf('/system/lib64/liba.so', { needed: ['libb.so'] });
+  const b = elf('/system/lib64/libb.so', { exports: [symbol('api')] });
+  const unrelated = elf('/system/bin/other-client', { exports: [symbol('api')] });
+  const closure = neededClosure([root, unrelated], [a, b], item => item, { roles: ['donorSystem'] });
+  const obligation = versionProviderObligations(root, closure)[0];
+  assert.deepEqual(obligation.providerEvidence.map(item => item.provider.path), [b.path]);
+  assert.equal(obligation.runtimeBindingValidated, false);
+});
+
+test('tree enumeration includes bin/hw and product bins, records links and refuses ancestor symlinks or traversal', () => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-consumer-fixture-'));
+  try {
+    fs.mkdirSync(path.join(root, 'bin/hw'), { recursive: true }); fs.mkdirSync(path.join(root, 'product/bin'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'bin/hw/hwservicemanager'), 'fixture'); fs.writeFileSync(path.join(root, 'product/bin/checkvintf'), 'fixture');
+    fs.symlinkSync('/system/bin/init', path.join(root, 'bin/init')); fs.symlinkSync('/vendor', path.join(root, 'vendor'));
+    const seen = [], omitted = [];
+    for (const tree of ['bin', 'product/bin', 'vendor/bin']) walkTree(root, tree, (_, name) => seen.push(name), omitted);
+    assert.deepEqual(seen, ['bin/hw/hwservicemanager', 'product/bin/checkvintf']);
+    assert.equal(omitted.some(item => item.path === 'bin/init' && item.target === '/system/bin/init'), true);
+    assert.equal(omitted.some(item => item.path === 'vendor/bin' && item.reason === 'ancestor-absent-or-symlink'), true);
+    assert.throws(() => walkTree(root, '../outside', () => {}, []), /Unsafe/);
+    assert.throws(() => walkTree(root, 'bin', () => {}, [], { maxEntries: 1 }), /scan bounds/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('input integrity is rechecked after failure and cannot silently replace a corrupted cache', async () => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-consumer-integrity-'));
+  try {
+    const filename = path.join(root, 'small-source'), before = createHash('sha256').update('original').digest('hex');
+    fs.writeFileSync(filename, 'original');
+    assert.equal((await checkTrackedFiles([{ filename, label: 'fixture', before, expected: before }])).unchanged, true);
+    fs.writeFileSync(filename, 'changed');
+    const result = await checkTrackedFiles([{ filename, label: 'fixture', before, expected: before }]);
+    assert.equal(result.unchanged, false); assert.equal(result.files[0].pinMatched, false);
+    assert.equal(fs.readFileSync(filename, 'utf8'), 'changed');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('caller source pins reject changed metadata and changed source bytes without fallback', async () => {
+  await assert.rejects(verifyCallerSources({ fetchBytes: async () => Buffer.from(JSON.stringify({ commit: 'other', tree: 'other' })) }), /commit\/tree differs/);
+  const pin = CALLER_PINS.sources[0];
+  await assert.rejects(verifyCallerSources({ fetchBytes: async url => Buffer.from(url.endsWith('format=JSON')
+    ? JSON.stringify({ commit: pin.revision, tree: pin.tree }) : Buffer.from('changed source').toString('base64')) }), /Pinned checksum differs/);
+  assert.equal(ROM_PINS.donor.version, 'V12.0.6.0.QFKMIXM');
+});
+
+test('phone CLI is rejected before any runtime directory creation or external command', () => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-consumer-guard-'));
+  try {
+    const filename = path.resolve('scripts/vintf-consumer-closure.mjs');
+    const result = spawnSync(process.execPath, [filename], { cwd: root, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'false', RUNNER_TEMP: root } });
+    assert.equal(result.status, 1); assert.match(result.stderr, /GitHub-hosted Linux x64/);
+    assert.deepEqual(fs.readdirSync(root), []);
+    const guard = spawnSync(process.execPath, [filename, '--guard-only'], { cwd: root, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'false' } });
+    assert.equal(guard.status, 1); assert.deepEqual(fs.readdirSync(root), []);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

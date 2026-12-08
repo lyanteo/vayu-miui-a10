@@ -253,6 +253,31 @@ gagal **sebelum native tools** karena storage tidak memenuhi HTTP Range yang
 diminta. Tidak ada build, eksekusi atau alokasi liblp terverifikasi. Follow-up
 memeriksa rentang absolut terikat ukuran artifact; tidak ada full-image fallback.
 
+Fix absolute range dipublish pada `70bf155352fc98d29e24ece4a4a1483fa48ae4e1`,
+snapshot 336 tes/333 pass/nol fail/tiga skip. Retry unik
+[48054672050](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48054672050)
+selesai gagal pada **build native**. Rentang HTTP 206 kini berhasil memvalidasi
+report alokasi, manifest komponen independen dan report stock, tanpa membaca
+payload logical image. Source/report tetap utuh. Kompilasi
+`libcrypto_utils/android_pubkey.c` gagal karena source mengharapkan BoringSSL
+sedangkan CMake memilih OpenSSL host (`rsa_st` opaque dan
+`BN_bn2bin_padded` tidak tersedia). Report SHA-256
+`e238834dc152c1f6757ae497dcbb72f987a3f4ff252180b2c4b9fed1771d9668` telah dibaca.
+Belum ada native binary/eksekusi atau geometri asumsi yang tervalidasi; owner
+liblp menangani provider source yang sesuai, bukan melewati pemeriksaan kripto.
+
+Handoff final init, discovery SELinux, lights dan konsumen VINTF sudah cocok
+dengan hash lokal dan direview untuk snapshot terpilih berikutnya. Init menambah
+decoder relocation packed/RELR dan observasi kandidat tanpa menaikkan proof
+dataflow/dispatch/argv. SELinux menyiapkan empat patch source Q dan kontrol
+fungsi/selector dengan I/O mock; full init/libselinux serta policy tetap belum
+dibangun atau dimuat. Lights menyiapkan kontrol compiler atomics default versus
+ARMv8 baseline dan provider R/Q terikat hash, dengan semua audit strong/weak
+tetap wajib. Suplemen VINTF akan membaca executable, weak imports, tipe/ukuran
+dan verneed provider aktual; binding runtime, layout C++ dan semantik Q tetap
+terpisah. Seluruh hasil runner untuk revisi ini masih menunggu; tidak ada gate
+kesiapan ROM yang dibuka.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.

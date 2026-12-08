@@ -1,12 +1,13 @@
 # Lights HAL HIDL 2.0 to AIDL V1 adapter
 
-Status: **the first API29 Android build failed; host core controls passed.
-The API30 mixed-runtime follow-up has no Actions result yet**. The focused
+Status: **API30 objects and real-library linking passed for both ABIs in run
+48042683461; strict runtime audits failed. No service was executed**. The focused
 manual workflow checks pinned source, compiles the real translation core for
 host tests, cross-compiles the actual Android wrapper/service and official
 generated AIDL source for ARM32/ARM64, then attempts a real-library link from
-existing runner caches. The workflow has not been published or dispatched by
-this subagent. No compile/link result is claimed before its report is read.
+existing runner caches. The source changes described below prepare a tighter
+provider selection and static-link evidence collection; they have no Actions
+result yet. The parent remains the sole publisher and dispatcher.
 
 ## Selected configuration and native evidence
 
@@ -65,6 +66,8 @@ individually; no whole AOSP tree is cloned.
 | Actual generated HIDL 2.0 and stable AIDL V1 C++/NDK headers | Android VNDK snapshot `prebuilts/vndk/v30` commit `5f9884aa352825291757dfd6694b874ad8c1805e`, tree `b4003df94aa31ffc53655ff075857b3486b9ff3d` | HIDL `ILight.h`: `b70f1835609d5cb145ec63090e8fa14e0eca7d55855451d833cfcca96028c9e7`; HIDL `types.h`: `d2f9726c781c0f8873947c306588d4f33cb929004ec7bb06366a4586210bae53`; generated AIDL `ILights.h`: `4a094d2ec930cfc1d8cdabd3fe121136b2f9890518ccde183e48e2e279420518`; remaining used AIDL headers individually pinned by the runner. |
 | Actual generated AIDL implementation sources `ILights.cpp`, `HwLight.cpp`, `HwLightState.cpp` | same immutable VNDK snapshot; compiled independently from the wrapper | `2e4f9f5c6f9c414cda19cc63e9e945bfeb8ace711c8f477709370c5baef1a29a`, `8f3e9857825b2785324f9194a61aa7d209ebd48968318aa7bc1f15fa91dc4c22`, `c797228728db2417224ded0869556b5d3c0e71fa1fbb00289a3299d866d74049` |
 | Q platform libc++ headers | `external/libcxx` Q commit `ac104f5121944a74aa012b04a3c3085e5ecc8bbf`, tree `58d881cb3fb230b155147b28c9bc5433ddea988d` | `include/__config`: `c018596a3ff290c79fd865a57d390c6712506bfab49cf7d21e2b3393d25d0699`; locale anchor SHA-256 values are pinned in `qCxx.anchors` in the cross-builder. |
+| Compiler-runtime base source and weak API probe | `toolchain/llvm-project` commit `d8003a456d14a3deb8054cdaa529ffbf02d9b262`, tree `e4af973fdec66e0ca51072c68b1a85a1b24297e0` | `cpu_model/aarch64.c`: `e5c16b41ddbf8b0da87db3b82c115babc4fa7aff60b88f734a561b80f04cdf88`; `cpu_model/aarch64/fmv/android.inc`: `99c4caf6f602aa55d082e4b0b835744e0d9f748df08ec67abebbee851dc6a349`; LSE detection and helper assembly are separately pinned in `compilerRt.anchors`. These describe the compiler base, while shipped archive bytes require independent verification. |
+| R private loader proxy source and export map | `bionic` R commit `050b1b17b292418ca009ff0e07f25d1c036db246`, tree `de02337da2f7c450ad3fa0de8f565a44458f901f` | `libdl/libdl_android.cpp`: `6df5e2d66d6592789c95bd4cfdb2b447bcee0fd7e03f2722716b6efffd59f5f6`; `libdl/libdl_android.map.txt`: `2b6b800363d2520469899a7e6fc67b7e493abc0725c97892f6f1ebe08ef249d9`. |
 
 The AOSP R **sample** service is deliberately not used as a working HAL:
 `Lights.cpp` returns `EX_UNSUPPORTED_OPERATION` for every set and reports no
@@ -137,7 +140,10 @@ it does not assume a full Soong checkout is required for object compilation:
    source-backed guard, leaving the sysroot declarations intact. API29 remains
    a required rejection control. The follow-up compiles API30 platform
    declarations after checking the actual R Binder provider; linking retains
-   API29 CRT and real Q bionic. No ROM version declaration changes.
+   API29 CRT and real Q bionic. ARM64 service/generated units use the explicit
+   `-march=armv8-a -mno-outline-atomics` profile only after the controls below
+   pass. API29 availability controls retain the original compiler defaults.
+   No ROM version declaration changes.
 2. Checks out only Q libc++ `include/` and the pinned VNDK snapshot's
    `arm/include/`, `arm64/include/` trees, including real generated HIDL, AIDL,
    Binder NDK and native transitive headers. The exact Git commit/tree is
@@ -159,8 +165,10 @@ it does not assume a full Soong checkout is required for object compilation:
    identity and every selected library's file hash before linking. Cache misses
    do not block object compilation; they become explicit link-input blockers.
 6. Attempts to link the service's actual objects to selected vayu VNDK30 HIDL
-   and stable AIDL libraries, selected R Binder closure, donor Q bionic and,
-   when cached, Q libc++/utility providers. This is an explicit mixed runtime
+   and stable AIDL libraries, selected R Binder/logging/utility closure, donor Q
+   core bionic and cached Q libc++. Q logging/utility libraries cannot overwrite
+   R choices. The selected private R `libdl_android` proxy is checked separately
+   against the exact Q loader. This is an explicit mixed runtime
    scenario, not proof that R HIDL native ABI works against Q framework clients.
    The independently compiled AIDL sources are a compile control; the first link
    attempt uses the selected stock AIDL provider without duplicate definitions.
@@ -169,10 +177,42 @@ it does not assume a full Soong checkout is required for object compilation:
    undefined references must resolve to the real selected providers. Undefined
    references inside a selected DSO may pass the diagnostic link only so that a
    separate version/ABI-aware transitive closure audit can report every remaining
-   gap. Link success and a clean dependency union remain distinct findings.
+   gap. Each DSO must reach its provider through its own `DT_NEEDED` graph, with
+   one selected provider per SONAME, the correct ABI and exact requested symbol
+   version. An unrelated root or an unversioned definition cannot satisfy a
+   versioned dependency. This necessary static check does not model the ROM
+   namespace or establish C++ layout/behavior compatibility.
+7. Pins the shipped NDK compiler, API29 CRT and builtins archive hashes recorded
+   by the real run. LLD `--why-extract` identifies actual extracted archive
+   members; each member is checked for ELF ABI/type, hashed, and read for defined
+   and undefined symbols. Object-only gaps remain in the raw audit. They may be
+   explained separately only by one verified extracted member/CRT definition and
+   a matching definition in the final ELF, with no remaining final import. A DSO
+   gap or versioned request cannot receive that exemption. Every strong/weak
+   Bionic import in those static inputs is audited too.
+8. Compiles the same small Q `std::atomic<unsigned long long>` translation unit
+   with default and baseline ARM64 code generation, at both API29 and API30.
+   LLVM IR must retain acquire/release fetch-add, relaxed fetch-add,
+   acquire/release exchange and strong compare-exchange with acquire failure
+   ordering. Default objects must import their four real outlined helpers;
+   baseline objects must have no undefined symbols. Actual baseline object
+   disassembly must contain the appropriate `ldaxr/stlxr` or `ldxr/stxr` sequence,
+   on the same address, followed by a `cbnz` using the store status and retrying
+   the load. Calls, LSE instructions, missing order, ignored flags, changed IR
+   orders or helper imports reject the profile.
+9. Links both atomic controls to the exact Q core providers and shipped compiler
+   archive, without SDK DSOs or CRT. The default control must reproduce the
+   helper-to-CPU-model extraction and the strict weak `memfd_create` audit
+   rejection in the extracted member and final control ELF. The baseline must
+   avoid that extraction and pass the unchanged Q audit. The real service still
+   links with API29 CRT and repeats all object, static-input, transitive and final
+   ELF audits. Its own final ELF/static inputs must contain no outlined atomic
+   helper, CPU-detection routine or `memfd_create` import. The control DSOs and
+   service are never loaded or executed.
 
 Runner reports are `hal-light-adapter.json`, `android-cross-build.json`,
-`android-compile-commands.json`, `summary.md` and bounded per-source/link logs.
+`android-compile-commands.json`, `summary.md`, archive extraction records, small
+atomic-control LLVM IR/disassembly and bounded per-source/link logs.
 The source trees, caches, objects and any linked Android service remain on the
 runner and are **never executed**. Only the host core test runs. No Binder
 proxy, driver or Android service manager is opened by the workflow. Missing
@@ -190,21 +230,20 @@ registration, AIDL servicemanager IPC, boot ordering on a guest/platform,
 framework calls, namespace and permission checks, hardware behavior, packaging
 and device boot are all untested; all corresponding gates remain false.
 
-Local validation is source/Node only because this phone workspace has no C++
-compiler or Android NDK. The new Node tests validate source provenance fixtures,
+Local validation is source/Node only. The Node tests validate source provenance fixtures,
 runner confinement, ELF type/ABI rejection, dependency-file decoding, build
 configuration, bounded HTTP 429/5xx retries and transitive ABI/version isolation.
-The C++ host control and Android compilation require the parent-dispatched
-GitHub workflow; no compilation or IPC result is claimed here.
+The C++ host control and Android compilation run in the parent-dispatched
+GitHub workflow; the actual reports are recorded below.
 
-Local review completed: all 30 pinned source/header files and six repository
+Historical local review completed: all 30 pinned source/header files and six repository
 commit/tree identities verified; workflow YAML parsed with `js-yaml` 4.1.1 after
 verifying its npm tarball SHA-512 integrity; all 11 Lights Node tests passed.
-The final shared-workspace suite had **259 tests: 258 passed, zero failed and
+That initial shared-workspace suite had **259 tests: 258 passed, zero failed and
 one external AVB-tool test skipped**. An earlier failure in another owner's
 `system-ext-runtime-relocation.test.mjs` was resolved in the parallel workspace;
-this task did not edit that file. These are source checks; the C++ host controls
-and Android objects still need the runner.
+this task did not edit that file. Those counts describe the earlier source
+snapshot; the current correction's verification is reported separately.
 
 ## Actual first build and reviewed follow-up
 
@@ -225,9 +264,11 @@ An explicit API30 compile profile is permitted only when the exact selected
 R `libbinder_ndk.so` exports all four required `LIBBINDER_NDK30` symbols,
 including the VINTF stability method. Provider hashes remain fixed per ABI.
 
-Every strong and weak Bionic import in compiled objects, selected transitives
-and any linked executable is checked against actual donor Q libc/libm/libdl
-and loader exports, preserving symbol versions and ABI. NDK API29/API30 shared
+Every strong and weak Bionic import in compiled objects, CRT/extracted archive
+members, selected transitives and any linked executable is checked against
+actual donor Q libc/libm/libdl and loader exports, preserving symbol versions
+and ABI. Private `LIBDL_ANDROID` requests additionally require the selected R
+proxy described below. NDK API29/API30 shared
 objects are read only as export catalogs; they are never linked or counted as
 runtime providers. Real-library link, transitive closure and all Q Bionic
 checks must pass for both ABIs before the diagnostic build can succeed.
@@ -235,7 +276,127 @@ An unavailable real provider, newer Bionic requirement or unresolved service
 symbol remains a concrete blocker. The target API does not prove Android 10
 compatibility, service registration, Binder IPC, hardware or ROM boot.
 
-Parent review ran 17 focused Node tests successfully on the follow-up snapshot.
-The shared full-suite snapshot and actual Actions compilation/link still need
-to be completed before attributing any new Android build result. All service,
-HAL, namespace, SELinux, VINTF, packaging and device gates remain false.
+## Actual API30 result and bounded correction
+
+Run [48042683461](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48042683461)
+on `cb74b322fd56482ee5c180d6dddb884d77ef7caa` verified 37 source pins, passed
+the host core controls, reproduced both API29 rejection controls and compiled
+core/wrapper/service plus all three generated AIDL units for both ABIs. Both
+services linked using API29 CRT, but strict runtime checks failed. The report
+SHA-256 is `14d97c55bda5d16779bce66b705dc847d5634e9b62ed5e0e0dd137f66d54e91b`.
+No executable from this run was executed or installed.
+
+The provider loop selected R `libbase` but then overwrote R `liblog` with Q
+`liblog` from the optional donor cache. Ten `LIBLOG_R` requirements per ABI
+therefore remained. The revised selector requires the real vayu `liblog` and R
+utility providers, retaining Q libc++ as the explicit platform C++ ABI choice.
+Duplicate manifest paths are rejected; a missing R log provider becomes a
+blocker without falling back to Q logging.
+
+The selected R `libvndksupport` directly requires
+`android_get_exported_namespace@LIBDL_ANDROID`. The previous core Q audit did
+not include the selected private proxy, and correctly did not count the R proxy
+as Q bionic. The correction preserves that distinction: it accepts only the
+real, pinned R `libdl_android.so` (ARM32 `d855b6f865a0e8dde28d959f729d8f4471210523b1407f3f1912213696ef1ba0`,
+ARM64 `99a059bbb1a6abd1465a107e098069440011af254746a27fa44fd2c2b7496d51`),
+the `LIBDL_ANDROID` exports and its sole `ld-android.so` edge. All eight weak
+`__loader_android_*` imports must resolve to the exact Q loader. The old report
+already records those eight Q loader matches for each ABI. The new checks still
+need an Actions result and do not prove namespace execution or HAL behavior.
+
+The ARM64 raw object audit also missed `__aarch64_ldadd8_acq_rel` and
+`__dso_handle`, while its final dynamic audit no longer listed them. The old
+report alone does not identify the defining archive member/CRT symbol. The
+revised build records that evidence rather than removing named symbols from
+the audit. The exact shipped NDK inputs from the old report are:
+
+| ABI | API29 crtbegin SHA-256 | API29 crtend SHA-256 | Builtins archive SHA-256 |
+| --- | --- | --- | --- |
+| ARM32 | `7a5e87c1b406af76c5e226808c347a1de4c168590a62c70fb4de9b833485e5e6` | `d161f2951569046a09fb534f80f7c532d583aab9228b5c9d2ccf6f8c8fd27ec3` | `2975ec43e852d983982b3255b44c8a4bc463eabb3579f63812e1e2da519d8879` |
+| ARM64 | `6a75efa087a7ed88483bb6b194477ee0c655f1dafbfb89927ddfe1d45818c77a` | `60ac71634f21a7b2ba70e0c60deaaeee2058f4aa06b7000dc63677771a87c3b6` | `5f47ac8575739ab247c4e2f18baa337ede12e9ea0fa634dd2d1496a18f3af510` |
+
+The compiler binary SHA-256 is
+`a871130d810536f7bb924c8aeaff57c66de27bed9b13d0ccafba25fdcc8bd02d`;
+it identifies Android build 12470979, clang 18.0.3, r522817c and the pinned LLVM
+base revision. These shipped hashes are checked independently of the base
+source; no claim is made that an unpatched source rebuild reproduces them.
+
+The final ARM64 executable has an unversioned weak `memfd_create`, absent from
+Q and present in the API30 NDK catalog. The pinned compiler-runtime
+`cpu_model/aarch64/fmv/android.inc` declares it weak and checks
+`if (!memfd_create) return;` before feature resolution: it probes API30 IFUNC
+argument support rather than calling `memfd_create`. This explains a conditional
+fallback in source, but does **not** satisfy the strict Q export rule. The
+reference remains a blocker in that actual run and the default-profile negative
+control. The explicit baseline profile below addresses code generation while
+preserving every availability diagnostic and strong/weak import audit.
+
+This correction adds six source pins (43 total) and two commit/tree identities.
+All 43 files and eight commit/tree identities were verified against Gitiles,
+and all 23 focused Node tests passed. The shared full suite ran once on this
+snapshot: 316 tests, 311 passed, one failed, four skipped. The failure is outside
+this task at `tests/init-permissive-audit.test.mjs:142`: the packed-RELA fixture
+expects `Invalid Android packed RELA group` but receives
+`Truncated packed RELA offset`. All Lights tests passed in that run. No other
+owner's file was changed. Frozen file hashes are reported to the current parent;
+actual compilation/linking requires the parent's single reviewed Actions run.
+All service, HAL, namespace, SELinux, VINTF, packaging and device gates remain
+false.
+
+## Explicit ARM64 baseline atomics profile
+
+The parent authorized an ARM64 code generation review after the first frozen
+correction. The new profile uses `-march=armv8-a -mno-outline-atomics` for all six
+real service/generated translation units on ARM64. ARM32 and original API29
+availability rejection controls keep their existing flags. This changes how the
+compiler implements C++ atomics; it does not change requested C++ memory orders,
+Binder API availability, SDK declarations or selected runtime providers.
+
+The source chain is pinned and verified rather than inferred from the target
+API:
+
+| Evidence | Immutable source | SHA-256 |
+| --- | --- | --- |
+| Clang supports the flag and forwards it as `-target-feature -outline-atomics` | LLVM base `d8003a456d14a3deb8054cdaa529ffbf02d9b262`, `clang/include/clang/Driver/Options.td` and `clang/lib/Driver/ToolChains/Clang.cpp` | `44b2123a2c5fcf42e491cbfa89b30bf23f15af475158698e83671f522b86bf6d`; `5de0e5c41c061f5723d0eceb732616f00b578120772df990a8a70524494e1a5d` |
+| The Linux/AArch64 compiler-rt default enables outlined atomics, without an API30 condition | Same LLVM revision, `clang/lib/Driver/ToolChains/Linux.cpp`, `IsAArch64OutlineAtomicsDefault` | `e4ecb80f38ee708d6fb5bdd9b585efb7623a0ac5031ddbd039407ab276d7dadd` |
+| Inline and outlined implementations retain the same atomic operations/orders | Same LLVM revision, `llvm/test/CodeGen/AArch64/atomic-ops.ll`; its inline sequentially consistent 64-bit subtract uses `ldaxr/stlxr`, while its outlined form calls `__aarch64_ldadd8_acq_rel` | `b026c532ba309701c37654c8e7608fdaa1d8e6112df49fb057e906200a1388b7` |
+| Generated LSE helper assembly and CPU detection are shipped in the builtins archive | Same LLVM revision, `compiler-rt/lib/builtins/CMakeLists.txt`; `aarch64/lse.S` and `cpu_model/aarch64.c` were already pinned above | `53a6ca53bba4d0a2aa18939393b06a5d88d4c49a45934290ab91508cef5ec204` |
+| Q supports the explicit ARMv8-A baseline and selects clang-r353983c 9.0.3 | Soong Q commit `8fa121dc8905d109dc9461c7810c8d70449132f8`, tree `1425a089580634b8285954733e7ea2bca06e3f4a`, `cc/config/arm64_device.go` and `global.go` | `6e9c128f1cfd626b04c8b56ada5ede6e52166feb7b803706ee4fa5ccf32b4ec1`; `c035c3dc82cb0a6a61e29bea926e96525ecff75bf972c8fa36208c42c0cf4fdf` |
+| The exact Q compiler's version and build manifest identify its LLVM source | Q prebuilt commit `3f889f9c9d42bae85728fa89ba5f92a01704fd83`, tree `ca5954f99d1190635477ab4e6e1ba53e0387d23f`, `clang-r353983c/AndroidVersion.txt` and `manifest_5484270.xml` | `c57aaa46a777d7f6e449d89bc4ea3b71400f5f9336faee69e43c8e4111d8e4cc`; `f281a43f274f6ea51d9a5d2a7a1abb5c86d776f6e9b86fd3a32805b1ae4ff1b1` |
+| Q's compiler source expects a baseline exclusive retry loop with acquire/release semantics | Manifest-selected LLVM `60cf23e54e46c807513f7a36d0a7b777920b5881`, tree `eda88d1a0bf00653c4b70b08383704fb980d1b9a`, `test/CodeGen/AArch64/atomic-ops.ll` | `0db996170c58b346d63c5bcd9cd0937be1690f00d35602f8d488ceafdc718c55` |
+
+The earlier default ARM64 objects import `__aarch64_ldadd8_acq_rel`. In the pinned
+helper assembly, that operation references `__aarch64_have_lse_atomics`; its
+defining CPU-model source includes the Android FMV code containing the weak
+`memfd_create` API30 probe. Archive extraction can therefore bring the probe into
+the final executable even though user code never calls it. The new NDK default
+causes this dependency path; API30 Binder headers prompted the compile profile
+but do not themselves require this atomics implementation. Both API29 and API30
+atomic control pairs must prove the path using actual LLD records and member
+symbols, tying the source explanation to the shipped archive independently of
+its base-source identity.
+
+Baseline ARMv8-A uses exclusive load/store retry loops, preserving the C++
+operation's order without runtime LSE feature detection. The control checks the
+actual compiler IR and machine-code disassembly, not a handwritten assembly
+substitute. Its positive/negative link comparison keeps the default control's
+weak `memfd_create` failure visible. Any unexpected failure, retained helper or
+new strong/weak Q Bionic gap blocks the candidate. No runtime exception for a
+missing weak symbol was added. This profile trades runtime selection of faster
+LSE instructions for the baseline implementation; it is not a change to the
+phone's CPU configuration.
+
+The final combined live source verification passed all **53 file hashes and
+11 commit/tree identities** against Gitiles. An earlier attempt exhausted its
+bounded retries on HTTP 429 for Q `arm64_device.go`; the successful final check
+used the same pins and bounded retries with requests serialized. No pin was
+skipped or modified. Every Actions run must still verify the full catalog
+before compilation.
+
+The final focused suite passed 26/26. The shared full suite ran once after the
+baseline-profile changes stabilized: **353 tests, 347 passed, zero failed, six
+skipped**. The earlier packed-RELA failure was absent in this shared snapshot;
+this task did not edit its owner's files. Actual compiler controls, service
+linking and final audits still require the parent's Actions run. No workflow
+edit, compiler execution on the phone, Android ELF execution, Binder/HAL/device
+operation or ROM integration is part of this task. All ROM gates remain false.
