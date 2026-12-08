@@ -102,3 +102,12 @@ ROM dan `readyToPackage` tetap false.
 
 Tidak ada konfigurasi linker sistem HP yang diubah. `namespaceValidated` dan
 `readyToPackage` tetap `false`.
+
+Pada run patched C++ [`47971385467`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47971385467),
+relokasi ELF sudah diterima linker dan ARM64 menyelesaikan seluruh harness.
+ARM32 kembali gagal pada cleanup/resume setelah catch langsung, sehingga bundle
+tidak diterbitkan. Harness unwind berikutnya akan menautkan DSO uji itu sendiri
+ke bridge unwind yang checksum-nya telah diverifikasi, sementara `namespace-test`
+tetap memuat `libc++.so` dan memeriksa dependensi bridge secara transitive. Ini
+memisahkan lookup `_Unwind_Resume` milik DSO uji dari scope global tanpa
+menyatakan namespace ROM lengkap tervalidasi.

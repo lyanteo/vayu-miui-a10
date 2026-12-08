@@ -187,6 +187,17 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
   sehingga provenance tetap ada ketika kontrol gagal.
 - Pengguna mengulangi izin **melihat partisi**, tetap hanya baca. Tidak ada
   flash, format, erase atau penulisan partisi yang diizinkan.
+- Inspeksi read-only perangkat kemudian melihat `ro.product.device=vayu`,
+  `/dev/block/bootdevice/by-name` beserta symlink `boot`, `dtbo`, `super`,
+  `vbmeta`, logical mapper aktif dan mount `/product`, `/vendor`, `/odm`
+  read-only. `/data` aktif read-write tetapi tidak disentuh; daftar partisi
+  dan mount bukan bukti port atau boot kandidat.
+- Run `47971385467` menerima patched ELF pada kedua ABI; ARM64 lulus harness
+  namespace, ARM32 exit 1 dengan SIGSEGV pada cleanup/resume setelah catch
+  langsung. Kontrol negatif C++ kedua ABI lulus. Bundle tidak diterbitkan.
+  Perbaikan berikutnya membuat DSO harness unwind menautkan bridge secara
+  eksplisit, sementara pemeriksaan `libc++.so` transitive tetap dilakukan oleh
+  `namespace-test` sebelum DSO tersebut dibuka.
 
 ## Langkah berikutnya
 

@@ -53,7 +53,8 @@
     "unwindResumeInitial": "47900846418",
     "patchedCxxNamespaceInitial": "47926605688",
     "patchedCxxMetadataTimeout": "47950428318",
-    "patchedCxxNamespace": "47966613991"
+    "patchedCxxNamespaceAlignment": "47971385467",
+    "patchedCxxNamespace": "47971385467"
   },
   "graphicBufferShim": {
     "status": "candidate-built",
@@ -233,14 +234,14 @@
     "deviceBootTested": false
   },
   "patchedCxxNamespace": {
-    "status": "both-abis-qemu-rejected-misaligned-section-headers",
-    "run": "47966613991",
+    "status": "arm32-namespace-cleanup-crash-arm64-passed",
+    "run": "47971385467",
     "arm32QemuPassed": false,
-    "arm64QemuPassed": false,
+    "arm64QemuPassed": true,
     "arm32CxxNegativeControlPassed": true,
     "arm64CxxNegativeControlPassed": true,
-    "failureStage": "linker rejects e_shoff alignment before patched libc++ is loaded",
-    "latestPatchFix": "preserve-section-header-alignment-after-tail-relocation-pending-actions",
+    "failureStage": "ARM32 cleanup/resume after direct cross-library catch; linker accepts patched ELF",
+    "latestPatchFix": "preserve-section-header-alignment-verified-arm64",
     "localMemoryPreservationPassedBothAbis": true,
     "localSectionHeaderAlignmentPassedBothAbis": true,
     "nativeBundlePublished": false,
