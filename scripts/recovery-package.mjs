@@ -14,7 +14,8 @@ const CHECKS = ['nativeDependenciesPassed', 'vendorNamespaceExecutionPassed', 'p
   'policyNeverallowPassed', 'vintfCompatibilityPassed', 'bootAdaptationChecked', 'recoveryCompatibilityPassed'];
 
 export function recoveryPlan(plan, assembly) {
-  if (plan.schema !== 1 || plan.target !== 'vayu' || plan.readyToPackage !== true) {
+  if (plan.schema !== 1 || plan.target !== 'vayu' || plan.status !== 'ready-for-experimental-package'
+    || plan.readyToPackage !== true || !Array.isArray(plan.unresolved) || plan.unresolved.length !== 0) {
     throw new Error('Project packaging gate is closed; verified port-plan.json approval is required');
   }
   const recovery = plan.recoveryCompatibility;

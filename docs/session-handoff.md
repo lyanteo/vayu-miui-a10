@@ -257,7 +257,7 @@ tetap di GitHub runner. `readyToPackage` dan `deviceBootTested` tetap `false`.
   jangan bootloop; izin itu digunakan untuk berkas/tes userspace, bukan operasi
   partisi atau percobaan boot yang belum aman.
 - Builder recovery sekarang menerima port plan lengkap dan gagal tertutup saat
-  `readyToPackage` false. Provenance recovery Android 10/partisi dinamis yang
+  `readyToPackage` false, status assembly yang tepat dan daftar blocker kosong. Provenance recovery Android 10/partisi dinamis yang
   sama serta gate neverallow/recovery wajib ada. Tes memastikan plan aktual
   ditolak walaupun semua flag assembly diklaim true.
 - Skrip `boot-path-audit.mjs` serta perluasan `layout-audit.yml` disiapkan untuk
@@ -266,3 +266,39 @@ tetap di GitHub runner. `readyToPackage` dan `deviceBootTested` tetap `false`.
   dengan SHA-256 `1f1fddd2764eba76dc659415406062251edcf2eb6b4e83b0f01d0224cd631281`.
   Seluruh 47/47 tes lokal lolos. Hasil image nyata menunggu run Actions baru;
   jangan menganggap tests synthetic memvalidasi bootloader, recovery atau boot.
+- Commit `100b1d5796263776dffb771c535f6f93c53f22a8` mempublish audit/gate.
+  Run layout `47985385968` kemudian sukses dan `boot-path.json` telah dibaca:
+  tujuh image stock, delapan descriptor hash atas empat payload boot/DTBO cocok,
+  satu identifier key chain vayu cocok, cache asli tetap utuh. Bukan signature,
+  rollback, candidate boot atau validasi recovery. Laporan kecil 16.597 byte di
+  `vayu-reports-47985385968/`. Tidak perlu mengulang run ini.
+- Pengguna menanyakan runner ROM bootable native. Inspeksi read-only kernel HP
+  melalui `scripts/inspect-native-runner.mjs` menemukan `/dev/kvm` tidak ada,
+  virtualisasi, PID namespace dan user namespace nonaktif. BinderFS aktif.
+  Hasil lokal `vayu-native-runner-capabilities.json` di temporary OpenCode.
+  Tidak ada driver dibuka, mount/module/VM/init ROM/boot/reboot dijalankan.
+  `docs/native-runner.md` membedakan runner library dari boot penuh; program
+  uji yang sudah lolos tidak membuktikan isolasi container atau boot ROM.
+- Seluruh **49/49 tes lokal** lolos setelah skrip pemeriksa runner ditambahkan;
+  laporan fstab/AVB kecil menghasilkan ulang hasil parser runner. Tidak perlu
+  dispatch ulang native bundle atau layout hanya untuk angka test baru ini.
+
+## Langkah berikutnya yang masih relevan
+
+1. Pertahankan hasil runtime 47980308288 dan boot-path 47985385968 sebagai bukti
+   dengan cakupan terbatas. Jangan ulang job yang sudah selesai tanpa perubahan
+   input atau kebutuhan baru; periksa status GitHub dahulu.
+2. Selesaikan adaptasi SELinux bersama implementasi layanan (16 neverallow pada
+   delapan allow), serta VINTF/HAL AIDL/metadata 2.0. Jangan menghapus neverallow,
+   mengganti deklarasi versi, atau menandai gate true untuk memaksa packaging.
+3. Susun ramdisk/fstab/AVB port di runner setelah pilihan vendor/framework jelas.
+   Boot sementara pun belum aman karena akses internal data/metadata/persist.
+4. Identifikasi recovery yang cocok tanpa menjalankannya; laporan pengguna bahwa
+   recovery aktif tidak mendukung Android 10 tetap blocker pemasangan.
+5. Jika memperluas tes HP, gunakan hanya program userspace diagnostik yang sudah
+   ditinjau. Tidak ada dukungan container/VM penuh yang tervalidasi; jangan
+   menjalankan init ROM dengan device/mount host atau mengubah kernel untuk KVM.
+
+`readyToPackage`, `safeBootPathValidated`, `deviceBootTested` dan izin instalasi
+tetap false. Tidak ada port ROM siap diunduh/flash, boot image kandidat atau
+jalur SD/dual boot yang telah lulus.

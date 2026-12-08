@@ -89,4 +89,7 @@ memisahkan hasil tersebut dari namespace ROM lengkap dan IPC driver yang belum d
 
 Namespace vendor lengkap, layanan AIDL/HAL, VINTF, SELinux, boot dan hardware
 masih perlu diuji. Library belum dipasang pada image ROM atau partisi HP.
-Angka gap inventaris lama belum dihitung ulang dengan seluruh kandidat ini.
+Audit [47980308288](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47980308288)
+kemudian menghasilkan nol gap simbol pada 1.890 akar dalam skenario runtime
+patched hipotetis. Itu belum membuktikan IPC driver atau penempatan runtime ROM;
+[batas audit](runtime-followup.md) tetap berlaku.

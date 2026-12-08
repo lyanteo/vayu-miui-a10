@@ -17,7 +17,8 @@ function fixture() {
 
 // Synthetic approval only: these hashes and reports are not device evidence.
 function project() {
-  return { schema: 1, target: 'vayu', readyToPackage: true, partitionLayout: { ...layout },
+  return { schema: 1, target: 'vayu', status: 'ready-for-experimental-package', readyToPackage: true,
+    unresolved: [], partitionLayout: { ...layout },
     recoveryCompatibility: { status: 'validated-android10-dynamic-partitions',
       recoveryBuildIdentified: true, android10Validated: true, dynamicPartitionUpdaterValidated: true,
       buildId: 'synthetic-test-only', imageSha256: 'b'.repeat(64), validationReport: 'synthetic-test-report' } };
@@ -55,6 +56,12 @@ test('packaging fails closed for the real project even if assembly validation fl
   const disabled = project();
   delete disabled.readyToPackage;
   assert.throws(() => recoveryPlan(disabled, fixture()), /packaging gate is closed/);
+  const blocked = project();
+  blocked.unresolved.push('A verified assembly blocker remains');
+  assert.throws(() => recoveryPlan(blocked, fixture()), /packaging gate is closed/);
+  const wrongState = project();
+  wrongState.status = 'source-adaptation-required';
+  assert.throws(() => recoveryPlan(wrongState, fixture()), /packaging gate is closed/);
 });
 
 test('packaging requires compatible recovery evidence and rejects a different recovery image', () => {

@@ -46,7 +46,8 @@ membuktikan kompatibilitas boot, HAL, enkripsi atau keamanan data.
 `scripts/recovery-package.mjs` sekarang harus menerima **port plan lengkap**,
 bukan hanya ukuran partisi. Sebelum menulis output ZIP, ia menuntut:
 
-- `readyToPackage: true` pada project plan yang didukung hasil verifikasi;
+- status plan `ready-for-experimental-package`, `readyToPackage: true`, dan daftar
+  blocker kosong pada project plan yang didukung hasil verifikasi;
 - recovery teridentifikasi dan tervalidasi untuk Android 10/dynamic partitions,
   dengan build, checksum image dan referensi laporan;
 - checksum recovery yang sama pada assembly manifest;
@@ -54,8 +55,8 @@ bukan hanya ukuran partisi. Sebelum menulis output ZIP, ia menuntut:
   kompatibilitas recovery pada assembly manifest.
 
 Ini adalah pengaman kelengkapan/provenance, **bukan verifier keaslian laporan**
-atau izin menjalankan installer. Flag tidak boleh diubah hanya untuk melewati
-gate. Tes synthetic berisi bukti palsu yang hanya digunakan dalam unit test;
+atau izin menjalankan installer. Mengubah status, boolean atau string laporan
+secara manual bukan bukti validasi. Tes synthetic berisi bukti palsu yang hanya digunakan dalam unit test;
 tes terpisah memastikan project plan aktual tetap ditolak meskipun assembly
 mengklaim semua gate lulus. Membuat ZIP di runner juga tidak sama dengan izin
 memasangnya. `installationAuthorized` tetap false.
@@ -69,8 +70,24 @@ boot/DTBO yang tersedia dicocokkan secara independen. Key identifier chain
 dicocokkan jika target `vbmeta_system` tersedia. Input besar sementara tidak
 diunggah dalam laporan dan cache ZIP harus tidak berubah.
 
+Run [47985385968](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47985385968)
+pada commit `100b1d5796263776dffb771c535f6f93c53f22a8` selesai sukses dan
+`boot-path.json` telah dibaca. Tiga image stock raphael dan empat vayu diperiksa.
+Delapan pemeriksaan hash descriptor cocok terhadap empat payload boot/DTBO
+berbeda (descriptor masing-masing ada pada image sendiri dan vbmeta). Satu
+identifier key chain `vbmeta -> vbmeta_system` vayu cocok; rollback index
+location descriptor itu 2. Cache ZIP asli tidak berubah. Semua flag header AVB
+yang dibaca bernilai 0; signature pada vbmeta top-level memakai deklarasi
+SHA256_RSA2048, sedangkan embedded footer boot/DTBO memakai `NONE` dan bergantung
+pada descriptor di vbmeta. Ini informasi stock, bukan strategi signing port.
+
+Laporan vayu mengonfirmasi lima mount logical first-stage serta empat titik
+risiko tulis: `/metadata`, `/data`, `/mnt/vendor/persist`, `/cache`. Tidak ada
+entri SD/USB removable dalam first-stage mount. Fstab yang diperiksa identik
+dengan hash run layout sebelumnya.
+
 Pemeriksaan ini tidak memverifikasi signature/trust bootloader, rollback state
 perangkat, seluruh hash logical partitions, recovery, candidate ramdisk atau
-boot port. Run baru harus selesai dan laporannya dibaca sebelum hasil dianggap
-tersedia. `safeBootPathValidated`, `readyToPackage` dan `deviceBootTested` tetap
-false.
+boot port. `safeBootPathValidated`, `readyToPackage` dan `deviceBootTested` tetap
+false. Laporan kecil 16.597 byte tersedia lokal dalam temporary OpenCode
+`vayu-reports-47985385968/`; image tidak diunduh ke HP.
