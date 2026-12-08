@@ -16,6 +16,7 @@ const evidence = path.join(project, 'init-permissive-evidence');
 const sourceCache = path.join(project, 'init-permissive-source-cache');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const hex = value => `0x${value.toString(16)}`;
+const hexMaybe = value => Number.isSafeInteger(value) && value >= 0 ? hex(value) : null;
 const signed = (value, bits) => value >= 2 ** (bits - 1) ? value - 2 ** bits : value;
 const mask = (word, bits, expected) => ((word & bits) >>> 0) === expected;
 const markers = ['androidboot.selinux', 'permissive', 'selinux_setup', 'second_stage',
@@ -792,11 +793,10 @@ function findSetenforceDataflow(elf, instructions, frames, facts, plt, call) {
     caller: { region: call.region, getenforceCallSite: getenforce.address,
       returnPreservedInRegister: getenforceSaved ? `w${getenforceSaved.rd}` : null,
       statusInitiallyOneAtStackOffset: vtableEvidence?.captureSlot ?? null,
-      callbackVtableAddress: vtableEvidence ? hex(vtableEvidence.vtable) : null,
-      callbackVtableSlot: vtableEvidence ? hex(vtableEvidence.virtualSlot) : null,
+      callbackVtableAddress: vtableEvidence ? hexMaybe(vtableEvidence.vtable) : null,
+      callbackVtableSlot: vtableEvidence ? hexMaybe(vtableEvidence.virtualSlot) : null,
       callbackVtableRelocation: vtableEvidence?.relocation ?? null,
-      callbackTargetAddress: vtableEvidence?.relocation?.pointer === undefined || vtableEvidence?.relocation?.pointer === null
-        ? null : hex(vtableEvidence.relocation.pointer),
+      callbackTargetAddress: hexMaybe(vtableEvidence?.relocation?.pointer),
       callbackTargetMatchesMarkerFunctionRegion: vtableEvidence?.callbackTargetMatchesCode ?? false,
       capturedStatusPointerIsCallerStackAddress: false,
       candidateCapturedStatusPointerMatchesCallerOffset: vtableEvidence?.captureSlot === 0x20 && Boolean(vtableEvidence),
@@ -830,6 +830,43 @@ export function analyzePermissiveDataflow(elf, instructions, frames, facts, call
   return findSetenforceDataflow(elf, instructions, frames, facts, mapPlt(elf, instructions), call);
 }
 
+function markerXrefObservation(elf, instructions, frames, xref) {
+  const instruction = instructions.find(item => item.address === xref.address);
+  const observation = { instructionAddress: xref.address, recordedTarget: hexMaybe(xref.target),
+    decodedKind: instruction?.kind ?? null, decodedImmediateValue: instruction?.value ?? null,
+    localAddressFactValidated: false, boundTarget: null };
+  const unknown = reason => ({ ...observation, unresolved: reason });
+  if (!instruction) return unknown('Xref instruction is missing from the supplied decoded code.');
+  if (hexMaybe(xref.target) === null || xref.kind !== 'local-address-fact'
+    || !['constant', 'add', 'move', 'load', 'literal'].includes(instruction.kind)) {
+    return unknown('Marker target or address-producing local fact is unavailable.');
+  }
+  const lineage = xref.instructions;
+  if (!Array.isArray(lineage) || !lineage.length || lineage.length > 64
+    || !lineage.every(address => Number.isSafeInteger(address) && address >= 0 && address % 4 === 0)
+    || lineage.at(-1) !== xref.address) return unknown('Local xref instruction lineage is unavailable or exceeds its budget.');
+  const start = Math.min(...lineage), count = (xref.address - start) / 4 + 1;
+  if (count < 1 || count > 64) return unknown('Local xref replay exceeds its 64-instruction budget.');
+  const rows = instructions.filter(item => item.address >= start && item.address <= xref.address);
+  if (rows.length !== count) return unknown('Local xref code window is incomplete.');
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index], address = start + index * 4, offset = elf.offsetFor(address, 4);
+    if (row.address !== address || offset === null || row.word !== elf.bytes.readUInt32LE(offset)
+      || !Object.entries(decodeAarch64(row.word, address)).every(([key, value]) => row[key] === value)) {
+      return unknown('Local xref decoded records do not match their raw code window.');
+    }
+  }
+  // Reuse the existing local-fact invalidations and include external direct entry
+  // boundaries. This validates an address observation, never the later argv chain.
+  const entries = instructions.filter(item => ['call', 'branch', 'conditional'].includes(item.kind)
+    && item.target >= start && item.target <= xref.address)
+    .map(item => ({ start: item.target, end: item.target + 4 }));
+  const matched = localFacts(elf, rows, new Map(), [...frames, ...entries]).xrefs.some(item => item.address === xref.address
+    && item.target === xref.target && item.marker === xref.marker && item.register === xref.register);
+  return matched ? { ...observation, localAddressFactValidated: true, boundTarget: hex(xref.target) }
+    : unknown('Bounded local-fact replay did not reproduce this marker target.');
+}
+
 function donorSetupDispatch(elf, instructions, frames, facts, call) {
   const setupXref = facts.xrefs.find(item => item.marker === 'selinux_setup'
     && regionFor(item.address, frames));
@@ -852,7 +889,7 @@ function donorSetupDispatch(elf, instructions, frames, facts, call) {
   const callFact = targetCall ? facts.calls.find(item => item.address === targetCall.address && item.invocationSite) : null;
   const setupStringPage = setupCall ? byAddress.get(setupCall.address - 12) : null;
   const setupStringAdd = setupCall ? byAddress.get(setupCall.address - 8) : null;
-  const setupStringAddress = setupStringPage?.kind === 'constant' && setupStringPage.addressing === 'adrp'
+  const setupStringAddress = setupStringPage?.kind === 'constant' && setupStringPage.addressing === 'adrp' && setupStringPage.rd === 1
     && setupStringAdd?.kind === 'add' && setupStringAdd.rd === 1 && setupStringAdd.rn === 1
     ? setupStringPage.value + setupStringAdd.value : null;
   const getArgv = caller.find(item => item.kind === 'move' && item.rd === 19 && item.rn === 1
@@ -882,14 +919,14 @@ function donorSetupDispatch(elf, instructions, frames, facts, call) {
     argumentVectorRegister: getArgv ? 'x19 copied from entry x1' : null, argcRegister: argc ? 'w20 copied from entry w0' : null,
     argcGuard: argcGuard?.address ?? null, argv1Load: loadArgv1?.address ?? null,
     argcGuardBranch: argcGuardBranch ? { address: argcGuardBranch.address, condition: argcGuardBranch.condition,
-      target: hex(argcGuardBranch.target) } : null,
+      target: hexMaybe(argcGuardBranch.target) } : null,
     strcmpArgv1Register: strcmpArg?.kind === 'move' && strcmpArg.rd === 0 && strcmpArg.rn === 21 ? 'x21' : null,
-    comparedStringAddress: setupAddress === undefined ? null : hex(setupAddress),
-    strcmpInputAddress: setupStringAddress === null ? null : hex(setupStringAddress),
-    strcmpInputMatchesSetupString: setupStringAddress !== null && setupStringAddress === setupXref?.target,
+    comparedStringAddress: hexMaybe(setupAddress),
+    strcmpInputAddress: hexMaybe(setupStringAddress),
+    strcmpInputMatchesSetupString: hexMaybe(setupStringAddress) !== null && setupStringAddress === setupXref?.target,
     strcmpCallSite: setupCall?.address ?? null,
     compareResultZeroBranch: compareBranch?.address ?? null, branchTarget: dispatch?.address ?? null,
-    dispatchCallSite: targetCall?.address ?? null, dispatchTarget: callFact?.target === undefined ? null : hex(callFact.target),
+    dispatchCallSite: targetCall?.address ?? null, dispatchTarget: hexMaybe(callFact?.target),
     enforcementFunctionRegion: call.region, exactSourceBuildMatch: false, globalEntryReachabilityProven: false,
     dispatchReview };
 }
@@ -904,23 +941,25 @@ export function firstStageHandoffCandidate(elf, instructions, frames, facts) {
   const rows = instructions.filter(item => item.address >= functionRegion.start && item.address < functionRegion.end);
   const at = new Map(rows.map(item => [item.address, item]));
   const pathRef = at.get(pathXref.address), setupRef = at.get(setupXref.address);
+  const pathReference = markerXrefObservation(elf, instructions, frames, pathXref);
+  const modeReference = markerXrefObservation(elf, instructions, frames, setupXref);
   const arrayStore = rows.find(item => item.kind === 'store-pair-x' && item.rd === pathRef?.rd
     && item.second === setupRef?.rd && item.rn === 29 && item.displacement === -0x30);
   const nullStore = arrayStore ? rows.find(item => item.kind === 'store-x-unscaled' && item.rd === 31 && item.rn === 29
     && item.displacement === -0x20 && item.address > arrayStore.address && item.address < arrayStore.address + 8) : null;
-  const pathArgument = arrayStore ? rows.find(item => item.kind === 'move' && item.rd === 0 && item.rn === pathRef.rd
+  const pathArgument = arrayStore ? rows.find(item => item.kind === 'move' && item.rd === 0 && item.rn === pathRef?.rd
     && item.address > arrayStore.address && item.address < arrayStore.address + 0x40) : null;
   const argvArgument = pathArgument ? rows.find(item => item.kind === 'subtract' && item.rd === 1 && item.rn === 29
     && item.value === 0x30 && item.address > arrayStore.address && item.address < pathArgument.address) : null;
-  const callsite = argvArgument ? rows.find(item => item.kind === 'call' && item.address === argvArgument.address + 4) : null;
+  const callsite = argvArgument ? rows.find(item => item.kind === 'call' && item.address === pathArgument.address + 4) : null;
   const callee = callsite ? facts.calls.find(item => item.address === callsite.address && item.invocationSite) : null;
   const calleeFrame = callee ? regionFor(callee.target, frames) : null;
   return { status: callsite && nullStore ? 'argv-shaped-first-stage-call-candidate' : 'unresolved',
-    functionRegion, pathAddress: pathRef ? hex(pathRef.target) : null,
-    modeAddress: setupRef ? hex(setupRef.target) : null, argvStorage: arrayStore ? { fpOffset: -0x30,
+    functionRegion, pathAddress: pathReference.boundTarget, pathReference,
+    modeAddress: modeReference.boundTarget, modeReference, argvStorage: arrayStore ? { fpOffset: -0x30,
       firstPointer: 'path', secondPointer: 'selinux_setup', nullPointerOffset: -0x20, metadataStore: arrayStore.address,
       nullStore: nullStore?.address ?? null } : null,
-    callsite: callsite ? { address: callsite.address, target: callee ? hex(callee.target) : null, targetFrame: calleeFrame,
+    callsite: callsite ? { address: callsite.address, target: hexMaybe(callee?.target), targetFrame: calleeFrame,
       x0Path: pathArgument.address, x1Argv: argvArgument.address, invocationSymbol: callee?.symbol ?? null,
       candidateMatchesExecvArgumentShape: true } : null,
     calleeResolvedAsExecv: callee?.symbol === 'execv',

@@ -29,10 +29,12 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends binutils unzip e2fsprogs util-linux
-      - name: Require GNU readelf controls and check actual-table regression fixtures
+      - name: Check parser syntax and require GNU readelf reserved-index fixtures
         env:
           VINTF_CONSUMER_REQUIRE_GNU_READELF: '1'
-        run: node --test tests/*.test.mjs
+        run: |
+          node --check scripts/vintf-consumer-closure.mjs
+          node --test tests/*.test.mjs
       - name: Identify exact fixed source cache keys
         id: keys
         run: node scripts/audit.mjs cache-keys

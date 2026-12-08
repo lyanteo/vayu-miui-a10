@@ -1,9 +1,9 @@
 # Native liblp audit of the five measured numeric allocations
 
-Status: **absolute ranges authenticated the inputs in run `48054672050`, then
-native build failed on the OpenSSL/BoringSSL provider mismatch. The pinned
-BoringSSL fix passed source review and awaits Actions**. No native liblp build
-or execution result exists yet.
+Status: **run `48071528930` authenticated inputs and reached the pinned BoringSSL
+build, then failed because newer Clang promoted a pre-existing array-parameter
+bound warning to an error. A provider-scoped warning demotion is prepared and
+awaits parent review.** No native liblp executable or allocator result exists.
 Only the parent session publishes or dispatches this workflow. The allocation
 producer already succeeded once; this work neither repeats that run nor starts
 another AVB workflow.
@@ -156,7 +156,7 @@ downloaded. The native build then failed compiling the exact AOSP
 mismatch, not a liblp allocator result. The run remains failed; native execution
 and geometry gates remain false.
 
-The scoped fix pins Android R BoringSSL commit
+The scoped provider fix pins Android R BoringSSL commit
 `0b4ad5e5d41c6ad91df11cdd414d2040644380b8`, tree
 `114480b59ffab1949f4e86e057fc54b35d047282`. Its `Android.bp`, generated
 `android-sources.cmake`, complete generated `sources.bp`, RSA header, error data
@@ -165,9 +165,43 @@ and critical crypto sources have SHA-256 anchors. The host build uses the pinned
 manifest and links the unchanged AOSP crypto utility and liblp to the resulting
 real provider. It does not remove or stub crypto calls, alter AOSP code or
 suppress API errors. The complete provider source set matches the declared
-Android crypto module; a reduced incomplete provider is not claimed. This fix
-is source-only pending the parent's review and a new Actions run. It does not
-rewrite the failed run as success.
+Android crypto module; a reduced incomplete provider is not claimed. This
+provider fix does not rewrite the failed run as success.
+
+### Historical compiler warning and scoped handling
+
+Run [48071528930](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48071528930)
+at commit `9ced87705ea2a0d5c3d981b1f0ef6604cb9174f8` remains **failed**. Its
+report SHA-256 is
+`547c368c62001cbde970de3655107bd5b05230adc4743c559ffe5a1d309b930b`. Absolute
+ranges authenticated the allocation, independent component manifest and stock
+report; no logical-image payload bytes were downloaded. The native build failed
+in pinned `bcm.c` while including `bn/asm/x86_64-gcc.c:427` because Clang treated
+`-Warray-parameter` as an error.
+
+The exact BoringSSL source anchors are in `pins.json`. The private declaration
+`bn/internal.h:292` says `bn_sqr_comba8(..., const BN_ULONG a[4])`; both the x86_64
+implementation `bn/asm/x86_64-gcc.c:427` and generic implementation
+`bn/generic.c:597` say `a[8]`. The implementation reads `a[0]` through `a[7]`.
+Pinned callers in `bn/mul.c:724-726`, `814-818` and `864-868` select this
+function only for eight-word inputs. Under [C11 6.7.6.3p7](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf), these non-`static` array
+parameters adjust to the same `const BN_ULONG*` parameter type: their extent
+annotation does not change the C function ABI or perform a runtime bounds check.
+This is an upstream declaration-bound mismatch worth keeping visible; the
+review did not patch or rewrite any provider source.
+
+Android 11.0.0_r1 Soong source at commit
+`02d76b9cd64d752d7a8cdd74afaad55db0d67040` ([`cc/config/global.go`](https://android.googlesource.com/platform/build/soong/+/02d76b9cd64d752d7a8cdd74afaad55db0d67040/cc/config/global.go))
+selects Clang `clang-r383902b` / 11.0.2 and uses `-Wall`. Clang's [15.0 release
+notes](https://releases.llvm.org/15.0.0/tools/clang/docs/ReleaseNotes.html#new-compiler-flags)
+introduce `-Warray-parameter`, after Android R's pinned compiler. The prepared
+host fix adds `-Wno-error=array-parameter` only to the
+BoringSSL C sources when the compiler is Clang 15 or newer. The diagnostic remains
+a warning, that target retains `-Werror` for other diagnostics, and no upstream
+source/API check is suppressed. The version guard avoids passing the newer flag
+to Android R's Clang 11. This bounded source review does not establish
+that the new native build or allocator executes; those results require a parent
+reviewed Actions run. Run `48071528930` remains failed.
 
 All source trees must have exact HEAD/tree, clean working trees and matching
 anchors before build and after execution or a build failure. The compilation
@@ -295,6 +329,13 @@ another owner's `tests/vintf-consumer-closure.test.mjs:119`: the local `readelf`
 rejects `--wide`. That file and host tool were not changed by this task; the
 failure remains historical. A later full-suite run found 393 tests, 387 passed,
 zero failed and six skipped; the `readelf` integration was skipped because GNU
-readelf is unavailable in that shell. The crypto-provider revision is covered
-by this latest run. Native BoringSSL compilation, link, readback and allocator
-controls remain unexecuted pending the parent's reviewed Actions retry.
+readelf is unavailable in that shell. The current array-parameter source pins
+and provider-scoped warning policy are covered by the focused liblp test. Native
+BoringSSL compilation, link, readback and allocator controls remain unexecuted
+pending the parent's reviewed Actions retry.
+
+Array-parameter revision verification: **21 liblp tests, 20 passed, one
+existing optional real-report integration skipped; full suite 422 tests, 414
+passed, zero failed and eight environment/tool integrations skipped**. This
+checks source pins and the compiler-policy scope only; the native BoringSSL
+build, link, readback and allocator controls remain unexecuted.

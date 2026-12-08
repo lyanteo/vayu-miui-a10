@@ -1272,3 +1272,99 @@ jalur SD/dual boot yang telah lulus.
   atau mengubah plan bersama; parent mengintegrasikan hasil yang sudah direview.
 - Semua gate package/flash/device boot dan opsi relokasi tetap false. Tidak ada
   partisi/driver/init ROM/reboot/SELinux aktif HP disentuh.
+
+- Snapshot awal `LTwB9X` tidak dipublish karena review menemukan status final
+  namespace tidak berubah menjadi blocked ketika verifikasi sesudah probes gagal.
+  Fix parent telah dikonfirmasi reviewer. Snapshot pengganti 18 file `TwC9RI`
+  lulus 417 total/411 pass/0 fail/enam skip dengan dua fixture actual small
+  reports. Workspace keseluruhan 418/412/0/enam skip mencakup draft init yang
+  dikecualikan. Publikasi `9ced87705ea2a0d5c3d981b1f0ef6604cb9174f8` diverifikasi;
+  empat dispatch sekali terkonfirmasi, masing-masing satu watcher:
+
+  | Workflow | Run | Watcher |
+  | --- | --- | --- |
+  | VINTF consumer | `48071507057` | `sh_255dd0b8f001uVPtB9y4jES40j` |
+  | Policy domain | `48071517506` | `sh_255dd0bad001XQbeLeNcyH1NfA` |
+  | Native liblp | `48071528930` | `sh_255dd0bb7001ASxHEAS35pYoE2` |
+  | Relocated namespace | `48071539941` | `sh_255dd0bb80010NgONiGyOmQbE4` |
+
+  Record dispatch `vayu-reviewed-batch-TwC9RI-dispatch.json` berada di approved
+  temp. Jangan dispatch/watch ulang. Watcher hanya mengambil laporan kecil.
+- Dua task doc tambahan: power/vibrator `ses_daa2a883dffeAiyDJ3aU3RrtpE`
+  hanya `docs/hal-power-vibrator-adaptation.md`; provenance geometri stock
+  `ses_daa2a577dffe8YknewslUNlei2` hanya `docs/stock-liblp-geometry-path.md`.
+  Keduanya tidak berhak mengunduh image ke HP atau mengubah sumber ROM terpilih.
+
+## Rekonsiliasi empat run dan review lanjutan
+
+- Remote HEAD diperiksa lagi: `9ced87705ea2a0d5c3d981b1f0ef6604cb9174f8`;
+  empat run `48071507057`, `48071517506`, `48071528930`, `48071539941`
+  telah selesai. Tidak ada dispatch ulang. Hasil aktual dan hash laporan/log
+  dicatat di assembly plan dan port plan; watcher lama tidak perlu diulang.
+- VINTF: laporan kecil 40.973 byte SHA-256
+  `844d9bb5af849665e8fbcad69847b86bd76cac659b6e696c3deabf3e28acb1e8`.
+  Root scan parsial berhasil, semua 15 input utuh dan mount cleanup lolos,
+  tetapi parser berhenti pada libc bootstrap ARM32. Bukti terbatas ada di
+  temporary `vayu-vintf-libc-version-evidence-48071507057/` dan hanya memuat
+  baris UND serta GNU version table. Delapan pembacaan range mendapat HTTP 206;
+  tidak ada ELF/image/inventaris penuh diunduh. Percobaan ulang collector
+  berhenti pada EEXIST output dan tidak menimpa bukti yang sudah ada.
+- Reviewer `ses_daa04968cffeluAro7LdlBzFPN` menemukan blocker pada freeze
+  VERDEF lama: versym reserved global 1 salah dipasangkan dengan VERDEF base 1,
+  sehingga provider candidate dapat hilang. Owner lama
+  `ses_daa958765ffe95X1TK3ZruoUxE` sedang menyelesaikan koreksi terbatas dan
+  menerima notice kepemilikan; parent tidak mengedit lima file miliknya.
+  Diagnosis aktual adalah reserved index 1, bukan bukti UND memakai VERDEF >1.
+  Freeze dan tes lama tidak berlaku untuk byte koreksi baru.
+- Policy: run `48071517506` sukses sebagai kontrol strict; report 261.858 byte
+  SHA-256 `25513386fe49ba342be9132b86bf4c4515725cf9998e8f5729a8f073e10473d`
+  tetap blocked untuk migrasi. Original 5350/16/8 direproduksi, empat cache utuh,
+  tidak ada overlay/candidate migration. Jangan retry kontrol yang sama tanpa
+  perubahan implementasi.
+- liblp: run `48071528930` gagal pada warning BoringSSL array-parameter sebagai
+  error. Report 17.575 byte SHA-256
+  `547c368c62001cbde970de3655107bd5b05230adc4743c559ffe5a1d309b930b`.
+  Reviewer `ses_daa0462fdffeRgYoEHV1zoEYM6` menyetujui demosi warning yang
+  terbatas ke BoringSSL C/Clang >=15 dan bukti declaration/definition/caller.
+  Source/workflow audit tidak berubah; build/link/native allocator belum lolos.
+- Namespace: run `48071539941` gagal pada factory report sebelum preflight
+  karena `relocation.commit` menggantikan field flat `relocationCommit`.
+  Tidak ada report/image read. Reviewer `ses_daa0404bdffe5AlNFmIQHWUTFL`
+  menyetujui koreksi field, fixture actual small reports dan finalizer blocked
+  sesudah kegagalan hash/fsck/cache/cleanup. Hash source saat review
+  `cd08e3649d4b0a69a92abc89686f181b60cd6b427bcaa8b15ff0dbe4106fe454`,
+  test `c41c8f43a29a00ef7a9ea2398a0c6b2cc3126c72bd4ab8a030448cece222693a`;
+  validasi snapshot baru diperlukan karena freeze owner lebih lama.
+- Init: reviewer `ses_daa0433b9ffe2aj3x3uYcNw3XB` menyetujui perubahan
+  undefined-target dan konservatisme seluruh proof flags. Source hash
+  `5a2ce00064858d9a9cb0ccf5b64210f6f48921a85ab6865e850a3c2bd66f5f3d`;
+  tidak ada jalur eksekusi ROM baru. Historical `48061364808` tetap failure.
+- Parent merapikan 11 kunci JSON duplikat dengan mempertahankan run terbaru
+  dan memindahkan hasil lama ke previous/initial attempt. Status liblp aktif
+  yang sudah selesai dihapus. Gate paket/flash/device boot tetap false.
+- Task paralel baru `ses_daa02de92ffevCsg4rKWY1RNbA` terbatas pada prefix
+  `stock-liblp-geometry-audit`: implementasi workflow GitHub-only dan reader
+  liblp read-only untuk arsip fastboot vayu versi sama. Belum dipublish atau
+  didispatch. Proposal `docs/stock-liblp-geometry-path.md` tidak membuktikan isi
+  arsip atau geometri; tidak boleh mengunduh arsip/image ke HP.
+- Current parent adalah `ses_daa123693ffeJitTLkHWz8I5TC`. Parent lama
+  `ses_daa467424ffeXFcSMeA6wMzrnS` ditemukan masih memiliki pekerjaan aktif;
+  perubahan yang sudah ada dipertahankan. Parent lama di-interrupt lalu diberi
+  notice `resume:false`, tanpa revert, agar tidak ada publikasi/dispatch ganda.
+- Review ulang VINTF menerima koreksi indeks reserved pada source hash
+  `eda40dfbba87759fc89c6034521e054d394b078623448f3fdb6822fe087901e1`,
+  test `ba6764328f7b100a55353b291ae0177fac647504d4c9d135bfaf28cbecb4b0a7`,
+  workflow `ffdc7bd8529fbd63160f1fe746ecfce322b6e12d5e79d0301de0a0d5241f5bda`.
+  GNU readelf diwajibkan pada runner dan tidak boleh diam-diam skip di sana.
+- Empat dokumen desain diterima reviewer `ses_daa0433b9ffe2aj3x3uYcNw3XB`
+  sebagai doc-only. Tidak ada klaim implementasi, build, IPC atau boot baru.
+- Snapshot terpilih `vNrUUw`, 21 file, **tidak dipublish** walaupun suite tepatnya
+  lulus 424 total/418 pass/0 fail/enam skip. Log temporary
+  `vayu-reviewed-batch-vNrUUw-tests.log`; fixture aktual namespace dan laporan
+  allocator kecil digunakan, tanpa image. Source baru stock/SELinux dikecualikan.
+- Review lanjutan namespace meminta tiga koreksi: finalisasi sebelum summary,
+  retry summary sesudah penulisan partial lalu throw, dan cleanup exception
+  harus mencapai laporan akhir. Owner baru `ses_daa0404bdffe5AlNFmIQHWUTFL`
+  mengerjakan tiga file namespace (script/test/doc) saja; parent tidak
+  menyentuhnya sampai freeze. Hash source `e4e863d2...` dan test `0511f661...`
+  adalah snapshot lama yang diblokir, bukan hasil final yang siap dispatch.

@@ -403,6 +403,64 @@ test('bounded callback candidate records recognized register and stack clobbers'
   assert.equal(review.proofEligible, false);
 });
 
+test('first-stage candidate uses xref targets when decoded ADRP/ADD records lack target fields', () => {
+  const frame = { start: 0x200, end: 0x224, source: 'synthetic' };
+  const { bytes } = fixture(), elf = parseElf64(bytes);
+  const pathTarget = markerAddresses(elf, '/system/bin/init')[0];
+  const modeTarget = markerAddresses(elf, 'selinux_setup')[0];
+  const words = new Map([
+    [0x200, 0x90000013], // adrp x19, 0x0
+    [0x204, (0x91000000 | (pathTarget << 10) | (19 << 5) | 19) >>> 0], // add x19, x19, #path; no target field
+    [0x208, 0x90000008], // adrp x8, 0x0
+    [0x20c, (0x91000000 | (modeTarget << 10) | (8 << 5) | 8) >>> 0], // add x8, x8, #mode; no target field
+    [0x210, 0xa93d23b3], // stp x19, x8, [x29, #-0x30]
+    [0x214, 0xf81e03bf], // stur xzr, [x29, #-0x20]
+    [0x218, 0xd100c3a1], // sub x1, x29, #0x30
+    [0x21c, 0xaa1303e0], // mov x0, x19
+    [0x220, 0x94000002], // bl 0x228
+  ]);
+  for (const [address, word] of words) bytes.writeUInt32LE(word, address);
+  const instructions = ins(words);
+  const facts = localFacts(elf, instructions, new Map(), [frame]);
+  assert.equal(instructions.find(item => item.address === 0x204).target, undefined);
+  assert.equal(instructions.find(item => item.address === 0x20c).target, undefined);
+  const candidate = firstStageHandoffCandidate(elf, instructions, [frame], facts);
+  assert.equal(candidate.status, 'argv-shaped-first-stage-call-candidate');
+  assert.equal(candidate.pathAddress, `0x${pathTarget.toString(16)}`);
+  assert.equal(candidate.modeAddress, `0x${modeTarget.toString(16)}`);
+  assert.equal(candidate.callsite.target, '0x228');
+  assert.equal(candidate.sourceDisassemblyArgvShapeProven, false);
+
+  const missingInstruction = firstStageHandoffCandidate(elf,
+    instructions.filter(item => item.address !== 0x204), [frame], facts);
+  assert.equal(missingInstruction.status, 'unresolved');
+  assert.equal(missingInstruction.pathAddress, null);
+  assert.equal(missingInstruction.modeAddress, `0x${modeTarget.toString(16)}`);
+
+  const partial = firstStageHandoffCandidate(elf,
+    instructions.filter(item => item.address !== 0x214), [frame], facts);
+  assert.equal(partial.status, 'unresolved');
+  assert.equal(partial.argvStorage.nullStore, null);
+  assert.equal(partial.sourceDisassemblyArgvShapeProven, false);
+
+  const unsupportedWords = new Map(words);
+  unsupportedWords.set(0x204, 0xffffffff);
+  const unsupportedBytes = Buffer.from(bytes);
+  unsupportedBytes.writeUInt32LE(0xffffffff, 0x204);
+  const unsupported = firstStageHandoffCandidate(parseElf64(unsupportedBytes), ins(unsupportedWords), [frame], facts);
+  assert.equal(unsupported.pathAddress, null);
+  assert.equal(unsupported.pathReference.decodedKind, 'unknown');
+  assert.equal(unsupported.sourceDisassemblyArgvShapeProven, false);
+
+  for (const badTarget of [undefined, null, -1, 1.5, modeTarget]) {
+    const changedFacts = structuredClone(facts);
+    changedFacts.xrefs.find(item => item.marker === '/system/bin/init').target = badTarget;
+    const changed = firstStageHandoffCandidate(elf, instructions, [frame], changedFacts);
+    assert.equal(changed.pathAddress, null);
+    assert.equal(changed.sourceDisassemblyArgvShapeProven, false);
+  }
+});
+
 test('PC-relative addresses include an unknown load bias and cannot prove a literal zero argument', () => {
   const { bytes, words } = fixture(), elf = parseElf64(bytes);
   words.set(0x208, 0x90000000); // adrp x0, virtual page zero, actual PIE load bias unknown

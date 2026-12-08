@@ -227,6 +227,15 @@ Review lokal terakhir hanya menyentuh analyzer, tesnya, dokumentasi ini dan
 workflow audit. Tidak ada dispatch Actions baru dan tidak ada laporan biner baru;
 karena itu hasil run `48017418867` tetap menjadi snapshot evidence terakhir.
 
+Retry analyzer `48061364808` pada commit `d5c602e630efff63b2f266ca232fb6f64e4d8115`
+gagal sebelum laporan karena formatter first-stage mencoba membaca `target` dari
+record instruksi `ADD`. Error tersebut dipertahankan sebagai kegagalan analyzer,
+bukan hasil ROM atau boot. Perbaikan sekarang mengambil alamat marker hanya dari
+xref `local-address-fact` yang terverifikasi terhadap raw word, lineage maksimal
+64 instruksi dan window code lengkap. Instruksi hilang, target tidak aman, kind
+yang tidak sesuai atau replay mismatch menghasilkan `null`/candidate unresolved;
+fungsi `hex` tetap gagal keras untuk kesalahan internal lain.
+
 Analyzer kini membaca relocation Android packed `APS2` dengan batas jumlah,
 semantik grouped offset/info/addend dan padding nol yang dibatasi. Tabel RELR
 dibuka menjadi binding relocation relatif yang juga melewati pemeriksaan alamat
@@ -265,7 +274,7 @@ lokal tidak membuka gate. Replay excerpt juga wajib membedakan teks dari
 pemeriksaan raw encoding. Enam tes jaringan/cache tambahan memakai fetch dan
 sleep injection untuk memeriksa retry 429/5xx, fallback mirror tepat, kegagalan
 jaringan, batas percobaan, penolakan checksum/base64/ukuran dan cache korup.
-**31/31 tes audit init lokal lolos** setelah review source ini.
+**32/32 tes audit init lokal lolos** setelah review source ini.
 Jalankan `node --test tests/*.test.mjs`; byte/disassembly ROM asli tetap harus
 diperiksa lewat Actions.
 

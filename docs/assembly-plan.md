@@ -325,6 +325,44 @@ akses root dan menambah fixture root yang tidak tersedia, tanpa melonggarkan
 batas output. Kedua run gagal tetap dipertahankan sebagai hasil historis;
 belum ada audit ROM/native baru yang dapat menggantikannya.
 
+Batch koreksi 18 file `TwC9RI` dipublish pada
+`9ced87705ea2a0d5c3d981b1f0ef6604cb9174f8`; snapshot tepat lulus **417 tes,
+411 pass, nol fail, enam skip lokal** dengan fixture laporan kecil aktual.
+Fix provider BoringSSL dan namespace telah mendapat review independen. Parent
+juga mengoreksi status namespace agar kegagalan verifikasi akhir tidak tetap
+berlabel passed. Empat dispatch unik sudah selesai dan laporan/log aktual dibaca:
+[VINTF 48071507057](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48071507057),
+[policy 48071517506](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48071517506),
+[liblp 48071528930](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48071528930),
+dan [relocated namespace 48071539941](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48071539941).
+Seluruh run berasal dari commit yang sama tersebut dan tidak didispatch ulang.
+
+| Run | Hasil aktual | Batas hasil |
+| --- | --- | --- |
+| VINTF `48071507057` | Root scan mencapai donor `bin` (179 ELF), `xbin` (8 ELF) dan `sbin` (absen), lalu berhenti pada `/system/lib/bootstrap/libc.so`: `Undefined ELF symbol references version-definition index`. Semua 15 input tetap identik dan cleanup mount lolos. Report SHA-256 `844d9bb5af849665e8fbcad69847b86bd76cac659b6e696c3deabf3e28acb1e8`. | Consumer closure belum selesai. Bukti terbatas GNU version table menunjukkan `__loader_shared_globals` memakai versym reserved global **1**, yang berbeda makna dari VERDEF base **1**. Diagnosis awal bahwa baris gagal memakai VERDEF >1 dikoreksi; perbaikan harus mempertahankan impor GLOBAL/WEAK dan kandidat providernya. |
+| Policy `48071517506` | Kontrol strict selesai sesuai hasil positif/negatif yang diharapkan, tanpa `-N`; kontrak stock dikompilasi, konflik kandidat historis 5350/16/8 direproduksi dan empat input cache tetap identik. Report SHA-256 `25513386fe49ba342be9132b86bf4c4515725cf9998e8f5729a8f073e10473d`. | Actions sukses tetapi report tetap `blocked-implementation-and-effective-obligations-review`; tidak ada migration candidate, overlay, adaptasi layanan atau policy load yang tervalidasi. |
+| liblp `48071528930` | Sumber dan laporan/manifest utuh; build native BoringSSL berhenti pada `x86_64-gcc.c:427:51` karena `-Werror,-Warray-parameter`. Report SHA-256 `547c368c62001cbde970de3655107bd5b05230adc4743c559ffe5a1d309b930b`. | Native control belum dibangun/dijalankan; belum ada hasil allocator. Koreksi yang direview membatasi demosi error untuk warning tersebut pada kompilasi C target BoringSSL dengan Clang >=15, sambil mempertahankan warning dan error lain. Geometri stock tetap tidak diketahui. |
+| Relocated namespace `48071539941` | Gagal menginisialisasi report: pembacaan `relocation.commit` seharusnya memakai field flat `relocationCommit`. Log job `147495386588` SHA-256 `237c92ec4e9f7a0d8b79b039ff152c8a6f6076e2337c6e7e48f095059feb8d50`. | Belum membaca input/image dan belum mencapai tool preflight; tidak ada report JSON. Perbaikan field serta fixture laporan kecil aktual sudah direview, tetapi hash/finalisasi baru memerlukan suite snapshot baru. |
+
+Review read-only juga menyetujui perbaikan init target undefined: xref yang
+terverifikasi atau `null` dicatat tanpa menjalankan init. Callback dataflow,
+dispatch donor, first-stage reachability, cmdline proof dan gate boot tetap false.
+Dokumen desain [source Q VINTF](vintf-q-source-adaptation.md),
+[jalur first-stage R/Q](first-stage-source-path.md),
+[adaptor power/vibrator](hal-power-vibrator-adaptation.md) dan
+[audit geometri stock](stock-liblp-geometry-path.md) telah direview sebagai
+dokumen rencana implementasi terpisah, bukan hasil build.
+Gate paket, flash dan device boot tetap false; profil plaintext/permissive hanya
+berlaku pada berkas kandidat offline.
+
+Snapshot terpilih awal `vNrUUw` lulus **424 tes, 418 pass, nol fail, enam skip**
+dengan fixture laporan kecil aktual. Snapshot ini **belum dipublish**: review
+lanjutan namespace menemukan bahwa penulisan summary sebelum finalisasi dapat
+meninggalkan klaim subset selesai sesudah kegagalan, write-then-throw summary
+belum diretry, dan error cleanup temporary dapat melewati laporan akhir.
+Koreksi serta regression sedang diselesaikan pada file namespace saja;
+kelulusan suite snapshot lama tidak menggantikan review/freeze byte baru.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.

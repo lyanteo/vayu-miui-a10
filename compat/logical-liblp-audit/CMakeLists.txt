@@ -35,7 +35,19 @@ add_library(aosp_boringssl_crypto STATIC ${crypto_sources} ${crypto_sources_linu
 target_include_directories(aosp_boringssl_crypto PRIVATE "${boringssl}/src/crypto")
 target_compile_definitions(aosp_boringssl_crypto PRIVATE BORINGSSL_IMPLEMENTATION
   BORINGSSL_SHARED_LIBRARY BORINGSSL_ANDROID_SYSTEM OPENSSL_SMALL _XOPEN_SOURCE=700)
-target_compile_options(aosp_boringssl_crypto PRIVATE -fvisibility=hidden -Werror -Wno-unused-parameter)
+# Android R's pinned Soong toolchain is Clang 11.0.2 (clang-r383902b), which
+# predates Clang 15's -Warray-parameter diagnostic. The pinned private
+# bn/internal.h declaration says a[4], while both implementations say a[8]; C
+# adjusts these non-static array parameters to the same pointer type, and every
+# pinned caller passes eight words. Keep newer Clang's warning visible without
+# making this pre-existing annotation mismatch fatal; retain all other -Werror
+# checks and leave the upstream provider sources unchanged.
+target_compile_options(aosp_boringssl_crypto PRIVATE -fvisibility=hidden -Werror
+  -Wno-unused-parameter)
+if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 15)
+  target_compile_options(aosp_boringssl_crypto PRIVATE
+    "$<$<COMPILE_LANGUAGE:C>:-Wno-error=array-parameter>")
+endif()
 set_target_properties(aosp_boringssl_crypto PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
 target_link_libraries(aosp_boringssl_crypto PUBLIC Threads::Threads)
 

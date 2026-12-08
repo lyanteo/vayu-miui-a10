@@ -64,7 +64,11 @@
       "err_data.c": "cfa191c7770078cded3406eb1d6e1d122e6154a3a78054f375898a722c46e451",
       "src/crypto/CMakeLists.txt": "a3908d1eafa3d654ffee030964d080a276d6da92985b7d782d4c937323d4c5fa",
       "src/crypto/crypto.c": "f046405cb70049b0a9995a46d1db1f6b5f250a51314bb4a0296b8d4b446d79a8",
-      "src/crypto/fipsmodule/bcm.c": "ecb4a2fad5e23a18b3afe0c3e0fc1b9c1981f230fbed8131f97f9e0c75e06747"
+      "src/crypto/fipsmodule/bcm.c": "ecb4a2fad5e23a18b3afe0c3e0fc1b9c1981f230fbed8131f97f9e0c75e06747",
+      "src/crypto/fipsmodule/bn/internal.h": "3e934b5e277ba30d87ad2d744ccaca6960cc5ecb70dd34757f36c1d4395a99c8",
+      "src/crypto/fipsmodule/bn/asm/x86_64-gcc.c": "9b0a45d6ed9681dce46b4703edbce634cdd525532fa64d35c2b9d88c04503722",
+      "src/crypto/fipsmodule/bn/generic.c": "64fc81bacc3f5098a3736ed234189f86e681841ecead5f30a2bee7c81e743649",
+      "src/crypto/fipsmodule/bn/mul.c": "eee169dd05f8190fe7ba723de44744f01621dbebe2e69a19a385a6e430104820"
     }
   }
 }

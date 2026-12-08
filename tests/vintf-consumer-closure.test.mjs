@@ -17,30 +17,36 @@ function fixture(wide) {
   bytes.writeUInt16LE(3, 16); bytes.writeUInt16LE(wide ? 183 : 40, 18); bytes.writeUInt32LE(1, 20);
   bytes.writeUInt16LE(eh, wide ? 52 : 40); bytes.writeUInt16LE(sh, wide ? 58 : 46);
   putWord(wide ? 32 : 28, eh); bytes.writeUInt16LE(ph, wide ? 54 : 42); bytes.writeUInt16LE(2, wide ? 56 : 44);
-  const text = '\0q_api\0optional\0converter\0resolver\0libvintf.so\0libc.so\0consumer.so\0VINTF_Q\0LIBC\0$ORIGIN\0';
+  const text = '\0q_api\0optional\0optional_local\0dl_api\0dl_api_new\0converter\0resolver\0libvintf.so\0libc.so\0libdl.so\0consumer.so\0VINTF_Q\0LIBC\0LIBC_N\0$ORIGIN\0';
   const str = name => text.indexOf(`${name}\0`), strAt = 256; bytes.write(text, strAt, 'latin1');
   const symAt = 512, symSize = wide ? 24 : 16;
   const sym = (i, name, binding, type, section, size) => {
     const p = symAt + symSize * i; bytes.writeUInt32LE(str(name), p); bytes[p + (wide ? 4 : 12)] = binding * 16 + type;
     bytes.writeUInt16LE(section, p + (wide ? 6 : 14)); putWord(p + (wide ? 16 : 8), size);
   };
-  sym(1, 'q_api', 1, 2, 0, 0); sym(2, 'optional', 2, 0, 0, 0);
-  sym(3, 'converter', 1, 1, 7, width); sym(4, 'resolver', 2, 10, 7, 36);
+  sym(1, 'q_api', 1, 2, 0, 0); sym(2, 'optional', 2, 0, 0, 0); sym(3, 'optional_local', 2, 0, 0, 0);
+  sym(4, 'dl_api', 1, 2, 0, 0); sym(5, 'dl_api_new', 2, 2, 0, 0);
+  sym(6, 'converter', 1, 1, 7, width); sym(7, 'resolver', 2, 10, 7, 36);
   const verAt = 768;
-  [0, 2, 3, 4, 1].forEach((n, i) => bytes.writeUInt16LE(n, verAt + i * 2));
+  // Converter has the named VINTF_Q definition; resolver stays unversioned.
+  [0, 1, 1, 0, 10, 11, 2, 1].forEach((n, i) => bytes.writeUInt16LE(n, verAt + i * 2));
   const needAt = 800;
-  for (const [i, provider, version, index] of [[0, 'libvintf.so', 'VINTF_Q', 2], [1, 'libc.so', 'LIBC', 3]]) {
-    const p = needAt + i * 32;
-    bytes.writeUInt16LE(1, p); bytes.writeUInt16LE(1, p + 2); bytes.writeUInt32LE(str(provider), p + 4);
-    bytes.writeUInt32LE(16, p + 8); bytes.writeUInt32LE(i ? 0 : 32, p + 12);
-    bytes.writeUInt16LE(index, p + 22); bytes.writeUInt32LE(str(version), p + 24);
+  bytes.writeUInt16LE(1, needAt); bytes.writeUInt16LE(2, needAt + 2); bytes.writeUInt32LE(str('libdl.so'), needAt + 4);
+  bytes.writeUInt32LE(16, needAt + 8);
+  for (const [version, index, offset, next] of [['LIBC', 10, 16, 16], ['LIBC_N', 11, 32, 0]]) {
+    const p = needAt + offset;
+    bytes.writeUInt16LE(0, p + 4); bytes.writeUInt16LE(index, p + 6);
+    bytes.writeUInt32LE(str(version), p + 8); bytes.writeUInt32LE(next, p + 12);
   }
   const defAt = 896;
-  bytes.writeUInt16LE(1, defAt); bytes.writeUInt16LE(4, defAt + 4); bytes.writeUInt16LE(1, defAt + 6);
-  bytes.writeUInt32LE(20, defAt + 12); bytes.writeUInt32LE(str('VINTF_Q'), defAt + 20);
-  const dynAt = 960, dynamic = [[1, str('libvintf.so')], [1, str('libc.so')], [14, str('consumer.so')], [29, str('$ORIGIN')],
+  bytes.writeUInt16LE(1, defAt); bytes.writeUInt16LE(1, defAt + 2); bytes.writeUInt16LE(1, defAt + 4); bytes.writeUInt16LE(1, defAt + 6);
+  bytes.writeUInt32LE(20, defAt + 12); bytes.writeUInt32LE(28, defAt + 16); bytes.writeUInt32LE(str('libc.so'), defAt + 20);
+  const namedDef = defAt + 28;
+  bytes.writeUInt16LE(1, namedDef); bytes.writeUInt16LE(2, namedDef + 4); bytes.writeUInt16LE(1, namedDef + 6);
+  bytes.writeUInt32LE(20, namedDef + 12); bytes.writeUInt32LE(str('VINTF_Q'), namedDef + 20);
+  const dynAt = 960, dynamic = [[1, str('libvintf.so')], [1, str('libc.so')], [1, str('libdl.so')], [14, str('consumer.so')], [29, str('$ORIGIN')],
     [5, strAt], [10, text.length], [6, symAt], [11, symSize], [0x6ffffff0, verAt], [0x6ffffffe, needAt], [0x6fffffff, 2],
-    [0x6ffffffc, defAt], [0x6ffffffd, 1], [0, 0]];
+    [0x6ffffffc, defAt], [0x6ffffffd, 2], [0, 0]];
   for (const [i, [tag, value]] of dynamic.entries()) { putWord(dynAt + i * width * 2, tag); putWord(dynAt + i * width * 2 + width, value); }
   const shoff = 2048, length = shoff + sh * 9; putWord(wide ? 40 : 32, shoff); bytes.writeUInt16LE(9, wide ? 60 : 48); bytes.writeUInt16LE(8, wide ? 62 : 50);
   const sectionNames = '\0.dynstr\0.dynsym\0.gnu.version\0.gnu.version_r\0.gnu.version_d\0.dynamic\0.data\0.shstrtab\0';
@@ -51,9 +57,9 @@ function fixture(wide) {
     putWord(p + (wide ? 16 : 12), offset);
     bytes.writeUInt32LE(link, p + (wide ? 40 : 24)); bytes.writeUInt32LE(info, p + (wide ? 44 : 28)); putWord(p + (wide ? 56 : 36), entsize);
   };
-  section(0, 0, 0, 0); section(1, 3, strAt, text.length, 0, 0, 0, '.dynstr'); section(2, 11, symAt, symSize * 5, 1, 1, symSize, '.dynsym');
-  section(3, 0x6fffffff, verAt, 10, 2, 0, 2, '.gnu.version'); section(4, 0x6ffffffe, needAt, 64, 1, 2, 0, '.gnu.version_r');
-  section(5, 0x6ffffffd, defAt, 28, 1, 1, 0, '.gnu.version_d'); section(6, 6, dynAt, dynamic.length * width * 2, 1, 0, width * 2, '.dynamic');
+  section(0, 0, 0, 0); section(1, 3, strAt, text.length, 0, 0, 0, '.dynstr'); section(2, 11, symAt, symSize * 8, 1, 1, symSize, '.dynsym');
+  section(3, 0x6fffffff, verAt, 16, 2, 0, 2, '.gnu.version'); section(4, 0x6ffffffe, needAt, 48, 1, 1, 0, '.gnu.version_r');
+  section(5, 0x6ffffffd, defAt, 56, 1, 2, 0, '.gnu.version_d'); section(6, 6, dynAt, dynamic.length * width * 2, 1, 0, width * 2, '.dynamic');
   section(7, 1, 1280, 8, 0, 0, 0, '.data'); section(8, 3, 1408, sectionNames.length, 0, 0, 0, '.shstrtab');
   for (const [i, type, offset, size] of [[0, 1, 0, length], [1, 2, dynAt, dynamic.length * width * 2]]) {
     const p = eh + i * ph; bytes.writeUInt32LE(type, p);
@@ -71,19 +77,25 @@ function elf(filename, options = {}) {
     imports: [], exports: [], ...options };
 }
 
-test('actual binary tables retain GLOBAL and WEAK type/size/version-to-provider on both ARM ABIs', () => {
+test('actual binary tables keep reserved indices unbound and map verneed 10/11 to libdl.so on both ARM ABIs', () => {
   for (const wide of [false, true]) {
     const item = parseElf(fixture(wide).bytes);
     assert.equal(item.abi, wide ? arm64 : arm32);
-    assert.deepEqual(item.needed, ['libvintf.so', 'libc.so']);
+    assert.deepEqual(item.needed, ['libvintf.so', 'libc.so', 'libdl.so']);
     assert.equal(item.soname, 'consumer.so');
     assert.deepEqual(item.searchPaths, [{ kind: 'RUNPATH', value: '$ORIGIN' }]);
-    assert.deepEqual(item.imports.map(({ name, binding, type, size, version, versionIndex, versionProvider }) => ({ name, binding, type, size, version, versionIndex, versionProvider })), [
-      { name: 'q_api', binding: 'GLOBAL', type: 'FUNC', size: 0, version: 'VINTF_Q', versionIndex: 2, versionProvider: 'libvintf.so' },
-      { name: 'optional', binding: 'WEAK', type: 'NOTYPE', size: 0, version: 'LIBC', versionIndex: 3, versionProvider: 'libc.so' },
+    assert.deepEqual(item.imports.map(({ name, binding, type, size, version, versionIndex, versionSource, versionProvider, versionDefinition }) =>
+      ({ name, binding, type, size, version, versionIndex, versionSource, versionProvider, versionDefinition })), [
+      { name: 'q_api', binding: 'GLOBAL', type: 'FUNC', size: 0, version: null, versionIndex: 1, versionSource: 'global', versionProvider: null, versionDefinition: null },
+      { name: 'optional', binding: 'WEAK', type: 'NOTYPE', size: 0, version: null, versionIndex: 1, versionSource: 'global', versionProvider: null, versionDefinition: null },
+      { name: 'optional_local', binding: 'WEAK', type: 'NOTYPE', size: 0, version: null, versionIndex: 0, versionSource: 'local', versionProvider: null, versionDefinition: null },
+      { name: 'dl_api', binding: 'GLOBAL', type: 'FUNC', size: 0, version: 'LIBC', versionIndex: 10, versionSource: 'verneed', versionProvider: 'libdl.so', versionDefinition: null },
+      { name: 'dl_api_new', binding: 'WEAK', type: 'FUNC', size: 0, version: 'LIBC_N', versionIndex: 11, versionSource: 'verneed', versionProvider: 'libdl.so', versionDefinition: null },
     ]);
     assert.equal(item.exports.find(item => item.name === 'converter').size, wide ? 8 : 4);
     assert.equal(item.exports.find(item => item.name === 'resolver').type, 'IFUNC');
+    assert.deepEqual(item.versionDefinitions.map(item => [item.index, item.name]), [[1, 'libc.so'], [2, 'VINTF_Q']]);
+    assert.deepEqual(item.versionNeeds.map(item => [item.index, item.name, item.provider]), [[10, 'LIBC', 'libdl.so'], [11, 'LIBC_N', 'libdl.so']]);
     assert.equal(item.symbolParser, 2);
   }
 });
@@ -95,16 +107,47 @@ test('binary table parser rejects truncation, unsupported ABI, missing tables an
     let broken = Buffer.from(f.bytes); broken[5] = 2; assert.throws(() => parseElf(broken), /little-endian/);
     broken = Buffer.from(f.bytes); broken.writeUInt16LE(62, 18); assert.throws(() => parseElf(broken), /ABI/);
     broken = Buffer.from(f.bytes); broken.fill(0, wide ? 40 : 32, wide ? 48 : 36); assert.throws(() => parseElf(broken), /section evidence/);
-    broken = Buffer.from(f.bytes); broken.writeUInt16LE(99, f.verAt + 2); assert.throws(() => parseElf(broken), /no provider/);
-    broken = Buffer.from(f.bytes); broken.writeUInt16LE(4, f.verAt + 2); assert.throws(() => parseElf(broken), /Undefined.*definition/);
+    broken = Buffer.from(f.bytes); broken.writeUInt16LE(12, f.verAt + 2); assert.throws(() => parseElf(broken), /exactly one provider or definition/);
+  }
+});
+
+test('a synthetic >1 undefined verdef row remains local-definition evidence, separate from run 48071507057', () => {
+  for (const wide of [false, true]) {
+    const f = fixture(wide), bytes = Buffer.from(f.bytes);
+    // This separate synthetic case exercises a >1 lookup through VERDEF.
+    // Run 48071507057's __loader_shared_globals row has reserved index 1.
+    bytes.writeUInt16LE(2, f.verAt + 2);
+    const parsed = parseElf(bytes);
+    const row = parsed.imports.find(item => item.name === 'q_api');
+    assert.equal(row.versionSource, 'verdef');
+    assert.equal(row.versionProvider, null);
+    assert.equal(row.versionDefinition.index, 2);
+    assert.equal(row.undefined, true);
+  }
+});
+
+test('unknown verdef/verneed index remains a hard malformed-table failure on both ABIs', () => {
+  for (const wide of [false, true]) {
+    const f = fixture(wide), bytes = Buffer.from(f.bytes);
+    bytes.writeUInt16LE(12, f.verAt + 2);
+    assert.throws(() => parseElf(bytes), /exactly one provider or definition/);
+  }
+});
+
+test('overlapping verneed and verdef indices remain a hard malformed-table failure on both ABIs', () => {
+  for (const wide of [false, true]) {
+    const f = fixture(wide), bytes = Buffer.from(f.bytes);
+    bytes.writeUInt16LE(10, f.defAt + 28 + 4);
+    assert.throws(() => parseElf(bytes), /conflicting ELF version-definition index/);
   }
 });
 
 test('version chains cannot silently truncate, loop, duplicate indices or leave their section', () => {
   for (const wide of [false, true]) {
     const f = fixture(wide);
-    for (const [offset, value, format] of [[f.needAt + 12, 0, 'u32'], [f.needAt + 12, 4, 'u32'],
-      [f.needAt + 8, 10000, 'u32'], [f.needAt + 54, 2, 'u16'], [f.needAt + 28, 16, 'u32'], [f.defAt + 24, 8, 'u32']]) {
+    for (const [offset, value, format] of [[f.needAt + 12, 4, 'u32'], [f.needAt + 8, 10000, 'u32'],
+      [f.needAt + 32 + 6, 10, 'u16'], [f.needAt + 28, 0, 'u32'], [f.needAt + 32 + 12, 16, 'u32'],
+      [f.defAt + 24, 8, 'u32']]) {
       const broken = Buffer.from(f.bytes);
       broken[format === 'u16' ? 'writeUInt16LE' : 'writeUInt32LE'](value, offset);
       assert.throws(() => parseElf(broken), /chain|index|count|bounds|progress/);
@@ -132,16 +175,17 @@ test('extended symbol and version metadata stays separate from corrected symbolP
   const item = parseElf(fixture(false).bytes);
   const text = ` 0x00000001 (NEEDED) Shared library: [libvintf.so]
  0x00000001 (NEEDED) Shared library: [libc.so]
+ 0x00000001 (NEEDED) Shared library: [libdl.so]
  0x0000000e (SONAME) Library soname: [consumer.so]
- 1: 00000000 0 FUNC GLOBAL DEFAULT UND q_api@VINTF_Q (2)
- 2: 00000000 0 NOTYPE WEAK DEFAULT UND optional@LIBC (3)
- 3: 00000000 4 OBJECT GLOBAL DEFAULT 7 converter@@VINTF_Q
- 4: 00000000 36 <OS specific>: 10 WEAK DEFAULT 7 resolver
+ 1: 00000000 0 FUNC GLOBAL DEFAULT UND q_api
+ 4: 00000000 0 FUNC GLOBAL DEFAULT UND dl_api@LIBC (10)
+ 6: 00000000 4 OBJECT GLOBAL DEFAULT 7 converter@@VINTF_Q
+ 7: 00000000 36 <OS specific>: 10 WEAK DEFAULT 7 resolver
 `;
   assert.equal(crossCheckReadelf(item, text), true);
-  assert.throws(() => crossCheckReadelf(item, text.replace('q_api@VINTF_Q', 'q_api@WRONG')), /imports differ/);
+  assert.throws(() => crossCheckReadelf(item, text.replace('dl_api@LIBC', 'dl_api@WRONG')), /imports differ/);
   assert.throws(() => crossCheckReadelf(item, text.replace('[libc.so]', '[other.so]')), /dynamic metadata differ/);
-  assert.equal(item.imports.filter(item => item.binding === 'WEAK').length, 1);
+  assert.equal(item.imports.filter(item => item.binding === 'WEAK').length, 3);
 });
 
 test('real readelf agrees with both generated small ARM ELF fixtures', t => {
@@ -232,6 +276,24 @@ test('version-provider requirements retain their named library and weak status e
   assert.equal(obligations[0].providerEvidence.length, 1); assert.equal(obligations[0].providerEvidence[0].provider.path, correct.path);
   assert.equal(obligations[1].declaredVersionProvider, false); assert.equal(obligations[1].providerEvidence.length, 0);
   assert.equal(obligations.every(item => !item.runtimeBindingValidated), true);
+});
+
+test('synthetic >1 verdef-sourced undefined row retains local definition evidence and never invents a provider candidate', () => {
+  const fixtureData = fixture(false), bytes = Buffer.from(fixtureData.bytes);
+  bytes.writeUInt16LE(2, fixtureData.verAt + 2);
+  const parsed = parseElf(bytes), root = {
+    role: 'donorSystem', path: '/system/lib/bootstrap/libc.so', abi: parsed.abi, sha256: 'b'.repeat(64), soname: 'libc.so',
+    needed: ['libc.so'], imports: parsed.imports, exports: parsed.exports,
+  };
+  const provider = { role: 'donorSystem', path: '/system/lib64/libc.so', abi: parsed.abi, sha256: 'c'.repeat(64), soname: 'libc.so',
+    needed: [], imports: [], exports: parsed.exports };
+  const obligations = versionProviderObligations(root, { objects: [root, provider], edges: [
+    { from: `donorSystem:${root.path}`, candidates: [{ role: provider.role, path: provider.path }] },
+  ] });
+  assert.equal(obligations[0].versionSource, 'verdef');
+  assert.equal(obligations[0].localVersionDefinition.index, 2);
+  assert.deepEqual(obligations[0].providerEvidence, []);
+  assert.equal(obligations[0].runtimeBindingValidated, false);
 });
 
 test('unversioned provider evidence excludes unrelated roots even when they export the same name', () => {

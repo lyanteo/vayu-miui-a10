@@ -59,6 +59,15 @@ test('liblp source pins bind the requested complete R commit/tree and every actu
   assert.equal(LIBLP_PINS.boringssl.revision, '0b4ad5e5d41c6ad91df11cdd414d2040644380b8');
   assert.equal(LIBLP_PINS.boringssl.tree, '114480b59ffab1949f4e86e057fc54b35d047282');
   assert.equal(LIBLP_PINS.boringssl.anchors['src/include/openssl/rsa.h'], '0407e890e52fe146002f8ea3b01bea0f5105b96b2bfad977ffa6a8c0abb643cd');
+  assert.equal(LIBLP_PINS.boringssl.anchors['src/crypto/fipsmodule/bn/internal.h'], '3e934b5e277ba30d87ad2d744ccaca6960cc5ecb70dd34757f36c1d4395a99c8');
+  assert.equal(LIBLP_PINS.boringssl.anchors['src/crypto/fipsmodule/bn/asm/x86_64-gcc.c'], '9b0a45d6ed9681dce46b4703edbce634cdd525532fa64d35c2b9d88c04503722');
+  assert.equal(LIBLP_PINS.boringssl.anchors['src/crypto/fipsmodule/bn/generic.c'], '64fc81bacc3f5098a3736ed234189f86e681841ecead5f30a2bee7c81e743649');
+  assert.equal(LIBLP_PINS.boringssl.anchors['src/crypto/fipsmodule/bn/mul.c'], 'eee169dd05f8190fe7ba723de44744f01621dbebe2e69a19a385a6e430104820');
+  const boringsslOptions = cmake.match(/target_compile_options\(aosp_boringssl_crypto PRIVATE([\s\S]*?)\)/)?.[1] ?? '';
+  assert.match(boringsslOptions, /-Werror/);
+  assert.doesNotMatch(boringsslOptions, /-Wno-error=array-parameter|-Wno-array-parameter/);
+  assert.match(cmake, /if\(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 15\)\s+target_compile_options\(aosp_boringssl_crypto PRIVATE\s+"\$<\$<COMPILE_LANGUAGE:C>:-Wno-error=array-parameter>"\)\s+endif\(\)/);
+  assert.doesNotMatch(cmake, /add_compile_options\([^)]*-Wno-error=array-parameter/);
   for (const pin of [LIBLP_PINS.core, LIBLP_PINS.extras, LIBLP_PINS.fmtlib, LIBLP_PINS.boringssl]) {
     assert.match(pin.revision, /^[a-f0-9]{40}$/); assert.match(pin.tree, /^[a-f0-9]{40}$/);
     for (const value of Object.values(pin.anchors)) assert.match(value, /^[a-f0-9]{64}$/);

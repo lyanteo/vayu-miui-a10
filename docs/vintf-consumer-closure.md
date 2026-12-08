@@ -1,7 +1,40 @@
 # Actual VINTF consumer closure supplement
 
-Status: **permission retry failed before ROM scanning on a shared policy CLI
-test; root scan remains unvalidated**. Run
+Status: **reserved-version-index correction prepared; changed-source retry
+undispatched**. Run
+[48071507057](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48071507057)
+at `9ced87705ea2a0d5c3d981b1f0ef6604cb9174f8` passed the GNU suite and root
+read-only scan, then stopped on the first real bionic DSO at
+`donorSystem:/system/lib/bootstrap/libc.so`. Bounded evidence shows undefined
+dynsym row 7, `__loader_shared_globals`, has versym index 1 (`*global*`). The
+same DSO also has a valid base VERDEF index 1 named `libc.so`; the numeric match
+does not make this an undefined same-DSO versioned reference. The old parser
+incorrectly looked up that reserved versym value in VERDEF. Its exact small report error was
+`Undefined ELF symbol references version-definition index`; all 15 tracked
+inputs remained unchanged and mount cleanup passed. The 40973-byte report SHA-256
+is `844d9bb5af849665e8fbcad69847b86bd76cac659b6e696c3deabf3e28acb1e8`. No
+consumer conclusion was produced. This is a parser coverage failure, not a
+substantive ABI result.
+
+The correction bypasses both VERNEED and VERDEF lookup for masked versym indices
+0 and 1, classifying them as local and global with null version name, provider,
+and definition. For indices above 1, exactly one unique VERNEED or VERDEF record
+must exist. Unknown indices, duplicate records, and table collisions remain hard
+failures. Fixtures on both ARM ABIs include base VERDEF index 1 and VERNEED
+indices 10/11 from `libdl.so`; they check undefined GLOBAL index 1 and WEAK
+indices 1/0 remain unversioned and unbound, while 10/11 resolve to `libdl.so`.
+An index above 11 and overlapping tables fail. A separate synthetic >1 undefined
+VERDEF fixture only exercises that parser path; it is not an explanation of the
+actual run. The strict GNU `readelf` cross-check remains required. The bounded
+GNU/binutils reference was
+`binutils/readelf.c` at commit `c7f28aad0c99d1d2fec4e52ebfa3735d90ceb8e9`,
+SHA-256
+`06087ee74c0513a174f45205e9b199ac2a9ff574865de891abc9a66662d4ed15`;
+its `get_symbol_version_string` logic keeps verdef and verneed paths distinct.
+LSB symbol-versioning references were also consulted. No upstream source pin or
+runtime claim was added.
+
+The prior permission retry
 [48064476892](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48064476892)
 at commit `ae78386360b6a9e94e1d57a70e5945632681d002` passed the GNU ELF controls,
 then failed the text-output fixture before restoring ROM caches. The fixture
@@ -115,7 +148,13 @@ An absent filename never proves an unused implementation.
 Every observed ARM32/ARM64 ELF keeps its exact hash and full GNU `readelf`
 file/program-header, dynamic, dynsym and version-table output. A separate binary
 table reader records GLOBAL and WEAK undefined rows, export binding/visibility,
-type, size, version index/hidden/default bits and the verneed provider filename.
+type, size, version index/hidden/default bits, the version source (`verneed` or
+`verdef`) and the verneed provider filename when present. Masked versym indices
+0 and 1 are reserved local/global markers and bypass both version-provider
+tables, even when a base VERDEF also has index 1. Their version name, provider,
+and definition are null. Every index above 1 must resolve to exactly one unique
+VERNEED or VERDEF row; unknown indices, duplicate records, and collisions fail
+closed. This records static metadata and does not assert runtime binding.
 It bounds section/string/symbol/chain references and cross-checks strong
 name/version rows and exports against existing `symbolParser: 2`. The additional
 schema is `closureParser: 1`; it does not rewrite old inventories. A static
@@ -192,7 +231,9 @@ If conclusions grow beyond the cap, detailed source/results are moved to a
 separate compressed evidence member and the small report links those fields.
 
 Local focused tests construct small real ARM ELF table layouts and check
-version-provider chains, malformed/truncated tables, both ABIs, weak imports,
+version-provider chains, malformed/truncated tables, reserved index 0/1
+classification against a base VERDEF index 1, VERNEED indices 10/11 on both
+ABIs, an unknown index above 11, a table collision, weak imports,
 type/data-size distinctions, transitive ambiguity/reachability, static ET_EXEC,
 symlink guards, integrity failure and rejection before local runtime writes.
 Permission regressions require effective root only in the exact hosted
@@ -226,6 +267,15 @@ owner. Syntax checks passed for the changed script and the workflow's sudo shell
 block. Source pins are unchanged. The permission fix was subsequently dispatched
 as recorded at the top, but did not reach image inspection. No ROM image was
 inspected locally.
+
+Reserved-index parser validation on 2026-12-08: `node --check
+scripts/vintf-consumer-closure.mjs` passed. The focused file ran 24 tests: 23
+passed, one GNU `readelf` fixture explicitly skipped because GNU `readelf` is
+unavailable in this Termux environment, and zero failed. The full suite ran 423
+tests: 415 passed, eight skipped, and zero failed. The workflow still requires
+GNU `readelf` and runs the same strict cross-check on its hosted Linux runner.
+Actual consumer conclusions remain pending a changed-source hosted retry;
+runtime and packaging gates remain false.
 
 The sole parent publishes and dispatches after review. This owner changes only
 the five new task files, leaves existing VINTF/backport files frozen, and does

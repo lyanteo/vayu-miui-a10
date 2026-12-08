@@ -192,15 +192,22 @@ export function parseElf(bytes) {
       const name = string(sections[dynsym.link], bytes.readUInt32LE(p)); if (!name) throw new Error('Unnamed externally bound ELF symbol');
       const ndx = bytes.readUInt16LE(p + (wide ? 6 : 14)); if (ndx === 0xffff) throw new Error('Extended ELF symbol section index unsupported');
       const raw = versions ? bytes.readUInt16LE(versions.offset + i * 2) : 1, versionIndex = raw & 0x7fff;
-      const need = versionNeeds.get(versionIndex), definition = versionDefinitions.get(versionIndex);
-      if (versionIndex > 1 && !need && !definition) throw new Error('ELF symbol version index has no provider or definition');
-      if (!ndx && definition) throw new Error('Undefined ELF symbol references version-definition index');
+      // ELF versym indices 0 and 1 are reserved as local/global markers. In
+      // particular, index 1 can numerically match a base VERDEF entry; that
+      // does not make an unversioned symbol use the DSO's base definition.
+      const need = versionIndex > 1 ? versionNeeds.get(versionIndex) : undefined;
+      const definition = versionIndex > 1 ? versionDefinitions.get(versionIndex) : undefined;
+      if (versionIndex > 1 && Number(Boolean(need)) + Number(Boolean(definition)) !== 1) {
+        throw new Error('ELF symbol version index does not have exactly one provider or definition');
+      }
       const kind = info & 15, visibility = ['DEFAULT', 'INTERNAL', 'HIDDEN', 'PROTECTED'][bytes[p + (wide ? 5 : 13)] & 3];
       symbols.push({ index: i, name, binding: { 1: 'GLOBAL', 2: 'WEAK', 10: 'UNIQUE' }[binding],
         type: ({ 0: 'NOTYPE', 1: 'OBJECT', 2: 'FUNC', 3: 'SECTION', 4: 'FILE', 5: 'COMMON', 6: 'TLS', 10: 'IFUNC' })[kind] ?? `TYPE_${kind}`,
         size: word(p + (wide ? 16 : 8)), visibility, sectionIndex: ndx, undefined: ndx === 0,
         versionIndex, version: versionIndex > 1 ? (need ?? definition).name : null,
-        versionProvider: need?.provider ?? null, versionNeedFlags: need?.flags ?? null, versionHidden: Boolean(raw & 0x8000),
+        versionSource: versionIndex > 1 ? need ? 'verneed' : 'verdef' : versionIndex === 0 ? 'local' : 'global',
+        versionDefinition: definition ?? null, versionProvider: need?.provider ?? null, versionNeedFlags: need?.flags ?? null,
+        versionHidden: Boolean(raw & 0x8000),
         default: versionIndex <= 1 || Boolean(definition && !(raw & 0x8000)) });
     }
   }
@@ -314,8 +321,10 @@ export function versionProviderObligations(object, closure) {
   const reachable = cache.reachable.get(key);
   return object.imports.map(request => {
     const declared = request.versionProvider && object.needed.includes(request.versionProvider);
-    const providers = request.versionProvider ? declared ? reachable.providers.get(request.versionProvider) ?? [] : [] : reachable.names.get(request.name) ?? [];
+    const localDefinition = request.versionSource === 'verdef' ? request.versionDefinition : null;
+    const providers = localDefinition ? [] : request.versionProvider ? declared ? reachable.providers.get(request.versionProvider) ?? [] : [] : reachable.names.get(request.name) ?? [];
     return { ...request, requiredAtLoad: request.binding === 'GLOBAL', declaredVersionProvider: Boolean(declared),
+      localVersionDefinition: localDefinition,
       providerEvidence: providers.map(provider => definitionEvidence({ ...request, abi: object.abi }, provider)),
       binding: request.binding, runtimeBindingValidated: false };
   });
