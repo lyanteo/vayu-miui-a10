@@ -1,7 +1,8 @@
 # Q framework VINTF integration gate
 
-Status: **source comparison implemented; actual donor-consumer comparison awaits
-GitHub Actions**. No Q ABI facade or isolated C implementation has been built.
+Status: **actual donor-consumer gate failed at a required Q import** in run
+[48050021883](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48050021883).
+No Q ABI facade or isolated C implementation has been built.
 The [new workflow](../.github/workflows/vintf-q-integration.yml) deliberately fails
 while the integration obligations remain open and preserves its findings.
 It does not repeat the successful parser fixture run.
@@ -131,6 +132,31 @@ Local checks on 2026-12-08 passed: 12/12 task tests; full workspace suite 329
 tests, 325 pass, zero fail, four skips owned by other hosted integration tasks.
 The actual pinned 21 source files and both commit/tree identities were verified,
 and the historical report passed its pinned full-R identity assertions. The
-Android CLI was rejected before runtime output creation. The new Actions
-workflow has not been dispatched; no actual donor import list or fresh ELF
-result is claimed here.
+Android CLI was rejected before runtime output creation. These local checks
+preceded the hosted result below and did not themselves measure donor imports.
+
+## Actual hosted consumer result
+
+Run `48050021883`, commit `6061af40189d276ce26b181a248efb49257422c6`, verified
+all three pinned artifact archives, their exact JSON/ELF members and all 21
+source anchors. The result is a substantive failure
+`blocked-required-donor-imports`; report SHA-256:
+`4abbdc9d92cb2d77cb4be6e82e614a6fbf98ce1ec51a19401b6d6400debe2204`.
+
+| ABI | Direct donor consumers | Observed strong requests | Required missing requests |
+| --- | ---: | ---: | ---: |
+| ARM32 | 1 | 25 | 1 |
+| ARM64 | 2 | 45 | 1 |
+
+Both missing requests are the original static
+`VintfObject::CheckCompatibility(vector<string> const&, string*, CheckFlags::Type)`
+from `/system/lib/libandroid_runtime.so` and
+`/system/lib64/libandroid_runtime.so`. The full R provider has no matching
+definition. Its total missing export sets reproduce the historical 57/44
+counts. Those totals include symbols outside this observed direct-consumer
+subset and do not represent measured boot failures.
+
+Executable, weak, dynamic lookup, provider binding, object/vtable ownership and
+package-XML semantics coverage remain incomplete. The next audit supplements
+those actual consumer inputs before a safe implementation boundary is chosen.
+There is no symbol alias, new wrapper, library replacement or device result.

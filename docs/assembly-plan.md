@@ -220,6 +220,33 @@ SELinux, VINTF/framework, HAL dan boot belum diselesaikan. Builder arsip
 [sembilan image diagnostik](integrity-zip.md) menunggu source/report pin ini,
 tanpa installer dan dengan seluruh blocker tertulis.
 
+Batch 15 file VINTF Q/arsip dan catatan dipublish pada
+`6061af40189d276ce26b181a248efb49257422c6`; snapshot yang tepat lulus 315 tes,
+312 pass, nol fail dan tiga skip tool runner. Dua workflow didispatch sekali.
+[VINTF Q 48050021883](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48050021883)
+selesai failure substantif `blocked-required-donor-imports`: inventaris
+`symbolParser: 2`, tiga artifact pinned, 21 source anchor dan ELF R aktual cocok.
+Konsumen donor langsung 1/2 dan permintaan strong 25/45 pada ARM32/ARM64; satu
+API wajib hilang per ABI, `VintfObject::CheckCompatibility(vector<XML>, error,
+flags)`, dipakai oleh `libandroid_runtime.so`. Hilangnya 57/44 export keseluruhan
+tetap terpisah dari subset terpakai ini. Coverage executable/weak/dlsym,
+provider binding, layout/vtable dan semantik XML Q belum terbukti; tidak ada
+penggantian DSO atau alias API dilakukan.
+[Arsip sembilan image 48050055448](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48050055448)
+sudah sukses: ZIP internal 7.656.458.907 byte, SHA-256
+`77c2c7e86e9c7bb23735ec13f7447bc9c0aab0646423aecbb239b1e590688186`.
+Seluruh 13 anggota (sembilan image/empat teks) cocok sesudah round-trip dan
+dua belas input tetap utuh. Laporan SHA-256
+`29c04e59f0694dafe83425c47566d0edeed946ecc33e89821b9f44b5b2f36260` dibaca;
+[artifact 16162986682](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48050055448/artifacts/16162986682)
+tetap di GitHub, kompresi luar 3.428.070.534 byte. Ini set komponen integritas
+lengkap **tanpa installer**, provisional dan non-installable, bukan ROM siap flash.
+
+Source [native liblp](logical-liblp-audit.md) tujuh file sudah direview/frozen.
+Hanya native allocation/readback pada empat skenario metadata asumsi yang akan
+diuji; geometri stock, pemilihan layout akhir dan readiness tetap false. Audit
+membaca report/manifest kecil melalui HTTP range tanpa mengambil payload image.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.
@@ -288,4 +315,11 @@ Manifest vayu memakai target FCM 5 dan beberapa layanan AIDL Android 11. Framewo
 
 ## Batas hasil saat ini
 
-Image boot diagnostik, system dengan 586 provider, dan vendor gabungan kini telah dibuat di Actions; installer ROM lengkap belum dibuat karena kebijakan SELinux, VINTF, mount partisi dan jalur boot belum selesai. [Arsip ZIP kandidat](candidate-zip.md) disiapkan untuk menggabungkan komponen terverifikasi tanpa installer; keberadaan ZIP tidak membuka gate kesiapan paket. Hasil lain mencakup bridge grafis/media, kandidat kebijakan yang hanya lolos dengan neverallow dinonaktifkan, serta ramdisk/fstab tanpa enkripsi. Tes userspace native patched libc++ dan harness namespace sudah lulus pada HP kedua ABI dalam run 47976240956. Proses induk masih mengeluarkan warning pemuatan `libnetd_client.so` sistem HP; namespace ROM lengkap belum tervalidasi. Hasil ini belum menguji Binder IPC antarproses, boot atau HAL. Keberhasilan boot, kamera, audio, jaringan, sensor serta mount data tanpa enkripsi memerlukan pengujian perangkat lebih lanjut setelah image percobaan layak dibuat. Tidak ada partisi HP yang diflash selama pekerjaan ini.
+Sembilan image kandidat telah lolos integritas AVB offline di Actions; installer
+ROM lengkap belum dibuat karena init/first-stage, SELinux, VINTF/framework,
+namespace, geometri stock dan recovery belum selesai. Arsip komponen tetap
+tanpa installer dan tidak membuka gate kesiapan paket. Binder antarproses telah
+lolos hanya di guest common 5.10; driver stock vayu dan interoperabilitas
+framework/HAL belum terbukti. Tes userspace native lama juga tetap terbatas pada
+harness terisolasi. Boot, kamera, audio, jaringan, sensor serta mount data tanpa
+enkripsi belum diuji. Tidak ada partisi HP diflash atau ditulis dalam pekerjaan ini.

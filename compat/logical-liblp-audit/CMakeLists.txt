@@ -1,0 +1,67 @@
+cmake_minimum_required(VERSION 3.22)
+project(logical_liblp_audit LANGUAGES C CXX)
+
+# This builds every Linux-host source listed by the pinned Android.bp files.
+# There is no substitute allocator, generated Android provider or ROM payload.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT DEFINED AOSP_ROOT)
+  message(FATAL_ERROR "GitHub-hosted Linux and an authenticated AOSP_ROOT are required")
+endif()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+add_compile_definitions(_GNU_SOURCE _FILE_OFFSET_BITS=64 _LARGEFILE64_SOURCE)
+add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations)
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+find_package(ZLIB REQUIRED)
+find_package(Threads REQUIRED)
+
+set(core "${AOSP_ROOT}/core")
+set(extras "${AOSP_ROOT}/extras")
+set(fmtlib "${AOSP_ROOT}/fmtlib")
+include_directories(
+  "${core}/base/include" "${core}/liblog/include" "${core}/libcutils/include"
+  "${core}/libutils/include" "${core}/include" "${core}/libsystem/include"
+  "${core}/libsparse/include" "${core}/libcrypto_utils/include"
+  "${core}/fs_mgr/liblp/include" "${core}/fs_mgr/liblp"
+  "${extras}/ext4_utils/include" "${fmtlib}/include")
+
+add_library(aosp_fmt STATIC "${fmtlib}/src/format.cc")
+target_compile_options(aosp_fmt PRIVATE -fno-exceptions -UNDEBUG)
+add_library(aosp_log STATIC
+  "${core}/liblog/log_event_list.cpp" "${core}/liblog/log_event_write.cpp"
+  "${core}/liblog/logger_name.cpp" "${core}/liblog/logger_read.cpp"
+  "${core}/liblog/logger_write.cpp" "${core}/liblog/logprint.cpp"
+  "${core}/liblog/properties.cpp" "${core}/liblog/event_tag_map.cpp")
+target_compile_definitions(aosp_log PRIVATE LIBLOG_LOG_TAG=1006 SNET_EVENT_LOG_TAG=1397638484)
+target_link_libraries(aosp_log PUBLIC Threads::Threads)
+add_library(aosp_base STATIC
+  "${core}/base/abi_compatibility.cpp" "${core}/base/chrono_utils.cpp"
+  "${core}/base/cmsg.cpp" "${core}/base/file.cpp" "${core}/base/liblog_symbols.cpp"
+  "${core}/base/logging.cpp" "${core}/base/mapped_file.cpp"
+  "${core}/base/parsebool.cpp" "${core}/base/parsenetaddress.cpp"
+  "${core}/base/process.cpp" "${core}/base/properties.cpp"
+  "${core}/base/stringprintf.cpp" "${core}/base/strings.cpp"
+  "${core}/base/threads.cpp" "${core}/base/test_utils.cpp" "${core}/base/errors_unix.cpp")
+target_link_libraries(aosp_base PUBLIC aosp_log aosp_fmt Threads::Threads ${CMAKE_DL_LIBS})
+add_library(aosp_sparse STATIC
+  "${core}/libsparse/backed_block.cpp" "${core}/libsparse/output_file.cpp"
+  "${core}/libsparse/sparse.cpp" "${core}/libsparse/sparse_crc32.cpp"
+  "${core}/libsparse/sparse_err.cpp" "${core}/libsparse/sparse_read.cpp")
+target_link_libraries(aosp_sparse PUBLIC aosp_base ZLIB::ZLIB)
+add_library(aosp_ext4_utils STATIC
+  "${extras}/ext4_utils/ext4_utils.cpp" "${extras}/ext4_utils/wipe.cpp"
+  "${extras}/ext4_utils/ext4_sb.cpp")
+target_compile_options(aosp_ext4_utils PRIVATE -fno-strict-aliasing)
+target_link_libraries(aosp_ext4_utils PUBLIC aosp_base ZLIB::ZLIB)
+add_library(aosp_crypto_utils STATIC "${core}/libcrypto_utils/android_pubkey.c")
+target_link_libraries(aosp_crypto_utils PUBLIC OpenSSL::Crypto)
+add_library(aosp_lp STATIC
+  "${core}/fs_mgr/liblp/builder.cpp" "${core}/fs_mgr/liblp/images.cpp"
+  "${core}/fs_mgr/liblp/partition_opener.cpp" "${core}/fs_mgr/liblp/property_fetcher.cpp"
+  "${core}/fs_mgr/liblp/reader.cpp" "${core}/fs_mgr/liblp/utility.cpp"
+  "${core}/fs_mgr/liblp/writer.cpp")
+target_link_libraries(aosp_lp PUBLIC aosp_base aosp_log aosp_crypto_utils aosp_sparse
+  aosp_ext4_utils OpenSSL::Crypto ZLIB::ZLIB)
+add_executable(logical-liblp-audit harness.cpp)
+target_link_libraries(logical-liblp-audit PRIVATE aosp_lp)
+target_link_options(logical-liblp-audit PRIVATE "-Wl,-Map=${CMAKE_BINARY_DIR}/native-link.map")

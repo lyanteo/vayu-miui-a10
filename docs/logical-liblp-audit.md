@@ -1,0 +1,196 @@
+# Native liblp audit of the five measured numeric allocations
+
+Status: **source prepared; no native liblp build or execution result yet**.
+Only the parent session publishes or dispatches this workflow. The allocation
+producer already succeeded once; this work neither repeats that run nor starts
+another AVB workflow.
+
+The control builds unchanged AOSP R liblp and its actual host dependencies,
+allocates the five authenticated numeric sizes, exports and serializes metadata,
+then reads it back with liblp. No logical image payload is downloaded, opened or
+passed to the native program. No flashable super ROM, installer, relocation
+decision or device operation is produced.
+
+## Authenticated producer contract
+
+Both workflow inputs are required, with no defaults:
+
+- `allocation_run`: `48045738217`.
+- `allocation_report_sha256`:
+  `70cbde0d36c6dca37a775416c70095568272065ca4814442262dd967350bc86b`.
+
+The run must be `completed/success` in `lyanteo/vayu-miui-a10`, from
+`.github/workflows/logical-avb-allocation.yml` at commit
+`d85a2020329f762dea4c800ea932ad9ec13849d4`. The report artifact ID is
+`16160034192`; the component artifact ID is `16160234119`. The report's
+`source-integrity.json` SHA-256 is
+`c6ef7414b33e924ba0eb8b5428ac4d9342e7d1cd7f03adc67ac747f11f4a65ec`.
+It must prove all eleven inputs unchanged after a successful run.
+
+The independent `partition-manifest.json` is read from the component artifact
+and must match the exact report bytes and hash. Validation calls the existing
+`validatePartitionInput` without modifying the AVB or allocation builders. It
+also checks the exact selected ROM pair, parent/relocation pins, each image
+hash, preserved-prefix proof, measured sizes, numeric reserves and closed gates.
+
+| Partition | Unchanged source bytes | Preserved data bytes | Numeric partition bytes | AVB reserve bytes |
+| --- | ---: | ---: | ---: | ---: |
+| system | 4429185024 | 4429185024 | 4464414720 | 35229696 |
+| system_ext | 185597952 | 185597952 | 187146240 | 1548288 |
+| product | 1215299584 | 1215299584 | 1225023488 | 9723904 |
+| vendor | 1610612736 | 1585115136 | 1610612736 | 25497600 |
+| odm | 1179648 | 1073152 | 1179648 | 106496 |
+
+Total numeric partition bytes: **7488376832**. Proposed group limit:
+**9122611200**. Numeric group slack: **1634234368**. These are successful
+producer measurements, not native allocator results or physical geometry.
+The images remain in GitHub. Image identity is inherited from this exact
+producer evidence, rather than rehashed in this audit.
+
+Artifact reads use HTTPS ranges for the comment-free ZIP end record, optional
+ZIP64 locator/end, bounded central directory, local metadata-member header and
+compressed metadata-member bytes. No image member is requested. Ignored ranges,
+encrypted/split archives, unsafe or duplicate members, unexpected inventories,
+unbounded sizes, CRC failures and report/manifest hash mismatches stop preparation.
+There is no full-archive fallback. Because the complete archive is not fetched,
+its transport digest is explicitly not claimed verified; exact metadata hashes
+remain mandatory. Signed redirect URLs and tokens are never reported.
+
+## Exact native providers
+
+[`pins.json`](../compat/logical-liblp-audit/pins.json) records commit, complete
+Git tree and independently read SHA-256 anchors. All seven liblp translation
+units and the critical public/private builder, metadata, writer and reader
+headers are anchored. The dependency build definitions and important provider
+sources have additional SHA-256 anchors.
+
+| Provider | Exact revision | Exact tree |
+| --- | --- | --- |
+| `platform/system/core` | `6072de17cd812daf238092695f26a552d3122f8c` | `a8c5c6b5144cb27cd55cb602c231840dd3d1905e` |
+| `platform/system/extras` | `8524862f32a1a7d6023659fb38e9e51d4a8c6dea` | `0b035ddca802cb37fd548a6d3d7c55e7a621aac5` |
+| `platform/external/fmtlib` | `a46ac709e714389344613e6df54e60d7656a2804` | `e1fd7ad0e6a928ed5514b4571494e7a9fb924d88` |
+
+The latter two commits were resolved and verified from `android-11.0.0_r1`;
+runtime fetching uses only the exact commits. Source definitions came from
+those revisions, not moving branches. `CMakeLists.txt` compiles the Linux host
+translation units named by the pinned `Android.bp` files for liblp, libbase,
+liblog, libsparse, libcrypto_utils, ext4_utils and fmtlib. OpenSSL and zlib are
+real Ubuntu development packages; their installed versions and the executable's
+dynamic provider listing are retained. They are host cryptographic/compression
+providers, not Android binary replacements.
+
+All source trees must have exact HEAD/tree, clean working trees and matching
+anchors before build and after execution or a build failure. The compilation
+database records every compiled source SHA-256. No AOSP source patch,
+generated provider, mock allocator or fallback implementation is permitted.
+If native configure/compile/link fails, the report retains its exact stage and
+bounded compiler/provider errors, with complete logs in GitHub. A failed native
+build never becomes a successful arithmetic-only audit.
+
+## Known constraints and explicit geometry assumptions
+
+The checksum-pinned stock report is `boot-path.json`, run `47996562939`, SHA-256
+`32dff4e8edda1b21fd3edaa8c78836e152b063b414f9fd58d1560f5f8ac58c91`.
+Its stock cached operation list and reviewed plan constrain the super size to
+`9126805504` and group name to `qti_dynamic_partitions`. The proposed port group
+limit reserves `4194304` bytes. That evidence is distinct from physical device
+geometry: **no stock lpdump, actual metadata slot count, metadata maximum size,
+alignment, alignment offset or complete physical topology is known**.
+
+Four diagnostic scenarios deliberately assume one backing `super` device,
+4096-byte logical blocks, 1048576-byte alignment and zero alignment offset:
+
+| Metadata maximum bytes | Metadata slots |
+| ---: | ---: |
+| 65536 | 2 |
+| 65536 | 3 |
+| 262144 | 2 |
+| 262144 | 3 |
+
+The program calls actual `MetadataBuilder::New`, `AddGroup`, `AddPartition`,
+`ResizePartition`, `Export`, `GetFreeRegions`, `UsedSpace` and
+`AllocatableSpace`. Exported extents determine geometry; JavaScript does not
+construct or allocate extents. The native checks verify the actual group
+membership/limit, exact partition sizes, linear target/device indices, bounded
+extent indices, alignment, nonoverlap, metadata reserve, per-partition extent
+sums, physical slack and the allocator's aligned free-region sum. Group slack,
+raw physical slack and unavailable alignment gaps are reported separately.
+
+## Serialization, independent readback and native negative controls
+
+For each scenario the program creates a new ordinary file with `O_EXCL` and
+`O_NOFOLLOW`, verifies `S_ISREG`/one link, and `ftruncate`s its logical length to
+9126805504. The disk blocks used must stay below 16 MiB. No logical payload is
+copied. The program uses real liblp `SerializeGeometry`, `SerializeMetadata`
+and offset helpers to place primary/backup geometry and every primary/backup
+metadata slot within that file. It checks metadata ranges for overlap and for
+separation from logical extents, then fsyncs the writes.
+
+Real `ReadPrimaryGeometry`, `ReadBackupGeometry`, `ReadPrimaryMetadata`,
+`ReadBackupMetadata` and `ReadMetadata` must recover matching tables for every
+slot. `ReadMetadata` receives a read-only `IPartitionOpener` adapter that can
+open only that fixed ordinary fixture; it cannot resolve physical device paths.
+Every recovered table is imported into the actual builder, re-exported and
+compared. The supported metadata-only `WriteToImageFile(borrowed_fd, metadata)`
+API writes a second independent compact file, checked again by
+`ReadFromImageFile`. This compact format carries diagnostic metadata, not a
+complete ROM or installer. The liblp flash/write-to-device APIs are not called.
+
+Required native controls cover:
+
+- Group-capacity overflow and physical-capacity overflow rejected by real
+  `ResizePartition`, with the failed partition still empty.
+- An out-of-range metadata slot rejected by real `ReadMetadata`.
+- Corrupt and truncated metadata rejected by real `ParseMetadata`.
+- Corrupt geometry rejected by real `ParseGeometry`.
+- Corrupt primary metadata rejected, then valid backup fallback accepted;
+  corrupting both copies must make `ReadMetadata` fail.
+- Corrupt primary geometry rejected, then valid backup fallback accepted;
+  corrupting both copies must make `ReadMetadata` fail.
+
+These are controls in the same native executable as the positive allocation;
+local JavaScript fixtures do not satisfy them.
+
+## Runner scope, outputs and closed gates
+
+The workflow shell guard runs before checkout, setup, writes or build tools.
+Both orchestration and native executable enforce GitHub-hosted Linux, the
+selected repository and both required source inputs. Native execution also
+requires its exclusive canonical `RUNNER_TEMP` fixture directory. There is no
+local native execution mode, root requirement, mount, device initialization,
+driver control, reboot, partition access or SELinux change.
+
+The small artifact `vayu-a10-logical-liblp-audit-reports` contains the bounded
+JSON report and summary. The separate GitHub-only artifact
+`vayu-a10-logical-liblp-audit-native-evidence` retains the executable, link map,
+compile inputs, package/provider listings, complete build/control logs, numeric
+contract, metadata-only prefixes and compact diagnostic metadata files. The
+9.1 GB sparse fixture files stay on the runner and are not uploaded. Full AOSP
+source checkouts also stay on the runner.
+
+Only complete actual native success can set
+`assumedGeometryAllocationValidated=true`. `liblpGeometryValidated`,
+`hardwareGeometryValidated`, `stockMetadataGeometryKnown` and
+`finalPartitionAllocationValidated` remain **false** because the stock
+geometry evidence is missing. `optionSelected`, AVB-ready/trust/rollback,
+namespace, SELinux, first-stage, VINTF/HAL, Binder, permissive/plaintext boot,
+packaging/flashing and device-test gates remain **false**. The historical 16
+neverallow failures across eight allows remain visible.
+
+Local checks use only small source/provenance/parser fixtures:
+
+```text
+node --test tests/*.test.mjs
+```
+
+To include the already reviewed small real producer reports in local tests,
+set `LIBLP_AUDIT_SOURCE_REPORTS` to their directory. The test labels its duplicate
+manifest bytes as a fixture only; production still reads the independent
+component manifest on the runner. Local tests do not compile or execute liblp,
+make a sparse 9.1 GB file or validate actual hardware geometry.
+
+Final local source verification with the actual small producer reports:
+**353 tests, 348 passed, zero failed, five existing integration skips**.
+The 15 liblp source/provenance/parser tests all passed in that run. Native
+compilation, linking, ordinary-file metadata readback and native negative
+controls remain unexecuted until the parent dispatches this new workflow.

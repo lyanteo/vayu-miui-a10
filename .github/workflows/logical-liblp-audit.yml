@@ -1,0 +1,81 @@
+name: Audit five numeric allocations with real pinned AOSP liblp on ordinary files
+
+on:
+  workflow_dispatch:
+    inputs:
+      allocation_run:
+        description: 'Required successful allocation run (48045738217)'
+        required: true
+        type: string
+      allocation_report_sha256:
+        description: 'Required actual partition-assembly.json SHA-256; no inferred result or default'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: logical-liblp-audit-${{ github.ref }}-${{ inputs.allocation_run }}
+  cancel-in-progress: false
+
+jobs:
+  native-liblp:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      LIBLP_ALLOCATION_RUN: ${{ inputs.allocation_run }}
+      LIBLP_ALLOCATION_REPORT_SHA256: ${{ inputs.allocation_report_sha256 }}
+    steps:
+      - name: Guard hosted repository and actual source inputs before checkout or tool writes
+        id: guard
+        shell: bash
+        run: |
+          [[ "$GITHUB_ACTIONS" == 'true' && "$RUNNER_OS" == 'Linux' && "$RUNNER_ENVIRONMENT" == 'github-hosted' ]]
+          [[ "$GITHUB_REPOSITORY" == 'lyanteo/vayu-miui-a10' ]]
+          [[ "$LIBLP_ALLOCATION_RUN" == '48045738217' ]]
+          [[ "$LIBLP_ALLOCATION_REPORT_SHA256" == '70cbde0d36c6dca37a775416c70095568272065ca4814442262dd967350bc86b' ]]
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check source logic and strict provenance rejection cases
+        run: node --test tests/*.test.mjs
+      - name: Authenticate the successful producer, exact report and independent component manifest using metadata-only range reads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/logical-liblp-audit.mjs prepare
+      - name: Install real Linux host build and crypto providers after source authentication
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends git clang cmake ninja-build libssl-dev zlib1g-dev
+      - name: Compile all pinned native liblp host sources and real dependencies then execute allocation serialization readback and negative controls
+        run: node scripts/logical-liblp-audit.mjs audit
+      - name: Show native evidence and still-closed hardware and ROM gates
+        if: always() && steps.guard.outcome == 'success'
+        shell: bash
+        run: |
+          if [[ -f logical-liblp-audit-reports/summary.md ]]; then
+            cat logical-liblp-audit-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Publish only the small bounded audit report for review
+        if: always() && steps.guard.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-logical-liblp-audit-reports
+          path: logical-liblp-audit-reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Keep native binary link map compile inputs logs and metadata-only prefixes inside GitHub
+        if: always() && steps.guard.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-logical-liblp-audit-native-evidence
+          path: logical-liblp-audit-evidence/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 7
