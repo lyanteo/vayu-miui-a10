@@ -4,6 +4,10 @@ Workflow ini mengunduh dan memeriksa vendor di server GitHub. Pengguna cukup mem
 
 **Status: overlay grafis/media dan harness namespace native lolos pemeriksaan; audit runtime patched 47980308288 menghasilkan nol gap simbol pada lookup hipotetis. Parser VINTF donor menolak HAL AIDL vayu, kandidat SELinux gagal neverallow, recovery dilaporkan tidak mendukung Android 10, dan boot belum diadaptasi. Belum ada ROM port atau ZIP siap flash.** [Rancangan assembly dan hambatan terverifikasi](docs/assembly-plan.md).
 
+Target eksperimen terbaru sesuai pilihan pengguna: **tanpa enkripsi data dan
+SELinux permissive**. [Profil kandidat](docs/experimental-profile.md) disiapkan
+offline di Actions; data dan SELinux sistem HP tidak diubah.
+
 ## Bahan yang dipilih
 
 | Peran | Perangkat | Versi | Android |

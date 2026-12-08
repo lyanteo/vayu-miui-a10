@@ -5,6 +5,21 @@
   "status": "source-adaptation-required",
   "readyToPackage": false,
   "deviceBootTested": false,
+  "experimentalProfile": {
+    "requestedByUser": true,
+    "dataEncryption": "disabled",
+    "selinux": "permissive",
+    "scope": "offline-candidate-files-on-github-actions",
+    "status": "requested-not-yet-applied-to-rom-images",
+    "existingEncryptedUserdataSupported": false,
+    "currentPhoneSelinuxChanged": false,
+    "phonePartitionsWritten": false,
+    "appliedToRomImages": false,
+    "permissiveBootValidated": false,
+    "unencryptedDataBootValidated": false,
+    "readyToPackage": false,
+    "deviceBootTested": false
+  },
   "partitionLayout": {
     "dynamic": true,
     "slotSuffixObserved": "",
@@ -24,7 +39,7 @@
     "providers": "47853569989",
     "dependencies": "47858948335",
     "layout": "47853590041",
-    "bootPath": "47985385968",
+    "bootPath": "47996562939",
     "policy": "47869958870",
     "graphicBufferShim": "47874152734",
     "graphicsVendorOverlay": "47877393918",
@@ -126,8 +141,19 @@
     "safeBootPathValidated": false
   },
   "bootPathAudit": {
-    "status": "stock-fstab-and-selected-avb-payload-hashes-verified-no-safe-boot-path",
-    "run": "47985385968",
+    "status": "stock-dynamic-layout-fstab-and-selected-avb-hashes-verified-no-safe-boot-path",
+    "run": "47996562939",
+    "previousRun": "47985385968",
+    "dynamicPartitionAudit": {
+      "status": "stock-layout-matches",
+      "operationCount": 12,
+      "logicalPartitions": 5,
+      "stockDeclaredGroupBytes": 9126805504,
+      "stockResizedLogicalBytes": 6048342016,
+      "proposedPortGroupLimitBytes": 9122611200,
+      "stockResizedLogicalBytesFitProposedPortGroup": true,
+      "finalPortAllocationValidated": false
+    },
     "stockBootAvbImagesInspected": 7,
     "selectedHashDescriptorChecks": 8,
     "distinctStockPayloadsChecked": 4,
@@ -135,6 +161,12 @@
     "originalZipCachesUnchanged": true,
     "vayuLogicalFirstStageMounts": 5,
     "internalMutationRiskMounts": ["/metadata", "/data", "/mnt/vendor/persist", "/cache"],
+    "dataEncryptionFlags": [
+      "fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized+wrappedkey_v0",
+      "metadata_encryption=aes-256-xts:wrappedkey_v0",
+      "keydirectory=/metadata/vold/metadata_encryption"
+    ],
+    "encryptionCompatibilityValidated": false,
     "sdCardFirstStageEntryFound": false,
     "signaturesVerified": false,
     "deviceRollbackStateChecked": false,
@@ -353,7 +385,9 @@
     "vendor": "not selected; stock vayu and isolated VNDK 30 scenarios need source adaptation",
     "productAndSystemExt": "must match the selected Android 10 framework; stock Android 11 contents cannot be assumed compatible",
     "firmware": "retain vayu hardware firmware; donor firmware and bootloader images are excluded from the port plan",
-    "installer": "blocked pending compatible recovery and all assembly checks; neither stock updater script can be reused unchanged"
+    "installer": "blocked pending compatible recovery and all assembly checks; neither stock updater script can be reused unchanged",
+    "dataEncryption": "disabled in the requested experimental candidate; current encrypted phone userdata must not be modified",
+    "selinux": "permissive requested for the experimental candidate; boot implementation and policy loading still require verification"
   },
   "unresolved": [
     "Runtime review 47980308288 has zero symbol gaps only with hypothetical patched libc++/Binder/logging lookup; no runtime placement in a ROM image has been validated",
@@ -364,6 +398,7 @@
     "Original donor libvintf rejects all three stock vayu AIDL fragments and main vendor manifest/matrix on both ABIs",
     "FCM 5, VINTF and Android 11 AIDL hardware services require a compatible implementation plan",
     "Boot ramdisk, fstab, AVB and dynamic partition allocations have not been implemented",
+    "Unencrypted-data and permissive experimental profile is requested but not implemented or boot validated; existing encrypted userdata cannot be treated as plaintext",
     "Current recovery is reported incompatible with Android 10; no replacement recovery or updater has been validated",
     "No safe SD-card, dual-boot or temporary-boot path has been validated; stock fstab includes writable and formattable data/metadata entries",
     "No device boot or hardware test has been performed"

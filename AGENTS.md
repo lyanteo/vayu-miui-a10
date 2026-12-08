@@ -16,6 +16,11 @@ and statements are superseded by the assembly plan.
   GitHub runners. Download only small reports needed for review to the phone.
 - Do not describe an inventory check, successful ELF build, or clean filesystem
   as proof of boot or functioning hardware. No device boot test has happened.
+- Latest user preference: prepare the experimental ROM with unencrypted data
+  and SELinux permissive. Apply this only to offline candidate files on GitHub
+  runners. It does not authorize decrypting/formatting current phone data,
+  changing the running phone's SELinux state, or testing boot. Keep historical
+  neverallow failures visible; permissive runtime does not make them pass.
 
 ## Workflow
 

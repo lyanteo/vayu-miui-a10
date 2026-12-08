@@ -5,6 +5,11 @@ Izin membaca/menulis berkas HP tidak dipakai sebagai alasan untuk mencoba
 flash, format, erase, menulis partisi, mengganti recovery atau boot sementara.
 Sistem utama tidak disentuh. Semua pembacaan image besar dilakukan di Actions.
 
+Pengguna kini memilih kandidat tanpa enkripsi dan SELinux permissive.
+[Persiapan profil offline](experimental-profile.md) mengubah berkas kandidat
+saja; pilihan itu tidak mengubah larangan format/erase/penulisan partisi atau
+memvalidasi penggunaan userdata terenkripsi yang ada.
+
 ## Temuan stock dan risiko boot sementara
 
 Layout run [47853590041](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47853590041)
@@ -91,3 +96,28 @@ perangkat, seluruh hash logical partitions, recovery, candidate ramdisk atau
 boot port. `safeBootPathValidated`, `readyToPackage` dan `deviceBootTested` tetap
 false. Laporan kecil 16.597 byte tersedia lokal dalam temporary OpenCode
 `vayu-reports-47985385968/`; image tidak diunduh ke HP.
+
+## Hasil dynamic partitions dan flag enkripsi
+
+Run [47996562939](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47996562939)
+pada commit `36b4ee7fc6da27c877587dcae014efec6fb8e2de` sukses dengan 50/50 tes.
+Laporan JSON memeriksa 12 operasi stock dan lima logical partition tanpa mismatch.
+Total resize stock 6.048.342.016 byte muat di bawah batas group port usulan
+9.122.611.200 byte. Group stock sendiri mendeklarasikan 9.126.805.504 byte.
+Ini pemeriksaan daftar operasi, bukan validasi metadata liblp, image port akhir
+atau updater recovery. Hasil hash/chain key AVB dan risiko fstab sebelumnya
+terkonfirmasi kembali; tidak ada run ulang yang diperlukan untuk hasil ini.
+
+| Parameter `/data` stock | Nilai |
+| --- | --- |
+| File encryption | `aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized+wrappedkey_v0` |
+| Metadata encryption | `aes-256-xts:wrappedkey_v0` |
+| Key directory | `/metadata/vold/metadata_encryption` |
+| Filesystem/mount | F2FS dengan `inlinecrypt`, quota dan checkpoint |
+
+Belum ada bukti bahwa vold/fscrypt donor mendukung kombinasi itu atau bahwa
+keymaster, kernel dan recovery dapat mempertahankan data yang ada. Menghapus
+flag, mengganti versinya atau mengosongkan metadata tidak memvalidasi
+kompatibilitas. Untuk pilihan kandidat tanpa enkripsi terbaru, flag tersebut
+dihapus dari input fstab offline; tidak ada pembacaan key atau isi `/data` dan
+`/metadata` pada HP.

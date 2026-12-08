@@ -285,7 +285,7 @@ tetap di GitHub runner. `readyToPackage` dan `deviceBootTested` tetap `false`.
 
 ## Langkah berikutnya yang masih relevan
 
-1. Pertahankan hasil runtime 47980308288 dan boot-path 47985385968 sebagai bukti
+1. Pertahankan hasil runtime 47980308288 dan boot-path 47996562939 sebagai bukti
    dengan cakupan terbatas. Jangan ulang job yang sudah selesai tanpa perubahan
    input atau kebutuhan baru; periksa status GitHub dahulu.
 2. Selesaikan adaptasi SELinux bersama implementasi layanan (16 neverallow pada
@@ -302,3 +302,35 @@ tetap di GitHub runner. `readyToPackage` dan `deviceBootTested` tetap `false`.
 `readyToPackage`, `safeBootPathValidated`, `deviceBootTested` dan izin instalasi
 tetap false. Tidak ada port ROM siap diunduh/flash, boot image kandidat atau
 jalur SD/dual boot yang telah lulus.
+
+## Kelanjutan setelah sesi ses_dac37b31cffe0UrBQ0owfyrvu5
+
+- HEAD GitHub `36b4ee7fc6da27c877587dcae014efec6fb8e2de` dan status Actions
+  diperiksa sebelum mutasi. Run layout `47996562939` sudah selesai sukses;
+  tidak ada job in-progress atau queued dan tidak dilakukan dispatch ulang.
+- Watcher sesi lama sudah menyimpan laporan kecil di temporary OpenCode
+  `vayu-reports-47996562939/`. `boot-path.json` dan `summary.md` telah dibaca.
+  Tidak perlu mengambil ROM/image atau riwayat sesi lama untuk hasil ini.
+- Parser memeriksa 12 operasi stock, lima logical partition, group stock
+  9.126.805.504 byte dan total resize 6.048.342.016 byte. Alokasi stock muat
+  dalam batas group port usulan 9.122.611.200 byte; image port akhir serta
+  metadata liblp belum tervalidasi. Seluruh 50/50 tes pada run lolos.
+- Hasil tujuh image boot/AVB, delapan hash descriptor cocok, satu chain key
+  identifier cocok dan cache utuh terkonfirmasi. Risiko tulis tetap pada
+  `/metadata`, `/data`, `/mnt/vendor/persist`, `/cache`; tidak ada SD first-stage.
+- Flag `/data` stock memerlukan file encryption
+  `aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized+wrappedkey_v0`, metadata
+  encryption `aes-256-xts:wrappedkey_v0` dan key directory
+  `/metadata/vold/metadata_encryption`. Dukungan donor belum boleh diasumsikan.
+- Seluruh gate packaging, safe boot, device boot dan izin instalasi tetap false.
+  Tidak ada operasi partisi, init ROM, reboot atau percobaan boot dilakukan.
+- Pengguna kemudian meminta ROM kandidat tanpa enkripsi dan SELinux permissive.
+  Instruksi ini menggantikan asumsi sebelumnya bahwa enkripsi stock harus
+  dipertahankan pada kandidat. Data/SELinux HP aktif tetap tidak diubah; tidak
+  ada izin format atau penulisan partisi. Hasil neverallow lama tidak berubah.
+- `experimental-profile.yml` dan `scripts/experimental-profile.mjs` menyiapkan
+  CPIO ramdisk kandidat, overlay fstab vendor dan cmdline permissive terpisah,
+  dengan checksum/provenance dan metadata ramdisk tetap terjaga. Stock init
+  donor/vayu hanya dibaca untuk jejak string/simbol, tidak dieksekusi.
+  Seluruh **56/56 tes lokal** lolos. Hasil image nyata masih menunggu Actions;
+  cmdline permissive saja belum membuktikan init produksi mengizinkannya.

@@ -2,6 +2,10 @@
 
 Status: **adaptasi source diperlukan; belum ada ZIP ROM siap flash**. Rencana terstruktur beserta sumber laporan disimpan di [`port-plan.json`](../port-plan.json).
 
+Pilihan terbaru pengguna: kandidat eksperimen memakai **data tanpa enkripsi dan
+SELinux permissive**. Persiapan offline dicatat dalam [profil eksperimen](experimental-profile.md);
+belum ada perubahan pada data atau SELinux HP, dan hasil neverallow lama tetap berlaku.
+
 ## Hasil yang sudah diverifikasi
 
 | Pemeriksaan | Hasil | Sumber |
@@ -45,6 +49,7 @@ Status: **adaptasi source diperlukan; belum ada ZIP ROM siap flash**. Rencana te
 | Bundle patched libc++ dan harness namespace | QEMU serta tes native pada HP lulus untuk ARM32/ARM64: kontrol, unwind, Binder/Parcel lokal dan namespace. Bundle 52 file, checksum diverifikasi; Binder driver IPC, namespace ROM lengkap, HAL dan boot tetap belum diuji | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47976240956), [hasil native](native-runtime-test.md) |
 | Audit gabungan dengan runtime patched | 1.890 ELF akar, nol gap simbol dan nol dependensi bernama tanpa provider pada skenario patched libc++/Binder/logging; penempatan runtime masih hipotetis, belum diterapkan ke image | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47980308288), [batas audit](runtime-followup.md) |
 | Audit stock boot/fstab/AVB | Tujuh image boot/AVB stock dibaca; delapan hash descriptor atas empat payload boot/DTBO cocok dan identifier key chain vayu cocok. Cache tetap utuh; fstab berisiko menulis data/metadata/persist/cache. Belum ada boot kandidat | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47985385968), [batas boot](boot-safety.md) |
+| Audit dynamic partitions dan enkripsi fstab | 12 operasi stock, lima logical partition dengan total 6.048.342.016 byte cocok; alokasi stock muat dalam batas group port usulan. Flag enkripsi v2/inlinecrypt/wrapped key tercatat; kompatibilitas vold donor dan image akhir belum tervalidasi | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47996562939), [batas boot](boot-safety.md) |
 
 Angka kebutuhan simbol adalah hasil analisis inventaris, bukan jumlah kegagalan boot yang telah diuji. Pemeriksa memasukkan seluruh alternatif library dalam rantai `DT_NEEDED`; namespace dan urutan pemuatan belum disimulasikan. Versi pembaca yang baru juga menangani ARM IFUNC dan pencarian simbol global tanpa versi pada linker Android. Laporan awal sebelum perbaikan itu tidak boleh dipakai sebagai daftar patch.
 
@@ -55,6 +60,8 @@ Percobaan patch `DT_NEEDED` pada run 47926605688 memakai modifikasi ELF terprogr
 Pembacaan perangkat hanya mengambil properti hardware dan ukuran partisi. Perangkat melaporkan `vayu`, `msmnile`, partisi dinamis dan slot suffix kosong. Ukuran `super` adalah 9.126.805.504 byte; `boot` 128 MiB; `dtbo` 32 MiB; `vbmeta` dan `vbmeta_system` masing-masing 128 KiB. Ukuran ini cocok dengan susunan OTA vayu dan referensi device tree.
 
 OTA vayu menggunakan group `qti_dynamic_partitions` untuk system, vendor, product, odm dan system_ext. Donor hanya menyediakan system dan vendor melalui updater untuk partisi fisik. Paket port perlu menghitung alokasi baru dari ukuran image akhir; rencana menyisihkan 4 MiB dari super untuk metadata. Ukuran transfer yang tertulis di OTA bukan bukti bahwa image akhir hasil modifikasi akan muat.
+
+Run 47996562939 pada commit `36b4ee7fc6da27c877587dcae014efec6fb8e2de` memeriksa 12 operasi dalam `dynamic_partitions_op_list`: group stock 9.126.805.504 byte, dengan resize system 2.658.725.888, vendor 1.610.612.736, product 1.457.647.616, odm 1.179.648 dan system_ext 320.176.128 byte. Total stock 6.048.342.016 byte berada di bawah batas port usulan 9.122.611.200 byte. Selisih ini belum memperhitungkan image port akhir atau membuktikan alokasi metadata liblp. Tidak ada operasi updater dijalankan.
 
 Kernel dan device tree harus berasal dari vayu. Ramdisk vayu memakai first-stage mount, partisi logical dan AVB. Donor tidak menyediakan ramdisk pada boot.img. Fstab juga mencantumkan enkripsi data dan metadata khusus vayu; kecocokannya dengan vold Android 10 belum dibuktikan. Belum ada ramdisk yang dimodifikasi.
 
@@ -67,6 +74,8 @@ Recovery pengguna dilaporkan tidak mendukung Android 10; identitas build dan kem
 Inspeksi read-only kemampuan runner pada kernel HP `4.19.404R` menemukan `/dev/kvm` tidak tersedia, `CONFIG_VIRTUALIZATION`, `CONFIG_USER_NS` dan `CONFIG_PID_NS` nonaktif, sementara BinderFS aktif. Pemeriksaan tidak membuka driver, membuat mount, menjalankan init ROM atau menyalakan VM. Ini belum menyediakan jalur ROM native dalam container/VM yang terisolasi; runner userspace tetap hanya menguji komponen. [Perbedaan runner userspace dan boot penuh](native-runner.md).
 
 Sesudah penambahan pemeriksa runner, seluruh **49/49 tes lokal** lolos. Parser lokal juga menghasilkan ulang isi laporan fstab/AVB run 47985385968 dari laporan teks kecil yang diunduh. Tidak ada pemeriksaan image besar di HP atau uji boot baru.
+
+Sesudah penambahan parser dynamic partitions, **50/50 tes** lolos pada run layout 47996562939. Laporan JSON baru telah dibaca dan hasil fstab/AVB tetap sama: tujuh image, delapan hash cocok, satu chain key identifier cocok, cache utuh. Enkripsi `/data` stock memakai `aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized+wrappedkey_v0` serta metadata encryption `aes-256-xts:wrappedkey_v0`, dengan key directory `/metadata/vold/metadata_encryption`. Pengguna kemudian memilih kandidat tanpa enkripsi; penghapusan flag akan diterapkan pada berkas kandidat, tanpa menganggap data terenkripsi HP dapat dibuka oleh donor Android 10.
 
 ## Adaptasi vendor yang masih diperlukan
 

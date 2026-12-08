@@ -1,5 +1,10 @@
 # Pemeriksaan neverallow kandidat kebijakan
 
+Pengguna kini meminta **permissive** untuk kandidat eksperimen. Ini pilihan
+mode runtime yang disiapkan offline, bukan perubahan hasil kompilasi berikut
+atau perubahan policy HP. [Profil eksperimen](experimental-profile.md) masih
+memerlukan validasi init/kernel sebelum permissive dianggap aktif.
+
 Run [`47923346501`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47923346501)
 memeriksa kembali kandidat 76 tipe/702 pernyataan tanpa `secilc -N`. Kontrol stock
 vayu berhasil; kandidat gagal 16 pemeriksaan dari 5.350 neverallow stock yang

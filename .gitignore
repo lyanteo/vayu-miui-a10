@@ -5,6 +5,8 @@ provider-reports/
 provider-input/
 compatibility-reports/
 layout-reports/
+experimental-profile-reports/
+experimental-layout-input/
 .boot-audit-input/
 policy-reports/
 shim-reports/
