@@ -948,6 +948,12 @@ jalur SD/dual boot yang telah lulus.
   dengan `unshare: failed to execute chroot: No such file or directory`. Tidak
   ada hasil eksekusi namespace. Owner baru `ses_daab87052ffe4XRdTiw5rPvFgG`
   menangani empat file namespace; owner lama idle. Jangan edit scope itu bersama.
+- Owner namespace menyerahkan empat file final; parent meminta guard selected
+  repo/github-hosted/root/x64/numeric run dipertegas dan error writer mematuhi
+  guard yang sama. Source final `868f85f39d9eafedfb5e3badd63e095b3df214aa1863147410bfb2654d9d84a2`.
+  Fokus 39/39 lulus; full workspace sempat 302 pass/dua fail/empat skip karena
+  draft lights/SELinux milik owner lain. Snapshot publish parent mengecualikan
+  draft lain dan akan menjadi angka validasi batch sebenarnya.
 - Snapshot lights `vayu-reviewed-batch-gyB5Lk.json` dipublish pada
   `cb74b322fd56482ee5c180d6dddb884d77ef7caa` sesudah HEAD dicek; satu dispatch
   menghasilkan `48042683461`. Watcher `sh_25541f67e001OxkvtIMAd1C2QS` selesai;
@@ -970,11 +976,21 @@ jalur SD/dual boot yang telah lulus.
   docs `b2f2a08b407bea99b47c067b918803995a8f8d6c5eddd9bfef13b78bf751de35`.
   Fokus 15 total/14 pass/1 skip actual sizing; full 290/288/2 skip. Parent
   mencocokkan empat laporan/integritas kecil aktual dan validasi semantik;
-  manifest/image belum divalidasi lokal dan tidak diunduh. Belum publish/run.
+  manifest/image belum divalidasi lokal dan tidak diunduh. Delapan file alokasi/
+  catatan dipublish pada `d85a2020329f762dea4c800ea932ad9ec13849d4`, snapshot
+  290 tes/288 pass/dua skip. Satu dispatch `48045738217` sedang berjalan;
+  watcher tunggal `sh_25552a019001pp2uHzP4BGlQfq` hanya mengambil laporan kecil.
 - Init `ses_daac2d2b1ffet76uk7zPX9dV0V` dan SELinux
   `ses_daac2d29cffeHibahhAtmDOZH7` masih mengerjakan review draft; belum final
   READY atau dipublish. Keduanya sudah diberi identitas parent baru. Original
   workers dihentikan pada sesi lama; jangan mengaktifkan parent/worker lama.
+- Follow-up baru khusus native liblp `ses_daaac4f04ffenFyo9pCfxPdQXU` hanya
+  mengerjakan file baru `logical-liblp-audit`; tidak menyentuh builder alokasi.
+  Actual geometry memerlukan library AOSP native, bukan rounding JS. Workflow
+  harus menerima run/hash alokasi konkret yang telah direview. Belum ada hasil.
+- Follow-up VINTF Q ABI `ses_daaadeb8fffeEkjJ0GrYviLLZW` hanya file baru
+  `vintf-q-integration`, meninjau pemakai donor aktual dan preservasi API/layout.
+  Tidak boleh alias API instance R menjadi API static Q tanpa semantik/ABI valid.
 - Semua gate package/flash/device boot, runtime namespace, SELinux, full VINTF,
   AVB trust/liblp, permissive dan plaintext boot tetap false. Tidak ada driver,
   init ROM, reboot, format, flash atau penulisan partisi HP dilakukan.

@@ -210,6 +210,7 @@
     "romNamespaceAuditSkuBranches": "48041634171",
     "halLightAdapterApi30Diagnostic": "48042683461",
     "binderIpcBuildReleaseRetry": "48044769525",
+    "logicalAvbAllocationInitial": "48045738217",
     "diagnosticZip": "48009966565",
     "recoveryAudit": "48007731929",
     "avbSignatureAudit": "48011532177",
@@ -866,7 +867,8 @@
     "deviceBootTested": false
   },
   "logicalAvbAllocation": {
-    "status": "reviewed-source-prepared-actual-run-pending",
+    "status": "reviewed-source-published-actual-run-in-progress",
+    "latestAttempt": { "run": "48045738217", "commit": "d85a2020329f762dea4c800ea932ad9ec13849d4", "status": "in-progress" },
     "workflow": "logical-avb-allocation.yml",
     "sourcePartitionRun": "48017428758",
     "sourceRelocationRun": "48037592728",

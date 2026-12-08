@@ -39,6 +39,17 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/*.test.mjs
+      - name: Install image readers and static userspace emulators
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user-static binutils e2fsprogs util-linux coreutils unzip
+      - name: Verify absolute host tool identities before downloading large inputs
+        run: |
+          sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_RUN_ID=$GITHUB_RUN_ID" \
+            "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "RUNNER_OS=$RUNNER_OS" \
+            "ANDROID_HOME=$ANDROID_HOME" "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" \
+            "ANDROID_NDK_LATEST_HOME=$ANDROID_NDK_LATEST_HOME" \
+            node scripts/rom-namespace-audit.mjs --host-prerequisites-only
       - name: Verify source workflow and commit
         uses: actions/github-script@v7
         env:
@@ -84,10 +95,6 @@ jobs:
           # The script records a missing projection and incomplete provenance
           # report when this optional cache is unavailable; it still fails closed.
           fail-on-cache-miss: false
-      - name: Install image readers and static userspace emulators
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-user-static binutils e2fsprogs util-linux coreutils unzip
       - name: Replay Q property sources and test file-derived and hypothetical fixtures separately
         env:
           SYSTEM_ASSEMBLY_RUN_ID: ${{ inputs.system_assembly_run }}
@@ -96,6 +103,7 @@ jobs:
         run: |
           ulimit -c 0
           sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_RUN_ID=$GITHUB_RUN_ID" \
+            "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "RUNNER_OS=$RUNNER_OS" \
             "ANDROID_HOME=$ANDROID_HOME" "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" \
             "ANDROID_NDK_LATEST_HOME=$ANDROID_NDK_LATEST_HOME" \
             "SYSTEM_ASSEMBLY_RUN_ID=$SYSTEM_ASSEMBLY_RUN_ID" "SYSTEM_ASSEMBLY_COMMIT=$SYSTEM_ASSEMBLY_COMMIT" \

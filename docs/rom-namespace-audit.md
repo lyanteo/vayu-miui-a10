@@ -157,8 +157,93 @@ tetap blocked. Input atau error lain tidak dibuang untuk membuka jalur ini.
 diminta eligible dan lolos; `eligibleHypotheticalDiagnosticsCompleted` hanya
 merangkum subset eligible. `diagnosticsCompleted` tetap false dan job tetap
 exit gagal jika provenance file-derived belum lengkap, walaupun seluruh
-diagnostik hipotetis lolos. Seluruh gate ROM tetap false. Revisi ini belum
-menjalankan ulang image/QEMU; parent menangani publish dan dispatch berikutnya.
+diagnostik hipotetis lolos. Seluruh gate ROM tetap false. Revisi cabang ini sudah
+mencapai closure dan percobaan peluncuran probe pada run 48041634171 di bawah;
+linker ROM belum berhasil dijalankan. Parent menangani publish dan dispatch.
+
+## Hasil run nyata 48041634171 dan perbaikan resolusi tool host
+
+Run [48041634171](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48041634171),
+commit `c0e74cb`, gagal. Laporan kecil memperlihatkan 586 provider terverifikasi
+dan 9.642 catatan closure pada dua konteks **hipotetis**: `hypothetical-vndk30`
+serta `hypothetical-sku-absent`. Model memilih config30 untuk keduanya. Closure
+probe sempit mempunyai nol missing edge, tetapi model stock vendor masih
+mempunyai empat missing edge per ABI; seluruh closure bukan bukti relokasi atau
+runtime namespace. Hash system image, cache vendor, ZIP dan ODM tetap identik.
+
+Ke-18 percobaan probe (delapan baseline dan sepuluh kontrol negatif) semuanya
+exit 127. Setiap cuplikan log berbunyi:
+
+```text
+unshare: failed to execute chroot: No such file or directory
+```
+
+`executeProbe` sebelumnya memanggil `unshare` dan `chroot` dengan nama tanpa
+path absolut, tetapi environment child menetapkan `PATH=/usr/bin:/bin`.
+`chroot` Ubuntu biasanya berada di `/usr/sbin/chroot`, sehingga tidak ditemukan.
+Ini kegagalan launcher host sebelum chroot, QEMU dan linker donor tercapai;
+tidak ada hasil namespace aktual dari run ini. Kontrol negatif tidak lulus
+dari error startup tersebut. `file-derived` tetap tidak mempunyai selection,
+closure atau probe karena SKU aktual `unknown`; replay utama dan semua gate ROM
+tetap false. Laporan historis tidak diubah menjadi sukses.
+
+Perbaikan source sekarang memilih tool hanya dari path absolut pada direktori
+system `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`; compiler NDK memakai path absolut
+dari SDK yang tersedia. Ia menyimpan path yang dicoba, path terpilih, target
+canonical symlink, ukuran, SHA-256, identitas ELF x86_64 dan baris versi tool.
+File harus regular, executable dan ELF host yang benar; script pengganti,
+ABI salah, identitas versi salah, exit/signal/timeout pemeriksaan atau opsi
+launcher yang hilang menghasilkan blocker terstruktur yang menyebut tool serta
+path tepat. Tool salah pada kandidat yang ditemukan langsung ditolak, tanpa
+diam-diam memilih kandidat lain. `unshare --help` harus menyediakan seluruh
+opsi isolasi yang dipakai; `chroot --help` harus menyediakan `--userspec`.
+Mount/umount, readelf/strings, unzip, kedua QEMU statis dan compiler juga diperiksa.
+
+Workflow menjalankan `--host-prerequisites-only` setelah instalasi dependency,
+**sebelum** artifact image besar diunduh atau cache ROM direstore. Hasil kecil
+`host-prerequisites.json` dan summary tetap diunggah pada kegagalan. Pemeriksaan
+ini hanya membaca executable host dan menjalankan permintaan versi/help;
+tidak membaca image atau meluncurkan namespace/probe. Audit utama memeriksanya
+ulang sebelum membaca image agar provenance tool sesuai invocation tersebut.
+`hostPrerequisites` juga masuk laporan utama. Prasyarat yang lolos tidak
+membuktikan kemampuan isolasi runner atau hasil linker.
+
+Guard source murni mewajibkan `GITHUB_ACTIONS=true`, repository tepat
+`lyanteo/vayu-miui-a10`, `RUNNER_ENVIRONMENT=github-hosted`, `RUNNER_OS=Linux`,
+platform Linux x86_64, UID 0 dan `GITHUB_RUN_ID` berupa string digit nonkosong.
+Kedua blok `sudo env` meneruskan seluruh variabel konteks tersebut secara
+eksplisit. Guard berjalan sebelum pemeriksaan tool atau pembuatan laporan;
+writer kegagalan CLI memakai guard yang sama sebelum membuat direktori/error
+report. Konteks Android, self-hosted, repository lain, nonroot, arsitektur salah
+atau run ID malformed ditolak tanpa membuat output. Tes memakai context serta
+writer dalam memori; tidak ada tool host, image atau probe yang dipanggil.
+
+Perintah probe memakai path canonical absolut `unshare` dan `chroot`, serta
+environment tetap `PATH=/usr/bin:/bin:/usr/sbin:/sbin`. Flag tetap persis
+`--mount --propagation private --net --pid --fork --kill-child --mount-proc=...`
+dan `--userspec=65534:65534`; tidak ada penurunan isolasi, negative control atau
+assertion runtime. Setiap hasil mencatat path host launcher; fixture mencatat
+path compiler/QEMU dan hash QEMU. Metadata isolasi adalah setting yang diminta,
+bukan bukti sukses bila proses gagal sebelum linker. Error linker/runtime yang
+sebenarnya tetap terlihat dan tetap gagal menurut assertion sebelumnya.
+
+Tes Node menggunakan fixture host sepenuhnya dalam memori, termasuk kondisi
+`PATH=/usr/bin:/bin` dengan chroot hanya di `/usr/sbin`, tool hilang/salah,
+script/ABI/permission salah, opsi isolasi hilang dan pemeriksaan tool gagal.
+Command builder diperiksa tanpa menjalankannya. Tidak ada script chroot palsu
+atau probe/driver/init ROM lokal yang dipakai sebagai hasil runtime.
+Perbaikan resolusi tool ini belum dijalankan pada Actions; parent mereview hasil
+source serta hash final sebelum satu run baru. SKU aktual tetap unknown,
+state absent/value tetap hipotetis, dan seluruh gate aktual tetap false.
+
+Validasi source lokal sesudah revisi guard: suite fokus namespace **39/39 pass**.
+Suite penuh dijalankan sekali: **308 tes, 302 pass, dua fail, empat skip**.
+Kedua failure berada pada task lain: assertion `result.passed` lights di
+`tests/hal-light-adapter-contract.test.mjs:190` mendapat false alih-alih true,
+dan jumlah source pin SELinux di `tests/selinux-system-ext-backport.test.mjs:24`
+mendapat 18 alih-alih 20. Seluruh tes namespace lulus; file task lain tidak
+diubah atau tes diulang oleh pemilik namespace. Angka ini tidak menggantikan
+hasil runner namespace.
 
 Petunjuk laporan teks historis run `47858948335` menunjukkan
 `base-vendor/default.prop:4` berisi `ro.vndk.version=30`, dengan SHA-256 file
@@ -288,7 +373,7 @@ provider yang diharapkan dipasok eksplisit dari model skenario; probe vendor
 tidak selalu dipaksa mengharapkan libc++ privat. Hasil runtime kedua skenario
 dan seluruh log memakai identitas skenario masing-masing.
 
-Skenario hipotetis memiliki empat probe dan sepuluh kontrol negatif: jalur privat digeser,
+Skenario `hypothetical-vndk30` memiliki empat probe dan sepuluh kontrol negatif: jalur privat digeser,
 aturan `/vendor/bin` dialihkan ke bagian system, properti diganti ke 29, config
 30 dihilangkan, dan libc++ diganti dengan versi stock tanpa patch. Mutasi hanya
 menyentuh salinan chroot dan dipulihkan. Kontrol negatif harus mencapai

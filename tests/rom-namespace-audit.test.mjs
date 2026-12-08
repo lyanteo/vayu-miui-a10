@@ -3,12 +3,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { compileLdSection, configRoutingAudit, executionEvidence, finishStagedSymlinks,
+import { auditHostPrerequisites, compileLdSection, configRoutingAudit, executionEvidence, finishStagedSymlinks,
   fixtureProperties, hypotheticalPropertyBranches, qExpandPropertyPath,
   namespaceAccessible, namespaceClosure, negativeExecutionPassed, parseLdConfig, propertyArea, RomTree,
-  propertyScenarios, qPropertyProvenance, readRomProperty, resolutionEvidence, RomResolutionError,
+  probeCommand, propertyScenarios, qPropertyProvenance, readRomProperty, requireRunner, resolutionEvidence, resolveHostTool, RomResolutionError,
   selectLdConfig, selectLdSection, stageFile, validateInstalledProvider, validateOdmZipSource,
-  validateHypotheticalSku } from '../scripts/rom-namespace-audit.mjs';
+  validateHypotheticalSku, writeCliFailureReport } from '../scripts/rom-namespace-audit.mjs';
 import { createHash } from 'node:crypto';
 
 const configText = `dir.system = /system/bin/
@@ -43,6 +43,182 @@ namespace.vndk.link.system.shared_libs = libc.so
 namespace.system.search.paths = /system/\${LIB}/vayu-vendor-runtime
 namespace.system.search.paths += /system/\${LIB}
 `;
+
+const allowedRunner = Object.freeze({ env: Object.freeze({ GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'lyanteo/vayu-miui-a10',
+  RUNNER_ENVIRONMENT: 'github-hosted', RUNNER_OS: 'Linux', GITHUB_RUN_ID: '48041634171' }), platform: 'linux', arch: 'x64', uid: 0 });
+
+function rejectedRunnerContexts() {
+  const changedEnv = (name, value) => ({ ...allowedRunner, env: { ...allowedRunner.env, [name]: value } });
+  return [
+    { ...allowedRunner, platform: 'android' }, { ...allowedRunner, platform: 'darwin' },
+    { ...allowedRunner, arch: 'arm64' }, { ...allowedRunner, uid: 1000 }, { ...allowedRunner, uid: undefined },
+    changedEnv('GITHUB_ACTIONS', 'false'), changedEnv('GITHUB_ACTIONS', undefined),
+    changedEnv('GITHUB_REPOSITORY', 'someone/another-repo'), changedEnv('GITHUB_REPOSITORY', undefined),
+    changedEnv('RUNNER_ENVIRONMENT', 'self-hosted'), changedEnv('RUNNER_ENVIRONMENT', undefined),
+    changedEnv('RUNNER_OS', 'Windows'), changedEnv('RUNNER_OS', undefined),
+    ...[undefined, '', 'run-42', '-1', '1.5', '1e3', ' 42', '42\n', '42\r', 42].map(value => changedEnv('GITHUB_RUN_ID', value)),
+  ];
+}
+
+test('pure runner guard requires the exact hosted repository, Linux x86_64 root and a complete numeric run ID', () => {
+  assert.equal(requireRunner(allowedRunner.env, allowedRunner.platform, allowedRunner.arch, allowedRunner.uid), true);
+  for (const context of rejectedRunnerContexts()) {
+    assert.throws(() => requireRunner(context.env, context.platform, context.arch, context.uid),
+      { code: 'ROM_NAMESPACE_RUNNER_REQUIRED' }, JSON.stringify(context));
+  }
+});
+
+test('CLI failure reporting applies the same runner guard before any report creation', () => {
+  const error = new Error('source-only failure fixture');
+  const writes = [];
+  const write = text => writes.push(text);
+  for (const context of rejectedRunnerContexts()) {
+    assert.equal(writeCliFailureReport(error, context, write), false, JSON.stringify(context));
+    assert.equal(writes.length, 0, 'rejected contexts must not invoke the output writer');
+  }
+  assert.equal(writeCliFailureReport(error, { ...allowedRunner, mode: '--config-only' }, write), false);
+  assert.equal(writes.length, 0);
+  assert.equal(writeCliFailureReport(error, allowedRunner, write), true);
+  assert.deepEqual(writes, [error.stack]); // memory only, no filesystem or host process calls
+});
+
+// Entirely in-memory host-tool fixtures: no scripts, chroot, namespaces, QEMU,
+// ROM linker, init or diagnostic program are created or executed by these tests.
+function hostToolFixture() {
+  const versions = {
+    unshare: 'unshare from util-linux 2.39.3', chroot: 'chroot (GNU coreutils) 9.4',
+    mount: 'mount from util-linux 2.39.3', umount: 'umount from util-linux 2.39.3',
+    readelf: 'GNU readelf (GNU Binutils for Ubuntu) 2.42', strings: 'GNU strings (GNU Binutils for Ubuntu) 2.42',
+    unzip: 'UnZip 6.00 of 20 April 2009, by Debian. Original by Info-ZIP.',
+    'qemu-arm-static': 'qemu-arm version 8.2.2', 'qemu-aarch64-static': 'qemu-aarch64 version 8.2.2',
+    'clang++': 'Android (fixture) clang version 20.0.0',
+  };
+  const compiler = '/fixture-ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++';
+  const header = Buffer.alloc(20);
+  header.write('7f454c460201', 'hex');
+  header.writeUInt16LE(62, 18);
+  const entries = new Map(Object.keys(versions).map(name => [name === 'chroot' ? '/usr/sbin/chroot'
+    : name === 'clang++' ? compiler : `/usr/bin/${name}`, { name, header,
+    regularFile: true, bytes: 1024, mode: 0o100755, sha256: 'a'.repeat(64) }]));
+  const calls = [];
+  const inspect = filename => {
+    const entry = entries.get(filename);
+    if (!entry) throw Object.assign(new Error('source-only fixture has no such file'), { code: 'ENOENT' });
+    return { realPath: filename, ...entry };
+  };
+  const run = (filename, args, options) => {
+    calls.push({ filename, args, options });
+    const entry = entries.get(filename);
+    assert.ok(entry, 'only fixture identities may be requested');
+    const stdout = args[0] === '--help' ? '--mount --propagation --net --pid --fork --kill-child --mount-proc --userspec'
+      : versions[entry.name];
+    return { status: 0, signal: null, error: null, stdout: `${stdout}\n`, stderr: '' };
+  };
+  return { entries, versions, calls, options: { inspect, run, compiler, inputPath: '/usr/bin:/bin' } };
+}
+
+test('Ubuntu chroot outside the inherited PATH resolves absolutely and preserves every probe isolation argument', async () => {
+  const fixture = hostToolFixture();
+  const prerequisites = await auditHostPrerequisites(fixture.options);
+  assert.equal(prerequisites.ready, true);
+  assert.equal(prerequisites.inputPath, '/usr/bin:/bin');
+  const chroot = prerequisites.tools.chroot;
+  assert.equal(chroot.path, '/usr/sbin/chroot');
+  assert.equal(chroot.realPath, '/usr/sbin/chroot');
+  assert.deepEqual(chroot.searchedPaths, ['/usr/bin/chroot', '/bin/chroot', '/usr/sbin/chroot']);
+  assert.equal(chroot.status, 'verified');
+  assert.equal(chroot.sha256, 'a'.repeat(64));
+  assert.equal(chroot.version, 'chroot (GNU coreutils) 9.4');
+  assert.deepEqual(chroot.requiredOptions, ['--userspec']);
+  assert.ok(fixture.calls.every(call => path.isAbsolute(call.filename)
+    && ['--version', '--help', '-v'].includes(call.args[0]) && call.args.length === 1));
+  for (const gate of ['namespaceIsolationExecuted', 'romProbeExecuted', 'namespaceValidated', 'readyToPackage', 'readyToFlash', 'deviceBootTested']) assert.equal(prerequisites[gate], false);
+  const scenario = { properties: { 'ro.vndk.version': '30', 'ro.vndk.lite': 'false', 'ro.build.version.sdk': '29' } };
+  const expectation = { cxx: '/system/lib64/vayu-vendor-runtime/libc++.so', log: '/system/lib64/vayu-vendor-runtime/liblog.so', bridge: true };
+  const callsBeforeConstruction = fixture.calls.length;
+  const command = probeCommand({ root: '/runner/private-root', abi: { linker: 'linker64', directory: 'lib64' },
+    role: 'vendor', scenario, expectation, hostTools: prerequisites.tools });
+  assert.equal(command.file, '/usr/bin/unshare');
+  assert.deepEqual(command.args, ['--mount', '--propagation', 'private', '--net', '--pid', '--fork', '--kill-child', '--mount-proc=/runner/private-root/proc',
+    '/usr/sbin/chroot', '--userspec=65534:65534', '/runner/private-root', '/audit-qemu', '-strace', '-E', 'LD_DEBUG=1',
+    '/system/bin/linker64', '/vendor/bin/vayu-rom-namespace-probe', 'vendor', 'lib64', '30', 'false', '29', expectation.cxx, expectation.log, 'bridge']);
+  assert.deepEqual(command.env, { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C', LC_ALL: 'C' });
+  assert.equal(fixture.calls.length, callsBeforeConstruction, 'constructing the probe command executes nothing');
+});
+
+test('a missing chroot blocks prerequisites with exact searched paths and cannot enter a probe command', async () => {
+  const fixture = hostToolFixture();
+  fixture.entries.delete('/usr/sbin/chroot');
+  const prerequisites = await auditHostPrerequisites(fixture.options);
+  assert.equal(prerequisites.ready, false);
+  assert.equal(prerequisites.blockers.length, 1);
+  assert.equal(prerequisites.blockers[0].tool, 'chroot');
+  assert.equal(prerequisites.blockers[0].code, 'HOST_TOOL_MISSING');
+  for (const filename of ['/usr/bin/chroot', '/bin/chroot', '/usr/sbin/chroot', '/sbin/chroot']) assert.ok(prerequisites.blockers[0].message.includes(filename));
+  assert.ok(fixture.calls.every(call => !call.filename.endsWith('/chroot')));
+  assert.throws(() => probeCommand({ root: '/runner/private-root', abi: { linker: 'linker', directory: 'lib' }, role: 'framework',
+    scenario: { properties: {} }, expectation: {}, hostTools: prerequisites.tools }), /Verified absolute host tool.*chroot/);
+});
+
+test('wrong host tool identity fails closed at the selected path instead of falling through to a later chroot', async () => {
+  const fixture = hostToolFixture();
+  fixture.entries.set('/usr/bin/chroot', { ...fixture.entries.get('/usr/sbin/chroot'), name: 'unshare' });
+  const result = await resolveHostTool('chroot', fixture.options);
+  assert.equal(result.status, 'invalid');
+  assert.equal(result.blocker.code, 'HOST_TOOL_IDENTITY_MISMATCH');
+  assert.match(result.blocker.message, /Wrong host tool chroot at \/usr\/bin\/chroot.*unshare/);
+  assert.deepEqual(result.searchedPaths, ['/usr/bin/chroot']);
+  assert.equal(fixture.calls.length, 1);
+});
+
+test('script substitutes, non-executables, directories and the wrong host ELF ABI are rejected without execution', async () => {
+  for (const kind of ['script', 'no-execute-bit', 'directory', 'wrong-abi']) {
+    const fixture = hostToolFixture();
+    const entry = fixture.entries.get('/usr/sbin/chroot');
+    if (kind === 'script') entry.header = Buffer.from('#!/bin/sh\nexit 0\n'.padEnd(20));
+    if (kind === 'no-execute-bit') entry.mode = 0o100644;
+    if (kind === 'directory') entry.regularFile = false;
+    if (kind === 'wrong-abi') { entry.header = Buffer.from(entry.header); entry.header.writeUInt16LE(183, 18); }
+    const result = await resolveHostTool('chroot', fixture.options);
+    assert.equal(result.status, 'invalid', kind);
+    assert.equal(result.blocker.code, 'HOST_TOOL_EXECUTABLE_INVALID', kind);
+    assert.equal(fixture.calls.length, 0, kind);
+  }
+});
+
+test('unusable version requests and tools lacking the mandatory isolation options remain blockers', async () => {
+  const fixture = hostToolFixture();
+  const noUserspec = await resolveHostTool('chroot', { ...fixture.options,
+    run: (filename, args, options) => args[0] === '--help' ? { status: 0, stdout: '--help --version' } : fixture.options.run(filename, args, options) });
+  assert.equal(noUserspec.blocker.code, 'HOST_TOOL_OPTIONS_MISSING');
+  assert.match(noUserspec.blocker.message, /\/usr\/sbin\/chroot.*--userspec/);
+  for (const failure of [{ status: 127, stderr: 'missing host loader' }, { status: null, signal: 'SIGSEGV' },
+    { status: null, error: { code: 'ETIMEDOUT' } }]) {
+    const result = await resolveHostTool('chroot', { ...fixture.options, run: () => failure });
+    assert.equal(result.status, 'invalid');
+    assert.equal(result.blocker.code, 'HOST_TOOL_CHECK_FAILED');
+    assert.match(result.blocker.message, /Host tool chroot at \/usr\/sbin\/chroot: version check failed/);
+  }
+  const noPrivateMounts = await resolveHostTool('unshare', { ...fixture.options,
+    run: (filename, args, options) => args[0] === '--help' ? { status: 0, stdout: '--mount --net --pid --fork --kill-child --mount-proc' }
+      : fixture.options.run(filename, args, options) });
+  assert.equal(noPrivateMounts.blocker.code, 'HOST_TOOL_OPTIONS_MISSING');
+  assert.match(noPrivateMounts.blocker.message, /--propagation/);
+});
+
+test('workflow checks host prerequisites before any large image download or cache restore', () => {
+  const workflow = fs.readFileSync(new URL('../.github/workflows/rom-namespace-audit.yml', import.meta.url), 'utf8');
+  const preflight = workflow.indexOf('node scripts/rom-namespace-audit.mjs --host-prerequisites-only');
+  assert.ok(preflight > workflow.indexOf('sudo apt-get install'));
+  assert.ok(preflight < workflow.indexOf('uses: actions/download-artifact@v4'));
+  assert.ok(preflight < workflow.indexOf('uses: actions/cache/restore@v4'));
+  assert.ok(workflow.includes('if: always()\n        with:\n          name: vayu-a10-rom-namespace-audit-reports'));
+  const sudoBlocks = [...workflow.matchAll(/sudo env[\s\S]*?node scripts\/rom-namespace-audit\.mjs(?: --host-prerequisites-only)?/g)];
+  assert.equal(sudoBlocks.length, 2);
+  for (const [block] of sudoBlocks) for (const name of ['GITHUB_ACTIONS', 'GITHUB_REPOSITORY', 'RUNNER_ENVIRONMENT', 'RUNNER_OS', 'GITHUB_RUN_ID']) {
+    assert.ok(block.includes(`"${name}=$${name}"`), `both sudo invocations must explicitly pass ${name}`);
+  }
+});
 
 test('installed provider identity accepts versioned HIDL filenames and rejects bionic, ABI and path drift', () => {
   const item = { path: '/system/lib/vayu-vendor-runtime/android.hardware.graphics.mapper@4.0.so',
@@ -648,6 +824,8 @@ test('negative controls reject QEMU crash exit codes, signals, timeouts and unre
     diagnostics: ['ROM_NAMESPACE_FAIL provider-cxx-path assertion failed'] };
   assert.equal(negativeExecutionPassed(result, baseline), true);
   assert.equal(negativeExecutionPassed({ ...result, exit: 139 }, baseline), false);
+  assert.equal(negativeExecutionPassed({ ...result, exit: 127, propertyObserved: false, diagnostics: [] }, baseline,
+    'unshare: failed to execute chroot: No such file or directory'), false);
   assert.equal(negativeExecutionPassed({ ...result, signal: 'SIGSEGV' }, baseline), false);
   assert.equal(negativeExecutionPassed({ ...result, error: 'ETIMEDOUT' }, baseline), false);
   assert.equal(negativeExecutionPassed({ ...result, bootFixtureAssertionPassed: false }, baseline), false);

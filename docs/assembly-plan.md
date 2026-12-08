@@ -179,6 +179,14 @@ dipublish pada `8e6e926f0a530274be52860f1b2d5db3fdc8ce8b`; snapshot 275 tes,
 sedang berjalan. Run gagal historis `48037567982` tetap gagal; replay serial
 asli hanya tes parser dan belum menggantikan hasil retry.
 
+Builder reserve AVB lima image dipublish pada
+`d85a2020329f762dea4c800ea932ad9ec13849d4`, snapshot 290 tes/288 pass/dua skip
+tool khusus lokal. Run unik
+[48045738217](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48045738217)
+sedang berjalan; belum ada angka reserve aktual yang diterima. Builder hanya
+menyiapkan salinan image utuh dan memakai avbtool pinned untuk sizing; tidak
+menandatangani image atau memvalidasi geometri native liblp.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.

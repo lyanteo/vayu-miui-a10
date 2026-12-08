@@ -26,9 +26,153 @@ export function validateOdmZipSource(rom, checksum) {
     transferMember: 'odm.transfer.list', dataMember: 'odm.new.dat.br', imageModified: false, frameworkCompatibilityValidated: false };
 }
 const abis = [
-  { abi: 'ELF32-machine40', directory: 'lib', arch: 'arm', linker: 'linker', target: 'armv7a-linux-androideabi29', qemu: '/usr/bin/qemu-arm-static' },
-  { abi: 'ELF64-machine183', directory: 'lib64', arch: 'arm64', linker: 'linker64', target: 'aarch64-linux-android29', qemu: '/usr/bin/qemu-aarch64-static' },
+  { abi: 'ELF32-machine40', directory: 'lib', arch: 'arm', linker: 'linker', target: 'armv7a-linux-androideabi29', qemu: 'qemu-arm-static' },
+  { abi: 'ELF64-machine183', directory: 'lib64', arch: 'arm64', linker: 'linker64', target: 'aarch64-linux-android29', qemu: 'qemu-aarch64-static' },
 ];
+
+// Resolve host executables before entering any namespace. In particular, Ubuntu
+// installs chroot in /usr/sbin, outside the old probe's /usr/bin:/bin PATH.
+const hostEnvironment = Object.freeze({ PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C', LC_ALL: 'C' });
+const hostToolSpecs = {
+  unshare: { version: /^unshare from util-linux \d/, help: ['--mount', '--propagation', '--net', '--pid', '--fork', '--kill-child', '--mount-proc'] },
+  chroot: { version: /^chroot \(GNU coreutils\) \d/, help: ['--userspec'] },
+  mount: { version: /^mount from util-linux \d/ },
+  umount: { version: /^umount from util-linux \d/ },
+  readelf: { version: /^GNU readelf \(GNU Binutils[^\n]*\) \d/ },
+  strings: { version: /^GNU strings \(GNU Binutils[^\n]*\) \d/ },
+  unzip: { version: /^UnZip \d/, versionArgs: ['-v'] },
+  'qemu-arm-static': { version: /^qemu-arm version \d/ },
+  'qemu-aarch64-static': { version: /^qemu-aarch64 version \d/ },
+  'clang++': { version: /^(?:Android [^\n]* )?clang version \d/ },
+};
+
+async function inspectHostExecutable(filename) {
+  const realPath = fs.realpathSync(filename);
+  const stat = fs.statSync(realPath);
+  const header = Buffer.alloc(20);
+  if (stat.isFile()) {
+    fs.accessSync(realPath, fs.constants.X_OK);
+    const descriptor = fs.openSync(realPath, 'r');
+    try { fs.readSync(descriptor, header, 0, header.length, 0); }
+    finally { fs.closeSync(descriptor); }
+  }
+  return { realPath, bytes: stat.size, mode: stat.mode, regularFile: stat.isFile(), header,
+    sha256: stat.isFile() ? await fileHash(realPath) : null };
+}
+
+// Injection is for source-only Node fixtures. Production inspects the real host
+// ELF and runs only --version/--help here, never a surrogate chroot or ROM probe.
+export async function resolveHostTool(name, { candidates = hostEnvironment.PATH.split(':').map(directory => `${directory}/${name}`),
+  inspect = inspectHostExecutable, run = spawnSync } = {}) {
+  const spec = hostToolSpecs[name];
+  if (!spec) throw new Error(`Unknown host tool: ${name}`);
+  const evidence = { name, status: 'missing', searchedPaths: [], path: null, realPath: null };
+  const fail = (code, message) => ({ ...evidence, status: code === 'HOST_TOOL_MISSING' ? 'missing' : 'invalid', blocker: { code, message } });
+  for (const candidate of candidates) {
+    if (!path.isAbsolute(candidate) || path.normalize(candidate) !== candidate) return fail('HOST_TOOL_PATH_INVALID', `Host tool ${name} requires an absolute normalized path: ${candidate}`);
+    evidence.searchedPaths.push(candidate);
+    let item;
+    try { item = await inspect(candidate); }
+    catch (error) {
+      if (error.code === 'ENOENT') continue;
+      evidence.path = candidate;
+      return fail('HOST_TOOL_INSPECTION_FAILED', `Cannot inspect host tool ${name} at ${candidate}: ${error.code ?? error.message}`);
+    }
+    Object.assign(evidence, { path: candidate, realPath: item.realPath, sha256: item.sha256, bytes: item.bytes });
+    // This workflow is fixed to the Ubuntu x86_64 runner. Reject scripts, other
+    // architectures and non-executables before executing even a version request.
+    if (!item.regularFile || !(item.mode & 0o111) || !path.isAbsolute(item.realPath ?? '')
+      || !Buffer.isBuffer(item.header) || item.header.length < 20 || item.header.subarray(0, 6).toString('hex') !== '7f454c460201'
+      || item.header.readUInt16LE(18) !== 62 || !/^[a-f0-9]{64}$/.test(item.sha256 ?? '') || item.bytes < 20) {
+      return fail('HOST_TOOL_EXECUTABLE_INVALID', `Host tool ${name} at ${candidate} must resolve to an executable x86_64 ELF regular file; scripts and wrong ABIs are rejected`);
+    }
+    evidence.elf = 'ELF64-machine62';
+    const check = (args, purpose) => {
+      const result = run(item.realPath, args, { encoding: 'utf8', timeout: 10000, maxBuffer: 128 * 1024, env: { ...hostEnvironment } });
+      if (result.error || result.signal || result.status !== 0) throw new Error(`${purpose} failed (exit=${result.status}, signal=${result.signal ?? 'none'}, error=${result.error?.code ?? 'none'}): ${(result.stderr ?? '').trim().slice(0, 512)}`);
+      return `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim();
+    };
+    try {
+      evidence.versionArguments = spec.versionArgs ?? ['--version'];
+      evidence.version = check(evidence.versionArguments, 'version check').split('\n')[0].slice(0, 512);
+      if (!spec.version.test(evidence.version)) return fail('HOST_TOOL_IDENTITY_MISMATCH', `Wrong host tool ${name} at ${item.realPath}: unexpected version identity ${JSON.stringify(evidence.version)}`);
+      if (spec.help) {
+        const help = check(['--help'], 'required option check');
+        const missing = spec.help.filter(option => !help.includes(option));
+        if (missing.length) return fail('HOST_TOOL_OPTIONS_MISSING', `Host tool ${name} at ${item.realPath} lacks required options: ${missing.join(', ')}`);
+        evidence.requiredOptions = spec.help;
+      }
+    } catch (error) {
+      return fail('HOST_TOOL_CHECK_FAILED', `Host tool ${name} at ${item.realPath}: ${error.message}`);
+    }
+    return { ...evidence, status: 'verified' };
+  }
+  return fail('HOST_TOOL_MISSING', `Missing host tool ${name}; checked absolute paths ${evidence.searchedPaths.join(', ')}; inherited PATH is not used for resolution`);
+}
+
+export async function auditHostPrerequisites({ inputPath = process.env.PATH ?? '', compiler, inspect, run } = {}) {
+  const tools = {};
+  for (const name of Object.keys(hostToolSpecs).filter(name => name !== 'clang++')) tools[name] = await resolveHostTool(name, { inspect, run });
+  try {
+    tools['clang++'] = await resolveHostTool('clang++', { candidates: [compiler ?? compilerPath()], inspect, run });
+  } catch (error) {
+    tools['clang++'] = { name: 'clang++', status: 'missing', path: null, realPath: null,
+      blocker: { code: 'HOST_NDK_COMPILER_MISSING', message: error.message } };
+  }
+  const blockers = Object.values(tools).filter(tool => tool.status !== 'verified').map(tool => ({ tool: tool.name, ...tool.blocker }));
+  return { schema: 1, inputPath, executionEnvironment: { ...hostEnvironment }, tools, blockers, ready: blockers.length === 0,
+    checkScope: 'host ELF identity, executable permissions, SHA-256, version and required launcher options only',
+    namespaceIsolationExecuted: false, romProbeExecuted: false, namespaceValidated: false,
+    readyToPackage: false, readyToFlash: false, deviceBootTested: false };
+}
+
+function hostToolPath(tools, name) {
+  const tool = tools?.[name];
+  if (tool?.status !== 'verified' || !path.isAbsolute(tool.realPath ?? '') || !/^[a-f0-9]{64}$/.test(tool.sha256 ?? '')) throw new Error(`Verified absolute host tool required before execution: ${name}`);
+  return tool.realPath;
+}
+
+export function requireRunner(env, platform, arch, uid) {
+  const runId = env?.GITHUB_RUN_ID;
+  if (env?.GITHUB_ACTIONS !== 'true' || env?.GITHUB_REPOSITORY !== 'lyanteo/vayu-miui-a10'
+    || env?.RUNNER_ENVIRONMENT !== 'github-hosted' || env?.RUNNER_OS !== 'Linux'
+    || typeof runId !== 'string' || runId.length === 0 || /[^0-9]/.test(runId)
+    || platform !== 'linux' || arch !== 'x64' || uid !== 0) {
+    throw Object.assign(new Error('ROM namespace host/image audit requires a root GitHub-hosted Linux x86_64 runner in lyanteo/vayu-miui-a10 with a numeric GITHUB_RUN_ID'),
+      { code: 'ROM_NAMESPACE_RUNNER_REQUIRED' });
+  }
+  return true;
+}
+
+export function writeCliFailureReport(error, context, write = text => {
+  fs.mkdirSync(reports, { recursive: true });
+  fs.writeFileSync(path.join(reports, 'error.txt'), text);
+}) {
+  if (context.mode === '--config-only') return false;
+  try { requireRunner(context.env, context.platform, context.arch, context.uid); }
+  catch { return false; }
+  write(error.stack ?? error.message);
+  return true;
+}
+
+async function prepareHostPrerequisites() {
+  requireRunner(process.env, process.platform, process.arch, process.getuid?.());
+  fs.mkdirSync(reports, { recursive: true });
+  const prerequisites = await auditHostPrerequisites();
+  fs.writeFileSync(path.join(reports, 'host-prerequisites.json'), JSON.stringify(prerequisites, null, 2));
+  fs.writeFileSync(path.join(reports, 'summary.md'), '# ROM namespace host prerequisites\n\n'
+    + `Host tools verified=${prerequisites.ready}. No image, ROM probe or namespace isolation was executed by this prerequisite check. All ROM gates remain false.\n\n`
+    + prerequisites.blockers.map(item => `- ${item.tool}: ${item.code}: ${item.message}`).join('\n') + '\n');
+  if (!prerequisites.ready) {
+    const error = new Error(`ROM namespace audit blocked before image work: ${prerequisites.blockers.map(item => `${item.tool}: ${item.message}`).join('; ')}`);
+    error.code = prerequisites.blockers[0].code;
+    throw error;
+  }
+  // The unzip stream helper also launches a host process. Its inherited PATH is
+  // fixed to the same system directories that were inspected above.
+  process.env.PATH = hostEnvironment.PATH;
+  return prerequisites;
+}
 
 // Source reference only: Xiaomi's unmodified donor linker, not a rebuilt AOSP
 // linker, is executed below. Digests make the source audit reproducible.
@@ -674,7 +818,7 @@ export function readRomProperty(tree, filename, source = 'supplied-image-project
     resolution: resolutionEvidence(item), source: typeof source === 'function' ? source(item.logical) : source };
 }
 
-function elfReader(tree) {
+function elfReader(tree, hostTools) {
   const cache = new Map();
   return filename => {
     if (cache.has(filename)) return cache.get(filename);
@@ -685,7 +829,7 @@ function elfReader(tree) {
     let size;
     try { size = fs.readSync(descriptor, header, 0, 20, 0); } finally { fs.closeSync(descriptor); }
     if (size !== 20 || header.subarray(0, 4).toString('hex') !== '7f454c46' || header[5] !== 1) { cache.set(filename, null); return null; }
-    const text = execFileSync('readelf', ['--wide', '--dynamic', file.physical], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
+    const text = execFileSync(hostToolPath(hostTools, 'readelf'), ['--wide', '--dynamic', file.physical], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
     const dynamic = parseReadelf(text);
     const runpath = text.match(/\(RUNPATH\)\s+Library runpath: \[([^\]]*)\]/)?.[1].split(':') ?? [];
     const item = { path: filename, abi: `ELF${header[4] === 2 ? 64 : 32}-machine${header.readUInt16LE(18)}`,
@@ -719,13 +863,14 @@ function compilerPath() {
   const root = path.join(sdk, 'ndk');
   const ndks = [process.env.ANDROID_NDK_LATEST_HOME, process.env.ANDROID_NDK_HOME,
     ...(fs.existsSync(root) ? fs.readdirSync(root).sort((a, b) => b.localeCompare(a, undefined, { numeric: true })).map(name => path.join(root, name)) : [])].filter(Boolean);
-  const compiler = ndks.map(ndk => path.join(ndk, 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang++')).find(filename => fs.existsSync(filename));
-  if (!compiler) throw new Error('Android NDK compiler missing; actual linker execution blocked');
+  const candidates = ndks.map(ndk => path.join(ndk, 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang++'));
+  const compiler = candidates.find(filename => fs.existsSync(filename));
+  if (!compiler) throw new Error(`Android NDK clang++ missing; checked ${candidates.join(', ') || `no configured NDK and no installed NDK under ${root}`}; actual linker execution blocked`);
   return compiler;
 }
 
-function compileDiagnostics(work, abi) {
-  const compiler = compilerPath();
+function compileDiagnostics(work, abi, hostTools) {
+  const compiler = hostToolPath(hostTools, 'clang++');
   const probe = path.join(work, `${abi.directory}-probe`);
   const marker = path.join(work, `${abi.directory}-marker.so`);
   const common = ['-target', abi.target, '-fno-exceptions', '-fno-rtti', '-nostdlib++', '-unwindlib=none'];
@@ -807,13 +952,21 @@ export function negativeExecutionPassed(result, baseline, log = '') {
     && (providerRejected || unwindRejected));
 }
 
-function executeProbe(root, abi, role, mode, scenario, expectation, properties = scenario.properties) {
+// Constructing a command is safe for source-only fixtures; only executeProbe
+// launches it, on the guarded Actions image-audit path.
+export function probeCommand({ root, abi, role, scenario, expectation, properties = scenario.properties, hostTools }) {
   const executable = `/${role === 'framework' ? 'system' : 'vendor'}/bin/vayu-rom-namespace-probe`;
-  const run = spawnSync('unshare', ['--mount', '--propagation', 'private', '--net', '--pid', '--fork', '--kill-child', `--mount-proc=${path.join(root, 'proc')}`,
-    'chroot', '--userspec=65534:65534', root, '/audit-qemu', '-strace', '-E', 'LD_DEBUG=1',
+  return { file: hostToolPath(hostTools, 'unshare'), args: ['--mount', '--propagation', 'private', '--net', '--pid', '--fork', '--kill-child', `--mount-proc=${path.join(root, 'proc')}`,
+    hostToolPath(hostTools, 'chroot'), '--userspec=65534:65534', root, '/audit-qemu', '-strace', '-E', 'LD_DEBUG=1',
     `/system/bin/${abi.linker}`, executable, role, abi.directory,
     ...linkerProperties.map(name => properties[name] ?? ''), expectation.cxx, expectation.log, expectation.bridge ? 'bridge' : 'no-bridge'],
-  { encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024, env: { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' } });
+  env: { ...hostEnvironment } };
+}
+
+function executeProbe(root, abi, role, mode, scenario, expectation, hostTools, properties = scenario.properties) {
+  const command = probeCommand({ root, abi, role, scenario, expectation, properties, hostTools });
+  const run = spawnSync(command.file, command.args,
+    { encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024, env: command.env });
   const stdout = run.stdout ?? '';
   const stderr = run.stderr ?? '';
   const evidence = executionEvidence(stdout, stderr, { properties, expectedConfig: expectation.config, bootAssumption: scenario.bootAssumption });
@@ -827,24 +980,25 @@ function executeProbe(root, abi, role, mode, scenario, expectation, properties =
   fs.writeFileSync(path.join(reports, `${scenario.id}-${abi.directory}-${role}-${mode}.txt`), log);
   fs.writeFileSync(path.join(path.dirname(root), `${abi.directory}-${role}-${mode}-syscalls.txt`), `${stdout}\n${stderr}`);
   return { abi: abi.abi, role, mode, scenario: scenario.id, hypothetical: scenario.hypothetical,
+    hostExecution: { unshare: command.file, chroot: hostToolPath(hostTools, 'chroot'), environment: command.env },
     propertyInputKind: scenario.propertyInputKind, bootAssumption: scenario.bootAssumption ?? null,
     propertyAreaIsFixture: true, stockPropertyAreaVerified: false,
     properties, expected: expectation, exit: run.status, signal: run.signal, error: run.error?.message ?? null, passed, ...evidence };
 }
 
-async function runtimeAudit({ tree, work, report, configurations, stagePaths, runtime, inspect }) {
+async function runtimeAudit({ tree, work, report, configurations, stagePaths, runtime, inspect, hostTools }) {
   const builds = new Map();
   for (const scenario of report.scenarios) {
     if (!scenario.diagnosticEligible) {
       scenario.runtimeBlocker = 'This scenario has an unresolved property replay; unknown file-derived boot input is not executed as absence';
       continue;
     }
-    try { await runtimeScenario({ tree, work, scenario, configurations, stagePaths, runtime, inspect, builds }); }
+    try { await runtimeScenario({ tree, work, scenario, configurations, stagePaths, runtime, inspect, builds, hostTools }); }
     catch (error) { scenario.runtimeBlocker = error.stack ?? error.message; }
   }
 }
 
-async function runtimeScenario({ tree, work, scenario, configurations, stagePaths, runtime, inspect, builds }) {
+async function runtimeScenario({ tree, work, scenario, configurations, stagePaths, runtime, inspect, builds, hostTools }) {
   const results = scenario.runtimeResults;
   const scenarioWork = path.join(work, scenario.id);
   fs.mkdirSync(scenarioWork, { mode: 0o755 });
@@ -853,7 +1007,7 @@ async function runtimeScenario({ tree, work, scenario, configurations, stagePath
     fs.mkdirSync(root, { mode: 0o755 });
     const staged = new Set();
     const pendingSymlinks = new Map();
-    const build = builds.get(abi.abi) ?? compileDiagnostics(work, abi);
+    const build = builds.get(abi.abi) ?? compileDiagnostics(work, abi, hostTools);
     builds.set(abi.abi, build);
     for (const filename of stagePaths) {
       if (filename.includes('/bin/') || inspect(filename)?.abi !== abi.abi) continue;
@@ -877,7 +1031,8 @@ async function runtimeScenario({ tree, work, scenario, configurations, stagePath
     }
     fs.copyFileSync(build.marker, path.join(root, 'audit-outside/libvayu_namespace_marker.so'));
     fs.chmodSync(path.join(root, 'audit-outside/libvayu_namespace_marker.so'), 0o644);
-    fs.copyFileSync(abi.qemu, path.join(root, 'audit-qemu'));
+    const qemu = hostToolPath(hostTools, abi.qemu);
+    fs.copyFileSync(qemu, path.join(root, 'audit-qemu'));
     fs.chmodSync(path.join(root, 'audit-qemu'), 0o755);
     finishStagedSymlinks(root, pendingSymlinks);
     const propertyFile = path.join(root, 'dev/__properties__');
@@ -900,13 +1055,13 @@ async function runtimeScenario({ tree, work, scenario, configurations, stagePath
       }));
     if (!expectations.framework || !expectations.vendor) throw new Error(`Both role expectations required for ${scenario.id}/${abi.abi}`);
     setProperties(scenario.properties);
-    const baseline = ['framework', 'vendor'].map(role => executeProbe(root, abi, role, 'baseline', scenario, expectations[role]));
+    const baseline = ['framework', 'vendor'].map(role => executeProbe(root, abi, role, 'baseline', scenario, expectations[role], hostTools));
     results.push(...baseline);
     const negatives = [];
     const candidateBytes = fs.readFileSync(candidateFile);
     const negative = (name, mutation, undo, controlProperties = scenario.properties) => {
       let result;
-      try { mutation(); result = executeProbe(root, abi, 'vendor', name, scenario, expectations.vendor, controlProperties); }
+      try { mutation(); result = executeProbe(root, abi, 'vendor', name, scenario, expectations.vendor, hostTools, controlProperties); }
       finally { undo(); }
       // A crash, timeout or unrelated startup failure never passes a negative
       // control. The diagnostic must reach its explicit provider assertion or
@@ -939,19 +1094,21 @@ async function runtimeScenario({ tree, work, scenario, configurations, stagePath
       let canary;
       try {
         fs.writeFileSync(candidateFile, candidateBytes.toString().replaceAll(privateName, 'vayu-unused-runtime-control'));
-        canary = executeProbe(root, abi, 'vendor', 'unused-config30-canary', scenario, expectations.vendor);
+        canary = executeProbe(root, abi, 'vendor', 'unused-config30-canary', scenario, expectations.vendor, hostTools);
       } finally { fs.writeFileSync(candidateFile, candidateBytes); }
       canary.passed = baseline.every(item => item.passed) && canary.passed
         && !canary.configReads.some(line => line.includes('"/system/etc/ld.config.30.txt"'));
       results.push(canary);
     }
     scenario.runtimeFixtures.push({ abi: abi.abi, probeSha256: await fileHash(build.probe), markerSha256: await fileHash(build.marker),
-      qemuSha256: await fileHash(abi.qemu), linkerSha256: await fileHash(tree.file(`/system/bin/${abi.linker}`).physical),
+      qemuSha256: await fileHash(qemu), qemuHostPath: qemu, compilerHostPath: hostToolPath(hostTools, 'clang++'),
+      linkerSha256: await fileHash(tree.file(`/system/bin/${abi.linker}`).physical),
       stagedRegularFiles: staged.size, stagedVendorExecutables: 0, propertyAreaIsFixture: true,
       propertyInputKind: scenario.propertyInputKind, values: fixtureProperties(scenario), bootAssumption: scenario.bootAssumption ?? null,
       stockPropertyAreaVerified: false,
       propertyAreaSha256: await fileHash(propertyFile), sectionRules: parseLdConfig(candidateBytes.toString()).directories.filter(item => item.section === 'vendor'),
-      isolation: { chroot: true, uid: 65534, networkNamespace: true, pidNamespace: true, privateMountNamespace: true,
+      isolation: { scope: 'requested launcher settings; successful host prerequisites alone do not prove isolation or linker execution',
+        chroot: true, uid: 65534, gid: 65534, networkNamespace: true, pidNamespace: true, privateMountNamespace: true,
         deviceNodes: 0, procMounted: true, procScope: 'private runner PID namespace; required for linker realpath_fd canonicalization',
         ldLibraryPathUsed: false, ldConfigOverrideUsed: false, initExecuted: false } });
     fs.rmSync(root, { recursive: true }); // release this private ABI root before the next fixture
@@ -959,8 +1116,8 @@ async function runtimeScenario({ tree, work, scenario, configurations, stagePath
 }
 
 async function main() {
-  if (process.env.GITHUB_ACTIONS !== 'true' || process.platform !== 'linux' || process.getuid?.() !== 0) throw new Error('ROM namespace image audit requires a root GitHub-hosted Linux runner');
-  fs.mkdirSync(reports, { recursive: true });
+  const hostPrerequisites = await prepareHostPrerequisites();
+  const hostTools = hostPrerequisites.tools;
   const component = path.join(project, 'rom-namespace-system-input');
   const manifest = JSON.parse(fs.readFileSync(path.join(component, 'system-manifest.json')));
   const provenance = JSON.parse(fs.readFileSync(path.join(component, 'workflow-provenance.json')));
@@ -989,6 +1146,7 @@ async function main() {
   const odmImage = path.join(work, 'stock-odm.img');
   let odmSource = null;
   const report = { schema: 3, run: process.env.GITHUB_RUN_ID, source: manifest.source, systemAssembly: provenance,
+    hostPrerequisites,
     systemImage: manifest.image, runtimeBundleRun: manifest.runtimeBundleRun, runtimeBundleSha256: manifest.runtimeBundleSha256,
     sourceAudit: source, vendorScope: 'checksum-verified stock vayu vendor; no graphics/media/fstab overlays applied',
     configurations: [], scenarios: [], findings: [],
@@ -1003,6 +1161,10 @@ async function main() {
     previousBootImportBlocker: { run: '48029486907', odmProjectionSucceeded: true,
       unknownBootProperty: skuProperty, imports: [{ path: '/vendor/build.prop', line: 573 }, { path: '/odm/etc/build.prop', line: 70 }],
       actualBootValueEstablished: false },
+    previousHostExecutionFailure: { run: '48041634171', commit: 'c0e74cb', attempts: 18, exit: 127,
+      error: 'unshare: failed to execute chroot: No such file or directory',
+      cause: 'bare chroot was searched using PATH=/usr/bin:/bin, excluding Ubuntu /usr/sbin',
+      hypotheticalClosureExecuted: true, donorLinkerExecuted: false, requiresNewRunnerEvidence: true },
     donorRuntimeIdentities: [],
     configSelectionAndSubsetExecutionValidated: false, fullRomNamespaceValidated: false, namespaceValidated: false,
     binderDriverIpcTested: false, frameworkHalTested: false, romInitExecuted: false, deviceBootTested: false,
@@ -1022,7 +1184,7 @@ async function main() {
   function mount(filename, name) {
     const directory = path.join(work, name);
     fs.mkdirSync(directory, { mode: 0o755 });
-    execFileSync('mount', ['-t', 'ext4', '-o', 'ro,noload,loop', filename, directory]);
+    execFileSync(hostToolPath(hostTools, 'mount'), ['-t', 'ext4', '-o', 'ro,noload,loop', filename, directory]);
     mounts.push(directory);
     return directory;
   }
@@ -1043,7 +1205,7 @@ async function main() {
       if (!fs.lstatSync(odmArchive, { throwIfNoEntry: false })?.isFile()) throw new Error('Verified stock vayu ZIP cache not supplied for the separate ODM projection');
       odmSource = validateOdmZipSource(base, await checkChecksum(odmArchive, base.md5));
       report.odmSource = { ...odmSource, available: false, logicalProjection: '/odm', readOnly: true };
-      const transfer = execFileSync('unzip', ['-p', odmArchive, odmSource.transferMember], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
+      const transfer = execFileSync(hostToolPath(hostTools, 'unzip'), ['-p', odmArchive, odmSource.transferMember], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
       report.odmSource.transferSha256 = hash(transfer);
       await extractMember(odmArchive, odmSource.dataMember, odmImage, transfer);
       report.odmSource.image = { bytes: fs.statSync(odmImage).size, sha256: await fileHash(odmImage) };
@@ -1077,7 +1239,7 @@ async function main() {
     report.propertyProvenance.sourceReferences = source.references.filter(item => item.name.startsWith('init/'));
     report.propertyProvenance.sourceReferenceErrors = source.errors;
     const initFile = tree.file('/system/bin/init');
-    const initStrings = execFileSync('strings', [initFile.physical], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\n');
+    const initStrings = execFileSync(hostToolPath(hostTools, 'strings'), [initFile.physical], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\n');
     report.propertyProvenance.donorInitEvidence = { path: '/system/bin/init', resolved: initFile.logical, sha256: await fileHash(initFile.physical),
       propertyFilePathStrings: report.propertyProvenance.files.filter(item => initStrings.includes(item.path)).map(item => item.path),
       stringPresenceProvesLoadOrder: false, actualInitLoadOrderExecuted: false };
@@ -1130,7 +1292,7 @@ async function main() {
       report.configurations.push({ path: filename, sha256: hash(text), symlinks: tree.file(filename).symlinks, warnings: parsed.get(filename).warnings });
     }
     const stagePaths = new Set(manifest.changes.map(item => item.path));
-    const inspect = elfReader(tree);
+    const inspect = elfReader(tree, hostTools);
     const resolveFile = filename => {
       const item = tree.file(filename);
       if (!item) return null;
@@ -1230,7 +1392,7 @@ async function main() {
       symbolAnalysisPerformed: false, symbolUnionUsed: false, searchOrderModeled: true, relocationsModeled: false,
       limitation: 'not a complete bionic simulation; arbitrary prior loads, global symbol scopes, ASAN and actual process dlopen contexts remain untested' };
     save();
-    try { await runtimeAudit({ tree, work, report, configurations: [...parsed.keys()], stagePaths, runtime, inspect }); }
+    try { await runtimeAudit({ tree, work, report, configurations: [...parsed.keys()], stagePaths, runtime, inspect, hostTools }); }
     catch (error) { report.runtimeBlocker = error.stack ?? error.message; }
     for (const scenario of report.scenarios) {
       const baseline = scenario.runtimeResults.filter(item => item.mode === 'baseline');
@@ -1264,8 +1426,9 @@ async function main() {
       + `System assembly run ${provenance.id}, commit ${provenance.headSha}. Checked ${report.verifiedInstalledProviders} installed providers. Earlier run 48012662439 read vendor/build.prop alone and failed before config execution; its blocker remains recorded.\n\n`
       + `Q source-order observed file-map value ro.vndk.version=${report.propertyProvenance.effective['ro.vndk.version'] ?? '<not observed>'}, from ${report.propertyProvenance.origins['ro.vndk.version']?.path ?? '<none>'}. File-derived replay complete: ${report.propertyProvenance.fileReplayComplete}; values remain partial when unknown imports can override them. Actual boot SKU is ${report.propertyProvenance.bootPropertyStates[skuProperty]?.state ?? 'unknown'}. File hashes, import decisions and override history are recorded. Actual donor-init property state has not been executed or observed.\n\n`
       + `Hypothetical fixture diagnostics completed=${report.hypotheticalDiagnosticsCompleted}. This does not resolve file-derived completeness, unknown boot SKU or any ROM gate.\n\n`
+      + `Host executables were checked before image work; absolute paths, canonical targets, SHA-256, version identities and launcher options are recorded in hostPrerequisites. unshare=${hostToolPath(hostTools, 'unshare')}; chroot=${hostToolPath(hostTools, 'chroot')}. Earlier run 48041634171 attempted hypothetical probes but every launch exited 127 before chroot; it provided no donor-linker execution result.\n\n`
       + report.scenarios.map(scenario => `${scenario.id}: properties ${JSON.stringify(scenario.properties)}; fixture diagnostics passed=${scenario.fixtureDiagnosticsPassed}; model selects config30=${scenario.candidateConfigSelectedByModel}. Hypothetical=${scenario.hypothetical}.`).join('\n\n') + '\n\n'
-      + 'File-derived and synthetic VNDK30 property fixtures have separate results. Neither fixture is labeled stock verified, and neither changes a ROM image. The real donor linker uses the image config in private, unprivileged QEMU chroots. No LD_LIBRARY_PATH, LD_CONFIG_FILE override, Android init, HAL/service, Binder driver, updater or guest kernel is run. Full inventories and syscall traces stay on the runner.\n\n'
+      + 'File-derived and synthetic VNDK30 property fixtures have separate results. Neither fixture is labeled stock verified, and neither changes a ROM image. Probe commands request the real donor linker and image config in private, unprivileged QEMU chroots; only successful probe evidence can establish that execution reached the linker. No LD_LIBRARY_PATH, LD_CONFIG_FILE override, Android init, HAL/service, Binder driver, updater or guest kernel is run. Full inventories and syscall traces stay on the runner.\n\n'
       + 'The closure audit selects ordered namespace/ABI providers and reports missing edges; it does not prove relocation or all process load orders. Framework SP-HAL/VNDK routing, VINTF, SELinux, IPC, hardware and boot remain unvalidated. All ROM/package/flash/device gates remain false.\n';
     fs.writeFileSync(path.join(reports, 'summary.md'), summary);
     console.log(summary);
@@ -1277,7 +1440,7 @@ async function main() {
     throw error;
   } finally {
     for (const directory of [...mounts].reverse()) {
-      try { execFileSync('umount', [directory]); mounts.splice(mounts.indexOf(directory), 1); }
+      try { execFileSync(hostToolPath(hostTools, 'umount'), [directory]); mounts.splice(mounts.indexOf(directory), 1); }
       catch {
         report.cleanupFailed = true;
         report.diagnosticsCompleted = false;
@@ -1299,12 +1462,10 @@ async function main() {
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const run = process.argv[2] === '--config-only'
     ? Promise.resolve().then(() => console.log(JSON.stringify(configRoutingAudit(fs.readFileSync(process.argv[3], 'utf8')), null, 2)))
-    : main();
+    : process.argv[2] === '--host-prerequisites-only' ? prepareHostPrerequisites() : main();
   run.catch(error => {
-    if (process.env.GITHUB_ACTIONS === 'true' && process.platform === 'linux' && process.argv[2] !== '--config-only') {
-      fs.mkdirSync(reports, { recursive: true });
-      fs.writeFileSync(path.join(reports, 'error.txt'), error.stack ?? error.message);
-    }
+    writeCliFailureReport(error, { env: process.env, platform: process.platform, arch: process.arch,
+      uid: process.getuid?.(), mode: process.argv[2] });
     console.error(error.stack);
     process.exitCode = 1;
   });
