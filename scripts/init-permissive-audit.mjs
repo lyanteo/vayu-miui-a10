@@ -163,10 +163,18 @@ export function decodeAarch64(word, pc) {
           : BigInt((word >>> 5) & 0xffff) << BigInt(shift))) };
   }
   if (mask(word, 0x7fe0ffe0, 0x2a0003e0)) return { kind: 'move', rd, rn: (word >>> 16) & 31, wide: Boolean(word >>> 31) };
+  if (mask(word, 0x7f80001f, 0x7100001f)) return { kind: 'compare-immediate', rn,
+    value: ((word >>> 10) & 0xfff) * (word & 0x400000 ? 4096 : 1), wide: Boolean(word >>> 31) };
+  if (mask(word, 0x7fe0fc1f, 0x6b00001f)) return { kind: 'compare-register', rn, rm: (word >>> 16) & 31,
+    wide: Boolean(word >>> 31) };
+  if (mask(word, 0x7fff0fe0, 0x1a9f07e0) && ((word >>> 12) & 15) < 14) return { kind: 'cset', rd,
+    condition: ((word >>> 12) & 15) ^ 1, wide: Boolean(word >>> 31) };
   if (mask(word, 0xffc00000, 0xf9400000)) return { kind: 'load', rd, rn, displacement: ((word >>> 10) & 0xfff) * 8 };
+  if (mask(word, 0xffc00000, 0xb9400000)) return { kind: 'load-word', rd, rn, displacement: ((word >>> 10) & 0xfff) * 4 };
   if (mask(word, 0xff000000, 0x58000000)) return { kind: 'literal', rd, loadAddress: pc + signed((word >>> 5) & 0x7ffff, 19) * 4 };
   if (mask(word, 0x7c000000, 0x14000000)) return { kind: word >>> 31 ? 'call' : 'branch', target: pc + signed(word & 0x3ffffff, 26) * 4 };
-  if (mask(word, 0xff000010, 0x54000000)) return { kind: 'conditional', target: pc + signed((word >>> 5) & 0x7ffff, 19) * 4 };
+  if (mask(word, 0xff000010, 0x54000000)) return { kind: 'conditional', condition: word & 15,
+    target: pc + signed((word >>> 5) & 0x7ffff, 19) * 4 };
   if (mask(word, 0x7e000000, 0x34000000)) return { kind: 'conditional', target: pc + signed((word >>> 5) & 0x7ffff, 19) * 4 };
   if (mask(word, 0x7e000000, 0x36000000)) return { kind: 'conditional', target: pc + signed((word >>> 5) & 0x3fff, 14) * 4 };
   if (mask(word, 0xfffffc1f, 0xd63f0000)) return { kind: 'indirect-call', rn };
@@ -260,6 +268,145 @@ function addressFact(value, instructions) {
   return fact ? { ...fact, kind: 'address' } : undefined;
 }
 
+export function classifyTransfer(transfer, plt) {
+  for (const [entry, binding] of plt) {
+    if (transfer.kind === 'indirect-branch' && binding.instructions.at(-1) === transfer.address
+      && binding.got === transfer.got && binding.symbol === transfer.symbol) return { ...transfer,
+      transferRole: 'plt-dispatch', pltEntry: entry, invocationSite: false };
+  }
+  const role = { call: 'direct-call', 'indirect-call': 'indirect-call' }[transfer.kind];
+  if (role) return { ...transfer, transferRole: role, invocationSite: true };
+  if (transfer.symbol && Number.isSafeInteger(transfer.got) && ['branch', 'indirect-branch'].includes(transfer.kind)) {
+    return { ...transfer, transferRole: transfer.kind === 'branch' ? 'direct-tail-transfer' : 'indirect-tail-transfer', invocationSite: true };
+  }
+  return { ...transfer, transferRole: 'unclassified-control-transfer', invocationSite: false };
+}
+
+// Prove a conditional instruction relation, not whole-program reachability.
+// The compared register remains symbolic, so this never asserts x0 is zero.
+export function enforcementArgumentRelation(instructions, call, frames = []) {
+  const at = new Map(instructions.map(item => [item.address, item]));
+  const get = distance => at.get(call.address - distance * 4);
+  const compare = get(2), set = get(1);
+  if (call.kind !== 'call' || compare?.kind !== 'compare-immediate' || compare.wide || compare.rn === 31
+    || compare.value !== 1 || set?.kind !== 'cset' || set.wide || set.rd !== 0 || set.condition !== 0) return null;
+  const hasRaw = items => items.every(item => item && Number.isInteger(item.word)
+    && item.word >= 0 && item.word <= 0xffffffff
+    && Object.entries(decodeAarch64(item.word, item.address)).every(([key, value]) => item[key] === value));
+  const entryTargets = start => instructions.filter(item => ['call', 'branch', 'conditional'].includes(item.kind)
+    && item.target > start && item.target <= call.address && (item.address < start || item.address > call.address))
+    .map(item => ({ from: item.address, to: item.target }));
+  const argumentEntries = entryTargets(compare.address);
+  const result = { kind: 'conditional-register-relation', suffixEntry: compare.address,
+    comparisonRegister: compare.rn, registerWidth: 32,
+    expression: `w0 = (uint32(w${compare.rn}) == 1) ? 1 : 0`,
+    conditionalZeroCase: { comparedRegisterEquals: 0, argumentW0Equals: 0 },
+    instructions: [compare.address, set.address, call.address],
+    rawEncodingValidated: hasRaw([compare, set, at.get(call.address) ?? call]),
+    knownDirectEntriesBypassingCompare: argumentEntries,
+    unwindEntriesBypassingCompare: frames.filter(frame => frame.start > compare.address && frame.start <= call.address).map(frame => frame.start),
+    assumesExecutionEntersAtSuffixEntry: true, unknownIndirectEntryExcluded: false,
+    comparedRegisterProvenZero: false, statusEnumIdentityProven: false,
+    commandLineDependencyProven: false, wholeProgramReachabilityProven: false };
+  const sourceLoad = get(9);
+  if (sourceLoad?.kind === 'load-word' && sourceLoad.rd === compare.rn && sourceLoad.rn === 31) {
+    result.precedingStackLoad = { address: sourceLoad.address, destination: `w${sourceLoad.rd}`,
+      base: 'sp', offset: sourceLoad.displacement, rawEncodingValidated: hasRaw([sourceLoad]),
+      storedValueProven: false, callbackWritesThisSlotProven: false };
+  }
+  const kernelCompare = get(8), kernelSet = get(7), statusCompare = get(6), statusSet = get(5),
+    booleanCompare = get(4), skip = get(3);
+  if (kernelCompare?.kind !== 'compare-immediate' || kernelCompare.wide || kernelCompare.rn === 31
+    || kernelCompare.rn === compare.rn || kernelCompare.value !== 1
+    || kernelSet?.kind !== 'cset' || kernelSet.wide || kernelSet.condition !== 0
+    || statusCompare?.kind !== 'compare-immediate' || statusCompare.wide || statusCompare.rn !== compare.rn || statusCompare.value !== 1
+    || statusSet?.kind !== 'cset' || statusSet.wide || statusSet.condition !== 0 || statusSet.rd === kernelSet.rd
+    || [31, compare.rn, kernelCompare.rn].includes(kernelSet.rd) || [31, compare.rn, kernelCompare.rn].includes(statusSet.rd)
+    || booleanCompare?.kind !== 'compare-register' || booleanCompare.wide || booleanCompare.rn !== kernelSet.rd
+    || booleanCompare.rm !== statusSet.rd || skip?.kind !== 'conditional' || skip.condition !== 0
+    || skip.target <= call.address || !at.has(skip.target)) return result;
+  result.mismatchGuard = { entry: kernelCompare.address, skipTarget: skip.target,
+    kernelRegister: kernelCompare.rn, requestedRegister: compare.rn,
+    conditionForFallthrough: `(uint32(w${kernelCompare.rn}) == 1) != (uint32(w${compare.rn}) == 1)`,
+    kernelGetenforceDependencyProven: false,
+    rawEncodingValidated: hasRaw(Array.from({ length: 8 }, (_, index) => get(8 - index))),
+    knownDirectEntriesBypassingGuard: entryTargets(kernelCompare.address),
+    assumesExecutionEntersAtGuardEntry: true,
+    truthTable: [{ kernelEqualsOne: false, requestedEqualsOne: false, callsSetenforce: false, argument: null },
+      { kernelEqualsOne: true, requestedEqualsOne: false, callsSetenforce: true, argument: 0 },
+      { kernelEqualsOne: false, requestedEqualsOne: true, callsSetenforce: true, argument: 1 },
+      { kernelEqualsOne: true, requestedEqualsOne: true, callsSetenforce: false, argument: null }] };
+  return result;
+}
+
+// Old small reports contain text only, without per-instruction raw words. Replay
+// their narrow CMP/CSET suffix without upgrading it to raw-encoding proof.
+function excerptInstructions(lines) {
+  const at = new Map();
+  for (const line of lines) {
+    const match = line.match(/^\s*([0-9a-f]+):\s+(\S+)\s*(.*?)\s*$/i);
+    if (!match) continue;
+    const address = Number.parseInt(match[1], 16), mnemonic = match[2];
+    const operands = match[3].replace(/\s*\/\/.*$/, '').replace(/\s*<[^>]*>/g, '').trim();
+    let decoded = { kind: 'unknown' }, args;
+    if (mnemonic === 'cmp' && (args = operands.match(/^w(\d+), #0x1$/))) decoded = { kind: 'compare-immediate', rn: Number(args[1]), value: 1, wide: false };
+    if (mnemonic === 'cmp' && (args = operands.match(/^w(\d+), w(\d+)$/))) decoded = { kind: 'compare-register', rn: Number(args[1]), rm: Number(args[2]), wide: false };
+    if (mnemonic === 'cset' && (args = operands.match(/^w(\d+), eq$/))) decoded = { kind: 'cset', rd: Number(args[1]), condition: 0, wide: false };
+    if (mnemonic === 'bl' && (args = operands.match(/^0x([a-f0-9]+)$/))) decoded = { kind: 'call', target: Number.parseInt(args[1], 16) };
+    if (mnemonic === 'b.eq' && (args = operands.match(/^0x([a-f0-9]+)$/))) decoded = { kind: 'conditional', target: Number.parseInt(args[1], 16), condition: 0 };
+    if (mnemonic === 'ldr' && (args = operands.match(/^w(\d+), \[sp, #0x([a-f0-9]+)\]$/))) decoded = { kind: 'load-word', rd: Number(args[1]), rn: 31, displacement: Number.parseInt(args[2], 16) };
+    const item = { address, mnemonic, operands, text: line, ...decoded };
+    const old = at.get(address);
+    if (old && (old.mnemonic !== mnemonic || old.operands !== operands)) throw new Error('Conflicting disassembly excerpts');
+    at.set(address, item);
+  }
+  return [...at.values()].sort((left, right) => left.address - right.address);
+}
+
+export function reviewReportExcerpts(report) {
+  for (const [name, role] of [['firstStage', 'base'], ['donor', 'donor']]) {
+    if (report.inits?.[name]?.bytes !== INPUTS[role].bytes || report.inits[name].sha256 !== INPUTS[role].sha256) throw new Error('Report init identity differs');
+  }
+  const donor = report.inits.donor, plt = new Map(donor.pltBindings.map(item => [item.address, item]));
+  const transfers = [...donor.setenforceCalls, ...(donor.setenforcePltDispatches ?? [])].map(item => classifyTransfer(item, plt));
+  const instructions = excerptInstructions(transfers.flatMap(item => item.context ?? []));
+  return { sourceRun: report.run, evidenceKind: 'existing-report-objdump-text',
+    reportMetadataMatchesPinnedInits: true, sourceBytesIndependentlyRechecked: false,
+    setenforceInvocationSiteCount: transfers.filter(item => item.invocationSite).length,
+    setenforcePltDispatchCount: transfers.filter(item => item.transferRole === 'plt-dispatch').length,
+    setenforceCalls: transfers.filter(item => item.invocationSite).map(item => ({ address: item.address,
+      transferRole: item.transferRole, argumentRelation: enforcementArgumentRelation(instructions, item) })),
+    encodingAndWholeImageControlFlowAvailable: false, permissiveControlFlowProven: false, executed: false };
+}
+
+function focusedCode(instructions, frames, facts) {
+  const selected = new Map();
+  const select = (address, reason) => {
+    const frame = regionFor(address, frames);
+    if (!frame) return;
+    if (!selected.has(frame.start)) selected.set(frame.start, { ...frame, reasons: [] });
+    const reasons = selected.get(frame.start).reasons;
+    if (!reasons.includes(reason)) reasons.push(reason);
+  };
+  for (const call of facts.calls) if (call.invocationSite && /^security_(?:get|set)enforce$/.test(call.symbol ?? '')) select(call.address, call.symbol);
+  for (const item of facts.xrefs) if (['androidboot.selinux', 'permissive', 'selinux_setup'].includes(item.marker)) select(item.address, item.marker);
+  // Include a /proc/cmdline region if an enforcement region calls its entry.
+  for (const item of facts.xrefs.filter(item => item.marker === '/proc/cmdline')) {
+    const frame = regionFor(item.address, frames);
+    if (frame && facts.calls.some(call => call.kind === 'call' && call.target === frame.start
+      && selected.get(call.region?.start)?.reasons.some(reason => /^security_/.test(reason)))) select(item.address, 'cmdline-reader-called-from-enforcement-region');
+  }
+  let budget = 4096;
+  return [...selected.values()].map(frame => {
+    const rows = instructions.filter(item => item.address >= frame.start && item.address < frame.end);
+    const selectedRows = rows.slice(0, Math.max(0, budget));
+    budget -= selectedRows.length;
+    return { ...frame, expectedInstructionSlots: (frame.end - frame.start) / 4, retainedInstructions: selectedRows.length,
+      complete: rows.length === (frame.end - frame.start) / 4 && selectedRows.length === rows.length,
+      instructions: selectedRows.map(item => `${hex(item.address)}: ${item.word.toString(16).padStart(8, '0')} ${item.mnemonic ?? ''} ${(item.operands ?? '').replace(/\s*<[^>]*>/g, '').replace(/\s*\/\/.*$/, '').trim()}`.trim()) };
+  });
+}
+
 // This is straight-line abstract dataflow over disassembly, not an emulator.
 // It never follows target code or calls a ROM function. Joins start with no facts.
 export function localFacts(elf, instructions, plt, ranges = []) {
@@ -350,9 +497,9 @@ export function localFacts(elf, instructions, plt, ranges = []) {
       const indirect = item.kind.startsWith('indirect'), target = indirect ? get(item.rn) : null;
       const binding = indirect ? target?.kind === 'import' ? target : null : plt.get(item.target);
       const defined = indirect ? null : elf.symbols.find(symbol => symbol.section && symbol.value === item.target && symbol.type === 2 && symbol.name);
-      calls.push({ address: item.address, kind: item.kind, target: indirect ? target?.kind === 'address' ? target.value : numeric(target) : item.target,
+      calls.push(classifyTransfer({ address: item.address, kind: item.kind, target: indirect ? target?.kind === 'address' ? target.value : numeric(target) : item.target,
         symbol: binding?.symbol ?? defined?.name ?? null, got: binding?.got ?? null,
-        arguments: [0, 1, 2].map(register => get(register) ?? null), region: regionFor(item.address, ranges) });
+        arguments: [0, 1, 2].map(register => get(register) ?? null), region: regionFor(item.address, ranges) }, plt));
       if (item.kind.endsWith('call')) {
         for (let register = 0; register <= 18; register++) registers.delete(register);
         registers.delete(30);
@@ -396,8 +543,8 @@ function context(instructions, address, before = 10, after = 10) {
 
 export function analyzeStatic(elf, instructions, frames = []) {
   const plt = mapPlt(elf, instructions), facts = localFacts(elf, instructions, plt, frames);
-  const relevant = /security_(?:get|set)enforce|(?:^|::)(?:execv|execve|strcmp|strncmp|memcmp)$|import_kernel_cmdline|StatusFromCmdline|IsEnforcing|SelinuxInitialize|SetupSelinux/;
-  const calls = facts.calls.filter(item => relevant.test(item.symbol ?? ''));
+  const relevant = /security_(?:get|set)enforce|(?:^|::)(?:execv|execve|strcmp|strncmp|memcmp)$|basic_string.*compare|import_kernel_cmdline|StatusFromCmdline|IsEnforcing|SelinuxInitialize|SetupSelinux/;
+  const calls = facts.calls.filter(item => item.invocationSite && relevant.test(item.symbol ?? ''));
   const strings = markers.map(marker => {
     const refs = facts.xrefs.filter(item => item.marker === marker);
     const addresses = markerAddresses(elf, marker);
@@ -407,7 +554,13 @@ export function analyzeStatic(elf, instructions, frames = []) {
   });
   const setenforce = calls.filter(item => item.symbol === 'security_setenforce').map(item => ({ ...item,
     localX0IsZero: numeric(item.arguments[0]) === 0, context: context(instructions, item.address, 16, 12),
+    argumentRelation: enforcementArgumentRelation(instructions, item, frames),
     enclosingRegionInstructions: item.region ? (item.region.end - item.region.start) / 4 : null }));
+  const dispatches = facts.calls.filter(item => item.transferRole === 'plt-dispatch' && relevant.test(item.symbol ?? ''));
+  const priority = item => /^security_/.test(item.symbol ?? '') ? 0 : /^execv/.test(item.symbol ?? '') ? 1
+    : facts.xrefs.some(ref => ['androidboot.selinux', 'permissive', 'selinux_setup'].includes(ref.marker)
+      && ref.address >= (item.region?.start ?? Infinity) && ref.address < (item.region?.end ?? -Infinity)) ? 2 : 3;
+  const remaining = calls.filter(item => item.symbol !== 'security_setenforce').sort((left, right) => priority(left) - priority(right) || left.address - right.address);
   const pairs = [];
   for (const left of strings.find(item => item.marker === 'androidboot.selinux').xrefs) {
     for (const right of strings.find(item => item.marker === 'permissive').xrefs) {
@@ -424,9 +577,12 @@ export function analyzeStatic(elf, instructions, frames = []) {
     unwindRegions: frames.length, pltBindings: [...plt].map(([address, binding]) => ({ address, ...binding })),
     unsupportedRelocationSections: elf.sections.filter(item => [9, 19, 0x60000001, 0x60000002, 0x6fffff00].includes(item.type))
       .map(item => ({ name: item.name, type: item.type, bytes: item.size })),
-    strings, relevantCalls: calls.filter(item => item.symbol !== 'security_setenforce').slice(0, 64)
+    strings, relevantCallSiteCount: calls.length, relevantCallsOmitted: Math.max(0, remaining.length - 64),
+    relevantCalls: remaining.slice(0, 64)
       .map(item => ({ ...item, context: context(instructions, item.address, 4, 5) })),
-    setenforceCalls: setenforce, keyValueRegionPairs: pairs,
+    setenforceCalls: setenforce, setenforcePltDispatches: dispatches.filter(item => item.symbol === 'security_setenforce'),
+    relevantPltDispatches: dispatches.filter(item => item.symbol !== 'security_setenforce'),
+    focusedCodeRegions: focusedCode(instructions, frames, facts), keyValueRegionPairs: pairs,
     execveSyscallCandidates: facts.syscalls.filter(item => item.immediate === 0 && numeric(item.x8) === 221)
       .map(item => ({ ...item, context: context(instructions, item.address, 8, 4) })),
     permissiveControlFlowProven: false, executed: false }, full: { frames, ...facts } };
@@ -577,6 +733,8 @@ async function main() {
         readelf: execFileSync('readelf', ['--version'], { encoding: 'utf8' }).trim() },
       proofObligations: obligations,
       analysisLimits: ['Only supported straight-line instruction encodings produce register facts; unknown instructions, control-flow joins and branches discard facts. Function calls clobber caller-saved registers. PC-relative addresses carry an unknown load bias and cannot be treated as integer zero.',
+        'CMP/CSET argument relations describe a conditional instruction suffix and optional mismatch guard. The compared register, callback-to-stack dependency, unknown indirect entries and global reachability remain unproven.',
+        'Calls/tail transfers outside PLT are invocation sites. A relocation-bound terminal BR inside the same PLT entry is a separate dispatch record, never another invocation site. Counts describe static sites, not runtime invocations.',
         'Unwind FDE ranges group evidence; they do not prove source-level function identity, callback invocation or global reachability.',
         'FDE ranges outside one aligned file-backed executable section are rejected and reported; they never group code or provide reachability evidence.',
         'Syntactic CFG paths ignore predicates and assume call fallthrough; no such path alone is a semantic proof.',
@@ -593,7 +751,7 @@ async function main() {
     fs.writeFileSync(path.join(reports, 'init-permissive.json'), json);
     const summary = '# Static init permissive audit\n\n'
       + `Verified the fixed vayu first-stage and raphael Android 10 init checksums against profile ${INPUTS.profileRun}; kernel/DTB and cmdline provenance match boot run ${INPUTS.bootRun}.\n\n`
-      + `Donor: ${inits.donor.setenforceCalls.length} relocation-bound security_setenforce call(s); ${inits.donor.setenforceCalls.filter(item => item.localX0IsZero).length} with a conservative local zero argument fact. Neither observation proves a permissive boot.\n\n`
+      + `Donor: ${inits.donor.setenforceCalls.length} relocation-bound security_setenforce invocation site(s), ${inits.donor.setenforcePltDispatches.length} separate PLT dispatch(es); ${inits.donor.setenforceCalls.filter(item => item.localX0IsZero).length} with a conservative local zero argument fact. Static site counts and conditional CMP/CSET relations do not prove a permissive boot.\n\n`
       + `Kernel userspace enforcement-toggle support configured: ${kernel.userspaceEnforcementToggleConfigured}. CONFIG_SECURITY_SELINUX_BOOTPARAM controls selinux= enable/disable; androidboot.selinux=permissive requires init handling. Upstream reference is pinned, actual MIUI source identity is unproven.\n\n`
       + obligations.map(item => `- ${item.id}: unresolved. ${item.unresolved}`).join('\n')
       + '\n\nNo init/kernel was executed or patched. No candidate was created. Boot, policy, namespace, packaging and device-test gates remain false. Read JSON and separate static evidence even if this audit job succeeds.\n';

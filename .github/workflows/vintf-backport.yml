@@ -30,6 +30,8 @@ jobs:
           node-version: '22'
       - name: Verify report gates and dependency analysis
         run: node --test tests/*.test.mjs
+      - name: Install the exact NDK used by the locale header configuration
+        run: sdkmanager --install 'ndk;30.0.16248370'
       - name: Install userspace emulators and input inspection tools
         run: |
           sudo apt-get update -qq

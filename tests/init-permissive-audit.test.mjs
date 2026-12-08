@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { INPUTS, REFERENCES, parseElf64, decodeAarch64, parseObjdump, parseFrameRanges, reviewFrameRanges, markerAddresses,
-  mapPlt, localFacts, syntacticPath, analyzeStatic, assessKernelConfig } from '../scripts/init-permissive-audit.mjs';
+  mapPlt, localFacts, syntacticPath, analyzeStatic, assessKernelConfig, enforcementArgumentRelation,
+  reviewReportExcerpts } from '../scripts/init-permissive-audit.mjs';
 
 // Small synthetic ELF, not a ROM executable. Virtual/file addresses are equal.
 function fixture() {
@@ -195,6 +196,89 @@ test('positive local argument evidence leaves complete permissive proof and exec
   assert.equal(result.report.permissiveControlFlowProven, false);
   assert.equal(result.report.executed, false);
   assert.equal(result.report.completeDisassemblyCoverage, false);
+  assert.equal(result.report.setenforceCalls.length, 1);
+  assert.equal(result.report.setenforceCalls[0].transferRole, 'direct-call');
+  assert.equal(result.report.setenforcePltDispatches.length, 1);
+  assert.equal(result.report.setenforcePltDispatches[0].address, 0x30c);
+  assert.equal(result.report.setenforcePltDispatches[0].invocationSite, false);
+});
+
+function conditionalArgumentFixture() {
+  const { bytes, words } = fixture();
+  for (const [address, word] of [[0x208, 0xb94023f7], [0x20c, 0x7100069f], [0x210, 0x1a9f17e8],
+    [0x214, 0x710006ff], [0x218, 0x1a9f17e9], [0x21c, 0x6b09011f], [0x220, 0x54000100],
+    [0x224, 0x710006ff], [0x228, 0x1a9f17e0], [0x22c, 0x94000035], [0x230, 0xd503201f], [0x240, 0xd65f03c0]]) {
+    words.set(address, word);
+    bytes.writeUInt32LE(word, address);
+  }
+  return { bytes, words };
+}
+
+test('CMP/CSET proof reports a symbolic boolean argument and the exact mismatch-guard truth table', () => {
+  const { bytes, words } = conditionalArgumentFixture(), elf = parseElf64(bytes), instructions = ins(words);
+  const report = analyzeStatic(elf, instructions).report;
+  const call = report.setenforceCalls[0], relation = call.argumentRelation;
+  assert.equal(report.setenforceCalls.length, 1);
+  assert.equal(call.address, 0x22c);
+  assert.equal(call.localX0IsZero, false);
+  assert.equal(relation.expression, 'w0 = (uint32(w23) == 1) ? 1 : 0');
+  assert.equal(relation.rawEncodingValidated, true);
+  assert.equal(relation.precedingStackLoad.offset, 0x20);
+  assert.equal(relation.precedingStackLoad.callbackWritesThisSlotProven, false);
+  assert.equal(relation.mismatchGuard.kernelRegister, 20);
+  assert.deepEqual(relation.mismatchGuard.truthTable.map(row => [row.callsSetenforce, row.argument]),
+    [[false, null], [true, 0], [true, 1], [false, null]]);
+  assert.equal(relation.commandLineDependencyProven, false);
+  assert.equal(report.permissiveControlFlowProven, false);
+});
+
+test('CMP/CSET proof rejects NE, X-register and noncontiguous suffixes and reports bypass entries', () => {
+  for (const wrong of [0x1a9f07e0, 0x9a9f17e0, 0xd503201f]) {
+    const { words } = conditionalArgumentFixture();
+    words.set(0x228, wrong);
+    assert.equal(enforcementArgumentRelation(ins(words), { address: 0x22c, kind: 'call' }), null);
+  }
+  const { words } = conditionalArgumentFixture();
+  words.set(0x260, 0x17fffff2); // branch to cset at 0x228, bypassing CMP
+  const relation = enforcementArgumentRelation(ins(words), { address: 0x22c, kind: 'call' });
+  assert.deepEqual(relation.knownDirectEntriesBypassingCompare, [{ from: 0x260, to: 0x228 }]);
+  assert.equal(relation.wholeProgramReachabilityProven, false);
+  words.set(0x220, 0x54000101); // B.NE skips, incompatible with the equality guard
+  assert.equal(enforcementArgumentRelation(ins(words), { address: 0x22c, kind: 'call' }).mismatchGuard, undefined);
+});
+
+test('a tail transfer outside PLT is a separate invocation site; the PLT BR is never double-counted', () => {
+  const { bytes, words } = fixture(), elf = parseElf64(bytes);
+  words.set(0x220, 0x14000038); // B 0x300 from 0x220
+  words.set(0x224, 0x14000001); // plain intra-image branch to 0x228
+  const report = analyzeStatic(elf, ins(words)).report;
+  assert.equal(report.setenforceCalls.length, 2);
+  assert.equal(report.setenforceCalls.find(item => item.address === 0x220).transferRole, 'direct-tail-transfer');
+  assert.equal(report.setenforcePltDispatches.length, 1);
+  const internal = localFacts(elf, ins(words), mapPlt(elf, ins(words))).calls.find(item => item.address === 0x224);
+  assert.equal(internal.invocationSite, false);
+  assert.equal(internal.transferRole, 'unclassified-control-transfer');
+});
+
+test('replay of old report excerpts distinguishes text-derived relations from raw encoding proof', () => {
+  const excerpt = ['72750: ldr w23, [sp, #0x20]', '72754: cmp w20, #0x1', '72758: cset w8, eq',
+    '7275c: cmp w23, #0x1', '72760: cset w9, eq', '72764: cmp w8, w9', '72768: b.eq 0x72788 <label>',
+    '7276c: cmp w23, #0x1', '72770: cset w0, eq', '72774: bl 0xb2410 <security_setenforce@plt>', '72788: nop'];
+  const report = { run: 'fixture', inits: { firstStage: { bytes: INPUTS.base.bytes, sha256: INPUTS.base.sha256 },
+    donor: { bytes: INPUTS.donor.bytes, sha256: INPUTS.donor.sha256,
+      pltBindings: [{ address: 0xb2410, got: 0xb6f18, symbol: 'security_setenforce', instructions: [0xb2410, 0xb2414, 0xb2418, 0xb241c] }],
+      setenforceCalls: [{ address: 0x72774, kind: 'call', got: 0xb6f18, symbol: 'security_setenforce', context: excerpt },
+        { address: 0xb241c, kind: 'indirect-branch', got: 0xb6f18, symbol: 'security_setenforce', context: [] }] } } };
+  const reviewed = reviewReportExcerpts(report);
+  assert.equal(reviewed.setenforceInvocationSiteCount, 1);
+  assert.equal(reviewed.setenforcePltDispatchCount, 1);
+  assert.equal(reviewed.setenforceCalls[0].argumentRelation.rawEncodingValidated, false);
+  assert.equal(reviewed.setenforceCalls[0].argumentRelation.precedingStackLoad.offset, 0x20);
+  assert.equal(reviewed.setenforceCalls[0].argumentRelation.mismatchGuard.rawEncodingValidated, false);
+  assert.equal(reviewed.permissiveControlFlowProven, false);
+  const incompatible = structuredClone(report);
+  incompatible.inits.donor.sha256 = '0'.repeat(64);
+  assert.throws(() => reviewReportExcerpts(incompatible), /identity differs/);
 });
 
 test('PC-relative addresses include an unknown load bias and cannot prove a literal zero argument', () => {

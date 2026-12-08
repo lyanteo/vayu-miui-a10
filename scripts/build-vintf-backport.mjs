@@ -16,6 +16,11 @@ const binaries = path.join(project, 'vintf-backport-binaries');
 const work = path.join(project, '.vintf-backport-work');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
+// This is the exact NDK observed in run 48010439368 and in Google's SDK
+// repository metadata. Do not silently select the runner's newest NDK.
+export const NDK_REVISION = '30.0.16248370';
+export const LOCALE_FALLBACK_GUARD = '_LIBCPP_SUPPORT_XLOCALE_POSIX_L_FALLBACK_H';
+
 // Revisions and trees resolved from the named AOSP release tags, not guessed.
 // Anchor SHA-256 values were independently read from Gitiles at these commits.
 export const SOURCES = [
@@ -58,6 +63,8 @@ export const SOURCES = [
   { id: 'libcxx-q', repository: 'platform/external/libcxx', tag: 'android-10.0.0_r1',
     revision: 'ac104f5121944a74aa012b04a3c3085e5ecc8bbf', tree: '58d881cb3fb230b155147b28c9bc5433ddea988d', anchors: {
       'include/__config': 'c018596a3ff290c79fd865a57d390c6712506bfab49cf7d21e2b3393d25d0699',
+      'include/support/android/locale_bionic.h': 'cb911bbce0d3680fa32b73e9cb421aa31c7d0e9dc365735bb1010a0a668d5975',
+      'include/support/xlocale/__posix_l_fallback.h': '9467cf0a2605bcec2d0db50b0580821ff8f35346fb36c7ec9aed11524192f481',
     } },
   { id: 'fmt-r', repository: 'platform/external/fmtlib', tag: 'android-11.0.0_r1',
     revision: 'a46ac709e714389344613e6df54e60d7656a2804', tree: 'e1fd7ad0e6a928ed5514b4571494e7a9fb924d88', anchors: {
@@ -188,10 +195,12 @@ export function evaluateParserResults(fixtures, results) {
       result.backport?.find(item => item.fixture === fixture.name)?.instances?.some(instance => instance.format === 'aidl'
         && ['package', 'interface', 'instance'].every(key => instance[key] === expected[key])))));
   const modelControlsPassed = completeAbis && results.every(result => result.modelControlsPassed === true);
+  const localeHeaderControlsPassed = completeAbis && results.every(result => result.localeHeaderControlPassed === true);
   const dependencyChecksPassed = completeAbis && results.every(result => result.parserDependencies?.passed === true
-    && result.harnessDependencies?.passed === true && result.platformCxxAbi === true);
-  return { donorExecutionsCompleted, donorControlPassed, backportFixturesPassed, aidlIdentityPassed, modelControlsPassed, dependencyChecksPassed,
-    parserBackportVerified: donorControlPassed && backportFixturesPassed && aidlIdentityPassed && modelControlsPassed && dependencyChecksPassed,
+    && result.harnessDependencies?.passed === true && result.localeHeaderDependencies?.passed === true && result.platformCxxAbi === true);
+  return { donorExecutionsCompleted, donorControlPassed, backportFixturesPassed, aidlIdentityPassed, modelControlsPassed,
+    localeHeaderControlsPassed, dependencyChecksPassed,
+    parserBackportVerified: donorControlPassed && backportFixturesPassed && aidlIdentityPassed && modelControlsPassed && localeHeaderControlsPassed && dependencyChecksPassed,
     fullLibraryDropInReady: false, fullVintfCompatibilityValidated: false, frameworkHalTested: false,
     installedInRom: false, readyToPackage: false, deviceBootTested: false, phonePartitionsWritten: false };
 }
@@ -288,15 +297,15 @@ async function collectFixtures(config) {
   });
 }
 
-function findCompiler() {
-  const sdk = process.env.ANDROID_HOME ?? '/usr/local/lib/android/sdk';
-  const ndkRoot = path.join(sdk, 'ndk');
-  const ndk = [process.env.ANDROID_NDK_LATEST_HOME, process.env.ANDROID_NDK_HOME,
-    ...(fs.existsSync(ndkRoot) ? fs.readdirSync(ndkRoot).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
-      .map(name => path.join(ndkRoot, name)) : [])].filter(Boolean)
-    .find(directory => fs.existsSync(path.join(directory, 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang++')));
-  if (!ndk) throw new Error('Android NDK not found');
-  return { ndk, compiler: path.join(ndk, 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang++') };
+export function findCompiler({ sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT ?? '/usr/local/lib/android/sdk',
+  ndkHome = process.env.VINTF_BACKPORT_NDK_HOME } = {}) {
+  const ndk = path.resolve(ndkHome ?? path.join(sdk, 'ndk', NDK_REVISION));
+  const compiler = path.join(ndk, 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang++');
+  if (!fs.existsSync(compiler) || !fs.statSync(compiler).isFile()) throw new Error(`Pinned Android NDK ${NDK_REVISION} not found: ${ndk}`);
+  const properties = fs.readFileSync(path.join(ndk, 'source.properties'), 'utf8');
+  const revisions = [...properties.matchAll(/^\s*Pkg\.Revision\s*=\s*([^\r\n]+)$/gm)].map(match => match[1].trim());
+  if (revisions.length !== 1 || revisions[0] !== NDK_REVISION) throw new Error(`Android NDK revision differs; expected ${NDK_REVISION}`);
+  return { ndk, compiler, properties, revision: revisions[0] };
 }
 
 function sourceDirectory(id) { return path.join(work, 'sources', id); }
@@ -312,8 +321,12 @@ function includeFlags(full = false) {
 }
 
 function commonFlags(target, full = false) {
+  // API 29 bionic already supplies these POSIX locale functions. The pinned Q
+  // header unconditionally redefines them, conflicting with modern NDK ctype
+  // inlines. Skip only that fallback header, using real sysroot declarations
+  // and the donor libc providers; do not change the libc++ namespace or source.
   return ['-target', target, '-std=c++17', '-nostdinc++', '-nostdlib++', '-unwindlib=none',
-    '-fno-exceptions', '-fno-rtti', '-DLIBVINTF_TARGET', '-O2', '-g', ...includeFlags(full)];
+    '-fno-exceptions', '-fno-rtti', '-DLIBVINTF_TARGET', `-D${LOCALE_FALLBACK_GUARD}=1`, '-O2', '-g', ...includeFlags(full)];
 }
 
 function dependencyFlags(directory) {
@@ -399,8 +412,14 @@ async function main() {
     if (inventory.source?.donor !== runtime.source.donor.version || inventory.source?.base !== runtime.source.base.version) throw new Error('Native configuration source differs');
     report.fixtures = await collectFixtures(path.join(project, 'native-input/configuration'));
     report.sources = await checkoutSources();
-    const { compiler, ndk } = findCompiler();
-    report.toolchain = { ndkProperties: fs.readFileSync(path.join(ndk, 'source.properties'), 'utf8'),
+    const { compiler, ndk, properties, revision } = findCompiler();
+    const sysroot = path.join(ndk, 'toolchains/llvm/prebuilt/linux-x86_64/sysroot');
+    report.toolchain = { ndkRevision: revision, ndkProperties: properties, compilerSha256: await fileHash(compiler),
+      sysrootHeaderSha256: Object.fromEntries(await Promise.all(['ctype.h', 'wctype.h', 'locale.h', 'xlocale.h',
+        'string.h', 'wchar.h', 'time.h', 'android/ndk-version.h'].map(async filename =>
+        [filename, await fileHash(path.join(sysroot, 'usr/include', filename))]))),
+      localeHeaderConfiguration: { predefinedGuard: LOCALE_FALLBACK_GUARD,
+        providers: 'NDK API 29 declarations/inlines and original donor libc.so', stubImplementationsAdded: false },
       clangVersion: command(compiler, ['--version'], 'clang-version'), api: 29, cxxAbi: 'std::__1', cxxRuntime: 'original donor libc++.so' };
     report.localSourceChecksums = Object.fromEntries(await Promise.all([
       'scripts/build-vintf-backport.mjs', 'tests/vintf-backport.cpp', 'tests/vintf-parser.cpp',
@@ -410,7 +429,7 @@ async function main() {
       ['ELF64-machine183', 'lib64', 'aarch64-linux-android29', 'qemu-aarch64', 'linker64'],
     ]) {
       fs.mkdirSync(path.join(binaries, directory), { recursive: true });
-      const result = { abi, donor: [], backport: [], modelControlsPassed: false, platformCxxAbi: false };
+      const result = { abi, donor: [], backport: [], modelControlsPassed: false, localeHeaderControlPassed: false, platformCxxAbi: false };
       report.results.push(result);
       try {
         const providers = donorProviders(directory, linkerName);
@@ -432,6 +451,24 @@ async function main() {
         const linker = await executableLinkerCopy(path.join(runtimeRoot, 'donor/bin', linkerName));
         const donorPath = `${path.join(vintfRoot, directory)}:${path.join(runtimeRoot, 'donor', directory)}`;
         result.donor = executeFixtures(qemu, linker, donorExecutable, donorPath, report.fixtures, 'donor', directory);
+        const localeExecutable = path.join(binaries, directory, 'locale-header-control');
+        const localeArgs = [...commonFlags(target), '-DVINTF_LOCALE_HEADER_CONTROL', path.join(project, 'tests/vintf-backport.cpp'),
+          ...dependencyFlags(directory), '-o', localeExecutable];
+        commands.push({ executable: compiler, args: localeArgs });
+        command(compiler, localeArgs, `${directory}-locale-header-control-link`);
+        const localeElf = inspectElf(localeExecutable);
+        if (localeElf.abi !== abi || [...localeElf.imports, ...localeElf.exports].some(name => name.includes('__ndk1'))
+          || !localeElf.imports.some(name => name.includes('St3__1'))) throw new Error('Locale header control platform libc++ ABI differs');
+        result.localeHeaderSha256 = localeElf.sha256;
+        result.localeHeaderDependencies = auditDependencyClosure(localeElf, providers.filter(item => item.name !== 'libvintf.so'));
+        if (!result.localeHeaderDependencies.passed) throw new Error('Locale header control has donor dependency gaps');
+        const localeRun = spawnSync(qemu, ['-E', `LD_LIBRARY_PATH=${donorPath}`, '-E', 'LD_BIND_NOW=1', linker, localeExecutable],
+          { encoding: 'utf8', timeout: 15000, maxBuffer: 256 * 1024 });
+        const localeLog = `${localeRun.stdout ?? ''}${localeRun.stderr ?? ''}${localeRun.error ? `\n${localeRun.error.message}` : ''}`;
+        fs.writeFileSync(path.join(output, `${directory}-locale-header-control.txt`), localeLog);
+        result.localeHeaderControlPassed = localeRun.status === 0 && !localeRun.signal && !localeRun.error
+          && [...localeLog.matchAll(/^VINTF_LOCALE_HEADER_CONTROL=ok$/gm)].length === 1;
+        if (!result.localeHeaderControlPassed) throw new Error('Locale header control did not complete on donor runtime');
         result.fullBuild = buildLibrary(compiler, target, directory, true, commands);
         if (result.fullBuild.built) {
           const full = inspectElf(result.fullBuild.filename);
@@ -484,7 +521,7 @@ async function main() {
     fs.writeFileSync(path.join(output, 'vintf-backport.json'), JSON.stringify(report, null, 2));
     const summary = '# Android 11 VINTF backport investigation\n\n'
       + `Status: ${report.status}. Parser subset verified: ${report.parserBackportVerified}. Original donor control passed: ${report.donorControlPassed}.\n\n`
-      + report.results.map(item => `- ${item.abi}: full library built=${item.fullBuild?.built ?? false}, full donor dependency check=${item.fullDependencies?.passed ?? false}; parser built=${item.parserBuild?.built ?? false}, parser fixtures=${item.backport.length}/${report.fixtures.length}, AIDL model controls=${item.modelControlsPassed}.`).join('\n')
+      + report.results.map(item => `- ${item.abi}: locale header control=${item.localeHeaderControlPassed}; full library built=${item.fullBuild?.built ?? false}, full donor dependency check=${item.fullDependencies?.passed ?? false}; parser built=${item.parserBuild?.built ?? false}, parser fixtures=${item.backport.length}/${report.fixtures.length}, AIDL model controls=${item.modelControlsPassed}.`).join('\n')
       + '\n\nThe full R library and the parser subset are separate diagnostic binaries. XML parsing and synthetic AIDL identity/matching controls do not establish a drop-in framework ABI, full stock VINTF compatibility, HAL clients, IPC, hardware or boot support. Integer AIDL versions are not part of the R schema; the historical integer-version probe remains a negative control. Stock XML bytes and original caches are unchanged. No ROM image or phone partition is modified.\n';
     fs.writeFileSync(path.join(output, 'summary.md'), summary);
     fs.writeFileSync(path.join(binaries, 'diagnostic-only.json'), JSON.stringify({ schema: 1, status: report.status,

@@ -1,9 +1,37 @@
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { auditDependencyClosure, evaluateParserResults, parseExecution, parseModelControls, syntheticFixtures } from '../scripts/build-vintf-backport.mjs';
+import { auditDependencyClosure, evaluateParserResults, findCompiler, NDK_REVISION, parseExecution, parseModelControls, syntheticFixtures } from '../scripts/build-vintf-backport.mjs';
 
 const arm64 = 'ELF64-machine183';
 const arm32 = 'ELF32-machine40';
+
+test('VINTF toolchain selection requires the pinned NDK and rejects missing, mislabeled or ambiguous revisions', () => {
+  const sdk = fs.mkdtempSync(path.join(tmpdir(), 'vintf-ndk-selection-'));
+  const prepare = (name, properties) => {
+    const ndk = path.join(sdk, 'ndk', name);
+    const compiler = path.join(ndk, 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang++');
+    fs.mkdirSync(path.dirname(compiler), { recursive: true });
+    fs.writeFileSync(compiler, 'test placeholder; never executed');
+    fs.writeFileSync(path.join(ndk, 'source.properties'), properties);
+    return { ndk, compiler };
+  };
+  try {
+    prepare('99.0.0', 'Pkg.Revision = 99.0.0\n');
+    assert.throws(() => findCompiler({ sdk, ndkHome: null }), /Pinned Android NDK .* not found/);
+    const selected = prepare(NDK_REVISION, `Pkg.Desc = Android NDK\nPkg.Revision = ${NDK_REVISION}\n`);
+    assert.equal(findCompiler({ sdk, ndkHome: null }).compiler, selected.compiler);
+    assert.equal(findCompiler({ sdk, ndkHome: selected.ndk }).revision, NDK_REVISION);
+    for (const properties of ['Pkg.Revision = 99.0.0\n', 'Pkg.Desc = Android NDK\n',
+      `Pkg.Revision = ${NDK_REVISION}\nPkg.Revision = ${NDK_REVISION}\n`]) {
+      fs.writeFileSync(path.join(selected.ndk, 'source.properties'), properties);
+      assert.throws(() => findCompiler({ sdk, ndkHome: selected.ndk }), /revision differs/);
+    }
+  } finally { fs.rmSync(sdk, { recursive: true, force: true }); }
+});
+
 function elf(name, needed = [], imports = [], exports = [], abi = arm64) {
   return { path: `/fixture/${name}`, name, soname: name, abi, needed,
     versionedImports: imports.map(item => typeof item === 'string' ? { name: item, version: null } : item),
@@ -74,8 +102,8 @@ test('synthetic AIDL model observations require the five named positive and nega
 });
 
 function resultsFor(fixtures) {
-  return [arm32, arm64].map(abi => ({ abi, modelControlsPassed: true, platformCxxAbi: true,
-    parserDependencies: { passed: true }, harnessDependencies: { passed: true },
+  return [arm32, arm64].map(abi => ({ abi, modelControlsPassed: true, localeHeaderControlPassed: true, platformCxxAbi: true,
+    parserDependencies: { passed: true }, harnessDependencies: { passed: true }, localeHeaderDependencies: { passed: true },
     donor: fixtures.map(item => ({ fixture: item.name, executionPassed: true, parsed: item.expectedDonor ?? false })),
     backport: fixtures.map(item => ({ fixture: item.name, executionPassed: true, parsed: item.expectedBackport,
       instances: item.expectedAidl.map(identity => ({ ...identity, format: 'aidl' })) })),
@@ -99,6 +127,8 @@ test('backport verification requires both ABIs, donor control, rejection control
     copy => { copy[0].modelControlsPassed = false; },
     copy => { copy[0].parserDependencies.passed = false; },
     copy => { copy[0].harnessDependencies.passed = false; },
+    copy => { copy[0].localeHeaderControlPassed = false; },
+    copy => { copy[0].localeHeaderDependencies.passed = false; },
     copy => { copy[0].platformCxxAbi = false; },
   ];
   for (const change of variants) {

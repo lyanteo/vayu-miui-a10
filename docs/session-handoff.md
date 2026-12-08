@@ -517,3 +517,31 @@ jalur SD/dual boot yang telah lulus.
   ditelusuri sebagai pekerjaan inspeksi read-only historis yang sudah dicatat
   pada sesi `ses_dacc1ff3affegfkR0ldx3FMzEE` tetapi belum dipublish. Keduanya
   dipertahankan dan direview untuk dipublish bersama integrasi audit baru.
+- Integrasi tersebut dipublish pada commit
+  `38f264a61a34a52a6074302008945a9ad696ffe0`. Suite lokal saat itu 150 tes,
+  149 pass/0 fail/1 skip (integrasi AVB wajib pada workflow AVB tersendiri).
+- Namespace `48012662439` dan policy service `48012690574` masing-masing
+  didispatch satu kali dan sudah selesai gagal; kedua watcher
+  `sh_254990fe3001X94wGdHZxKKPEX` / `sh_254990fee001JZTVBkhZjfB58a` selesai.
+  Laporan kecil di `vayu-reports-<run>/` sudah dibaca. Namespace berhenti pada
+  asumsi lokasi properti VNDK; policy pada tokenizer init per baris fisik.
+  Kedua agen pemilik diberi kegagalan aktual untuk perbaikan tanpa skip/bypass.
+- VINTF header fix sudah handoff siap: lima file builder/test/harness/workflow/doc.
+  NDK dipin `30.0.16248370`; fallback POSIX libc++ Q dilewati menggunakan guard
+  header dan provider asli sysroot/libc donor, tanpa stub. Kontrol locale setiap
+  ABI wajib compile/QEMU sebelum percobaan library; belum ada hasil retry nyata.
+- Agen AVB `ses_dab862401ffeaLOZTLagMdhf16` diberi task file baru kandidat
+  hash/hashtree/signature chain offline, key eksperimen sementara hanya di runner,
+  tanpa AVB disable flags, image placeholder atau klaim kepercayaan OEM/perangkat.
+  Private key tidak boleh dicetak, dipublish atau diunggah. Parent sole dispatcher.
+- Task baru IPC Binder nyata: `ses_dab653da0ffeGjMMfBcvY6Zugt`, khusus file baru
+  runner/guest diagnostik di GitHub. Parcel lokal bukan IPC; driver HP tidak boleh
+  dibuka oleh task ini. Kernel guest diagnostik pun bukan bukti driver stock vayu,
+  HAL atau boot. Tidak ada init ROM/updater atau partisi HP dijalankan/ditulis.
+- Init fix sudah handoff siap pada tiga file task: klasifikasi satu BL dan satu
+  PLT BR terpisah; verifier CMP/CSET/guard menghasilkan relasi kondisional
+  `w0=(w23==1)` dengan truth table, tanpa klaim argumen konstanta nol.
+  Replay laporan lama tidak memeriksa raw encoding; run baru akan menyimpan
+  focused raw-word regions untuk menelusuri alias callback ke stack enforcement.
+  Callback write-zero, first-stage handoff dan policy/kernel acceptance belum
+  terbukti. Verifikasi agen: 157 tes, 156 pass/0 fail/1 skip; 20 tes init lolos.

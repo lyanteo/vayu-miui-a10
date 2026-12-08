@@ -181,6 +181,8 @@
     "initPermissiveAuditInitial": "48009325161",
     "initPermissiveAudit": "48010356550",
     "vintfBackportInitial": "48010439368",
+    "romNamespaceAuditInitial": "48012662439",
+    "policyServiceAuditInitial": "48012690574",
     "diagnosticZip": "48009966565",
     "recoveryAudit": "48007731929",
     "avbSignatureAudit": "48011532177",
@@ -541,6 +543,28 @@
     "frameworkHalTested": false,
     "phonePartitionsWritten": false,
     "installedInRom": false,
+    "readyToPackage": false,
+    "deviceBootTested": false
+  },
+  "romNamespaceAudit": {
+    "status": "initial-audit-blocked-property-source-assumption",
+    "run": "48012662439",
+    "systemAssemblyRun": "48008314146",
+    "actualPropertySelectionProven": false,
+    "configSelectionAndSubsetExecutionValidated": false,
+    "fullRomNamespaceValidated": false,
+    "readyToPackage": false,
+    "deviceBootTested": false
+  },
+  "policyServiceAudit": {
+    "status": "initial-audit-blocked-init-text-tokenization",
+    "run": "48012690574",
+    "historicalNeverallowConflictChecks": 16,
+    "historicalConflictingCandidateAllows": 8,
+    "actualRomSourceChecksCompleted": false,
+    "adaptationSolved": false,
+    "policyLoadValidated": false,
+    "serviceFunctionValidated": false,
     "readyToPackage": false,
     "deviceBootTested": false
   },

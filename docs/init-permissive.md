@@ -1,10 +1,12 @@
 # Audit statis init untuk permintaan permissive
 
-Workflow `init-permissive-audit.yml` disiapkan untuk membaca alur kontrol init
-tanpa menjalankan init, kernel, updater atau executable ROM lainnya. Implementasi
-Run awal `48009325161` sudah membaca source asli tetapi berhenti pada rentang
-FDE yang tidak diterima analyzer, sebelum laporan analisis terbentuk. Tidak ada klaim bahwa
-permissive sudah diterima atau port dapat boot.
+Workflow `init-permissive-audit.yml` membaca alur kontrol init tanpa menjalankan
+init, kernel, updater atau executable ROM lainnya. Run awal `48009325161` sudah
+membaca source asli tetapi berhenti pada rentang FDE yang tidak diterima
+analyzer, sebelum laporan analisis terbentuk. Run
+[48010356550](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48010356550)
+berhasil mengumpulkan bukti statis dan laporan kecilnya telah dibaca. Tidak ada
+klaim bahwa permissive sudah diterima atau port dapat boot.
 
 Input tetap adalah donor raphael Android 10 `V12.0.6.0.QFKMIXM` dan base vayu
 Android 11 `V12.0.6.0.RJUMIXM`. ZIP diperiksa MD5 serta SHA-256 terhadap laporan
@@ -34,11 +36,16 @@ tidak perlu diunduh. Laporan sukses tetap bukan hasil boot.
    distro serta versi LLVM/binutils dicatat pada log/laporan. Tidak memakai pip.
 3. Cocokkan stub PLT AArch64 `ADRP x16; LDR x17; ADD x16; BR x17` dengan slot
    GOT dari `R_AARCH64_JUMP_SLOT`/`GLOB_DAT`. Nama fungsi berasal dari relocation
-   aktual, bukan perkiraan urutan PLT atau keberadaan string.
+   aktual, bukan perkiraan urutan PLT atau keberadaan string. `BL`/tail transfer
+   di luar PLT dihitung sebagai invocation site; `BR x17` terminal di stub PLT
+   dicatat terpisah sebagai dispatch, bukan invocation site tambahan. Hitungan
+   ini jumlah lokasi statis, bukan jumlah pemanggilan yang dieksekusi.
 4. Kumpulkan xref alamat string, callsite `security_getenforce`/
    `security_setenforce`, argumen register yang diketahui secara lokal, syscall
    `execve` yang nomor `x8=221` dapat dibaca secara lokal, serta konteks assembly.
-   Angka register berasal dari encoding instruksi dalam byte ELF.
+   Angka register berasal dari encoding instruksi dalam byte ELF. Kenali suffix
+   `CMP Wn,#1; CSET W0,EQ; BL` dan guard boolean yang tepat secara terbatas;
+   ekspresi simbolik tidak dianggap bukti bahwa argumen selalu nol.
 5. Kelompokkan xref hanya lewat rentang unwind FDE yang berada dalam satu section
    executable dengan alignment dan mapping file yang cocok. Rentang lain dicatat
    sebagai rejected dan tidak dipakai untuk grouping; bukti mentah disimpan
@@ -52,6 +59,72 @@ tidak perlu diunduh. Laporan sukses tetap bukan hasil boot.
    memakai `bebc6082da0a9f5d47a1ea2edc099bf671058bd4` (v4.14). Daftar checksum
    lengkap ada dalam skrip/laporan; ini referensi perilaku, belum source MIUI
    yang terbukti identik dengan binary/kernel stock.
+
+## Hasil aktual dan perbaikan hitungan
+
+Pada donor, laporan run `48010356550` menunjukkan `BL` di **`0x72774`** menuju
+entry PLT **`0xb2410`**. Entry itu berakhir dengan `BR x17` di **`0xb241c`**,
+terikat GOT **`0xb6f18`** lewat relocation `security_setenforce`. Analyzer lama
+menampilkan keduanya dalam dua elemen `setenforceCalls`. Perbaikan sekarang
+melaporkan **satu invocation site dan satu PLT dispatch** secara terpisah.
+
+Excerpt aktual memberi relasi instruksi berikut:
+
+```
+0x72750  ldr  w23, [sp, #0x20]
+0x72754  cmp  w20, #1
+0x72758  cset w8, eq
+0x7275c  cmp  w23, #1
+0x72760  cset w9, eq
+0x72764  cmp  w8, w9
+0x72768  b.eq 0x72788
+0x7276c  cmp  w23, #1
+0x72770  cset w0, eq
+0x72774  bl   0xb2410
+```
+
+Bila eksekusi masuk melalui guard itu dan lanjut ke callsite, argumen adalah
+`w0 = (uint32(w23) == 1) ? 1 : 0`. Untuk `w23=0` dan `w20=1`, guard mencapai
+callsite dengan argumen nol. Jika kedua perbandingan terhadap satu sama,
+branch melewati call. Ini cocok dengan bentuk perbandingan enforcement dalam
+referensi AOSP, tetapi belum membuktikan asal `w20` dari `security_getenforce`
+atau isi `[sp+0x20]` dari parser cmdline. Dependensi itu tetap false pada laporan.
+Entry langsung yang melewati CMP/guard dicatat bila terlihat; entry indirect
+dan reachability global belum dieliminasi.
+
+Callback kandidat memiliki FDE **`0x752c4..0x75364`**. Excerpt menunjukkan key
+`androidboot.selinux` pada **`0x752f8`**, call `std::string::compare` di
+**`0x7530c`**, value `permissive` pada **`0x75334`**, compare kedua pada
+**`0x75348`**, dan kedua `CBNZ` menuju **`0x75358`** bila compare tidak sama.
+Instruksi **`0x75350`** membaca pointer dari `[x20+8]`, lalu **`0x75354`**
+menulis `wzr` ke pointer tersebut. Penulisan nol itu belum dihubungkan ke slot
+stack yang dimuat di `0x72750`. Pemasangan callback, indirect invoke, lifetime
+capture, default status serta tidak adanya overwrite masih memerlukan bukti.
+Sebagian instruksi antar-excerpt belum termuat dalam laporan lama; label simbol
+terdekat yang panjang pada objdump bukan identitas fungsi source.
+
+First-stage vayu menunjukkan pasangan alamat path/init dan `selinux_setup`
+disimpan pada **`0x265908`**, dengan elemen NULL pada **`0x26590c`**. Excerpt
+itu belum membuktikan handoff melalui execv sampai syscall `execve` yang
+terlihat di **`0x350fe4`**. Donor dispatch `strcmp` di **`0x240cc`** menuju
+**`0x24174`** bila cocok; instruksi target dan kaitan ke setup enforcement
+tetap perlu ditelusuri.
+
+Laporan baru menambahkan `focusedCodeRegions` dengan maksimal 4.096 instruksi
+per binary: region enforcement, key/value callback, dispatch `selinux_setup`,
+serta region `/proc/cmdline` yang entry-nya dipanggil dari region enforcement
+bila hubungan itu terlihat. Setiap baris memuat alamat, word instruksi asli,
+mnemonic dan operand tanpa label simbol terdekat. Cakupan/budget yang terpotong
+ditandai `complete=false`; bukti mentah tetap ada di artifact terpisah. Callsite
+enforcement diberi prioritas agar tidak hilang di balik batas 64 call pembanding
+yang tidak terkait. Perbaikan ini menunggu run Actions berikutnya.
+
+Fungsi murni `reviewReportExcerpts(report)` dapat membaca laporan lama tanpa
+binary source. Pada laporan `48010356550` fungsi ini menghasilkan satu invocation
+site, satu dispatch dan relasi CMP/CSET di atas. Karena excerpt lama tidak
+mengandung raw word, hasilnya menyebut `rawEncodingValidated=false` dan tidak
+memeriksa ulang byte init. Pada run Actions baru, verifier membandingkan
+encoding aktual dengan pola yang dipahami; kedua mode tetap tidak membuka gate.
 
 ## Arti konfigurasi kernel
 
@@ -108,7 +181,7 @@ dibuktikan pada binary asli.
 ## Artifact dan pengujian
 
 `vayu-a10-init-permissive-reports` berisi JSON kecil (maksimal 1 MiB), summary dan
-error bila ada. Context/xref pada laporan dibatasi; disassembly lengkap, readelf,
+error bila ada. Context/xref serta `focusedCodeRegions` pada laporan dibatasi; disassembly lengkap, readelf,
 graf call/xref dan referensi source gzip tersimpan terpisah dalam
 `vayu-a10-init-permissive-static-evidence`. ZIP, image system dan source init
 tetap di runner; hanya laporan kecil diperlukan pada HP. Tidak ada artifact
@@ -116,7 +189,10 @@ kandidat dan tidak ada remote commit/dispatch dilakukan oleh penambahan ini.
 
 Tes sintetis memeriksa parsing ELF, mapping VA, relocation ke GOT/PLT, branch
 signed, disassembly/FDE yang rusak, xref, invalidasi fakta pada unknown/join/call,
-pemisahan SP/zero register dan bahwa fakta argumen lokal tidak membuka gate.
+pemisahan SP/zero register, pemisahan callsite/PLT, guard CMP/CSET dan bahwa
+fakta argumen lokal tidak membuka gate. Replay excerpt juga wajib membedakan
+teks dari pemeriksaan raw encoding. **20/20 tes audit init lokal lolos** setelah
+perbaikan ini.
 Jalankan `node --test tests/*.test.mjs`; byte/disassembly ROM asli tetap harus
 diperiksa lewat Actions.
 
