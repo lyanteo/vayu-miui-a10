@@ -17,6 +17,18 @@ masih tersedia dalam release CIL. Delapan allow kandidat yang bertabrakan:
 | `install_recovery self:cap_userns dac_override/dac_read_search` | Batas yang sama untuk namespace pengguna |
 
 `base_typeattr_543` donor tetap diberi nama `vayu_a10_donor_base_typeattr_543`.
+Run [`47925278802`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47925278802)
+mencatat provenance delapan allow beserta definisi atribut dan membership donor,
+stock dan kandidat; 16 konflik yang sama muncul kembali. Neverallow registrasi
+layanan mengecualikan `vendor_vpsservice`, `vendor_perfservice` dan
+`vendor_dataservice_app`, sedangkan donor memakai `vpsservice`, `perfservice`
+dan `dataservice_app`. Ini perbedaan domain implementasi, bukan tabrakan nama
+atribut numerik. Atribut donor untuk ashmem berisi `coredomain` kecuali
+init/iorapd/perfprofd; domain stock tambahan karenanya ikut masuk ekspresinya.
+Stock melarang pembukaan ashmem untuk seluruh domain selain beberapa aplikasi
+lama. Ashmemd Android 10 tidak dapat sekadar ditambahkan ke policy ini tanpa
+adaptasi implementasi memori dan izin yang ditelaah bersama.
+
 Tidak ada neverallow yang dihapus, pengecualian ditambahkan, domain dibuat
 permissive atau policy dimuat pada HP. Konflik perlu diselesaikan bersama
 implementasi layanan dan kebutuhan framework donor; meniadakan allow dapat

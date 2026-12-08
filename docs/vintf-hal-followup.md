@@ -56,6 +56,12 @@ Laporan `vintf-parser.json` dan log fixture tersimpan dalam laporan kecil lokal
 `vayu-reports-47923272873/`. Backport parser tetap harus disertai implementasi
 klien HAL/adaptor dan pemeriksaan matrix penuh.
 
+Run [`47925195621`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47925195621)
+menambah dua probe kosong metadata 2.0, sehingga total 62 fixture per ABI.
+Keduanya ditolak, sementara probe AIDL dengan metadata 1.0 juga ditolak.
+Dengan demikian hambatan metadata 2.0 dan format AIDL terukur terpisah tanpa
+mengubah deklarasi stock. Semua kontrol tetap lolos.
+
 ## Pekerjaan implementasi yang tersisa
 
 1. Pertahankan hasil parser asli donor sebagai kontrol saat menyiapkan backport.

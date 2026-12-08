@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDynamicNeededInPlace, validateCxxUnwindPatch } from '../scripts/runtime-unwind-patch.mjs';
+import { addDynamicNeededInPlace, validateCxxMemoryLayout, validateCxxUnwindPatch } from '../scripts/runtime-unwind-patch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,73 +17,101 @@ test('C++ unwind attachment preserves versioned ABI and dependency order and req
   assert.throws(() => validateCxxUnwindPatch(before, after, { ...bridge, versionedExports: [{ name: '_Unwind_Resume', version: 'LIBC' }] }), /exports/);
 });
 
-test('in-place DT_NEEDED insertion keeps the original dynamic entries and uses zero-filled ELF space', () => {
-  const bytes = Buffer.alloc(0x400);
+function runtimeFixture(wide) {
+  const bytes = Buffer.alloc(0x800);
   bytes.write('7f454c46', 0, 'hex');
-  bytes[4] = 1;
+  bytes[4] = wide ? 2 : 1;
   bytes[5] = 1;
-  bytes.writeUInt16LE(2, 16);
-  bytes.writeUInt32LE(52, 28);
-  bytes.writeUInt16LE(32, 42);
-  bytes.writeUInt16LE(2, 44);
-  bytes.writeUInt32LE(0x300, 32);
-  bytes.writeUInt16LE(40, 46);
-  bytes.writeUInt16LE(4, 48);
-  bytes.writeUInt16LE(2, 50);
-  const load = 52;
-  bytes.writeUInt32LE(1, load);
-  bytes.writeUInt32LE(0, load + 4);
-  bytes.writeUInt32LE(0, load + 8);
-  bytes.writeUInt32LE(0x300, load + 16);
-  bytes.writeUInt32LE(0x300, load + 20);
-  const dynamicHeader = load + 32;
-  bytes.writeUInt32LE(2, dynamicHeader);
-  bytes.writeUInt32LE(0x100, dynamicHeader + 4);
-  bytes.writeUInt32LE(0x100, dynamicHeader + 8);
-  bytes.writeUInt32LE(32, dynamicHeader + 16);
-  bytes.writeUInt32LE(32, dynamicHeader + 20);
-  const dynamic = 0x100;
-  bytes.writeUInt32LE(1, dynamic);
-  bytes.writeUInt32LE(1, dynamic + 4);
-  bytes.writeUInt32LE(5, dynamic + 8);
-  bytes.writeUInt32LE(0x200, dynamic + 12);
-  bytes.writeUInt32LE(10, dynamic + 16);
-  bytes.writeUInt32LE(9, dynamic + 20);
-  bytes.writeUInt32LE(0, dynamic + 24);
-  bytes.writeUInt32LE(0, dynamic + 28);
-  bytes.writeUInt32LE(0, 0x200);
-  bytes.write('libc.so\0', 0x201);
-  bytes.write('\0.dynamic\0.dynstr\0.shstrtab\0', 0x280);
-  const section = (index, name, type, address, offset, size) => {
-    const start = 0x300 + index * 40;
-    bytes.writeUInt32LE(name, start);
+  bytes.writeUInt16LE(3, 16);
+  const write = (offset, value) => wide ? bytes.writeBigUInt64LE(BigInt(value), offset) : bytes.writeUInt32LE(value, offset);
+  const phoff = wide ? 64 : 52;
+  const phsize = wide ? 56 : 32;
+  const shsize = wide ? 64 : 40;
+  const entrySize = wide ? 16 : 8;
+  write(wide ? 32 : 28, phoff);
+  write(wide ? 40 : 32, 0x600);
+  bytes.writeUInt16LE(phsize, wide ? 54 : 42);
+  bytes.writeUInt16LE(3, wide ? 56 : 44);
+  bytes.writeUInt16LE(shsize, wide ? 58 : 46);
+  bytes.writeUInt16LE(6, wide ? 60 : 48);
+  bytes.writeUInt16LE(4, wide ? 62 : 50);
+  const program = (index, type, offset, address, fileSize, memorySize, flags) => {
+    const start = phoff + index * phsize;
     bytes.writeUInt32LE(type, start + 4);
-    bytes.writeUInt32LE(address, start + 12);
-    bytes.writeUInt32LE(offset, start + 16);
-    bytes.writeUInt32LE(size, start + 20);
+    bytes.writeUInt32LE(type, start);
+    bytes.writeUInt32LE(flags, start + (wide ? 4 : 24));
+    write(start + (wide ? 8 : 4), offset);
+    write(start + (wide ? 16 : 8), address);
+    write(start + (wide ? 24 : 12), address);
+    write(start + (wide ? 32 : 16), fileSize);
+    write(start + (wide ? 40 : 20), memorySize);
+    write(start + (wide ? 48 : 28), 0x100);
   };
-  section(1, 1, 6, 0x100, 0x100, 32);
-  section(2, 18, 3, 0, 0x280, 28);
-  section(3, 10, 3, 0x200, 0x200, 9);
+  program(0, 1, 0, 0, 0x280, 0x280, 4);
+  program(1, 1, 0x300, 0x1300, 0x80, 0x180, 6);
+  program(2, 2, 0x300, 0x1300, 4 * entrySize, 4 * entrySize, 6);
+  for (const [index, [tag, value]] of [[1, 1], [5, 0x200], [10, 9], [0, 0]].entries()) {
+    write(0x300 + index * entrySize, tag);
+    write(0x300 + index * entrySize + entrySize / 2, value);
+  }
+  bytes.fill(0x9c, 0x300 + 4 * entrySize, 0x380); // live GOT/data immediately follows .dynamic
+  bytes.fill(0xad, 0x380, 0x400); // file-only debug bytes overlap the BSS file offsets
+  bytes.write('\0libc.so\0', 0x200);
+  const names = '\0.dynamic\0.dynstr\0.bss\0.shstrtab\0.debug\0';
+  bytes.write(names, 0x400);
+  const section = (index, name, type, flags, address, offset, size) => {
+    const start = 0x600 + index * shsize;
+    bytes.writeUInt32LE(names.indexOf(name), start);
+    bytes.writeUInt32LE(type, start + 4);
+    write(start + 8, flags);
+    write(start + (wide ? 16 : 12), address);
+    write(start + (wide ? 24 : 16), offset);
+    write(start + (wide ? 32 : 20), size);
+  };
+  section(1, '.dynamic', 6, 3, 0x1300, 0x300, 4 * entrySize);
+  section(2, '.dynstr', 3, 2, 0x200, 0x200, 9);
+  section(3, '.bss', 8, 3, 0x1380, 0x380, 0x100);
+  section(4, '.shstrtab', 3, 0, 0, 0x400, names.length);
+  section(5, '.debug', 1, 0, 0, 0x380, 0x80);
+  return { bytes, entrySize, shsize };
+}
+
+for (const wide of [false, true]) test(`ELF${wide ? 64 : 32} DT_NEEDED relocation preserves GOT, zero-filled BSS and file-only sections`, () => {
+  const { bytes, entrySize, shsize } = runtimeFixture(wide);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vayu-cxx-patch-'));
-  const filename = path.join(directory, 'libc++.so');
-  fs.writeFileSync(filename, bytes);
-  addDynamicNeededInPlace(filename, 'libvayu_unwind_compat.so');
-  const patched = fs.readFileSync(filename);
-  assert.equal(patched.readUInt32LE(dynamic), 1);
-  assert.equal(patched.readUInt32LE(dynamic + 4), 9);
-  assert.equal(patched.readUInt32LE(dynamic + 8), 1);
-  assert.equal(patched.readUInt32LE(dynamic + 16), 5);
-  assert.equal(patched.readUInt32LE(dynamic + 20), 0x400);
-  assert.equal(patched.readUInt32LE(dynamic + 24), 10);
-  assert.equal(patched.readUInt32LE(dynamic + 28), 34);
-  assert.equal(patched.readUInt32LE(dynamic + 32), 0);
-  assert.equal(patched.subarray(0x409, 0x409 + Buffer.byteLength('libvayu_unwind_compat.so\0')).toString(), 'libvayu_unwind_compat.so\0');
-  assert.equal(patched.readUInt32LE(load + 16), 0x422);
-  assert.equal(patched.readUInt32LE(load + 20), 0x422);
-  assert.equal(patched.readUInt32LE(0x300 + 40 + 20), 40);
-  assert.equal(patched.readUInt32LE(0x300 + 3 * 40 + 12), 0x400);
-  assert.equal(patched.readUInt32LE(0x300 + 3 * 40 + 16), 0x400);
-  assert.equal(patched.readUInt32LE(0x300 + 3 * 40 + 20), 34);
-  fs.rmSync(directory, { recursive: true, force: true });
+  try {
+    const filename = path.join(directory, 'libc++.so');
+    fs.writeFileSync(filename, bytes);
+    const result = addDynamicNeededInPlace(filename, 'libvayu_unwind_compat.so');
+    assert.deepEqual(result, { loadedDataPreserved: true, zeroFillPreserved: true });
+    const patched = fs.readFileSync(filename);
+    const read = offset => wide ? Number(patched.readBigUInt64LE(offset)) : patched.readUInt32LE(offset);
+    const shoff = read(wide ? 40 : 32);
+    const dynamic = 0x800;
+    const strings = dynamic + 5 * entrySize;
+    const stringSize = 9 + Buffer.byteLength('libvayu_unwind_compat.so\0');
+    assert.equal(read(dynamic), 1);
+    assert.equal(read(dynamic + entrySize / 2), 9);
+    assert.equal(read(dynamic + entrySize), 1);
+    assert.equal(read(dynamic + 2 * entrySize), 5);
+    assert.equal(read(dynamic + 2 * entrySize + entrySize / 2), strings + 0x1000);
+    assert.equal(read(dynamic + 3 * entrySize + entrySize / 2), stringSize);
+    assert.equal(read(dynamic + 4 * entrySize), 0);
+    assert.equal(patched.subarray(strings + 9, strings + stringSize).toString(), 'libvayu_unwind_compat.so\0');
+    assert.deepEqual(patched.subarray(0x300, 0x380), bytes.subarray(0x300, 0x380));
+    assert.ok(patched.subarray(0x380, 0x480).every(byte => byte === 0));
+    assert.equal(read(shoff + shsize + (wide ? 24 : 16)), dynamic);
+    assert.equal(read(shoff + shsize + (wide ? 32 : 20)), 5 * entrySize);
+    assert.equal(read(shoff + 2 * shsize + (wide ? 24 : 16)), strings);
+    const debug = read(shoff + 5 * shsize + (wide ? 24 : 16));
+    assert.deepEqual(patched.subarray(debug, debug + 0x80), bytes.subarray(0x380, 0x400));
+    const badGot = Buffer.from(patched);
+    badGot[0x37f] ^= 1;
+    assert.throws(() => validateCxxMemoryLayout(bytes, badGot), /loaded data changed/);
+    const badBss = Buffer.from(patched);
+    badBss[0x380] = 1;
+    assert.throws(() => validateCxxMemoryLayout(bytes, badBss), /zero-filled memory changed/);
+    assert.throws(() => addDynamicNeededInPlace(filename, 'libvayu_unwind_compat.so'), /already present/);
+    assert.deepEqual(fs.readFileSync(filename), patched);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });

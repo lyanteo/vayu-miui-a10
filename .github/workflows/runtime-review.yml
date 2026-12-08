@@ -27,6 +27,10 @@ on:
         type: string
         required: false
         default: '47885726755'
+      runtime_bundle_run:
+        description: Optional successful native bundle with patched libc++ and isolated QEMU controls
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -69,6 +73,13 @@ jobs:
           path: media-overlay-input/
           run-id: ${{ inputs.media_overlay_run }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: inputs.runtime_bundle_run != ''
+        with:
+          name: vayu-a10-native-runtime-diagnostics
+          path: runtime-bundle-input/
+          run-id: ${{ inputs.runtime_bundle_run }}
+          github-token: ${{ github.token }}
       - name: Verify real overlay ELF files and compare runtime candidates
         env:
           NATIVE_RUN_ID: ${{ inputs.native_run }}
@@ -76,6 +87,7 @@ jobs:
           OVERLAY_RUN_ID: ${{ inputs.overlay_run }}
           MEDIA_OVERLAY_RUN_ID: ${{ inputs.media_overlay_run }}
           MEDIA_SOURCE_RUN_ID: ${{ inputs.media_source_run }}
+          RUNTIME_BUNDLE_RUN_ID: ${{ inputs.runtime_bundle_run }}
         run: node --max-old-space-size=6144 scripts/runtime-review.mjs
       - name: Publish summary
         if: always()

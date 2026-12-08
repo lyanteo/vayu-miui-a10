@@ -79,6 +79,8 @@ async function main() {
     if (patchCxx) {
       const patched = path.join(output, 'cxx-patched', directory, 'libc++.so');
       cxxPatches.push(await patchCxxUnwind(cxx, bridge, patched, abi));
+      fs.writeFileSync(`${patched}.audit.txt`, execFileSync('readelf',
+        ['--wide', '--program-headers', '--dynamic', '--unwind', patched], { encoding: 'utf8' }));
       cxx = patched;
     }
     await copy(cxx, `${directory}/libc++.so`, abi);
@@ -192,7 +194,14 @@ async function main() {
 main().catch(error => {
   fs.mkdirSync(output, { recursive: true });
   fs.rmSync(path.join(output, 'native-runtime'), { recursive: true, force: true });
-  fs.rmSync(path.join(output, 'cxx-patched'), { recursive: true, force: true });
+  // Keep patched ELF copies and their audits in the small failure artifact. They
+  // are needed to compare a loader crash with the successful unpatched bundle.
+  fs.writeFileSync(path.join(output, 'failure-diagnostics.json'), JSON.stringify({
+    schema: 1, error: error.stack ?? error.message,
+    patchedCxxDirectory: fs.existsSync(path.join(output, 'cxx-patched')) ? 'cxx-patched' : null,
+    namespaceReports: fs.existsSync(path.join(output, 'namespace-reports')) ? 'namespace-reports' : null,
+    installedInRom: false, deviceBootTested: false,
+  }, null, 2));
   fs.writeFileSync(path.join(output, 'error.txt'), error.stack ?? error.message);
   console.error(error.stack);
   process.exitCode = 1;

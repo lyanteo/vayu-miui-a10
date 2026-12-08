@@ -19,8 +19,9 @@ async function main() {
     if (!includeNamespace || manifest.cxxPatches?.length !== 2) throw new Error('Patched C++ runtime requires two isolated namespace results');
     for (const item of manifest.cxxPatches) {
       const directory = item.abi === 'ELF32-machine40' ? 'lib' : item.abi === 'ELF64-machine183' ? 'lib64' : null;
-      if (!directory || item.originalCacheUnchanged !== true || item.versionedSymbolsPreserved !== true
-        || item.addedDependency !== 'libvayu_unwind_compat.so'
+       if (!directory || item.originalCacheUnchanged !== true || item.versionedSymbolsPreserved !== true
+         || item.loadedDataPreserved !== true || item.zeroFillPreserved !== true
+         || item.addedDependency !== 'libvayu_unwind_compat.so'
         || manifest.files.find(entry => entry.path === `${directory}/libc++.so`)?.sha256 !== item.patchedSha256
         || manifest.files.find(entry => entry.path === `${directory}/libvayu_unwind_compat.so`)?.sha256 !== item.bridgeSha256) throw new Error('Patched C++ runtime provenance differs');
     }
