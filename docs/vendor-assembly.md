@@ -3,9 +3,12 @@
 Builder [`assemble-vendor.mjs`](../scripts/assemble-vendor.mjs) dan workflow
 [`vendor-assembly.yml`](../.github/workflows/vendor-assembly.yml) disiapkan untuk
 menghasilkan **satu `vendor.img` nyata** pada salinan independen cache stock vayu.
-Belum ada workflow assembly ini yang dijalankan; hasil image dan pemeriksaan ext4
-gabungan masih menunggu GitHub Actions. Tidak ada commit atau dispatch otomatis
-dari implementasi ini.
+Run [48009325230](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48009325230)
+telah selesai sukses dan laporan kecilnya dibaca. Image 1.610.612.736 byte memiliki
+SHA-256 `848d81cf77f18d83e68bcab7ba9e48473c1ecf3d3943ff65c54cf23892cedba7`.
+Tujuh file terpasang, empat file diganti pada inode lama dan tiga bridge baru
+ditambahkan; e2fsck dan pemeriksaan metadata/timestamp mentah semuanya lolos.
+Cache vendor beserta metadata sumber tetap identik. Image besar hanya di Actions.
 
 Input dipatok pada hasil yang sudah ditinjau:
 

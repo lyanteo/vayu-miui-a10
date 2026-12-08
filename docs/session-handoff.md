@@ -445,3 +445,17 @@ jalur SD/dual boot yang telah lulus.
 - Task AVB signature offline tambahan:
   `ses_dab862401ffeaLOZTLagMdhf16`; hanya verifikasi matematis dengan key embedded
   dan ikatan chain, bukan sign kandidat atau bukti key dipercayai bootloader.
+- Vendor gabungan run `48009325230` pada commit
+  `6885e205f2992da68fe0bb55ddb46fe58a54ddfb` **sukses** dan laporannya dibaca:
+  1.610.612.736 byte, SHA-256
+  `848d81cf77f18d83e68bcab7ba9e48473c1ecf3d3943ff65c54cf23892cedba7`.
+  Tujuh file, owner/mode/label/timestamp mentah dan parent terjaga, e2fsck lolos,
+  cache beserta enam metadata/hash sumber tetap utuh. AVB tail terjaga tetapi stale.
+- Semua tiga laporan boot/system/vendor nyata sudah lolos `candidateZipPlan`
+  lokal tanpa mengunduh image. Total byte input ZIP 6.174.015.488; byte logical
+  system+vendor 6.039.797.760. Ini belum alokasi final lima logical partition.
+- Audit init run `48009325161` gagal di `parseFrameRanges` dengan
+  `Invalid unwind code range`; bukan hasil enforcement/kernel atau kegagalan boot.
+  Analyzer perlu menyimpan readelf/disassembly sebelum parsing dan membedakan
+  metadata FDE yang tidak valid untuk grouping dari rentang code yang diterima.
+  Parent menangani perbaikan setelah publikasi pin komponen/dispatch ZIP.
