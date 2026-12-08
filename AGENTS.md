@@ -5,6 +5,11 @@ The user is building a MIUI Android 10 port for POCO X3 Pro (`vayu`). Start with
 `docs/port-assessment.md` contains earlier investigation; its historical counts
 and statements are superseded by the assembly plan.
 
+Current integrator/publisher/dispatcher is the active session recorded in
+`/data/data/com.termux/files/home/.local/state/opencode/vayu-github/session-continuity.json`.
+Use that registry for handoffs; do not resume former parent sessions. Preserve
+each unfinished worker's live files before assigning one exclusive successor.
+
 ## User constraints
 
 - Continue preparing and checking the port in the existing GitHub repository,

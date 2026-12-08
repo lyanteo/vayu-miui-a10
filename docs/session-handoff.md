@@ -6,8 +6,8 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
 
 ## Pekerjaan terkini
 
-Checkpoint terbaru berada pada bagian **Kelanjutan sole parent
-ses_da93b3390ffeIJeZl2bRfMDBMe** di akhir dokumen. Instruksi terbaru pengguna
+Checkpoint terbaru berada pada bagian **Kelanjutan sole integrator
+ses_da8c33f64ffeC8n2tRiCgeOTi6** di akhir dokumen. Instruksi terbaru pengguna
 melarang flash, format, erase dan penulisan partisi HP; izin umum historis dalam
 bagian lama telah digantikan. Gate paket/flash/boot tetap false.
 
@@ -2536,3 +2536,57 @@ jalur SD/dual boot yang telah lulus.
   Tidak ada partisi HP ditulis, flash/format/erase, driver dibuka, init/updater
   ROM atau reboot dijalankan, data didekripsi, maupun SELinux aktif diubah.
   Besar ROM/image/ELF/inventory/native execution tetap di GitHub Actions.
+
+## Kelanjutan sole integrator ses_da8c33f64ffeC8n2tRiCgeOTi6
+
+- Registry mengonfirmasi pengalihan dari `ses_da8e987bffferIewZrm2z7RV8U` yang
+  interrupted. HEAD GitHub tetap `ce19ce30942bad25c918b252b87fd0c9860ded06`;
+  pemeriksaan langsung menemukan nol run in-progress, queued maupun waiting.
+  Power `48144083142`, stock `48144010574`, consumer `48129366223` dan fstab
+  `48129382363` sudah selesai. Tidak ada run atau watcher yang diulang.
+- Terminal event consumer sebelumnya kini tercatat: owner
+  `ses_da963ef30ffezHp7l4XSDMZxUK` mencapai batas 100 balasan dan tidak di-resume.
+  Ketiga live draft dipertahankan di `vayu-consumer-terminal-preserve-da8e-UUDBkz`,
+  manifest SHA `7c04e8f527fad519de0a7c67b3dffc2293f2508b68a9131dfd593f0d38d323ff`.
+  Successor eksklusif `ses_da8c5f055ffeoacPvft73C5wmw` masih menyelesaikan diagnosis
+  rejection-only, suite fokus dan freeze baru. GNU ordinal 1 gagal sebelum kandidat
+  280; nilai row 1 aktual belum tersedia, sehingga sebab tetap unproven. Strict
+  equality, inventory dan gate consumer belum berubah; belum ada retry baru.
+- Builder tambahan Power `ses_da8d5d06dffeq4FUBYK85Hl9tj` telah berhenti setelah
+  menemukan konflik ownership. Ia meninggalkan dua edit output/test yang belum
+  diuji, tanpa freeze/review. Pemilik eksklusif `ses_da93823abffeBRnALqZm4M3JjV`
+  tetap mengurus koreksi, termasuk hasil hosted test 247. Jangan menugaskan owner
+  Power kedua atau memilih edit live tanpa freeze/review baru.
+- Builder init `ses_da8dc252fffeE9b7PkDdF9cm0c` selesai empat file follow-up;
+  focused 8/8, full mixed workspace 1047/980/5 fail/62 skip dengan kegagalan
+  unowned SELinux. Parent membekukan empat source dan enam dependensi baca-saja di
+  `init-followup-freeze-da8c-jbkdra`, manifest SHA
+  `13f0de4cd89b4fd85439fc3e0db8da84b0369f8d73674141e16c1aa015cc98ff`.
+  Reviewer baru `ses_da8c04b98ffev5fP5DS7uIY1Kj` meninjau byte tersebut. Koleksi
+  hosted, proof handoff/dispatch/dataflow/kernel-policy dan boot belum dilakukan.
+- Builder fstab native terpisah `ses_da8dc251cffeGugnzgefXROnwG` masih bekerja pada
+  prefix baru. Hasil 98 kontrol run `48129382363` tetap hanya source functions
+  dengan I/O mock; pemilihan DT/fstab Xiaomi serta mount aktual belum terbukti.
+- Dua hasil selesai yang belum direview mendapat reviewer baru, tanpa membangunkan
+  owner lama: vibrator V4 `hal-vibrator-adapter-v4-freeze-o2Ggae`, manifest SHA
+  `34ff7959d310c36402970b0daf97122bb2de81403393911e0ee4656029f526c1`, reviewer
+  `ses_da8bf47d2ffeiVV45D01VCMXqE`; framework
+  `framework-sphal-routing-successor-Nb0IYM/final-freeze`, manifest SHA
+  `f3c44e8a5ee787f2587cc8f0c597e62607ca3ffbb395e9858529373ec34cd3bc`, reviewer
+  `ses_da8bf47c3ffe27AWEYyz9KSeDq`. Keduanya belum source-approved/published.
+- Owner SELinux `ses_da953dbd5ffeIjx9Od1FOoopHS` dan ashmem
+  `ses_da9a5c678ffertP323N7bMkBoF` inactive dengan laporan tools unavailable;
+  tidak di-resume. Parent mempertahankan delapan live file SELinux di
+  `vayu-selinux-q-terminal-preserve-da8c-W1u0Fj`, manifest SHA
+  `f86af0d8a83d44aea67dbcf8722caf7f72006aa36bd51051f7940c5deb1e7033`, dan dua
+  belas live file ashmem di `vayu-ashmem-terminal-preserve-da8c-xw4BlL`, manifest
+  SHA `65361abb1fdcc4ddfa5b57e7495e0565ae44e6d8bd3fa14a1849ea452e811c5d`.
+  Tepat satu successor masing-masing melanjutkan koreksi: SELinux
+  `ses_da8be88f6ffehUYb1pizWhEzKJ`, ashmem `ses_da8be8825ffeBU3l7AgjUPqPtg`.
+  Draft/freeze/review lama tetap dipertahankan. Ashmem execution pin tetap null,
+  helper closure blocked/empty; belum ada izin dispatch native ashmem.
+- Semua gate paket/flash/device boot tetap false; neverallow **5350/16/8** belum
+  terselesaikan. Tidak ada penulisan partisi, flash/format/erase, driver, init/
+  updater ROM, reboot, perubahan data atau SELinux aktif. Semua ROM/image besar
+  dan eksekusi native tetap di GitHub Actions. Snapshot terpilih berikut hanya
+  boleh memuat byte frozen yang mendapat review baru dan lulus suite tepat.
