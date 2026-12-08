@@ -24,4 +24,20 @@ image ke HP. Tidak ada kernel/init yang dieksekusi, boot sementara atau partisi
 HP yang ditulis. Penemuan CONFIG/string permissive tidak dianggap uji boot.
 
 Seluruh **61/61 tes lokal** lolos setelah builder ditambahkan. Pemeriksaan byte
-image nyata dan perbandingan dengan mkbootimg tetap menunggu run Actions.
+image nyata selesai pada run
+[48000222985](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48000222985),
+commit `e8d986bd0198fa9febe6ee0e275b0d2e9340f93d`, dengan 61/61 tes runner lolos.
+Payload 44.720.128 byte cocok dengan mkbootimg AOSP. `boot.img` 134.217.728 byte
+memiliki SHA-256
+`b9d93709445c8b39bb86267973c388e435239f96151952c669484a2dc0776b00`.
+
+Kernel stock 41.887.760 byte, SHA-256
+`37103ae32cb310cf16144bdaea5a2dada5f0647a5bea784dfdd5990d246b8c08`,
+dan DTB 1.995.189 byte, SHA-256
+`97a1c43fec98eebfe31f13add8ea03b1ca3cf86b0b150cafe4f50ce7d55f4238`,
+identik stock. Konfigurasi kernel tertanam mengandung `CONFIG_SECURITY_SELINUX=y`
+serta `CONFIG_SECURITY_SELINUX_DEVELOP=y`, sementara
+`CONFIG_SECURITY_SELINUX_BOOTPARAM` tidak diaktifkan. Ini memungkinkan jalur
+pengaturan enforcement oleh userspace secara konfigurasi; penerimaan permissive
+oleh init dan hasil runtime tetap belum dibuktikan. Kedua descriptor hash boot
+stock cocok pada kontrol dan menolak kandidat sebagaimana diharapkan.

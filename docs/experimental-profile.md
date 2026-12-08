@@ -16,8 +16,9 @@ diverifikasi serta laporan layout 47996562939. Skrip menyiapkan:
 - provenance checksum, laporan risiko mount tersisa dan inspeksi statis init
   ramdisk vayu serta `/system/bin/init` Android 10 donor.
 
-Output masih berupa input assembly terpisah. Belum ada boot image lengkap,
-image vendor hasil patch atau ZIP ROM baru. Flag logical/first-stage/AVB tidak
+Run profil menghasilkan input assembly terpisah. Run boot lanjutan 48000222985
+telah menggabungkannya menjadi [boot image diagnostik](boot-candidate.md),
+tanpa AVB yang siap. Belum ada image vendor gabungan atau ZIP ROM baru. Flag logical/first-stage/AVB tidak
 diubah oleh profil ini. Entri data/metadata bertanda `formattable` tetap dilaporkan
 sebagai risiko boot, bukan izin memformat HP.
 

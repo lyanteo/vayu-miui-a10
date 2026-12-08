@@ -11,6 +11,9 @@ boot-candidate-reports/
 boot-candidate-output/
 boot-profile-input/
 boot-layout-input/
+system-assembly-reports/
+system-assembly-output/
+system-runtime-bundle-input/
 .boot-audit-input/
 policy-reports/
 shim-reports/

@@ -197,13 +197,17 @@ async function main() {
   if (!originalZipCacheUnchanged) throw new Error('Stock ZIP cache changed');
   const components = Object.entries(result.rebuilt.parts).map(([name, bytes]) => ({ name, bytes: bytes.length,
     sha256: hash(bytes), stockBytesPreserved: name === 'ramdisk' ? false : bytes.equals(result.original.parts[name]) }));
+  const kernelConfig = embeddedKernelConfig(result.original.parts.kernel);
   const report = { schema: 1, run: process.env.GITHUB_RUN_ID, profileRun: profile.run, layoutRun: layout.run,
     source: base, checksum, sourceBootSha256: hash(stock),
     boot: { bytes: boot.length, payloadBytes: result.bytes.length, sha256: hash(boot), header: bootHeader(boot),
       imageIdMatches: true, partitionLimitRespected: true, zeroPaddingApplied: true, avbFooter: false },
     components, independentMkbootimg: { ...MKBOOTIMG, bytesMatched: true },
     kernel: { source: 'stock-vayu-boot', rebuiltFromSource: false, bytesPreserved: true,
-      config: embeddedKernelConfig(result.original.parts.kernel) },
+      config: kernelConfig,
+      bootArguments: { androidbootSelinuxPermissive: true, kernelHandlesAndroidbootSelinux: false,
+        userspaceMayRequestPermissive: kernelConfig.options?.CONFIG_SECURITY_SELINUX_DEVELOP === 'y',
+        permissiveBootValidated: false } },
     stockHashChecks, staleStockAvbChecks, originalZipCacheUnchanged,
     candidateBootImageBuilt: true, cmdlineAppliedToBootImage: true, candidateFstabEncryptionEntries: 0,
     initExecuted: false, kernelExecuted: false, installedInRom: false,
@@ -211,6 +215,7 @@ async function main() {
     unencryptedDataBootValidated: false, safeBootPathValidated: false, readyToPackage: false,
     readyToFlash: false, deviceBootTested: false, phonePartitionsWritten: false,
     blockers: ['Candidate has no AVB footer/signature; both stock boot descriptors reject its changed bytes',
+      'Stock vayu kernel has CONFIG_SECURITY_SELINUX_BOOTPARAM unset; kernel does not grant permissive from cmdline by itself',
       'Stock kernel/DTB and first-stage init are retained; Android 10 init/kernel behavior and permissive acceptance remain unvalidated',
       'Vendor fstab overlay and other runtime/policy/VINTF components are not assembled in a complete ROM',
       'Recovery, device rollback/trust state and safe device boot are unvalidated'] };

@@ -366,3 +366,25 @@ jalur SD/dual boot yang telah lulus.
   tersedia. Output diagnostik tidak boleh disebut siap flash.
 - Seluruh **61/61 tes lokal** lolos. Hasil boot image nyata menunggu Actions.
   Artifact laporan dan image dipisahkan; image/kernel tidak diunduh ke HP.
+- Run boot `48000222985` pada commit
+  `e8d986bd0198fa9febe6ee0e275b0d2e9340f93d` selesai **sukses**; watcher
+  `sh_25447f817001EciMWyHU9M1Ttx` selesai, laporan kecil dibaca. Payload
+  44.720.128 byte cocok dengan AOSP mkbootimg dan boot.img 134.217.728 byte
+  SHA-256 `b9d93709445c8b39bb86267973c388e435239f96151952c669484a2dc0776b00`.
+  Kernel/DTB stock terjaga, tidak ada kernel baru dikompilasi. Kedua descriptor
+  boot AVB stock cocok pada kontrol dan menolak kandidat. Belum ada footer/
+  signature kandidat; tidak siap flash. Kernel memiliki SELINUX_DEVELOP=y,
+  SELINUX_BOOTPARAM=n, tetapi init/kernel tidak dijalankan.
+- Pengguna mengizinkan sesi/subagent paralel sebanyak yang diperlukan. Empat
+  task diluncurkan: integrasi vendor (ses_dabb03c43ffeswbKRKpoagrxTX), backport
+  VINTF (ses_dabafef7cffe71bD3fjGSUuf8x), init permissive
+  (ses_dabaf812cffe7A3qdefT1Ck5uN), audit recovery
+  (ses_dabad01a1ffeHRjL5xOUwIE1sA). Masing-masing hanya mengedit file baru
+  khusus task; parent mengurus commit, dispatch dan port-plan untuk menghindari
+  konflik. Jangan dispatch ulang run selesai. Target ROM siap flash tetap aktif.
+- Parent menambahkan `assemble-system.mjs`/`system-assembly.yml` untuk penempatan
+  nyata VNDK30 dan provider patched terverifikasi ke direktori runtime vendor
+  privat dalam image donor, dengan framework asli tetap utuh. Konfigurasi
+  ld.config.30 tambahan belum dieksekusi sebagai namespace ROM. Seluruh 64 tes
+  lokal lolos; image nyata menunggu Actions. Jangan menganggap file placement
+  sama dengan kompatibilitas namespace atau boot.

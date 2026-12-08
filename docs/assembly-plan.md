@@ -6,9 +6,9 @@ Pilihan terbaru pengguna: kandidat eksperimen memakai **data tanpa enkripsi dan
 SELinux permissive**. Persiapan offline dicatat dalam [profil eksperimen](experimental-profile.md);
 belum ada perubahan pada data atau SELinux HP, dan hasil neverallow lama tetap berlaku.
 
-Builder [boot image diagnostik](boot-candidate.md) kini disiapkan untuk
-mengintegrasikan ramdisk tersebut dengan kernel/DTB stock vayu. Kernel belum
-dikompilasi ulang; hasil image nyata dan AVB kandidat belum tersedia.
+Builder [boot image diagnostik](boot-candidate.md) berhasil mengintegrasikan
+ramdisk tersebut dengan kernel/DTB stock vayu pada run 48000222985. Kernel belum
+dikompilasi ulang; AVB kandidat dan perilaku boot masih belum tervalidasi.
 
 ## Hasil yang sudah diverifikasi
 
@@ -55,6 +55,7 @@ dikompilasi ulang; hasil image nyata dan AVB kandidat belum tersedia.
 | Audit stock boot/fstab/AVB | Tujuh image boot/AVB stock dibaca; delapan hash descriptor atas empat payload boot/DTBO cocok dan identifier key chain vayu cocok. Cache tetap utuh; fstab berisiko menulis data/metadata/persist/cache. Belum ada boot kandidat | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47985385968), [batas boot](boot-safety.md) |
 | Audit dynamic partitions dan enkripsi fstab | 12 operasi stock, lima logical partition dengan total 6.048.342.016 byte cocok; alokasi stock muat dalam batas group port usulan. Flag enkripsi v2/inlinecrypt/wrapped key tercatat; kompatibilitas vold donor dan image akhir belum tervalidasi | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47996562939), [batas boot](boot-safety.md) |
 | Kandidat tanpa enkripsi | Ramdisk CPIO dan satu overlay fstab vendor disiapkan; flag enkripsi dihapus dari enam entri mount, nol entri enkripsi tersisa pada kedua teks fstab. Metadata/11 entri ramdisk lain terjaga, cache utuh; permissive masih permintaan cmdline | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/47998854348), [profil](experimental-profile.md) |
+| Boot image diagnostik | boot.img 128 MiB, payload 44.720.128 byte cocok persis dengan mkbootimg AOSP; kernel/DTB stock dan alamat hardware terjaga, ramdisk tanpa enkripsi/cmdline permissive terpasang. Kedua hash AVB stock menolak kandidat; belum siap boot/flash | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48000222985), [boot](boot-candidate.md) |
 
 Angka kebutuhan simbol adalah hasil analisis inventaris, bukan jumlah kegagalan boot yang telah diuji. Pemeriksa memasukkan seluruh alternatif library dalam rantai `DT_NEEDED`; namespace dan urutan pemuatan belum disimulasikan. Versi pembaca yang baru juga menangani ARM IFUNC dan pencarian simbol global tanpa versi pada linker Android. Laporan awal sebelum perbaikan itu tidak boleh dipakai sebagai daftar patch.
 
