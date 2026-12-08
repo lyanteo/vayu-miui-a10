@@ -30,6 +30,131 @@ const sourceDigests = {
   'libc/system_properties/include/system_properties/prop_area.h': '0c88563f2321e0cd7de0d96302c546155fbc2ccc2704e0feba92322b0128ce4e',
   'libc/system_properties/include/system_properties/prop_info.h': '957cf5e4b7d1d9ec231e5fb1b977f45b7b3a5cb26ad496d2d9c337487aa7621b',
 };
+const initSourceDigests = {
+  'init/property_service.cpp': '76faf8a43782208858638eca7cfaa82f53af452ea5206484c0ae4300c6e0672d',
+  'init/init.cpp': '6b63a57a736a6f586fbc990fc978b4e5156eddafeb2e7f73765cc9d4a9c264f8',
+};
+const linkerProperties = ['ro.vndk.version', 'ro.vndk.lite', 'ro.build.version.sdk'];
+const relevantProperty = name => /^ro\.(?:vndk(?:\.|$)|(?:build|vendor\.build|system\.build|odm\.build|product\.build|product_services\.build|system_ext\.build)\.version\.|debuggable$|treble\.enabled$|product\.first_api_level$)/.test(name);
+
+// Q loads a whole map before calling PropertySet: later file assignments can
+// replace ro.* entries here. This is distinct from writes to an already
+// initialized property area, where ro.* is write-once. Do not apply R's paths.
+export function qPropertyProvenance(readFile, { vendorAndroidVersion = null } = {}) {
+  const inventory = new Map();
+  const files = [];
+  const loadOrder = [];
+  const assignments = [];
+  const unresolved = [];
+  const effective = new Map();
+  function inspect(filename) {
+    if (inventory.has(filename)) return inventory.get(filename);
+    const supplied = readFile(filename);
+    const content = supplied?.data ?? (supplied ? Buffer.from(supplied.text) : null);
+    const text = content?.toString('utf8');
+    const item = supplied ? { path: filename, resolved: supplied.resolved ?? filename,
+      source: supplied.source ?? 'supplied-image-projection', sha256: hash(content), bytes: content.length,
+      available: true, symlinks: supplied.symlinks ?? [], values: [], imports: [], loaded: false }
+      : { path: filename, available: false, values: [], imports: [], loaded: false };
+    if (supplied) for (const [index, raw] of text.split('\n').entries()) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      if (line.startsWith('import ')) item.imports.push({ line: index + 1, text: line });
+      else {
+        const match = line.match(/^([^=]+?)\s*=\s*(.*)$/);
+        if (match && relevantProperty(match[1].trim())) item.values.push({ name: match[1].trim(), value: match[2].trim(), line: index + 1 });
+      }
+    }
+    inventory.set(filename, { item, text });
+    files.push(item);
+    return inventory.get(filename);
+  }
+  function load(filename, filter = null, stack = [], importedBy = null) {
+    const record = inspect(filename);
+    const item = record.item ?? record;
+    const entry = { order: loadOrder.length, path: filename, filter, importedBy, available: item.available,
+      sha256: item.sha256 ?? null, resolved: item.resolved ?? null };
+    loadOrder.push(entry);
+    if (!item.available) return false;
+    if (stack.includes(filename) || stack.length >= 32) {
+      unresolved.push({ kind: 'property-import-cycle-or-depth', path: filename, stack });
+      return false;
+    }
+    item.loaded = true;
+    for (const [index, raw] of record.text.split('\n').entries()) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      if (line.startsWith('import ')) {
+        if (filter) continue; // Q ignores import directives when a filter is active.
+        const match = line.match(/^import\s+(\S+)(?:\s+(\S+))?$/);
+        if (!match || !match[1].startsWith('/') || match[1].includes('$')) {
+          // expand_props reads properties already initialized before defaults,
+          // not the map being built here. Never substitute guessed ro.boot.*.
+          unresolved.push({ kind: 'unresolved-property-import', path: filename, line: index + 1, text: line });
+          continue;
+        }
+        const target = path.posix.normalize(match[1]);
+        if (!load(target, match[2] ?? null, [...stack, filename], { path: filename, line: index + 1 })) {
+          unresolved.push({ kind: 'unavailable-property-import', path: filename, line: index + 1, target });
+        }
+        continue;
+      }
+      const match = line.match(/^([^=]+?)\s*=\s*(.*)$/);
+      if (!match) continue;
+      const name = match[1].trim();
+      const value = match[2].trim();
+      if (filter && !(filter.endsWith('*') ? name.startsWith(filter.slice(0, -1)) : name === filter)) continue;
+      if (!relevantProperty(name)) continue;
+      const previous = effective.get(name);
+      const assignment = { name, value, path: filename, resolved: item.resolved, sha256: item.sha256,
+        source: item.source,
+        line: index + 1, loadOrder: entry.order, assignmentOrder: assignments.length,
+        replaces: previous ? { value: previous.value, path: previous.path, line: previous.line } : null,
+        permissionAcceptanceTested: false };
+      assignments.push(assignment);
+      effective.set(name, assignment);
+    }
+    return true;
+  }
+  if (!load('/system/etc/prop.default') && !load('/prop.default')) load('/default.prop');
+  for (const filename of ['/system/build.prop', '/vendor/default.prop', '/vendor/build.prop']) load(filename);
+  if (Number.isInteger(vendorAndroidVersion)) {
+    if (vendorAndroidVersion >= 29) load('/odm/etc/build.prop');
+    else for (const filename of ['/odm/default.prop', '/odm/build.prop']) load(filename);
+  } else unresolved.push({ kind: 'vendor-android-version-unknown', consequence: 'Q ODM load branch cannot be selected from the supplied vendor policy version' });
+  for (const filename of ['/product/build.prop', '/product_services/build.prop']) load(filename);
+  load('/factory/factory.prop', 'ro.*');
+  // These paths are useful evidence but are not automatically loaded by Q.
+  for (const filename of ['/vendor/prop.default', '/system/prop.default', '/system/default.prop',
+    '/odm/default.prop', '/odm/build.prop', '/odm/etc/build.prop', '/product/etc/build.prop',
+    '/system_ext/etc/build.prop', '/system/etc/prop.default', '/prop.default', '/default.prop']) inspect(filename);
+  const origins = Object.fromEntries([...effective]);
+  return { model: 'AOSP android-10.0.0_r47 property_load_boot_defaults file-map replay', vendorAndroidVersion,
+    files, loadOrder, assignments, effective: Object.fromEntries([...effective].map(([name, item]) => [name, item.value])), origins,
+    unresolved, fileReplayComplete: unresolved.length === 0, runtimePropertyStateObserved: false,
+    donorInitLoadOrderControlFlowVerified: false, propertyPermissionsValidated: false, initExecuted: false,
+    assumptions: ['supplied system/root/vendor projection only; final partition mounts are not established',
+      'no preexisting ro.vndk.* before file defaults; SELinux acceptance of each assignment is not executed',
+      'debug ramdisk property override disabled; no debug ramdisk input is supplied',
+      'AOSP source order is a reference; path strings in Xiaomi init cannot prove its control flow'] };
+}
+
+export function propertyScenarios(provenance) {
+  const properties = Object.fromEntries(linkerProperties.filter(name => Object.hasOwn(provenance.effective, name)).map(name => [name, provenance.effective[name]]));
+  const scenario = (id, hypothetical, values) => ({ id, hypothetical, properties: values,
+    propertyFileReplayComplete: provenance.fileReplayComplete,
+    propertyOrigins: hypothetical ? null : Object.fromEntries(linkerProperties.map(name => [name, provenance.origins[name] ?? null])),
+    propertyInputKind: hypothetical ? 'synthetic-override-for-hypothesis' : 'reconstructed-from-supplied-image-files-under-Q-source-order',
+    propertyAreaIsFixture: true, stockPropertyAreaVerified: false, bootPropertySelectionValidated: false,
+    selections: [], models: [], closures: [], runtimeResults: [], runtimeFixtures: [], findings: [],
+    configSelectionAndSubsetExecutionValidated: false, fullRomNamespaceValidated: false, namespaceValidated: false,
+    readyToPackage: false, readyToFlash: false, deviceBootTested: false });
+  return [scenario('file-derived', false, properties),
+    { ...scenario('hypothetical-vndk30', true, { ...properties, 'ro.vndk.version': '30', 'ro.vndk.lite': 'false' }),
+      hypotheticalChanges: [{ name: 'ro.vndk.version', fileDerivedValue: properties['ro.vndk.version'] ?? null, value: '30' },
+        { name: 'ro.vndk.lite', fileDerivedValue: properties['ro.vndk.lite'] ?? null, value: 'false' }],
+      appliedToRomImage: false }];
+}
 
 export function validateInstalledProvider(item) {
   const match = item.path?.match(/^\/system\/(lib|lib64)\/vayu-vendor-runtime\/([A-Za-z0-9+_.@-]+\.so)$/);
@@ -133,16 +258,16 @@ export function namespaceAccessible(namespace, filename) {
     || namespace.permitted.some(directory => filename.startsWith(`${directory}/`));
 }
 
-export function configRoutingAudit(text) {
+export function configRoutingAudit(text, vndkVersion = '') {
   const config = parseLdConfig(text);
   return { sha256: hash(text), directories: config.directories, warnings: config.warnings,
     routes: abis.flatMap(abi => ['system', 'vendor'].map(section => {
-      const model = compileLdSection(config, section, abi.directory, '30');
+      const model = compileLdSection(config, section, abi.directory, vndkVersion);
       return { abi: abi.abi, section, namespaces: Object.values(model.namespaces).map(ns => ({ name: ns.name,
         isolated: ns.isolated, visible: ns.visible, search: ns.search, permitted: ns.permitted,
         privateRuntimeInSearch: ns.search.includes(`/system/${abi.directory}/${privateName}`),
         linkedNamespaces: ns.links.map(link => ({ target: link.target, all: link.all, allowedLibraryNames: link.shared.length })) })) };
-    })), configSelectionAndExecutionValidated: false, fullRomNamespaceValidated: false, readyToPackage: false, deviceBootTested: false };
+    })), propertyAssumption: vndkVersion, configSelectionAndExecutionValidated: false, fullRomNamespaceValidated: false, readyToPackage: false, deviceBootTested: false };
 }
 
 // This model chooses one provider per edge, in path/link order. A link can load
@@ -277,12 +402,12 @@ export class RomTree {
     logicalPath(filename);
     const symlinks = [];
     for (let redirects = 0; redirects < 40; redirects++) {
-      const mapping = this.mounts.find(([prefix]) => filename === prefix || filename.startsWith(`${prefix}/`));
+      const mapping = this.mounts.find(([prefix]) => prefix === '/' || filename === prefix || filename.startsWith(`${prefix}/`));
       if (!mapping) return null;
       const [prefix, root] = mapping;
       const components = filename.slice(prefix.length).split('/').filter(Boolean);
       let physical = root;
-      let logical = prefix;
+      let logical = prefix === '/' ? '' : prefix;
       let redirected = false;
       for (const [index, component] of components.entries()) {
         physical = path.join(physical, component);
@@ -327,31 +452,22 @@ function elfReader(tree) {
 }
 
 async function sourceAudit() {
-  const results = await Promise.allSettled(Object.entries(sourceDigests).map(async ([name, sha256]) => {
-    const url = `https://raw.githubusercontent.com/aosp-mirror/platform_bionic/android-10.0.0_r47/${name}`;
+  const sources = [...Object.entries(sourceDigests).map(([name, sha256]) => ({ name, sha256, repository: 'platform_bionic' })),
+    ...Object.entries(initSourceDigests).map(([name, sha256]) => ({ name, sha256, repository: 'platform_system_core' }))];
+  const results = await Promise.allSettled(sources.map(async ({ name, sha256, repository }) => {
+    const url = `https://raw.githubusercontent.com/aosp-mirror/${repository}/android-10.0.0_r47/${name}`;
     const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw new Error(`AOSP source HTTP ${response.status}: ${name}`);
     const text = await response.text();
     if (hash(text) !== sha256) throw new Error(`AOSP source digest changed: ${name}`);
-    const relevant = /get_ld_config_file|kLdConfigArchFilePath|USE_LD_CONFIG_FILE|ro\.vndk|file_is_in_dir|file_is_under_dir|ContextsPreSplit|PROP_AREA_(MAGIC|VERSION)|sizeof\(prop_info\)/;
+    const relevant = /get_ld_config_file|kLdConfigArchFilePath|USE_LD_CONFIG_FILE|ro\.vndk|file_is_in_dir|file_is_under_dir|ContextsPreSplit|PROP_AREA_(MAGIC|VERSION)|sizeof\(prop_info\)|property_load_boot_defaults|load_properties_from_file\("\/(?:system|prop|default|vendor|odm|product|factory)|it->second = value|Read-only property|process_kernel_dt\(\)|process_kernel_cmdline\(\)|export_kernel_boot_props\(\)/;
     return { name, url, sha256, lines: text.split('\n').length,
       evidence: text.split('\n').flatMap((line, index) => relevant.test(line) ? [{ line: index + 1, text: line.trim() }] : []) };
   }));
   return { revision: 'android-10.0.0_r47', matchesDonorBuildProvenance: false,
     references: results.filter(item => item.status === 'fulfilled').map(item => item.value),
     errors: results.filter(item => item.status === 'rejected').map(item => String(item.reason)),
-    scope: 'AOSP source reference; actual stock MIUI donor linker tested separately' };
-}
-
-function readProperties(text) {
-  const result = {};
-  for (const raw of text.split('\n')) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const index = line.indexOf('=');
-    if (index > 0) result[line.slice(0, index)] = line.slice(index + 1).trim();
-  }
-  return result;
+    scope: 'AOSP source reference; donor init is never executed; real donor linker tested only with labeled reconstructed/synthetic fixtures' };
 }
 
 function compilerPath() {
@@ -424,11 +540,12 @@ function assertHostMutationPath(root, filename) {
   }
 }
 
-export function executionEvidence(stdout, stderr, { property = '30', expectedConfig = '/system/etc/ld.config.30.txt' } = {}) {
+export function executionEvidence(stdout, stderr, { properties = {}, expectedConfig = null } = {}) {
   const lines = `${stdout}\n${stderr}`.split('\n');
   const configReads = lines.filter(line => /(?:open|openat)\(/.test(line) && /ld\.config[^"\s]*\.txt/.test(line) && /\)\s*=\s*[0-9]+\s*$/.test(line));
-  return { propertyObserved: stdout.includes(`ROM_NAMESPACE_PROPERTY ro.vndk.version=${property}\n`),
-    selectedConfigRead: configReads.some(line => line.includes(`"${expectedConfig}"`)),
+  return { propertyObserved: linkerProperties.every(name => stdout.includes(`ROM_NAMESPACE_PROPERTY ${name}=${properties[name] ?? ''}\n`)
+      && stdout.includes(`ROM_NAMESPACE_PROPERTY_PRESENT ${name}=${Object.hasOwn(properties, name) ? 1 : 0}\n`)),
+    selectedConfigRead: Boolean(expectedConfig) && configReads.some(line => line.includes(`"${expectedConfig}"`)),
     fallbackWarning: /couldn't read .*using default configuration|undefined namespace|list of shared_libs.*empty/.test(stderr),
     providerAssertionsPassed: stdout.includes('ROM_NAMESPACE_SUBSET_PASS\n'),
     namespaceDenialObserved: stdout.includes('ROM_NAMESPACE_DENIAL outside-file namespace-accessibility\n'),
@@ -443,15 +560,16 @@ export function negativeExecutionPassed(result, baseline, log = '') {
     && (providerRejected || unwindRejected));
 }
 
-function executeProbe(root, abi, role, mode, property = '30', expectedConfig = '/system/etc/ld.config.30.txt') {
+function executeProbe(root, abi, role, mode, scenario, expectation, properties = scenario.properties) {
   const executable = `/${role === 'framework' ? 'system' : 'vendor'}/bin/vayu-rom-namespace-probe`;
   const run = spawnSync('unshare', ['--mount', '--propagation', 'private', '--net', '--pid', '--fork', '--kill-child', `--mount-proc=${path.join(root, 'proc')}`,
     'chroot', '--userspec=65534:65534', root, '/audit-qemu', '-strace', '-E', 'LD_DEBUG=1',
-    `/system/bin/${abi.linker}`, executable, role, abi.directory, property],
+    `/system/bin/${abi.linker}`, executable, role, abi.directory,
+    ...linkerProperties.map(name => properties[name] ?? ''), expectation.cxx, expectation.log, expectation.bridge ? 'bridge' : 'no-bridge'],
   { encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024, env: { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' } });
   const stdout = run.stdout ?? '';
   const stderr = run.stderr ?? '';
-  const evidence = executionEvidence(stdout, stderr, { property, expectedConfig });
+  const evidence = executionEvidence(stdout, stderr, { properties, expectedConfig: expectation.config });
   const passed = run.status === 0 && !run.error && evidence.propertyObserved && evidence.selectedConfigRead
     && !evidence.fallbackWarning && evidence.providerAssertionsPassed && evidence.namespaceDenialObserved;
   // QEMU's complete syscall trace remains on the runner. Only bounded diagnostic
@@ -459,19 +577,36 @@ function executeProbe(root, abi, role, mode, property = '30', expectedConfig = '
   const log = [...evidence.diagnostics, ...evidence.configReads,
     ...stderr.split('\n').filter(line => /CANNOT LINK|cannot locate symbol|not accessible|couldn't read|Operation not permitted|No such file|unshare:|chroot:/.test(line)).slice(-24),
     ...(run.error ? [run.error.message] : [])].join('\n') + '\n';
-  fs.writeFileSync(path.join(reports, `${abi.directory}-${role}-${mode}.txt`), log);
+  fs.writeFileSync(path.join(reports, `${scenario.id}-${abi.directory}-${role}-${mode}.txt`), log);
   fs.writeFileSync(path.join(path.dirname(root), `${abi.directory}-${role}-${mode}-syscalls.txt`), `${stdout}\n${stderr}`);
-  return { abi: abi.abi, role, mode, exit: run.status, signal: run.signal, error: run.error?.message ?? null, passed, ...evidence };
+  return { abi: abi.abi, role, mode, scenario: scenario.id, hypothetical: scenario.hypothetical,
+    propertyInputKind: scenario.propertyInputKind, propertyAreaIsFixture: true, stockPropertyAreaVerified: false,
+    properties, expected: expectation, exit: run.status, signal: run.signal, error: run.error?.message ?? null, passed, ...evidence };
 }
 
 async function runtimeAudit({ tree, work, report, configurations, stagePaths, runtime, inspect }) {
-  const results = report.runtimeResults;
+  const builds = new Map();
+  for (const scenario of report.scenarios) {
+    if (!scenario.hypothetical && !report.propertyProvenance.fileReplayComplete) {
+      scenario.runtimeBlocker = 'File-derived property replay is incomplete; its fixture is not executed as a completed provenance scenario';
+      continue;
+    }
+    try { await runtimeScenario({ tree, work, scenario, configurations, stagePaths, runtime, inspect, builds }); }
+    catch (error) { scenario.runtimeBlocker = error.stack ?? error.message; }
+  }
+}
+
+async function runtimeScenario({ tree, work, scenario, configurations, stagePaths, runtime, inspect, builds }) {
+  const results = scenario.runtimeResults;
+  const scenarioWork = path.join(work, scenario.id);
+  fs.mkdirSync(scenarioWork, { mode: 0o755 });
   for (const abi of abis) {
-    const root = path.join(work, `${abi.directory}-root`);
+    const root = path.join(scenarioWork, `${abi.directory}-root`);
     fs.mkdirSync(root, { mode: 0o755 });
     const staged = new Set();
     const pendingSymlinks = new Map();
-    const build = compileDiagnostics(work, abi);
+    const build = builds.get(abi.abi) ?? compileDiagnostics(work, abi);
+    builds.set(abi.abi, build);
     for (const filename of stagePaths) {
       if (filename.includes('/bin/') || inspect(filename)?.abi !== abi.abi) continue;
       stageFile(tree, root, filename, staged, pendingSymlinks);
@@ -479,7 +614,7 @@ async function runtimeAudit({ tree, work, report, configurations, stagePaths, ru
     for (const filename of configurations) stageFile(tree, root, filename, staged, pendingSymlinks);
     stageFile(tree, root, `/system/bin/${abi.linker}`, staged, pendingSymlinks);
     // Preserve which directory entries the actual parser can canonicalize.
-    for (const config of report.models.filter(item => item.abi === abi.abi)) for (const ns of Object.values(config.model.namespaces)) {
+    for (const config of scenario.models.filter(item => item.abi === abi.abi)) for (const ns of Object.values(config.model.namespaces)) {
       for (const directory of [...(ns.declaredSearch ?? ns.search), ...ns.permitted]) if (tree.directory(directory)) {
         const resolved = tree.resolve(directory);
         fs.mkdirSync(path.join(root, resolved.logical), { recursive: true });
@@ -501,55 +636,76 @@ async function runtimeAudit({ tree, work, report, configurations, stagePaths, ru
     const candidateFile = path.join(root, 'system/etc/ld.config.30.txt');
     const privateCxx = path.join(root, `system/${abi.directory}/${privateName}/libc++.so`);
     for (const filename of [propertyFile, candidateFile, privateCxx]) assertHostMutationPath(root, filename);
-    const setProperties = version => {
-      fs.writeFileSync(propertyFile, propertyArea({ 'ro.vndk.version': version, 'ro.vndk.lite': report.vendorProperties['ro.vndk.lite'] ?? 'false', 'ro.build.version.sdk': '29' }));
+    const setProperties = properties => {
+      fs.writeFileSync(propertyFile, propertyArea(properties));
       fs.chownSync(propertyFile, 0, 0);
       fs.chmodSync(propertyFile, 0o444);
     };
-    setProperties('30');
-    const baseline = ['framework', 'vendor'].map(role => executeProbe(root, abi, role, 'candidate'));
+    const expectations = Object.fromEntries(scenario.closures.filter(item => item.abi === abi.abi && ['framework-probe-runtime', 'vendor-probe-runtime'].includes(item.scope))
+      .map(item => {
+        const role = item.scope.split('-')[0];
+        const cxx = item.providers.find(provider => provider.soname === 'libc++.so')?.path;
+        const log = item.providers.find(provider => provider.soname === 'liblog.so')?.path;
+        const config = scenario.selections.find(selection => selection.abi === abi.abi && selection.role === role)?.path;
+        if (!cxx || !log || !config) throw new Error(`No modeled probe provider/config for ${scenario.id}/${abi.abi}/${role}`);
+        return [role, { config, cxx, log, bridge: cxx.includes(`/${privateName}/`) }];
+      }));
+    if (!expectations.framework || !expectations.vendor) throw new Error(`Both role expectations required for ${scenario.id}/${abi.abi}`);
+    setProperties(scenario.properties);
+    const baseline = ['framework', 'vendor'].map(role => executeProbe(root, abi, role, 'baseline', scenario, expectations[role]));
     results.push(...baseline);
     const negatives = [];
     const candidateBytes = fs.readFileSync(candidateFile);
-    const negative = (name, mutation, undo, expectedProperty = '30') => {
+    const negative = (name, mutation, undo, controlProperties = scenario.properties) => {
       let result;
-      try { mutation(); result = executeProbe(root, abi, 'vendor', name, expectedProperty); }
+      try { mutation(); result = executeProbe(root, abi, 'vendor', name, scenario, expectations.vendor, controlProperties); }
       finally { undo(); }
       // A crash, timeout or unrelated startup failure never passes a negative
       // control. The diagnostic must reach its explicit provider assertion or
       // the unpatched C++ control must fail on an unwind relocation.
-      const log = fs.readFileSync(path.join(reports, `${abi.directory}-vendor-${name}.txt`), 'utf8');
+      const log = fs.readFileSync(path.join(reports, `${scenario.id}-${abi.directory}-vendor-${name}.txt`), 'utf8');
       result.rejectedForExpectedReason = negativeExecutionPassed(result, [{ passed: true }, { passed: true }], log);
       result.passed = negativeExecutionPassed(result, baseline, log);
       negatives.push(result);
     };
-    negative('config-path-drift', () => fs.writeFileSync(candidateFile, candidateBytes.toString().replaceAll(privateName, 'vayu-missing-runtime')),
-      () => fs.writeFileSync(candidateFile, candidateBytes));
-    const driftConfig = parseLdConfig(candidateBytes.toString());
-    const wrongSection = candidateBytes.toString().replace(/^(dir\.)vendor(\s*=\s*\/vendor\/bin\/?\s*)$/m, '$1system$2');
-    if (wrongSection === candidateBytes.toString()) negatives.push({ abi: abi.abi, mode: 'section-drift', passed: false, reason: 'Exact /vendor/bin directory rule unavailable' });
-    else negative('section-drift', () => fs.writeFileSync(candidateFile, wrongSection), () => fs.writeFileSync(candidateFile, candidateBytes));
-    negative('vndk29-property', () => setProperties('29'), () => setProperties('30'), '29');
-    // Missing config exercises the linker's real fallback; it must reach a
-    // controlled mismatch, rather than being mistaken for a successful parser.
-    negative('config-missing', () => fs.renameSync(candidateFile, `${candidateFile}.held`), () => fs.renameSync(`${candidateFile}.held`, candidateFile));
-    const patched = fs.readFileSync(privateCxx);
-    const stock = runtime.files.find(item => item.path === `vndk30/${abi.directory}/libc++.so`);
-    if (!stock) throw new Error('Verified stock C++ negative control missing');
-    negative('stock-cxx', () => fs.copyFileSync(path.join(runtimeRoot, stock.path), privateCxx), () => fs.writeFileSync(privateCxx, patched));
-    for (const filename of [candidateFile, privateCxx]) {
-      if (hash(fs.readFileSync(filename)) !== hash(filename === candidateFile ? candidateBytes : patched)) throw new Error('Diagnostic mutation was not restored');
+    if (scenario.hypothetical) {
+      negative('config-path-drift', () => fs.writeFileSync(candidateFile, candidateBytes.toString().replaceAll(privateName, 'vayu-missing-runtime')),
+        () => fs.writeFileSync(candidateFile, candidateBytes));
+      const wrongSection = candidateBytes.toString().replace(/^(dir\.)vendor(\s*=\s*\/vendor\/bin\/?\s*)$/m, '$1system$2');
+      if (wrongSection === candidateBytes.toString()) negatives.push({ abi: abi.abi, mode: 'section-drift', passed: false, reason: 'Exact /vendor/bin directory rule unavailable' });
+      else negative('section-drift', () => fs.writeFileSync(candidateFile, wrongSection), () => fs.writeFileSync(candidateFile, candidateBytes));
+      const controlProperties = { ...scenario.properties, 'ro.vndk.version': '29' };
+      negative('vndk29-property', () => setProperties(controlProperties), () => setProperties(scenario.properties), controlProperties);
+      // Missing config exercises the linker's real fallback; it must reach a
+      // controlled mismatch, rather than being mistaken for a successful parser.
+      negative('config-missing', () => fs.renameSync(candidateFile, `${candidateFile}.held`), () => fs.renameSync(`${candidateFile}.held`, candidateFile));
+      const patched = fs.readFileSync(privateCxx);
+      const stock = runtime.files.find(item => item.path === `vndk30/${abi.directory}/libc++.so`);
+      if (!stock) throw new Error('Verified stock C++ negative control missing');
+      negative('stock-cxx', () => fs.copyFileSync(path.join(runtimeRoot, stock.path), privateCxx), () => fs.writeFileSync(privateCxx, patched));
+      for (const filename of [candidateFile, privateCxx]) {
+        if (hash(fs.readFileSync(filename)) !== hash(filename === candidateFile ? candidateBytes : patched)) throw new Error('Diagnostic mutation was not restored');
+      }
+      results.push(...negatives);
+    } else if (expectations.vendor.config !== '/system/etc/ld.config.30.txt') {
+      let canary;
+      try {
+        fs.writeFileSync(candidateFile, candidateBytes.toString().replaceAll(privateName, 'vayu-unused-runtime-control'));
+        canary = executeProbe(root, abi, 'vendor', 'unused-config30-canary', scenario, expectations.vendor);
+      } finally { fs.writeFileSync(candidateFile, candidateBytes); }
+      canary.passed = baseline.every(item => item.passed) && canary.passed
+        && !canary.configReads.some(line => line.includes('"/system/etc/ld.config.30.txt"'));
+      results.push(canary);
     }
-    results.push(...negatives);
-    report.runtimeFixtures.push({ abi: abi.abi, probeSha256: await fileHash(build.probe), markerSha256: await fileHash(build.marker),
+    scenario.runtimeFixtures.push({ abi: abi.abi, probeSha256: await fileHash(build.probe), markerSha256: await fileHash(build.marker),
       qemuSha256: await fileHash(abi.qemu), linkerSha256: await fileHash(tree.file(`/system/bin/${abi.linker}`).physical),
-      stagedRegularFiles: staged.size, stagedVendorExecutables: 0, properties: 'synthetic pre-split area; stock vendor VNDK value checked separately',
-      sectionRules: driftConfig.directories.filter(item => item.section === 'vendor'),
+      stagedRegularFiles: staged.size, stagedVendorExecutables: 0, propertyAreaIsFixture: true,
+      propertyInputKind: scenario.propertyInputKind, values: scenario.properties, stockPropertyAreaVerified: false,
+      propertyAreaSha256: await fileHash(propertyFile), sectionRules: parseLdConfig(candidateBytes.toString()).directories.filter(item => item.section === 'vendor'),
       isolation: { chroot: true, uid: 65534, networkNamespace: true, pidNamespace: true, privateMountNamespace: true,
         deviceNodes: 0, procMounted: true, procScope: 'private runner PID namespace; required for linker realpath_fd canonicalization',
         ldLibraryPathUsed: false, ldConfigOverrideUsed: false, initExecuted: false } });
   }
-  return results;
 }
 
 async function main() {
@@ -579,10 +735,14 @@ async function main() {
   const source = await sourceAudit();
   const work = fs.mkdtempSync(path.join(tmpdir(), 'vayu-rom-namespace-audit-'));
   const mounts = [];
-  const report = { schema: 1, run: process.env.GITHUB_RUN_ID, source: manifest.source, systemAssembly: provenance,
+  const report = { schema: 2, run: process.env.GITHUB_RUN_ID, source: manifest.source, systemAssembly: provenance,
     systemImage: manifest.image, runtimeBundleRun: manifest.runtimeBundleRun, runtimeBundleSha256: manifest.runtimeBundleSha256,
     sourceAudit: source, vendorScope: 'checksum-verified stock vayu vendor; no graphics/media/fstab overlays applied',
-    vendorProperties: {}, configurations: [], selections: [], models: [], closures: [], findings: [], runtimeFixtures: [], runtimeResults: [],
+    configurations: [], scenarios: [], findings: [],
+    previousBlocker: { run: '48012662439', commit: '38f264a',
+      error: 'Actual stock vendor ro.vndk.version is not 30',
+      cause: 'audit required the value in vendor/build.prop alone; that report only observed ro.vendor.build.version.sdk=30 and did not read vendor/default.prop',
+      resolvedByNewRun: false },
     donorRuntimeIdentities: [],
     configSelectionAndSubsetExecutionValidated: false, fullRomNamespaceValidated: false, namespaceValidated: false,
     binderDriverIpcTested: false, frameworkHalTested: false, romInitExecuted: false, deviceBootTested: false,
@@ -599,20 +759,41 @@ async function main() {
     const mounted = mount(image, 'system-image');
     const system = fs.existsSync(path.join(mounted, 'system/build.prop')) ? path.join(mounted, 'system') : mounted;
     const stockVendor = mount(vendor.image, 'stock-vendor');
-    const projections = { '/system': system, '/vendor': stockVendor };
+    const projections = { '/': mounted, '/system': system, '/vendor': stockVendor };
     const flattened = ['apex/com.android.runtime.release', 'apex/com.android.runtime'].find(name => fs.lstatSync(path.join(system, name), { throwIfNoEntry: false })?.isDirectory());
     if (flattened) projections['/apex/com.android.runtime'] = path.join(system, flattened);
     report.apexProjection = flattened ? { source: `/system/${flattened}`, destination: '/apex/com.android.runtime',
       mode: 'flattened files copied into a private root; apex activation and boot not tested' } : null;
     const tree = new RomTree(projections);
     const read = filename => { const item = tree.file(filename); if (!item) throw new Error(`Required ROM file missing: ${filename}`); return fs.readFileSync(item.physical, 'utf8'); };
-    const vendorProperties = readProperties(read('/vendor/build.prop'));
-    report.vendorProperties = Object.fromEntries(['ro.vndk.version', 'ro.vndk.lite', 'ro.vendor.build.version.sdk'].filter(name => name in vendorProperties).map(name => [name, vendorProperties[name]]));
-    if (vendorProperties['ro.vndk.version'] !== '30') throw new Error('Actual stock vendor ro.vndk.version is not 30');
-    report.vendorBuildPropSha256 = hash(read('/vendor/build.prop'));
+    const policyVersion = tree.file('/vendor/etc/selinux/plat_sepolicy_vers.txt');
+    const policyVersionText = policyVersion ? fs.readFileSync(policyVersion.physical, 'utf8').trim() : '';
+    const vendorAndroidVersion = /^(\d+)\.\d+$/.test(policyVersionText) ? Number(policyVersionText.split('.')[0]) : null;
+    report.vendorPolicyVersion = { path: '/vendor/etc/selinux/plat_sepolicy_vers.txt', available: Boolean(policyVersion),
+      value: policyVersionText || null, sha256: policyVersion ? await fileHash(policyVersion.physical) : null,
+      use: 'choose Q property loader ODM branch; never infer this from the unrelated vendor SDK property' };
+    report.propertyProvenance = qPropertyProvenance(filename => {
+      const item = tree.file(filename);
+      if (!item) return null;
+      return { data: fs.readFileSync(item.physical), resolved: item.logical, symlinks: item.symlinks,
+        source: item.logical.startsWith('/vendor/') ? `verified-stock-vayu-vendor:${base.version}` : `verified-system-component:${manifest.run}` };
+    }, { vendorAndroidVersion });
+    report.propertyProvenance.sourceReferences = source.references.filter(item => item.name.startsWith('init/'));
+    report.propertyProvenance.sourceReferenceErrors = source.errors;
+    const initFile = tree.file('/system/bin/init');
+    const initStrings = execFileSync('strings', [initFile.physical], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\n');
+    report.propertyProvenance.donorInitEvidence = { path: '/system/bin/init', resolved: initFile.logical, sha256: await fileHash(initFile.physical),
+      propertyFilePathStrings: report.propertyProvenance.files.filter(item => initStrings.includes(item.path)).map(item => item.path),
+      stringPresenceProvesLoadOrder: false, actualInitLoadOrderExecuted: false };
+    report.propertyProvenance.partitionProjection = Object.keys(projections);
+    report.scenarios = propertyScenarios(report.propertyProvenance);
+    report.previousBlocker.resolvedByNewRun = report.propertyProvenance.files.some(item => item.path === '/vendor/default.prop' && item.available && item.loaded);
+    if (!report.propertyProvenance.fileReplayComplete) report.findings.push({ kind: 'property-file-replay-incomplete', unresolved: report.propertyProvenance.unresolved });
+    // Save provenance before ELF closure or a compiler/isolation blocker can fail.
+    save();
     const original = read('/system/etc/ld.config.29.txt');
     const candidate = read('/system/etc/ld.config.30.txt');
-    report.configRoutingAudit = configRoutingAudit(candidate);
+    report.configRoutingAudit = configRoutingAudit(candidate, report.propertyProvenance.effective['ro.vndk.version'] ?? '');
     if (candidate !== vendorRuntimeConfig(original) || hash(candidate) !== manifest.linkerConfig?.sha256) throw new Error('Candidate linker config differs from the assembly transformation');
     for (const item of manifest.protectedFrameworkFiles ?? []) {
       if (hash(fs.readFileSync(tree.file(`/system/${item.name}`).physical)) !== item.sha256) throw new Error(`Protected framework input changed: ${item.name}`);
@@ -641,28 +822,34 @@ async function main() {
       return item.logical;
     };
     const vendorRoots = files(stockVendor).filter(name => /^(?:lib(?:64)?|bin)\//.test(path.relative(stockVendor, name))).map(name => `/vendor/${path.relative(stockVendor, name)}`);
-    const fullClosures = [];
-    for (const abi of abis) {
+    const closureFile = path.join(work, 'full-namespace-closures.ndjson');
+    let closureScenarios = 0;
+    const recordClosure = value => { fs.appendFileSync(closureFile, `${JSON.stringify(value)}\n`); closureScenarios++; };
+    for (const { scenario, abi } of report.scenarios.flatMap(scenario => abis.map(abi => ({ scenario, abi })))) {
+      const vndkVersion = scenario.properties['ro.vndk.version'] ?? '';
+      const vndkLite = ['1', 'true', 'y', 'yes', 'on'].includes(scenario.properties['ro.vndk.lite']);
       for (const role of ['framework', 'vendor']) {
         const binary = `/${role === 'framework' ? 'system' : 'vendor'}/bin/vayu-rom-namespace-probe`;
-        const selection = selectLdConfig({ binary, arch: abi.arch, vndkVersion: '30', vndkLite: ['1', 'true', 'y', 'yes', 'on'].includes(vendorProperties['ro.vndk.lite']) }, filename => Boolean(tree.file(filename)));
+        const selection = selectLdConfig({ binary, arch: abi.arch, vndkVersion, vndkLite }, filename => Boolean(tree.file(filename)));
         const config = parsed.get(selection.path);
         const section = config && selectLdSection(config, binary, filename => tree.directory(filename));
-        report.selections.push({ abi: abi.abi, role, binary, property: '30', ...selection, section });
-        if (selection.path !== '/system/etc/ld.config.30.txt') report.findings.push({ kind: 'candidate-config-shadowed', abi: abi.abi, role, selected: selection.path });
-        if (!section) { report.findings.push({ kind: 'no-matching-config-section', abi: abi.abi, role }); continue; }
-        const model = compileLdSection(config, section, abi.directory, '30');
+        scenario.selections.push({ abi: abi.abi, role, binary, properties: scenario.properties, ...selection, section });
+        if (selection.path !== '/system/etc/ld.config.30.txt') scenario.findings.push({ kind: 'candidate-config-not-selected', abi: abi.abi, role,
+          selected: selection.path, fileDerived: !scenario.hypothetical, propertyOrigins: scenario.hypothetical ? null :
+            Object.fromEntries(['ro.vndk.version', 'ro.vndk.lite'].map(name => [name, report.propertyProvenance.origins[name] ?? null])) });
+        if (!section) { scenario.findings.push({ kind: 'no-matching-config-section', abi: abi.abi, role }); continue; }
+        const model = compileLdSection(config, section, abi.directory, vndkVersion);
         for (const namespace of Object.values(model.namespaces)) {
           namespace.declaredSearch = namespace.search;
           namespace.search = namespace.search.map(directory => tree.directory(directory)).filter(Boolean);
         }
-        report.models.push({ abi: abi.abi, role, config: selection.path, model });
+        scenario.models.push({ abi: abi.abi, role, config: selection.path, model });
         const closure = namespaceClosure({ section: model, abi: abi.abi, roots: [{ name: 'libc++.so' }, { name: 'liblog.so' }, { name: 'libc.so' }, { name: 'libdl.so' }], inspect, resolveFile });
         for (const node of closure.nodes) stagePaths.add(node.path);
-        fullClosures.push({ abi: abi.abi, role, closure });
-        report.closures.push({ abi: abi.abi, scope: `${role}-probe-runtime`, ...summarizeClosure(closure),
+        recordClosure({ scenario: scenario.id, abi: abi.abi, role, closure });
+        scenario.closures.push({ abi: abi.abi, scope: `${role}-probe-runtime`, ...summarizeClosure(closure),
           providers: closure.nodes.filter(node => ['libc++.so', 'liblog.so', 'libc.so', 'libdl.so'].includes(node.soname)).map(({ path: filename, namespace, soname }) => ({ path: filename, namespace, soname })) });
-        if (closure.missing.length) report.findings.push({ kind: 'probe-transitive-closure-gaps', abi: abi.abi, role, count: closure.missing.length });
+        if (closure.missing.length) scenario.findings.push({ kind: 'probe-transitive-closure-gaps', abi: abi.abi, role, count: closure.missing.length });
         for (const name of role === 'framework' ? ['sphal', 'vndk'] : ['default', 'vndk', 'system']) {
           if (!model.namespaces[name]) continue;
           // Audit each private provider from a fresh load state. This avoids
@@ -673,17 +860,17 @@ async function main() {
             for (const node of individual.nodes) stagePaths.add(node.path);
             const selectedRoot = individual.nodes.find(node => node.soname === item.soname);
             summaries.push({ root: item.path, selected: selectedRoot?.path ?? null, summary: summarizeClosure(individual) });
-            fullClosures.push({ abi: abi.abi, role, namespace: name, root: item.path, closure: individual });
+            recordClosure({ scenario: scenario.id, abi: abi.abi, role, namespace: name, root: item.path, closure: individual });
           }
-          report.closures.push({ abi: abi.abi, scope: `${role}-${name}-private-provider-roots`, roots: summaries.length,
+          scenario.closures.push({ abi: abi.abi, scope: `${role}-${name}-private-provider-roots`, roots: summaries.length,
             rootsSelectingInstalledProvider: summaries.filter(item => item.root === item.selected).length,
             rootsWithMissingEdges: summaries.filter(item => item.summary.missingEdges).length,
             missingEdges: summaries.reduce((sum, item) => sum + item.summary.missingEdges, 0),
             selectionMismatchExamples: summaries.filter(item => item.root !== item.selected).slice(0, 12),
             missingExamples: summaries.filter(item => item.summary.missingEdges).slice(0, 6), relocationValidated: false });
-          if (role === 'framework' && summaries.some(item => item.root !== item.selected)) report.findings.push({ kind: 'framework-vendor-namespace-does-not-select-private-runtime', abi: abi.abi, namespace: name,
+          if (role === 'framework' && summaries.some(item => item.root !== item.selected)) scenario.findings.push({ kind: 'framework-vendor-namespace-does-not-select-private-runtime', abi: abi.abi, namespace: name,
             count: summaries.filter(item => item.root !== item.selected).length });
-          if (role === 'vendor' && !model.namespaces[name].isolated) report.findings.push({ kind: 'vendor-namespace-not-isolated', abi: abi.abi, namespace: name });
+          if (role === 'vendor' && !model.namespaces[name].isolated) scenario.findings.push({ kind: 'vendor-namespace-not-isolated', abi: abi.abi, namespace: name });
         }
         if (role === 'vendor') {
           const roots = vendorRoots.filter(filename => inspect(filename)?.abi === abi.abi);
@@ -692,15 +879,17 @@ async function main() {
             const individual = namespaceClosure({ section: model, abi: abi.abi, roots: [filename], inspect, resolveFile });
             for (const node of individual.nodes) if (!node.path.includes('/bin/')) stagePaths.add(node.path);
             summaries.push({ root: filename, ...summarizeClosure(individual) });
-            fullClosures.push({ abi: abi.abi, role, root: filename, closure: individual });
+            recordClosure({ scenario: scenario.id, abi: abi.abi, role, root: filename, closure: individual });
           }
-          report.closures.push({ abi: abi.abi, scope: 'stock-vendor-default-roots', roots: summaries.length,
+          scenario.closures.push({ abi: abi.abi, scope: 'stock-vendor-default-roots', roots: summaries.length,
             rootsWithMissingEdges: summaries.filter(item => item.missingEdges).length,
             missingEdges: summaries.reduce((sum, item) => sum + item.missingEdges, 0),
             missingExamples: summaries.filter(item => item.missingEdges).slice(0, 10),
             loadContextAssumption: 'each vendor ELF as a fresh default-namespace root; actual dlopen caller context is not established', relocationValidated: false });
         }
       }
+    }
+    for (const abi of abis) {
       for (const name of ['libc.so', 'libdl.so', 'libm.so']) {
         const file = tree.file(`/system/${abi.directory}/${name}`);
         const donor = runtime.files.find(item => item.path === `donor/${abi.directory}/${name}`);
@@ -721,30 +910,45 @@ async function main() {
       report.donorRuntimeIdentities.push(identity);
       if (!identity.matchesPriorHarness) report.findings.push({ kind: 'actual-rom-linker-differs-from-prior-harness', ...identity });
     }
-    fs.writeFileSync(path.join(work, 'full-namespace-closures.json'), JSON.stringify({ schema: 1, symbolParser: 2, closures: fullClosures }));
-    report.fullClosureReport = { location: 'runner temporary directory only; deliberately excluded from report artifact', scenarios: fullClosures.length,
+    report.fullClosureReport = { location: 'runner temporary directory only; streamed NDJSON deliberately excluded from report artifact', scenarios: closureScenarios,
       symbolAnalysisPerformed: false, symbolUnionUsed: false, searchOrderModeled: true, relocationsModeled: false,
       limitation: 'not a complete bionic simulation; arbitrary prior loads, global symbol scopes, ASAN and actual process dlopen contexts remain untested' };
     save();
     try { await runtimeAudit({ tree, work, report, configurations: [...parsed.keys()], stagePaths, runtime, inspect }); }
     catch (error) { report.runtimeBlocker = error.stack ?? error.message; }
-    report.configSelectionAndSubsetExecutionValidated = source.errors.length === 0 && report.runtimeResults.length === 14 && report.runtimeResults.every(item => item.passed);
-    report.status = report.configSelectionAndSubsetExecutionValidated ? 'config-selection-and-probe-subset-passed-rom-gaps-remain' : 'source-and-closure-audited-runtime-not-validated';
+    for (const scenario of report.scenarios) {
+      const baseline = scenario.runtimeResults.filter(item => item.mode === 'baseline');
+      const controls = scenario.runtimeResults.filter(item => item.mode !== 'baseline');
+      scenario.fixtureBaselinePassed = baseline.length === 4 && baseline.every(item => item.passed);
+      scenario.fixtureControlsPassed = scenario.hypothetical
+        ? controls.length === 10 && controls.every(item => item.passed)
+        : controls.length === scenario.selections.filter(item => item.role === 'vendor' && item.path !== '/system/etc/ld.config.30.txt').length
+          && controls.every(item => item.passed);
+      scenario.fixtureDiagnosticsPassed = scenario.fixtureBaselinePassed && scenario.fixtureControlsPassed;
+      scenario.candidateConfigSelectedByModel = scenario.selections.length === 4 && scenario.selections.every(item => item.path === '/system/etc/ld.config.30.txt');
+    }
+    // No reconstructed or hypothetical property area can validate the actual
+    // donor-init property load, even when every real linker probe passes.
+    report.configSelectionAndSubsetExecutionValidated = false;
+    report.actualInitPropertySelectionValidated = false;
+    report.diagnosticsCompleted = source.errors.length === 0 && report.propertyProvenance.fileReplayComplete
+      && report.scenarios.length === 2 && report.scenarios.every(scenario => scenario.fixtureDiagnosticsPassed);
+    report.status = report.diagnosticsCompleted ? 'file-property-replay-and-separated-fixture-probes-completed-rom-unvalidated'
+      : 'property-provenance-or-fixture-probe-blocked-rom-unvalidated';
     report.systemImageUnchanged = await fileHash(image) === manifest.image.sha256;
     const cached = await readVendorCache(vendorCacheDirectory(path.join(project, '.rom-cache'), base, extractorKey()), base, extractorKey());
     report.stockVendorCacheUnchanged = Boolean(cached);
     if (!report.systemImageUnchanged || !report.stockVendorCacheUnchanged) throw new Error('An input image changed');
     save();
-    const positives = report.runtimeResults.filter(item => item.mode === 'candidate');
-    const negatives = report.runtimeResults.filter(item => item.mode !== 'candidate');
     const summary = '# ROM linker configuration audit\n\n'
-      + `System assembly run ${provenance.id}, commit ${provenance.headSha}. Checked ${report.verifiedInstalledProviders} installed providers and stock vendor ro.vndk.version=30.\n\n`
-      + `Actual donor-linker subset: ${positives.filter(item => item.passed).length}/${positives.length} positive probes; ${negatives.filter(item => item.passed).length}/${negatives.length} negative controls. Selection and subset execution validated: ${report.configSelectionAndSubsetExecutionValidated}. Static findings: ${report.findings.length}.\n\n`
-      + 'The probes use normal dlopen with the real image configuration in private, unprivileged QEMU chroots. No LD_LIBRARY_PATH, configuration override, Android init, HAL/service, Binder driver, updater or guest kernel is run. Full inventories and syscall traces stay on the runner.\n\n'
+      + `System assembly run ${provenance.id}, commit ${provenance.headSha}. Checked ${report.verifiedInstalledProviders} installed providers. Earlier run 48012662439 read vendor/build.prop alone and failed before config execution; its blocker remains recorded.\n\n`
+      + `Q source-order file replay gives ro.vndk.version=${report.propertyProvenance.effective['ro.vndk.version'] ?? '<absent>'}, from ${report.propertyProvenance.origins['ro.vndk.version']?.path ?? '<none>'}. Replay complete for supplied projection: ${report.propertyProvenance.fileReplayComplete}. File hashes, all relevant assignments and override history are recorded. Actual donor-init property state has not been executed or observed.\n\n`
+      + report.scenarios.map(scenario => `${scenario.id}: properties ${JSON.stringify(scenario.properties)}; fixture diagnostics passed=${scenario.fixtureDiagnosticsPassed}; model selects config30=${scenario.candidateConfigSelectedByModel}. Hypothetical=${scenario.hypothetical}.`).join('\n\n') + '\n\n'
+      + 'File-derived and synthetic VNDK30 property fixtures have separate results. Neither fixture is labeled stock verified, and neither changes a ROM image. The real donor linker uses the image config in private, unprivileged QEMU chroots. No LD_LIBRARY_PATH, LD_CONFIG_FILE override, Android init, HAL/service, Binder driver, updater or guest kernel is run. Full inventories and syscall traces stay on the runner.\n\n'
       + 'The closure audit selects ordered namespace/ABI providers and reports missing edges; it does not prove relocation or all process load orders. Framework SP-HAL/VNDK routing, VINTF, SELinux, IPC, hardware and boot remain unvalidated. All ROM/package/flash/device gates remain false.\n';
     fs.writeFileSync(path.join(reports, 'summary.md'), summary);
     console.log(summary);
-    if (!report.configSelectionAndSubsetExecutionValidated) process.exitCode = 1;
+    if (!report.diagnosticsCompleted) process.exitCode = 1;
   } finally {
     for (const directory of [...mounts].reverse()) {
       try { execFileSync('umount', [directory]); mounts.splice(mounts.indexOf(directory), 1); }

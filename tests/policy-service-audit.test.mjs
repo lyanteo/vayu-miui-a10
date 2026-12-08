@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { tmpdir } from 'node:os';
+import { gunzipSync } from 'node:zlib';
 import {
-  FIXED_ROMS, compareServiceDomains, modelPolicyLoad, modelAndroid10ContextDiscovery,
-  parseInitConfiguration, parseApkManifest, relevantBinaryStrings, parseDebugfsListing,
+  FIXED_ROMS, compareServiceDomains, modelPolicyLoad, modelPrecompiledHashes, modelAndroid10ContextDiscovery,
+  parseInitConfiguration, parseInitWithEvidence, tokenizeAndroidInit, parseApkManifest, relevantBinaryStrings, parseDebugfsListing,
   requireHostedPolicyRunner, verifyHistory,
 } from '../scripts/policy-service-audit.mjs';
 
@@ -51,6 +55,39 @@ test('Q precompiled hash acceptance cannot validate R system_ext and prefers ODM
   manifest.delete('/odm/etc/selinux/precompiled_sepolicy');
   manifest.set('/system/etc/selinux/plat_sepolicy_and_mapping.sha256', { text: '\n' });
   assert.equal(modelPolicyLoad(manifest, 'a10').precompiledEligible, false);
+});
+
+test('paired-optional hash source accepts two missing sides and rejects one-sided, empty or mismatched pairs', () => {
+  const manifest = stockManifest();
+  const precompiled = '/vendor/etc/selinux/precompiled_sepolicy';
+  manifest.set(precompiled, {});
+  manifest.set('/system/etc/selinux/plat_sepolicy_and_mapping.sha256', { text: 'platform\n' });
+  manifest.set(`${precompiled}.plat_sepolicy_and_mapping.sha256`, { text: 'platform\n' });
+  // These source versions differ: Q/R require product and R also requires system_ext.
+  assert.equal(modelPrecompiledHashes(manifest, 'a10').precompiledEligible, false);
+  assert.equal(modelPrecompiledHashes(manifest, 'a11').precompiledEligible, false);
+  let result = modelPrecompiledHashes(manifest, 'a12');
+  assert.equal(result.precompiledEligible, true);
+  assert.equal(result.sourceReference, 'a12-optional-hash-pairs');
+  assert.deepEqual(result.hashChecks.filter(item => item.bothAbsent).map(item => item.reason),
+    ['both-absent-optional-pair', 'both-absent-optional-pair']);
+  for (const [part, partition] of [['product', 'product'], ['system_ext', 'system_ext']]) {
+    const actual = `/${partition}/etc/selinux/${part}_sepolicy_and_mapping.sha256`;
+    const companion = `${precompiled}.${part}_sepolicy_and_mapping.sha256`;
+    manifest.set(actual, { text: 'value\n' });
+    assert.equal(modelPrecompiledHashes(manifest, 'a12').precompiledEligible, false);
+    manifest.delete(actual); manifest.set(companion, { text: 'value\n' });
+    assert.equal(modelPrecompiledHashes(manifest, 'a12').precompiledEligible, false);
+    manifest.set(actual, { text: 'value\n' });
+    assert.equal(modelPrecompiledHashes(manifest, 'a12').precompiledEligible, true);
+    for (const [left, right] of [['\n', '\n'], ['a\n', 'b\n'], ['a\r\n', 'a\n']]) {
+      manifest.set(actual, { text: left }); manifest.set(companion, { text: right });
+      assert.equal(modelPrecompiledHashes(manifest, 'a12').precompiledEligible, false);
+    }
+    manifest.delete(actual); manifest.delete(companion);
+  }
+  assert.equal(modelPrecompiledHashes(manifest, 'a12').precompiledEligible, true);
+  assert.equal(modelPrecompiledHashes(manifest, 'a12').actualInitControlFlowProven, false);
 });
 
 test('changing a vendor version does not create missing mapping or any policy adaptation', () => {
@@ -105,6 +142,78 @@ test('init audit preserves arguments, UID/groups, explicit labels, conditions an
   assert.equal(parsed.triggersEvaluated, false);
   assert.throws(() => parseInitConfiguration('service broken\n'), /Malformed/);
   assert.throws(() => parseInitConfiguration('service bad /system/bin/a "unterminated\n'), /Unterminated/);
+});
+
+test('Android Q quoted tokens preserve physical newlines and backslashes and retain later source positions', () => {
+  const text = 'on boot\n    exec /system/bin/sh -c "echo first\n  echo second\\n"\n'
+    + 'service next /system/bin/next\n    user system\n';
+  const parsed = parseInitConfiguration(text, '/system/etc/init/multiline.rc');
+  assert.deepEqual(parsed.actions[0].commands[0].fields,
+    ['exec', '/system/bin/sh', '-c', 'echo first\n  echo second\\n']);
+  assert.equal(parsed.actions[0].commands[0].line, 2);
+  assert.equal(parsed.actions[0].commands[0].endLine, 3);
+  assert.equal(parsed.services[0].line, 4);
+  assert.equal(parsed.services[0].options[0].line, 5);
+  const crlf = parseInitConfiguration('on boot\r\n    setprop demo "first\r\nsecond"\r\n');
+  assert.equal(crlf.actions[0].commands[0].fields[2], 'first\r\nsecond');
+});
+
+test('Android Q comments start only between tokens, including after empty quoted spans', () => {
+  const parsed = parseInitConfiguration('on boot # comment with "unclosed quote\n'
+    + '    setprop demo alpha#beta ""#tail "left#right" # ignored "unterminated\n'
+    + '    setprop quoted pre"middle word"post\n');
+  assert.deepEqual(parsed.actions[0].commands[0].fields,
+    ['setprop', 'demo', 'alpha#beta', '#tail', 'left#right']);
+  assert.deepEqual(parsed.actions[0].commands[1].fields, ['setprop', 'quoted', 'premiddle wordpost']);
+});
+
+test('Android Q decodes escapes outside quotes and keeps non-delimiter whitespace inside tokens', () => {
+  const input = String.raw`on boot
+    exec demo a\nb\rc\td \\ \q \# escaped\ space \" "literal\n\r\t" ''`
+    + '\n    setprop control alpha\vbeta\fgamma\n';
+  const parsed = parseInitConfiguration(input);
+  assert.deepEqual(parsed.actions[0].commands[0].fields,
+    ['exec', 'demo', 'a\nb\rc\td', '\\', 'q', '#', 'escaped space', '"', 'literal\\n\\r\\t', "''"]);
+  assert.equal(parsed.actions[0].commands[1].fields[2], 'alpha\vbeta\fgamma');
+});
+
+test('Android Q continuation joins tokens and skips leading spaces/tabs for LF and CRLF', () => {
+  const text = 'service demo /system/bin/demo head\\\n \ttail another\\\r\n\t value\n'
+    + 'on boot\n    setprop demo ""\n';
+  const parsed = parseInitConfiguration(text);
+  assert.deepEqual(parsed.services[0].command, ['/system/bin/demo', 'headtail', 'anothervalue']);
+  assert.equal(parsed.services[0].line, 1);
+  assert.equal(parsed.services[0].endLine, 3);
+  assert.equal(parsed.actions[0].line, 4);
+  assert.deepEqual(parsed.actions[0].commands[0].fields, ['setprop', 'demo', '']);
+  assert.deepEqual([...tokenizeAndroidInit('word\\\rnext')].filter(item => item.type === 'text').map(item => item.value), ['wordnext']);
+});
+
+test('invalid init reports the exact source and quoted fragment while preserving input evidence before parsing', () => {
+  const evidence = fs.mkdtempSync(path.join(tmpdir(), 'vayu-init-evidence-test-'));
+  const filename = '/system/etc/init/broken.rc';
+  const text = 'on boot\n    exec /system/bin/sh -c "unfinished\nnext line\n';
+  try {
+    assert.throws(() => parseInitWithEvidence(text, filename, 'donor', evidence), error => {
+      assert.equal(error.code, 'INIT_PARSE_ERROR');
+      assert.equal(error.filename, filename);
+      assert.equal(error.line, 2);
+      assert.equal(error.quoteLine, 2);
+      assert.match(error.message, /broken\.rc:2:\d+: Unterminated/);
+      assert.match(error.message, /quoted fragment=.*unfinished\\nnext line/);
+      return true;
+    });
+    const index = JSON.parse(fs.readFileSync(path.join(evidence, 'init-source-index.jsonl'), 'utf8').trim());
+    assert.equal(index.path, filename);
+    assert.equal(gunzipSync(fs.readFileSync(path.join(evidence, index.sourceEvidence))).toString(), text);
+    const diagnostic = JSON.parse(fs.readFileSync(path.join(evidence,
+      fs.readdirSync(evidence).find(name => name.endsWith('-parse-error.json'))), 'utf8'));
+    assert.equal(diagnostic.line, 2);
+    assert.equal(diagnostic.sourceEvidence, index.sourceEvidence);
+    assert.match(diagnostic.fragment, /^"unfinished\nnext line/);
+    assert.throws(() => parseInitConfiguration('service broken\n', filename), /broken\.rc:1:1: Malformed service.*quoted fragment=/);
+    assert.throws(() => parseInitConfiguration('on boot\n exec trailing\\', filename), /Unterminated init continuation.*quoted fragment=/);
+  } finally { fs.rmSync(evidence, { recursive: true, force: true }); }
 });
 
 test('domain comparison retains missing permissions as work, never treats registration names as equivalence', () => {

@@ -28,27 +28,30 @@ static int library(struct dl_phdr_info* info, size_t, void*) {
 
 int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IONBF, 0);
-  if (argc != 4 || (strcmp(argv[1], "framework") && strcmp(argv[1], "vendor"))
-      || (strcmp(argv[2], "lib") && strcmp(argv[2], "lib64"))) return fail(1, "arguments");
-  char value[PROP_VALUE_MAX] = {};
-  __system_property_get("ro.vndk.version", value);
-  printf("ROM_NAMESPACE_PROPERTY ro.vndk.version=%s\n", value);
-  if (strcmp(value, argv[3])) return fail(2, "property-fixture", "VNDK property was not read from private root");
+  if (argc != 9 || (strcmp(argv[1], "framework") && strcmp(argv[1], "vendor"))
+      || (strcmp(argv[2], "lib") && strcmp(argv[2], "lib64"))
+      || (strcmp(argv[8], "bridge") && strcmp(argv[8], "no-bridge"))) return fail(1, "arguments");
+  const char* names[] = {"ro.vndk.version", "ro.vndk.lite", "ro.build.version.sdk"};
+  for (int index = 0; index < 3; ++index) {
+    char value[PROP_VALUE_MAX] = {};
+    __system_property_get(names[index], value);
+    printf("ROM_NAMESPACE_PROPERTY %s=%s\n", names[index], value);
+    printf("ROM_NAMESPACE_PROPERTY_PRESENT %s=%d\n", names[index], __system_property_find(names[index]) ? 1 : 0);
+    if (strcmp(value, argv[index + 3])) return fail(2, "property-fixture", "Property differs from the explicitly supplied file-derived or hypothetical fixture");
+  }
   const bool vendor = !strcmp(argv[1], "vendor");
-  char prefix[160];
-  snprintf(prefix, sizeof(prefix), "/system/%s%s", argv[2], vendor ? "/vayu-vendor-runtime" : "");
-  char expectedCxx[200], expectedLog[200];
-  snprintf(expectedCxx, sizeof(expectedCxx), "%s/libc++.so", prefix);
-  snprintf(expectedLog, sizeof(expectedLog), "%s/liblog.so", prefix);
+  const char* expectedCxx = argv[6];
+  const char* expectedLog = argv[7];
+  const bool requireBridge = !strcmp(argv[8], "bridge");
   void* cxx = dlopen("libc++.so", RTLD_NOW | RTLD_LOCAL);
   if (!cxx) return fail(10, "provider-cxx-open");
   void* throwFunction = dlsym(cxx, "__cxa_throw");
   if (!provider(throwFunction, expectedCxx, "cxx")) return fail(11, "provider-cxx-path");
-  if (vendor) {
+  if (requireBridge) {
     // The installed libc++ must bring in its real bridge dependency without
     // loading any diagnostic DSO that could inject the required symbols first.
     char bridge[200];
-    snprintf(bridge, sizeof(bridge), "%s/libvayu_unwind_compat.so", prefix);
+    snprintf(bridge, sizeof(bridge), "/system/%s/vayu-vendor-runtime/libvayu_unwind_compat.so", argv[2]);
     void* handle = dlopen(bridge, RTLD_NOW | RTLD_LOCAL | RTLD_NOLOAD);
     if (!handle) return fail(12, "provider-transitive-unwind");
     printf("ROM_NAMESPACE_TRANSITIVE unwind-bridge-already-loaded\n");

@@ -1,4 +1,4 @@
-name: Audit real ROM linker config selection and limited userspace loading
+name: Audit ROM property provenance and separate linker fixture scenarios
 
 on:
   workflow_dispatch:
@@ -75,7 +75,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-user-static binutils e2fsprogs util-linux coreutils
-      - name: Read images and run only the diagnostic linker probes
+      - name: Replay Q property sources and test file-derived and hypothetical fixtures separately
         env:
           SYSTEM_ASSEMBLY_RUN_ID: ${{ inputs.system_assembly_run }}
           SYSTEM_ASSEMBLY_COMMIT: ${{ inputs.system_assembly_commit }}

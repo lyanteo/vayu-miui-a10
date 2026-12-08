@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { compileLdSection, configRoutingAudit, executionEvidence, finishStagedSymlinks,
   namespaceAccessible, namespaceClosure, negativeExecutionPassed, parseLdConfig, propertyArea, RomTree,
-  selectLdConfig, selectLdSection, stageFile, validateInstalledProvider } from '../scripts/rom-namespace-audit.mjs';
+  propertyScenarios, qPropertyProvenance, selectLdConfig, selectLdSection, stageFile, validateInstalledProvider } from '../scripts/rom-namespace-audit.mjs';
+import { createHash } from 'node:crypto';
 
 const configText = `dir.system = /system/bin/
 dir.vendor = /vendor/bin/
@@ -216,16 +217,121 @@ test('ROM symlinks resolve inside the modeled Android root and are installed onl
 });
 
 test('execution evidence requires a successful config read, property echo and namespace denial', () => {
-  const stdout = 'ROM_NAMESPACE_PROPERTY ro.vndk.version=30\nROM_NAMESPACE_DENIAL outside-file namespace-accessibility\nROM_NAMESPACE_SUBSET_PASS\n';
+  const properties = { 'ro.vndk.version': '30', 'ro.build.version.sdk': '29' };
+  const stdout = 'ROM_NAMESPACE_PROPERTY ro.vndk.version=30\nROM_NAMESPACE_PROPERTY_PRESENT ro.vndk.version=1\n'
+    + 'ROM_NAMESPACE_PROPERTY ro.vndk.lite=\nROM_NAMESPACE_PROPERTY_PRESENT ro.vndk.lite=0\n'
+    + 'ROM_NAMESPACE_PROPERTY ro.build.version.sdk=29\nROM_NAMESPACE_PROPERTY_PRESENT ro.build.version.sdk=1\n'
+    + 'ROM_NAMESPACE_DENIAL outside-file namespace-accessibility\nROM_NAMESPACE_SUBSET_PASS\n';
   const stderr = '27 openat(AT_FDCWD,"/system/etc/ld.config.30.txt",O_RDONLY|O_CLOEXEC) = 3\n';
-  const evidence = executionEvidence(stdout, stderr);
+  const options = { properties, expectedConfig: '/system/etc/ld.config.30.txt' };
+  const evidence = executionEvidence(stdout, stderr, options);
   assert.equal(evidence.selectedConfigRead, true);
   assert.equal(evidence.propertyObserved, true);
   assert.equal(evidence.namespaceDenialObserved, true);
   assert.equal(evidence.providerAssertionsPassed, true);
-  assert.equal(executionEvidence(stdout, stderr.replace('= 3', '= -1 errno=2')).selectedConfigRead, false);
-  assert.equal(executionEvidence(stdout, `${stderr}Warning: couldn't read x (using default configuration instead)`).fallbackWarning, true);
-  assert.equal(executionEvidence(stdout.replace('=30', '=29'), stderr).propertyObserved, false);
+  assert.equal(executionEvidence(stdout, stderr.replace('= 3', '= -1 errno=2'), options).selectedConfigRead, false);
+  assert.equal(executionEvidence(stdout, `${stderr}Warning: couldn't read x (using default configuration instead)`, options).fallbackWarning, true);
+  assert.equal(executionEvidence(stdout.replace('=30', '=29'), stderr, options).propertyObserved, false);
+  assert.equal(executionEvidence(stdout.replace('PRESENT ro.vndk.lite=0', 'PRESENT ro.vndk.lite=1'), stderr, options).propertyObserved, false);
+  assert.equal(executionEvidence(stdout, stderr.replace('ld.config.30', 'ld.config.29'), options).selectedConfigRead, false);
+  assert.equal(executionEvidence(stdout, stderr).propertyObserved, false); // no implicit stock value of 30
+});
+
+function propertyFixture(values) {
+  const inputs = new Map(Object.entries(values).map(([filename, text]) => [filename, { text, resolved: filename, source: 'unit-fixture' }]));
+  return filename => inputs.get(filename) ?? null;
+}
+
+test('Q file replay finds VNDK30 in vendor/default.prop even when vendor/build.prop has only an SDK', () => {
+  const vendorDefault = '# ADDITIONAL VENDOR DEFAULT PROPERTIES\nro.vndk.version=30\n';
+  const provenance = qPropertyProvenance(propertyFixture({
+    '/system/etc/prop.default': 'ro.vndk.version=29\nro.debuggable=0\n',
+    '/system/build.prop': 'ro.build.version.sdk=29\n',
+    '/vendor/default.prop': vendorDefault,
+    '/vendor/build.prop': 'ro.vendor.build.version.sdk=30\n',
+    '/vendor/prop.default': 'ro.vndk.version=123\n',
+  }), { vendorAndroidVersion: 30 });
+  assert.equal(provenance.effective['ro.vndk.version'], '30');
+  assert.equal(provenance.effective['ro.build.version.sdk'], '29');
+  assert.equal(provenance.origins['ro.vndk.version'].path, '/vendor/default.prop');
+  assert.equal(provenance.origins['ro.vndk.version'].line, 2);
+  assert.equal(provenance.origins['ro.vndk.version'].sha256, createHash('sha256').update(vendorDefault).digest('hex'));
+  assert.deepEqual(provenance.origins['ro.vndk.version'].replaces, { value: '29', path: '/system/etc/prop.default', line: 1 });
+  assert.equal(provenance.files.find(item => item.path === '/vendor/prop.default').loaded, false);
+  assert.equal(provenance.fileReplayComplete, true);
+  assert.equal(provenance.runtimePropertyStateObserved, false);
+  assert.equal(provenance.donorInitLoadOrderControlFlowVerified, false);
+});
+
+test('Q file-map precedence allows later ro.* assignments before property-area write-once semantics apply', () => {
+  const inputs = propertyFixture({
+    '/system/etc/prop.default': 'ro.vndk.version=29\n',
+    '/system/build.prop': 'ro.vndk.version=28\nro.build.version.sdk=29\n',
+    '/vendor/default.prop': 'ro.vndk.version=30\n',
+    '/vendor/build.prop': 'ro.vndk.version=31\n',
+    '/odm/etc/build.prop': 'ro.vndk.version=32\n',
+    '/odm/default.prop': 'ro.vndk.version=legacy-odm\n',
+    '/odm/build.prop': 'ro.vndk.version=legacy-odm-build\n',
+    '/product/build.prop': 'ro.vndk.version=33\n',
+    '/product_services/build.prop': 'ro.vndk.version=34\n',
+    '/factory/factory.prop': 'ro.vndk.version=35\npersist.vendor.ignored=1\n',
+  });
+  const result = qPropertyProvenance(inputs, { vendorAndroidVersion: 30 });
+  assert.equal(result.effective['ro.vndk.version'], '35');
+  assert.deepEqual(result.assignments.filter(item => item.name === 'ro.vndk.version').map(item => item.value), ['29', '28', '30', '31', '32', '33', '34', '35']);
+  assert.equal(result.loadOrder.find(item => item.path === '/factory/factory.prop').filter, 'ro.*');
+  assert.equal(result.files.find(item => item.path === '/odm/default.prop').loaded, false);
+  const legacy = qPropertyProvenance(propertyFixture({ '/odm/default.prop': 'ro.vndk.version=27\n', '/odm/build.prop': 'ro.vndk.version=28\n',
+    '/odm/etc/build.prop': 'ro.vndk.version=99\n' }), { vendorAndroidVersion: 28 });
+  assert.equal(legacy.effective['ro.vndk.version'], '28');
+  assert.equal(legacy.files.find(item => item.path === '/odm/etc/build.prop').loaded, false);
+});
+
+test('Q defaults fallback stops at the first readable file, including an empty file', () => {
+  let result = qPropertyProvenance(propertyFixture({ '/system/etc/prop.default': '', '/prop.default': 'ro.vndk.version=30\n', '/default.prop': 'ro.vndk.version=31\n' }), { vendorAndroidVersion: 30 });
+  assert.equal(Object.hasOwn(result.effective, 'ro.vndk.version'), false);
+  assert.equal(result.files.find(item => item.path === '/prop.default').loaded, false);
+  result = qPropertyProvenance(propertyFixture({ '/prop.default': 'ro.vndk.version=29\n', '/default.prop': 'ro.vndk.version=31\n' }), { vendorAndroidVersion: 30 });
+  assert.equal(result.effective['ro.vndk.version'], '29');
+  assert.equal(result.files.find(item => item.path === '/default.prop').loaded, false);
+});
+
+test('property imports respect filters and inline order while dynamic boot imports remain unresolved', () => {
+  const result = qPropertyProvenance(propertyFixture({
+    '/system/etc/prop.default': 'ro.vndk.version=28\nimport /system/imported.prop ro.vndk.*\nimport /vendor/${ro.boot.hardware}.prop\n',
+    '/system/imported.prop': 'ro.vndk.version=29\nimport /system/not-loaded.prop\nro.build.version.sdk=99\n',
+    '/system/not-loaded.prop': 'ro.vndk.version=60\n',
+    '/vendor/default.prop': 'ro.vndk.version=30\n',
+  }), { vendorAndroidVersion: 30 });
+  assert.equal(result.effective['ro.vndk.version'], '30');
+  assert.equal(Object.hasOwn(result.effective, 'ro.build.version.sdk'), false);
+  assert.equal(result.files.some(item => item.path === '/system/not-loaded.prop'), false);
+  assert.ok(result.unresolved.some(item => item.kind === 'unresolved-property-import'));
+  assert.equal(result.fileReplayComplete, false);
+  const unknownBranch = qPropertyProvenance(propertyFixture({ '/vendor/default.prop': 'ro.vndk.version=30\n' }));
+  assert.equal(unknownBranch.fileReplayComplete, false);
+  assert.ok(unknownBranch.unresolved.some(item => item.kind === 'vendor-android-version-unknown'));
+});
+
+test('file-derived VNDK29 and its selected config stay unchanged by the separate synthetic VNDK30 scenario', () => {
+  const provenance = qPropertyProvenance(propertyFixture({ '/system/build.prop': 'ro.build.version.sdk=29\n',
+    '/vendor/default.prop': 'ro.vndk.version=29\n' }), { vendorAndroidVersion: 30 });
+  const [actual, hypothetical] = propertyScenarios(provenance);
+  const exists = name => ['/system/etc/ld.config.29.txt', '/system/etc/ld.config.30.txt'].includes(name);
+  const selected = scenario => selectLdConfig({ binary: '/vendor/bin/probe', arch: 'arm64', vndkVersion: scenario.properties['ro.vndk.version'] }, exists).path;
+  assert.equal(selected(actual), '/system/etc/ld.config.29.txt');
+  assert.equal(selected(hypothetical), '/system/etc/ld.config.30.txt');
+  assert.equal(actual.properties['ro.vndk.version'], '29');
+  assert.equal(provenance.effective['ro.vndk.version'], '29');
+  assert.equal(Object.hasOwn(actual.properties, 'ro.vndk.lite'), false);
+  assert.equal(hypothetical.properties['ro.vndk.lite'], 'false');
+  assert.equal(actual.hypothetical, false);
+  assert.equal(hypothetical.hypothetical, true);
+  for (const scenario of [actual, hypothetical]) {
+    assert.equal(scenario.propertyAreaIsFixture, true);
+    assert.equal(scenario.stockPropertyAreaVerified, false);
+    for (const gate of ['configSelectionAndSubsetExecutionValidated', 'namespaceValidated', 'fullRomNamespaceValidated', 'readyToPackage', 'readyToFlash', 'deviceBootTested']) assert.equal(scenario[gate], false);
+  }
 });
 
 test('negative controls reject QEMU crash exit codes, signals, timeouts and unrelated startup errors', () => {

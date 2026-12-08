@@ -1,0 +1,142 @@
+name: Build experimental AVB integrity metadata offline - DO NOT FLASH
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Complete requires five final logical images; boot-only has no logical chain
+        type: choice
+        options:
+          - complete
+          - boot-only
+        default: complete
+        required: true
+      partition_run:
+        description: Reviewed partition assembly run (complete mode only)
+        type: string
+        required: false
+      partition_report_sha256:
+        description: Reviewed exact SHA-256 of BOTH partition JSON files (complete only)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: avb-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  integrity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      AVB_CANDIDATE_MODE: ${{ inputs.mode }}
+      PARTITION_RUN_ID: ${{ inputs.partition_run }}
+      PARTITION_REPORT_SHA256: ${{ inputs.partition_report_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install offline signing and filesystem readers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3 openssl unzip e2fsprogs
+      - name: Prepare pinned verifier for required integration tests
+        run: node scripts/avb-signature-audit.mjs prepare-tool
+      - name: Run all tests including reference signature checks
+        env:
+          AVB_SIGNATURE_TOOL_PATH: ${{ github.workspace }}/.avb-signature-input/avbtool.py
+          AVB_SIGNATURE_REQUIRE_PROBE: 'true'
+        run: node --test tests/*.test.mjs
+      - name: Exercise real AOSP generation and corruption controls on tiny synthetic fixtures
+        run: node scripts/build-avb-candidate.mjs self-test
+      - name: Read immutable diagnostic boot report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-boot-candidate-reports
+          run-id: '48000222985'
+          path: avb-candidate-input/boot/
+          github-token: ${{ github.token }}
+      - name: Read diagnostic boot image inside GitHub only
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-boot-diagnostic-not-flashable
+          run-id: '48000222985'
+          path: avb-candidate-input/boot/
+          github-token: ${{ github.token }}
+      - name: Read verified stock layout
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-layout-reports
+          run-id: '47996562939'
+          path: avb-candidate-input/layout/
+          github-token: ${{ github.token }}
+      - name: Read reviewed stock signature controls
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-avb-signature-reports
+          run-id: '48011532177'
+          path: avb-candidate-input/signatures/
+          github-token: ${{ github.token }}
+      - name: Read supplied partition report
+        if: inputs.mode == 'complete' && inputs.partition_run != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-partition-assembly-reports
+          run-id: ${{ inputs.partition_run }}
+          path: avb-candidate-input/partitions/
+          github-token: ${{ github.token }}
+      - name: Read supplied logical images and duplicate manifest inside GitHub only
+        if: inputs.mode == 'complete' && inputs.partition_run != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-partition-components-not-flashable
+          run-id: ${{ inputs.partition_run }}
+          path: avb-candidate-input/partitions/
+          github-token: ${{ github.token }}
+      - name: Identify fixed stock ZIP cache
+        id: cache
+        run: node scripts/audit.mjs cache-keys
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/${{ steps.cache.outputs.base_md5 }}.zip
+          key: ${{ runner.os }}-miui-rom-v1-${{ steps.cache.outputs.base_md5 }}
+          fail-on-cache-miss: true
+      - name: Validate exact inputs and build the selected offline integrity scope
+        run: node scripts/build-avb-candidate.mjs
+      - name: Publish limited scope and missing input report
+        if: always()
+        run: |
+          if [ -f avb-candidate-reports/summary.md ]; then
+            cat avb-candidate-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Publish small reports only
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-avb-candidate-reports
+          path: |
+            avb-candidate-reports/avb-candidate.json
+            avb-candidate-reports/summary.md
+            avb-candidate-reports/synthetic-selftest.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Keep diagnostic images inside GitHub; no keys or private work directories
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: vayu-a10-avb-${{ inputs.mode }}-NOT-FLASHABLE
+          path: |
+            avb-candidate-output/*.img
+            avb-candidate-output/avb-candidate-manifest.json
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7

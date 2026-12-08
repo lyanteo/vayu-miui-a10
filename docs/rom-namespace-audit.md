@@ -7,8 +7,22 @@ commit `bee48ad6f54bf93cb0e08035e0a5eb7dc7e59712`. Artifact input adalah
 `vayu-a10-system-component-not-flashable`, dengan identitas image dan setiap
 provider diperiksa ulang terhadap `system-manifest.json`. API Actions memeriksa
 asal workflow, commit dan hasil run sebelum image dibaca. Cache vendor stock dan
-runtime source dipakai setelah checksum diverifikasi. Tidak ada dispatch dari
-task ini; pengujian linker di runner masih menunggu workflow tersebut dijalankan.
+runtime source dipakai setelah checksum diverifikasi. Parent menangani publish
+dan dispatch.
+
+Run [`48012662439`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48012662439),
+commit `38f264a`, berhenti sebelum konfigurasi/ELF/probe diperiksa. Versi awal
+audit hanya mencari `ro.vndk.version` dalam `/vendor/build.prop`; file itu hanya
+memberi `ro.vendor.build.version.sdk=30`. Ketiadaan properti VNDK pada satu file
+tersebut tidak membuktikan versi VNDK efektif berbeda dari 30. Kesalahan dan
+tahap kegagalan ini tetap disimpan dalam `previousBlocker` pada report baru.
+
+Petunjuk laporan teks historis run `47858948335` menunjukkan
+`base-vendor/default.prop:4` berisi `ro.vndk.version=30`, dengan SHA-256 file
+`24f811a275a010379eead8f50e996d16da21db50254cd93432707f9ed56e80d6`.
+`donor-vendor/default.prop:4` berisi 29. Ini petunjuk untuk pemeriksaan runner,
+bukan nilai yang dipaksakan ke fixture sebagai pengganti pembacaan image.
+Audit revisi wajib membaca dan menghash ulang file image yang menjadi input.
 
 Pemeriksaan lokal atas laporan kecil run tersebut menemukan 586 provider
 (293 per ABI), tanpa warning sintaks config. SHA-256 `ld.config.30.txt` cocok
@@ -36,6 +50,44 @@ config arsitektur, config berdasarkan `ro.vndk.version`/`ro.vndk.lite`, lalu
 bukan kecocokan prefix terpanjang. Referensi AOSP ini tidak mengklaim sebagai
 source build Xiaomi yang identik.
 
+Source init Q `property_service.cpp` dan `init.cpp` juga dipatok dengan SHA-256.
+Urutan replay file yang dipakai adalah:
+
+1. `/system/etc/prop.default`; jika gagal dibaca, coba `/prop.default`, kemudian
+   `/default.prop`. File kosong yang dapat dibaca tetap menghentikan fallback.
+2. `/system/build.prop`.
+3. `/vendor/default.prop`.
+4. `/vendor/build.prop`.
+5. `/odm/etc/build.prop` untuk vendor API Q ke atas; vendor lama memakai
+   `/odm/default.prop` lalu `/odm/build.prop`. Branch ditentukan dari file
+   `/vendor/etc/selinux/plat_sepolicy_vers.txt`, bukan dari properti SDK.
+6. `/product/build.prop`, lalu `/product_services/build.prop`.
+7. `/factory/factory.prop`, dengan filter `ro.*`.
+
+Q menggabungkan assignment ke map sebelum menulis property area. Assignment
+belakangan dapat menimpa `ro.*` dalam map; aturan write-once baru berlaku
+terhadap properti yang sudah diinisialisasi. Audit mencatat setiap assignment
+relevan, nomor baris, urutan, path requested/resolved, symlink, hash file dan
+nilai yang ditimpa. Fallback yang tidak dipilih, file yang hilang, serta
+`vendor/prop.default` dan path lain yang tidak otomatis dibaca Q juga dicatat.
+Alias root donor untuk product/product_services diikuti dalam model image;
+tidak ada fallback pembacaan ke filesystem HP atau host runner.
+
+Import statis ditelusuri dengan filter dan urutan inline yang sama. Import
+dinamis dengan properti boot, branch ODM yang belum diketahui, atau import
+hilang menghasilkan blocker provenance. Nilai `${ro.boot.*}` tidak ditebak
+dari map yang sedang dibangun, karena `expand_props` init membaca properti
+yang sudah diinisialisasi sebelumnya. Fixture dari replay yang belum lengkap
+tidak dieksekusi sebagai skenario file-derived lengkap. Debug ramdisk tidak
+disediakan pada audit ini; override debug tidak diasumsikan aktif.
+
+`propertyProvenance` membuktikan isi file dan hasil replay menurut referensi
+source Q untuk proyeksi input yang disediakan. Ia tidak membuktikan alur kontrol
+init Xiaomi, penerimaan assignment oleh SELinux/property contexts, properti
+yang mungkin sudah ada, atau susunan mount akhir. Hash dan path string dalam
+binary init donor dicatat sebagai bukti tambahan; string bukan bukti urutan
+eksekusi. Init donor tetap tidak dijalankan.
+
 Audit closure membaca ELF image nyata dan memilih satu provider berdasarkan
 ABI, urutan search path, allowlist link, path yang diizinkan, SONAME yang sudah
 termuat dan dependensi transitif. Search path diisolasi hanya mengizinkan child
@@ -62,13 +114,35 @@ namespace network/PID/mount terpisah dan tanpa device node. `/proc` milik
 namespace PID runner itu saja dipasang privat agar `realpath_fd` pada linker
 memeriksa target symlink yang sebenarnya; tidak ada mount dari HP.
 APEX runtime flattened diproyeksikan sebagai salinan file bila tersedia;
-aktivasi APEX oleh init tidak diuji. Properti VNDK 30 diberikan melalui fixture
-area properti bionic yang hanya ada dalam chroot runner dan dicocokkan dengan
-`/vendor/build.prop` stock. Tidak ada property service, `LD_LIBRARY_PATH` atau
-override `LD_CONFIG_FILE`. Trace syscall harus menunjukkan `open` config yang
-berhasil; `errno` dari kegagalan tidak dihitung sebagai descriptor.
+aktivasi APEX oleh init tidak diuji. Tidak ada property service,
+`LD_LIBRARY_PATH` atau override `LD_CONFIG_FILE`. Trace syscall harus
+menunjukkan `open` config yang berhasil; `errno` dari kegagalan tidak dihitung
+sebagai descriptor. Probe juga mencatat nilai dan status hadir/tidak hadir
+`ro.vndk.version`, `ro.vndk.lite` serta `ro.build.version.sdk`.
 
-Empat probe positif disertai sepuluh kontrol negatif: jalur privat digeser,
+Report schema 2 memisahkan dua objek `scenarios`:
+
+- `file-derived` menyalin nilai yang benar-benar ditemukan oleh replay file
+  tanpa default VNDK30, default SDK29 atau penyisipan `ro.vndk.lite=false`.
+  Model mencari config sesuai nilai itu, arsitektur, flag lite dan file yang
+  ada. Jika hasilnya 29, probe memakai config/provider 29 yang dimodelkan dan
+  melaporkan config30 tidak dipilih. Canary mengubah salinan config30 yang tidak
+  dipilih dan harus mempertahankan hasil probe. Jika pembacaan
+  `/vendor/default.prop` serta seluruh replay mendukung 30, fixture skenario
+  ini memakai 30 dengan provenance tersebut.
+- `hypothetical-vndk30` secara eksplisit menyisipkan VNDK30 dan lite=false
+  hanya ke property-area fixture terpisah. Perbedaan terhadap nilai file
+  dicatat dalam `hypotheticalChanges`, termasuk ketika nilai VNDK sama. Skenario
+  ini selalu hipotetis dan tidak mengubah file image atau assembler.
+
+Keduanya memakai property-area fixture hasil rekonstruksi untuk menjalankan
+linker asli. `propertyAreaIsFixture=true`, `stockPropertyAreaVerified=false`
+dan `bootPropertySelectionValidated=false` selalu tercatat. Path config dan
+provider yang diharapkan dipasok eksplisit dari model skenario; probe vendor
+tidak selalu dipaksa mengharapkan libc++ privat. Hasil runtime kedua skenario
+dan seluruh log memakai identitas skenario masing-masing.
+
+Skenario hipotetis memiliki empat probe dan sepuluh kontrol negatif: jalur privat digeser,
 aturan `/vendor/bin` dialihkan ke bagian system, properti diganti ke 29, config
 30 dihilangkan, dan libc++ diganti dengan versi stock tanpa patch. Mutasi hanya
 menyentuh salinan chroot dan dipulihkan. Kontrol negatif harus mencapai
@@ -83,13 +157,21 @@ eksekusi, laporan static/source yang sudah selesai tetap tersimpan dan runtime
 tetap belum tervalidasi. Kegagalan ini membuat job tidak lulus. Pemeriksaan
 ulang hash image dan cache dilakukan sesudah diagnostik.
 
-`configSelectionAndSubsetExecutionValidated` hanya dapat menjadi true sesudah
-keempat probe dan kesepuluh kontrol negatif lolos. Ini tetap subset dua role
-proses; namespace SP-HAL/media/framework lengkap, Binder driver IPC, VINTF,
-SELinux, hardware dan boot belum tervalidasi. `fullRomNamespaceValidated`,
-`namespaceValidated`, `readyToPackage`, `readyToFlash` dan `deviceBootTested`
-selalu false pada laporan task ini. Tidak ada init, updater, kernel ROM, atau
-operasi partisi HP yang dijalankan.
+`fixtureBaselinePassed`, `fixtureControlsPassed` dan `fixtureDiagnosticsPassed`
+hanya merangkum assertion fixture pada skenario tersebut. `diagnosticsCompleted`
+dapat true jika replay dan kedua skenario selesai dengan kontrol yang diwajibkan;
+job berhasil tidak menyatakan bahwa ROM kompatibel atau boot. Inventaris closure
+lengkap ditulis bertahap di runner agar dua skenario tidak memerlukan satu string
+JSON besar dalam memori.
+
+`configSelectionAndSubsetExecutionValidated`, `actualInitPropertySelectionValidated`,
+`fullRomNamespaceValidated`, `namespaceValidated`, `readyToPackage`,
+`readyToFlash` dan `deviceBootTested` tetap false, walaupun seluruh fixture lolos.
+Namespace SP-HAL/media/framework lengkap, Binder driver IPC, VINTF, SELinux,
+hardware dan boot belum tervalidasi. Tidak ada init, updater, kernel ROM, atau
+operasi partisi HP yang dijalankan. Tidak ada overlay properti pada image yang
+diterapkan oleh task ini; kebutuhan overlay harus direview terpisah setelah
+provenance hasil runner dibaca.
 
 Audit teks kecil dapat diulang secara lokal tanpa image:
 

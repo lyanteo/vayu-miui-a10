@@ -561,3 +561,48 @@ jalur SD/dual boot yang telah lulus.
   tidak dapat membaca partisi recovery atau log `/cache/recovery`; properti TWRP/
   OrangeFox kosong. Identitas recovery aktif belum diperoleh. Tidak mencoba su,
   membuka driver atau menulis partisi.
+- Partition builder dipublish pada commit
+  `176d1e815771a44a74b24e3063306679bb0ae8ae`, lalu `partition-assembly.yml`
+  didispatch satu kali tanpa input tambahan. Watcher
+  `sh_254a8e7450011i0Tx5LGJ3lw8Q` aktif; jangan dispatch ulang commit ini.
+  Hasil raw filesystem/image belum ada saat catatan ini dibuat.
+- Agen namespace/SELinux memperbaiki kegagalan pertama di file milik masing-masing.
+  Petunjuk properti telah ditemukan pada laporan kecil koreksi 47858948335:
+  `configuration/native/base-vendor/default.prop` memiliki `ro.vndk.version=30`,
+  sedangkan donor-vendor/default.prop bernilai 29. Runner tetap wajib memeriksa
+  file aktual dan urutan pemuatan properti; ini bukan alasan memalsukan fixture.
+- Agen init/VINTF memperbaiki ketahanan fetch source dan lokasi SDK. Agen AVB
+  sedang meninjau complete-mode yang fail-closed atas empat partisi serta
+  boot-only terpisah; Binder IPC menyiapkan runner/guest diagnostik. Tidak ada
+  hasil eksekusi baru untuk cabang tersebut dan belum ada dispatch dari agen.
+- Policy tokenizer fix handoff diterima pada tiga file task. Parent membaca kode
+  dan mengonfirmasi 16/16 tes khusus lolos. Whole-source tokenizer mengikuti Q;
+  source init disimpan sebelum parsing. Model hash Q/R tetap mandatory; perilaku
+  paired-optional Android 12 hanya pembanding eksplisit, bukan implementasi MIUI.
+  Suite paralel terakhir 163 tes sempat gagal pada tes namespace assertion
+  selectedConfigRead setelah API task itu berubah; owner namespace sudah diminta
+  menyinkronkan API/test sebelum publish gabungan. Tidak ada skip untuk memaksa
+  suite atau audit lolos.
+- Task lanjutan system_ext diberikan kepada agen partition yang sama pada file
+  BARU `system-ext-candidate.*` / `system-ext-candidate.yml`, tanpa mengedit empat
+  file partition yang sedang diuji. Tugasnya menelusuri isi product_services dan
+  konsumen Q, lalu menentukan sumber bermuatan nyata serta lookup/alias yang
+  dapat diverifikasi; bukan otomatis mengganti nama atau image placeholder.
+- Partition run `48015185504` selesai gagal pada compare product sesudah `cp`,
+  sebelum restore timestamp: `priv-app/ims/lib/arm64/libimscamera_jni.so` berbeda
+  isi/metadata. Tujuh source/cache tetap SHA-256 identik dan cleanup mount lolos;
+  output image ditolak. Watcher `sh_254a8e7450011i0Tx5LGJ3lw8Q` selesai dan
+  laporan kecil dibaca. Owner diminta memprioritaskan detail field mismatch dan
+  perbaikan pelestarian metadata, tanpa melonggarkan compare. Draft task
+  system_ext dipertahankan; tidak ada placeholder atau hasil alokasi final.
+- Namespace fix handoff diterima pada lima file task; skema laporan kini 2.
+  Property replay Q membaca vendor/default.prop dan riwayat override; fixture
+  file-derived dan hypothetical-vndk30 dipisahkan dan seluruh gate ROM selalu
+  false. API/test yang sempat berbeda sudah sinkron. Suite parent terbaru:
+  184 tes, 183 pass/0 fail/1 AVB skip. Audit init sebenarnya tidak dijalankan.
+- Empat file AVB kandidat sudah handoff/review: complete mode mewajibkan lima
+  image dan ukuran/reserve final dari laporan hash-pin; kontrak parsial ditolak
+  sebelum candidate key. Boot-only eksplisit menyiapkan boot/DTBO/vbmeta dengan
+  key eksperimen sementara di runner, tanpa logical chain. Workflow self-test
+  membuat sembilan metadata signed sintetis dan memverifikasi kontrol korupsi;
+  hasil generation nyata belum tersedia. Private key tidak dipublish/diunggah.

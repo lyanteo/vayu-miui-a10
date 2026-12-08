@@ -16,6 +16,7 @@ const printCil = form => Array.isArray(form) ? `(${form.map(printCil).join(' ')}
 const core = 'https://android.googlesource.com/platform/system/core';
 const q = '5aa0e4241029c80617a8e98b07f7f48ab6b3a3d7';
 const r = '6072de17cd812daf238092695f26a552d3122f8c';
+const q47 = '1dea9a052b7f214c10a77d5ed6ffd3602722a817';
 
 export const FIXED_ROMS = Object.freeze({
   donor: { device: 'raphael', android: '10', version: 'V12.0.6.0.QFKMIXM', md5: '07255317488e52a0962470a8e2622475' },
@@ -25,6 +26,9 @@ export const FIXED_ROMS = Object.freeze({
 export const SOURCE_REFERENCES = [
   { id: 'a10-selinux', repository: core, revision: q, member: 'init/selinux.cpp', sha256: 'd43ef97f27a60d3249da52d302163f069a4c6d09b24ecbaba4e4689ce48d15f0' },
   { id: 'a11-selinux', repository: core, revision: r, member: 'init/selinux.cpp', sha256: 'cd3a29557e746aec1bd6cdcb48bb28fb1899d1cae412b6ee7915dd0590096b60' },
+  { id: 'a10-tokenizer', repository: core, revision: q47, member: 'init/tokenizer.cpp', sha256: '628de10a21b99a8bfd51be97082d6e7cb0accd0914917dc343de630cddf4dab9' },
+  { id: 'a10-parser', repository: core, revision: q47, member: 'init/parser.cpp', sha256: '88351def62e1d49d9147fbb9bc985e6fb03800baf9ba56b5c4659dfc938e20f9' },
+  { id: 'a12-optional-hash-pairs', repository: core, revision: '1d37c4499249b17f143df12cebc5ee9ea3600ce3', member: 'init/selinux.cpp', sha256: 'ba111d67b90cc5a1a9138c2b66c9f63444d93bd5fb0d52488d71f6666d86083b' },
   { id: 'a10-contexts', repository: 'https://android.googlesource.com/platform/external/selinux', revision: 'c4d3d93c335fbcd34b589b008ee27e5a2a590a43', member: 'libselinux/src/android/android_platform.c', sha256: 'bda1186c9ae85c00b062ac995eeda5c9addbe11d04d6f4a099da43d6eee6288f' },
   { id: 'a10-service-contexts', repository: 'https://android.googlesource.com/platform/external/selinux', revision: 'c4d3d93c335fbcd34b589b008ee27e5a2a590a43', member: 'libselinux/src/android/android.c', sha256: '223e4d4f5b0b485f349451d8a9f7230fced3ee7550dc60716e4b00e7617b4943' },
   { id: 'a10-ashmem', repository: core, revision: q, member: 'libcutils/ashmem-dev.cpp', sha256: 'af278f2583155f4cc195df565ce1da60cc976e553e9be362b54e4957e08e785c' },
@@ -111,69 +115,173 @@ export function compareServiceDomains(policyTexts) {
   });
 }
 
-function tokens(line) {
-  const result = [];
-  let value = '', quoted = false, escaped = false, active = false;
-  for (const char of line) {
-    if (escaped) { value += char; active = true; escaped = false; continue; }
-    if (char === '\\') { escaped = true; continue; }
-    if (char === '"') { quoted = !quoted; active = true; continue; }
-    if (!quoted && char === '#') break;
-    if (!quoted && /\s/.test(char)) {
-      if (active) result.push(value);
-      value = ''; active = false;
-    } else { value += char; active = true; }
+function initParseError(reason, filename, text, position, extra = {}) {
+  const fragment = text.slice(Math.max(0, position.offset), position.offset + 240);
+  const error = new Error(`${filename}:${position.line}:${position.column}: ${reason}; quoted fragment=${JSON.stringify(fragment)}`);
+  Object.assign(error, { code: 'INIT_PARSE_ERROR', filename, line: position.line, column: position.column,
+    offset: position.offset, fragment, fragmentTruncated: text.length - position.offset > 240, ...extra });
+  return error;
+}
+
+// Mirrors next_token() from Android Q r47. Quoted spans copy every byte
+// literally (including backslashes/newlines); escapes are decoded only outside
+// quotes. Positions below count physical lines, including quoted newlines that
+// the upstream parse_state.line counter itself does not count.
+export function* tokenizeAndroidInit(text, filename = '<init>') {
+  const source = `${text}\n`; // Parser::ParseData appends a newline before EOF.
+  let offset = 0, line = 1, column = 1;
+  const position = () => ({ offset, line, column });
+  const advance = () => {
+    const char = source[offset++];
+    if (char === '\n') { line++; column = 1; } else column++;
+    return char;
+  };
+  while (offset < source.length) {
+    const char = source[offset];
+    if (char === '\0') throw initParseError('Embedded NUL truncates init input', filename, text, position());
+    if (char === ' ' || char === '\t' || char === '\r') { advance(); continue; }
+    if (char === '\n') { const start = position(); advance(); yield { type: 'newline', ...start }; continue; }
+    if (char === '#') {
+      while (offset < source.length && source[offset] !== '\n' && source[offset] !== '\0') advance();
+      continue;
+    }
+    const start = position();
+    let value = '';
+    while (offset < source.length) {
+      const current = source[offset];
+      if (current === '\0') throw initParseError('Embedded NUL truncates init token', filename, text, position());
+      if (current === ' ' || current === '\t' || current === '\r') { advance(); break; }
+      if (current === '\n') break; // The next call emits T_NEWLINE.
+      if (current === '"') {
+        const quoted = position();
+        advance();
+        while (offset < source.length && source[offset] !== '"' && source[offset] !== '\0') value += advance();
+        if (offset === source.length || source[offset] === '\0') {
+          throw initParseError('Unterminated init double quote at EOF', filename, text, quoted,
+            { tokenLine: start.line, endLine: line, quoteLine: quoted.line });
+        }
+        advance();
+        continue;
+      }
+      if (current === '\\') {
+        advance();
+        if (offset === source.length) break;
+        const escaped = source[offset];
+        if (escaped === '\r') {
+          advance();
+          if (source[offset] !== '\n') continue;
+        }
+        if (source[offset] === '\n') {
+          advance();
+          while (source[offset] === ' ' || source[offset] === '\t') advance();
+          continue;
+        }
+        if (escaped === '\0') throw initParseError('Embedded NUL truncates init escape', filename, text, position());
+        value += ({ n: '\n', r: '\r', t: '\t' })[escaped] ?? escaped;
+        advance();
+        continue;
+      }
+      value += advance(); // # inside a token is literal, not a comment.
+    }
+    yield { type: 'text', value, ...start, endLine: line };
   }
-  if (quoted || escaped) throw new Error('Unterminated init string/escape');
-  if (active) result.push(value);
-  return result;
 }
 
 export function parseInitConfiguration(text, filename = '<init>') {
   const services = [], actions = [], imports = [];
-  let section = null, pending = '', start = 0;
-  for (const [index, raw] of text.split(/\r?\n/).entries()) {
-    if (!pending) start = index + 1;
-    const line = pending + raw;
-    if (/\\$/.test(line)) { pending = line.slice(0, -1); continue; }
-    pending = '';
-    const fields = tokens(line);
+  let section = null, fields = [], start;
+  for (const token of tokenizeAndroidInit(text, filename)) {
+    if (token.type === 'text') {
+      if (!fields.length) start = token;
+      fields.push(token.value); continue;
+    }
     if (!fields.length) continue;
-    const provenance = { filename, line: start };
+    const provenance = { filename, line: start.line, endLine: token.line };
     if (fields[0] === 'service') {
-      if (fields.length < 3) throw new Error(`Malformed service at ${filename}:${start}`);
+      if (fields.length < 3) throw initParseError('Malformed service: name and executable are required', filename, text, start);
       section = { ...provenance, name: fields[1], command: fields.slice(2), options: [] };
       services.push(section);
     } else if (fields[0] === 'on') {
       section = { ...provenance, trigger: fields.slice(1), commands: [] };
       actions.push(section);
     } else if (fields[0] === 'import') {
+      if (fields.length !== 2) throw initParseError('Malformed import: exactly one path is required', filename, text, start);
       imports.push({ ...provenance, path: fields[1], expanded: false }); section = null;
     } else if (section?.options) section.options.push({ ...provenance, fields });
     else if (section?.commands) section.commands.push({ ...provenance, fields });
+    fields = [];
   }
-  if (pending) throw new Error(`Unterminated init continuation: ${filename}`);
-  return { services, actions, imports, triggersEvaluated: false, importsResolved: false };
+  if (fields.length) throw initParseError('Unterminated init continuation at EOF; Android Q would not dispatch these arguments', filename, text, start);
+  return { services, actions, imports, tokenizerReference: 'a10-tokenizer', positionBasis: 'physical-source-lines',
+    triggersEvaluated: false, importsResolved: false };
 }
 
-// Model the two pinned upstream implementations against a file manifest.
-// File presence stands for a successful access/read; it does not execute init.
-export function modelPolicyLoad(manifest, generation, { vendorMappingVersionFromReport } = {}) {
-  if (!['a10', 'a11'].includes(generation)) throw new Error('Unknown loader generation');
+function saveInitEvidence(text, filename, role, evidence) {
+  fs.mkdirSync(evidence, { recursive: true });
+  const evidenceName = `${hash(`${role}:${filename}`).slice(0, 16)}-init.rc.gz`;
+  const identity = { role, path: filename, bytes: Buffer.byteLength(text), sha256: hash(text), sourceEvidence: evidenceName };
+  const destination = path.join(evidence, evidenceName);
+  if (fs.existsSync(destination)) {
+    if (hash(gunzipSync(fs.readFileSync(destination))) !== identity.sha256) throw new Error(`Init evidence identity changed: ${role}:${filename}`);
+  } else {
+    fs.writeFileSync(destination, gzipSync(text));
+    fs.appendFileSync(path.join(evidence, 'init-source-index.jsonl'), `${JSON.stringify(identity)}\n`);
+  }
+  return identity;
+}
+
+export function parseInitWithEvidence(text, filename, role, evidence) {
+  // This index and the original input survive a tokenizer or section failure.
+  const identity = saveInitEvidence(text, filename, role, evidence);
+  try { return { ...identity, text, parsed: parseInitConfiguration(text, filename) }; }
+  catch (error) {
+    fs.writeFileSync(path.join(evidence, `${identity.sourceEvidence.slice(0, -3)}-parse-error.json`), JSON.stringify({
+      ...identity, message: error.message, code: error.code, filename: error.filename ?? filename,
+      line: error.line, column: error.column, fragment: error.fragment, fragmentTruncated: error.fragmentTruncated,
+      tokenLine: error.tokenLine, quoteLine: error.quoteLine, endLine: error.endLine,
+    }, null, 2));
+    throw error;
+  }
+}
+
+// Q r47 and R r48 require the named hash files, unlike S's paired-absence
+// rule. Keep that version difference explicit instead of attributing a newer
+// source's hash behavior to the unproven MIUI init binary.
+export function modelPrecompiledHashes(manifest, generation) {
+  if (!['a10', 'a11', 'a12'].includes(generation)) throw new Error('Unknown hash implementation');
   const has = name => manifest.has(name);
-  const firstLine = name => String(manifest.get(name)?.text ?? '').split(/\r?\n/)[0];
-  const plat = '/system/etc/selinux/plat_sepolicy.cil';
-  if (!has(plat)) return { generation, branch: 'monolithic', actualInitControlFlowProven: false };
+  // std::getline removes LF, but does not trim CR or other whitespace.
+  const firstLine = name => String(manifest.get(name)?.text ?? '').split('\n')[0];
   const precompiled = ['/odm', '/vendor'].map(root => `${root}/etc/selinux/precompiled_sepolicy`).find(has) ?? null;
-  const hashParts = generation === 'a11' ? ['plat', 'system_ext', 'product'] : ['plat', 'product'];
+  const hashParts = generation === 'a10' ? ['plat', 'product'] : ['plat', 'system_ext', 'product'];
   const hashChecks = hashParts.map(part => {
     const partition = part === 'plat' ? 'system' : part;
     const actual = `/${partition}/etc/selinux/${part}_sepolicy_and_mapping.sha256`;
     const companion = precompiled ? `${precompiled}.${part}_sepolicy_and_mapping.sha256` : null;
-    return { part, actual, companion, actualPresent: has(actual), companionPresent: Boolean(companion && has(companion)),
-      matches: Boolean(precompiled && has(actual) && has(companion) && firstLine(actual) && firstLine(actual) === firstLine(companion)) };
+    const actualPresent = has(actual), companionPresent = Boolean(companion && has(companion));
+    const bothAbsent = !actualPresent && !companionPresent;
+    const matches = Boolean(precompiled && actualPresent && companionPresent && firstLine(actual) && firstLine(actual) === firstLine(companion));
+    const missingPairAllowed = generation === 'a12';
+    const accepted = Boolean(precompiled && (matches || (missingPairAllowed && bothAbsent)));
+    const reason = !precompiled ? 'no-precompiled-policy' : matches ? 'equal-nonempty-first-lines'
+      : bothAbsent ? missingPairAllowed ? 'both-absent-optional-pair' : 'both-absent-required-pair'
+        : !actualPresent || !companionPresent ? 'one-sided-hash-presence' : 'empty-or-different-first-lines';
+    return { part, actual, companion, actualPresent, companionPresent, bothAbsent, missingPairAllowed, matches, accepted, reason };
   });
-  const precompiledEligible = Boolean(precompiled && hashChecks.every(item => item.matches));
+  return { generation, sourceReference: generation === 'a12' ? 'a12-optional-hash-pairs' : `${generation}-selinux`,
+    precompiled, hashChecks, precompiledEligible: Boolean(precompiled && hashChecks.every(item => item.accepted)),
+    actualInitControlFlowProven: false };
+}
+
+// File presence stands for a successful access/read; this does not execute init.
+export function modelPolicyLoad(manifest, generation, { vendorMappingVersionFromReport } = {}) {
+  if (!['a10', 'a11'].includes(generation)) throw new Error('Unknown loader generation');
+  const has = name => manifest.has(name);
+  const firstLine = name => String(manifest.get(name)?.text ?? '').split('\n')[0];
+  const plat = '/system/etc/selinux/plat_sepolicy.cil';
+  if (!has(plat)) return { generation, branch: 'monolithic', actualInitControlFlowProven: false };
+  const hashes = modelPrecompiledHashes(manifest, generation);
+  const { precompiled, hashChecks, precompiledEligible } = hashes;
   const versionFile = '/vendor/etc/selinux/plat_sepolicy_vers.txt';
   const version = has(versionFile) ? firstLine(versionFile) : vendorMappingVersionFromReport ?? '';
   const required = [plat, `/system/etc/selinux/mapping/${version}.cil`];
@@ -185,6 +293,7 @@ export function modelPolicyLoad(manifest, generation, { vendorMappingVersionFrom
   const orderedCilInputs = [required[0], required[1], ...optional.filter(has), ...required.slice(2),
     ...['/odm/etc/selinux/odm_sepolicy.cil'].filter(has)];
   return { generation, branch: precompiledEligible ? 'precompiled' : 'compile', precompiled, hashChecks,
+    hashSourceReference: hashes.sourceReference,
     precompiledEligible, vendorMappingVersion: version, mappingVersionValid: /^\d+\.\d+$/.test(version),
     mappingVersionSource: has(versionFile) ? 'ROM-file-manifest' : vendorMappingVersionFromReport ? 'platform-policy-report' : 'missing',
     vendorVersionFileReadProven: has(versionFile),
@@ -447,8 +556,9 @@ function collectPartition(image, physicalRoot, logicalRoot, role, state, work, e
     const bytes = fs.readFileSync(temp);
     configuration.push({ path: logical(member), text: bytes.toString('utf8'), sha256: hash(bytes) });
   }
-  const parsed = configuration.map(item => ({ ...item, parsed: parseInitConfiguration(item.text, item.path) }));
-  state.configurations.push(...parsed.map(item => ({ role, ...item })));
+  for (const item of configuration) saveInitEvidence(item.text, item.path, role, evidence);
+  const parsed = configuration.map(item => parseInitWithEvidence(item.text, item.path, role, evidence));
+  state.configurations.push(...parsed);
   const needed = new Set(['bin/init', 'bin/vpsservice', 'bin/perfservice', 'bin/ashmemd', 'bin/install-recovery.sh', 'bin/cnd',
     'bin/installd', 'bin/vold', 'bin/app_process32', 'bin/app_process64']);
   for (const item of parsed) {
@@ -549,6 +659,7 @@ function serviceEvidence(configurations) {
     return commands.length ? [{ role: configuration.role, filename: action.filename, line: action.line, trigger: action.trigger, commands }] : [];
   }));
   return { services, actions, configurationFilesParsed: configurations.length,
+    sourceIndexEvidence: 'init-source-index.jsonl', tokenizerReference: 'a10-tokenizer',
     imports: configurations.flatMap(configuration => configuration.parsed.imports.map(item => ({ role: configuration.role, ...item }))),
     effectiveServiceOrderProven: false, triggersEvaluated: false };
 }
@@ -562,6 +673,8 @@ function loadScenarios(manifests, textOnly) {
     { name: 'donor-system-product-with-vayu-vendor-odm', manifest: mixed, generation: 'a10' },
   ].map(({ manifest, generation, name }) => ({ name, ...modelPolicyLoad(manifest, generation,
     textOnly ? { vendorMappingVersionFromReport: '30.0' } : {}),
+    optionalPairHashReferenceComparison: { ...modelPrecompiledHashes(manifest, 'a12'),
+      comparisonOnly: true, selectedRomUsesThisImplementation: false, loaderOrPolicyPatched: false },
     textArchiveOnly: textOnly, precompiledHashInventoryComplete: !textOnly,
     externalDonorCompatAutomaticallyLoaded: false }));
 }
@@ -677,10 +790,14 @@ async function main() {
         const boot = execFileSync('unzip', ['-p', archive, 'boot.img'], { maxBuffer: 192 * 1024 * 1024 });
         const header = bootHeader(boot);
         const cpio = gunzipSync(boot.subarray(header.ramdiskOffset, header.ramdiskOffset + header.ramdiskSize), { maxOutputLength: 128 * 1024 * 1024 });
-        for (const entry of cpioEntries(cpio)) {
+        const entries = cpioEntries(cpio);
+        for (const entry of entries.filter(item => (item.mode & 0xf000) === 0x8000 && item.name.endsWith('.rc'))) {
+          saveInitEvidence(entry.bytes.toString('utf8'), `ramdisk:/${entry.name}`, 'base', evidence);
+        }
+        for (const entry of entries) {
           if ((entry.mode & 0xf000) !== 0x8000) continue;
-          if (entry.name.endsWith('.rc')) state.configurations.push({ role: 'base', path: `ramdisk:/${entry.name}`,
-            sha256: hash(entry.bytes), text: entry.bytes.toString('utf8'), parsed: parseInitConfiguration(entry.bytes.toString('utf8'), `ramdisk:/${entry.name}`) });
+          if (entry.name.endsWith('.rc')) state.configurations.push(
+            parseInitWithEvidence(entry.bytes.toString('utf8'), `ramdisk:/${entry.name}`, 'base', evidence));
           if (entry.name === 'init') {
             const target = path.join(work, 'ramdisk-init-input'); fs.writeFileSync(target, entry.bytes);
             state.binaries.push({ role: 'base', logicalPath: 'ramdisk:/init', ...inspectNative(target, 'base:ramdisk:/init',
@@ -698,10 +815,6 @@ async function main() {
       const actual = state.manifests[role].get(policyLogical(name));
       if (!actual || actual.sha256 !== hash(texts.get(name))) throw new Error(`Actual ROM policy differs from archived source: ${name}`);
       policySourceChecks.push({ path: name, sha256: actual.sha256, actualRomBytesMatched: true });
-    }
-    for (const configuration of state.configurations) {
-      const name = `${hash(configuration.role + ':' + configuration.path).slice(0, 16)}-init.rc.gz`;
-      fs.writeFileSync(path.join(evidence, name), gzipSync(configuration.text));
     }
     fs.writeFileSync(path.join(evidence, 'policy-inode-and-omitted-entries.json.gz'), gzipSync(JSON.stringify({
       policyFiles: Object.entries(state.manifests).flatMap(([role, manifest]) => [...manifest].map(([name, { text, ...metadata }]) => ({ role, path: name, ...metadata }))),

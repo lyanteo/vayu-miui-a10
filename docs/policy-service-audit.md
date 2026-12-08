@@ -1,7 +1,10 @@
 # Audit implementasi layanan dan loader SELinux
 
-Status: **alat audit siap ditinjau; adaptasi belum diselesaikan dan workflow belum
-dijalankan oleh task ini**. Task ini hanya menambah
+Status: **perbaikan parser siap ditinjau; adaptasi belum diselesaikan**. Parent
+mempublish task pada commit `38f264a`; run
+[48012690574](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48012690574)
+gagal pada tokenizer init lama. Perbaikan di bawah belum diuji ulang dengan ROM
+asli di runner. Task ini hanya mengubah file khususnya sendiri:
 [`scripts/policy-service-audit.mjs`](../scripts/policy-service-audit.mjs),
 [`tests/policy-service-audit.test.mjs`](../tests/policy-service-audit.test.mjs),
 [`policy-service-audit.yml`](../.github/workflows/policy-service-audit.yml) dan dokumen
@@ -20,13 +23,42 @@ Mode lokal membaca policy teks dari run 47886464839 dan laporan kecil
 memuat policy. Laporan lokal berada di temporary OpenCode:
 `vayu-policy-service-text-audit/policy-service-audit.json`.
 
-Verifikasi lokal terakhir: `node --test tests/*.test.mjs` selesai dengan
-**144 pass, 0 fail, 1 skip dari 145 tes** pada snapshot workspace paralel saat
-task ini selesai. Sepuluh tes baru task ini lolos. Skip berasal dari tes AVB
-yang memerlukan avbtool checksum-pinned pada workflow terpisah. Laporan teks
-86.708 byte mempertahankan 16/8, menandai keenam CIL system_ext yang diabaikan
-Q, dan melaporkan mapping donor `30.0.cil` hilang. Tidak ada secilc/ELF/ROM
-besar dijalankan lokal.
+Verifikasi lokal perbaikan: suite penuh awal selesai dengan **162 pass, 0 fail,
+1 skip dari 163 tes**. Run penuh terakhir sesudah penyambungan evidence ramdisk
+menghasilkan **161 pass, 1 fail, 1 skip** pada workspace paralel: kegagalan berada
+di `tests/rom-namespace-audit.test.mjs:222`, assertion `selectedConfigRead`, setelah
+API `executionEvidence` pada task namespace berubah. File tersebut tidak diubah
+oleh task ini. Seluruh 16 tes policy-service tetap lolos pada kedua run. Skip
+berasal dari tes AVB yang memerlukan avbtool checksum-pinned pada workflow
+terpisah. Laporan teks lokal 94.029 byte tetap mempertahankan
+16/8, menandai keenam CIL system_ext yang diabaikan Q, dan melaporkan mapping
+donor `30.0.cil` hilang. Tidak ada secilc/ELF/ROM besar dijalankan lokal.
+
+Tokenizer kini mengikuti
+[Android Q r47 `tokenizer.cpp`](https://raw.githubusercontent.com/aosp-mirror/platform_system_core/android-10.0.0_r47/init/tokenizer.cpp),
+dipin ke commit `1dea9a052b7f214c10a77d5ed6ffd3602722a817` dan SHA-256
+`628de10a21b99a8bfd51be97082d6e7cb0accd0914917dc343de630cddf4dab9`.
+Ia memproses seluruh source, menerima newline dalam kutip ganda, menganggap `#`
+sebagai komentar hanya di antara token, menggabungkan span quoted/unquoted, dan
+menerjemahkan escape `n/r/t` **di luar** kutip. Backslash di dalam kutip tetap
+literal. Continuation LF/CRLF membuang leading spasi/tab seperti upstream;
+single quote bukan delimiter khusus. Newline tambahan di EOF mengikuti
+`Parser::ParseData` Q.
+
+Lokasi diagnostik memakai **baris fisik source**, termasuk newline dalam kutip
+yang tidak dihitung `parse_state.line` upstream. Kutip yang benar-benar tidak
+ditutup, embedded NUL, atau continuation EOF yang menyebabkan argumen tidak
+didispatch tetap menghentikan audit dengan filename, baris/kolom dan fragmen
+JSON-quoted yang dibatasi panjangnya. Ini kegagalan yang terlihat, bukan
+melewati baris agar audit selesai.
+
+Seluruh source init yang terkumpul pada satu partisi/ramdisk kini disimpan
+**sebelum parsing** sebagai `*-init.rc.gz` dengan pemetaan path/role/hash pada
+`init-source-index.jsonl`. Kegagalan parse menulis `*-parse-error.json` yang
+menunjuk source tersebut. Evidence ini bertahan walaupun direktori ekstraksi
+sementara dibersihkan dan job gagal. Tes mencakup input multiline valid,
+komentar/escape, posisi setelah continuation, serta pelestarian source dan
+diagnostik ketika input benar-benar rusak.
 
 | Aturan yang berkonflik | Bukti dan adaptasi yang perlu ditelaah |
 | --- | --- |
@@ -46,7 +78,7 @@ ditinjau; tidak ada patch domain/label yang dibuat berdasarkan angka tersebut.
 
 ## Urutan policy load Android 10 terhadap stock vayu 30.0
 
-Referensi dipin ke commit dan SHA-256 dalam `SOURCE_REFERENCES`; sembilan source
+Referensi dipin ke commit dan SHA-256 dalam `SOURCE_REFERENCES`; 12 source
 upstream kecil sudah diambil dan hash-nya diperiksa lokal. Ini referensi perilaku
 AOSP, bukan identitas source build binary MIUI.
 
@@ -60,9 +92,19 @@ AOSP, bukan identitas source build binary MIUI.
    ODM tidak tersedia. Bila hash ODM tidak cocok, referensi ini menuju compile,
    bukan mencoba ulang kandidat vendor.
 3. Referensi Android 10 membandingkan hash platform dan product dengan companion
-   hash precompiled. Android 11 juga membandingkan system_ext. Karena itu
-   penerimaan precompiled oleh Q tidak membuktikan system_ext cocok. Audit tidak
-   pernah mengganti hash untuk memaksa cabang ini.
+   hash precompiled. Android 11 juga membandingkan system_ext. Source Q r47 dan R
+   r48 yang dicek menghasilkan SHA-256 identik dengan referensi Q/R yang sudah
+   dipin: semua pasangan yang disebutnya wajib ada dan tidak kosong. Berbeda
+   dengan itu, source Android 12 r1 menerima pasangan hash yang **kedua sisinya
+   tidak ada**; jika hanya satu sisi ada, kosong, atau berbeda, ia menolak.
+   Pembanding hash source S ini kini dipin dan dilaporkan dalam
+   `optionalPairHashReferenceComparison`, dengan `comparisonOnly=true` dan
+   `selectedRomUsesThisImplementation=false`. Ia tidak diam-diam mengganti model
+   loader Q/R. `matches` hanya berarti dua nilai nonkosong cocok; `accepted` juga
+   dapat berarti dua hash opsional sama-sama absen, dengan alasan eksplisit.
+   Pemisah first-line mengikuti `std::getline` tanpa menghapus CR. Penerimaan
+   precompiled oleh Q tetap tidak membuktikan system_ext cocok. Tidak ada hash
+   atau file ROM diganti untuk memaksa suatu cabang.
 4. Fallback Q membaca `plat_sepolicy_vers.txt` vendor. Stock vayu meminta `30.0`;
    ia menyusun platform + `mapping/30.0.cil`, product policy/mapping bila ada,
    `plat_pub_versioned.cil`, vendor, lalu ODM bila ada. Source Q **tidak
@@ -121,7 +163,7 @@ besar, rincian berpindah ke artifact evidence dengan penanda pada laporan kecil;
 unduh laporan kecil saja ke HP.
 
 Input default workflow: `policy_run=47886464839`,
-`candidate_run=47925278802`. Workflow ini tidak didispatch oleh subtask. Job hijau
+`candidate_run=47925278802`. Publish/dispatch/rerun ditangani parent, bukan subtask. Job hijau
 berarti audit/kontrol selesai, bukan delapan konflik sudah diselesaikan.
 
 Reproduksi lokal dengan input teks yang sudah ada:
