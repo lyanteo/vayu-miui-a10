@@ -651,3 +651,42 @@ jalur SD/dual boot yang telah lulus.
   dua penerbit. Agen task tetap bekerja pada file miliknya saja.
 - Sesi kelanjutan sudah mengirim ACK: belum membuat perubahan atau dispatch,
   akan menyampaikan satu review read-only lalu idle menunggu release parent.
+
+## Serah-terima ke sesi ses_dab4de074ffezNOoSVlhtvNsXM
+
+- Review read-only sesi kelanjutan sudah diterima; tidak menemukan blocker
+  tambahan pada init/partition/setup VINTF. Parent mempublish 12 file terpilih
+  pada commit `f6d8e6f62c016aa26fd3d35a1f2ec903b3cb386d`, tanpa menyentuh draft
+  namespace, policy, AVB atau empat file baru task system_ext/Binder.
+- Tiga workflow commit itu didispatch **sekali** dan ID sudah diverifikasi:
+  VINTF `48017407292`, init `48017418867`, partition `48017428758`.
+  Semuanya masih berjalan pada pemeriksaan terakhir. Watcher latar parent lama:
+  VINTF `sh_254b66c1c001S1qFsruFA3q4Q0`, init
+  `sh_254b66de1001pp1O9d6HI4IfkU`, partition
+  `sh_254b66de2001vq5bSt2cQX2Y3G`. Jangan dispatch atau membuat watcher duplikat;
+  notifikasi yang kembali ke parent lama diteruskan ke sesi kelanjutan.
+- Namespace owner `ses_dab8dd832ffesYqivKhVNXXCEY` sedang memperbaiki resolver
+  failure `48016451372`; AVB owner `ses_dab862401ffeaLOZTLagMdhf16` sedang
+  memperbaiki corruption self-test serta evidence failure `48016474027`;
+  policy owner `ses_dab8dd8f8ffeh1CstZuGG10gUe` sedang memperbaiki path guard
+  failure `48016463860`. Parent menemukan guard regex tidak menerima tepat `/`;
+  owner diminta mengonfirmasi root pemanggil dan memberi tes spesifik, tetap
+  menolak traversal/quote/control. Ketiga task belum handoff perbaikannya.
+- Partition owner `ses_dab6dc52dffeKp3Cv0GaATKPW4` membekukan empat file fix yang
+  sudah dipublish dan melanjutkan empat file BARU system-ext-candidate. Sumber
+  dan konsumen Q harus dipatok serta lookup/alias dibuktikan; tidak ada placeholder
+  atau wholesale framework A11. Draft referensi teks berada di temporary
+  `vayu-system-ext-reference/`, bukan image ROM di HP.
+- Binder IPC owner `ses_dab653da0ffeGjMMfBcvY6Zugt` tetap menyiapkan task guest/
+  runner diagnostik pada file baru. Tidak membuka driver HP atau menjalankan
+  init ROM. Hasil kernel guest nantinya harus dibedakan dari kernel stock vayu.
+- Setelah catatan ini dipublish, parent lama mengirim release eksplisit kepada
+  `ses_dab4de074ffezNOoSVlhtvNsXM` sebagai satu-satunya penerbit/dispatcher baru.
+  Parent lama kemudian hanya meneruskan notifikasi; seluruh mutasi/dispatch
+  berikutnya milik sesi baru. Lanjutkan otomatis menuju ZIP ROM lengkap,
+  mempertahankan semua batas HP dan gate false sampai ada bukti yang diperlukan.
+- Prioritas terbaru pengguna yang diteruskan sesi baru: kerjakan secepat mungkin
+  dengan akurasi dan peluang boot tertinggi; biaya besar dan paralel sebanyak
+  yang berguna diizinkan. Prioritaskan dependency/critical path yang nyata,
+  pertahankan satu penerbit, jangan mengulang run aktif atau menganggap gate
+  selesai dari hasil yang belum mendukungnya. Batas operasi HP tetap berlaku.

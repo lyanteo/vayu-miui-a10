@@ -65,6 +65,10 @@
   "initPermissiveAudit": {
     "status": "static-evidence-collected-control-flow-unresolved",
     "run": "48010356550",
+    "latestAttempt": {
+      "run": "48017418867",
+      "status": "in-progress-pinned-source-resilience-and-instruction-audit"
+    },
     "firstStageAcceptedUnwindRanges": 3002,
     "firstStageRejectedZeroLengthUnwindRanges": 1,
     "donorAcceptedUnwindRanges": 1174,
@@ -183,11 +187,14 @@
     "vintfBackportInitial": "48010439368",
     "vintfBackportToolchainRetry": "48013824405",
     "initPermissiveAuditReferenceRetry": "48013855567",
+    "initPermissiveAuditResilienceRetry": "48017418867",
+    "vintfBackportSdkSetupRetry": "48017407292",
     "romNamespaceAuditInitial": "48012662439",
     "romNamespaceAuditPropertyRetry": "48016451372",
     "policyServiceAuditInitial": "48012690574",
     "policyServiceAuditTokenizerRetry": "48016463860",
     "partitionAssemblyInitial": "48015185504",
+    "partitionAssemblyMetadataRetry": "48017428758",
     "avbCandidateInitial": "48016474027",
     "diagnosticZip": "48009966565",
     "recoveryAudit": "48007731929",
@@ -602,6 +609,10 @@
   "partitionAssembly": {
     "status": "initial-build-rejected-product-copy-metadata-mismatch",
     "run": "48015185504",
+    "latestAttempt": {
+      "run": "48017428758",
+      "status": "in-progress-bounded-copy-diagnostics-and-strict-symlink-mode-repair"
+    },
     "systemRun": "48008314146",
     "vendorRun": "48009325230",
     "bootRun": "48000222985",
@@ -621,6 +632,10 @@
     "status": "initial-build-blocked-libcxx-q-fallback-versus-ndk30-ctype-definitions",
     "run": "48010439368",
     "latestAttempt": {
+      "run": "48017407292",
+      "status": "in-progress-exact-ndk-setup-retry"
+    },
+    "previousAttempt": {
       "run": "48013824405",
       "status": "blocked-before-build-sdkmanager-not-in-path"
     },

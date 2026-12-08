@@ -72,6 +72,14 @@ dikompilasi ulang; AVB kandidat dan perilaku boot masih belum tervalidasi.
 | Kandidat AVB boot-only awal | Self-test sintetis berhenti karena kontrol korupsi tidak menghasilkan penolakan integritas yang diharapkan; pemrosesan ROM belum dimulai. Laporan kecil tidak terunggah; log job telah dibaca | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48016474027), [kandidat](avb-candidate.md) |
 | Retry tokenizer audit policy | Berhenti pada `Unsafe image path` saat listing root partisi; audit seluruh input belum selesai. Ini belum hasil policy load atau adaptasi layanan; 16/8 historis tetap berlaku | [run](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48016463860), [audit](policy-service-audit.md) |
 
+Tiga retry pada commit `f6d8e6f62c016aa26fd3d35a1f2ec903b3cb386d`
+sedang berjalan: [setup/build VINTF 48017407292](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48017407292),
+[referensi/instruksi init 48017418867](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48017418867),
+dan [metadata product 48017428758](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48017428758).
+Masing-masing didispatch sekali sesudah review dan suite lokal 196 pass,
+nol fail, satu skip integrasi AVB. Hasilnya belum menggantikan temuan terverifikasi
+di tabel sampai laporan runner dibaca.
+
 Angka kebutuhan simbol adalah hasil analisis inventaris, bukan jumlah kegagalan boot yang telah diuji. Pemeriksa memasukkan seluruh alternatif library dalam rantai `DT_NEEDED`; namespace dan urutan pemuatan belum disimulasikan. Versi pembaca yang baru juga menangani ARM IFUNC dan pencarian simbol global tanpa versi pada linker Android. Laporan awal sebelum perbaikan itu tidak boleh dipakai sebagai daftar patch.
 
 Percobaan patch `DT_NEEDED` pada run 47926605688 memakai modifikasi ELF terprogram. Run 47950428318 kemudian timeout kedua ABI. Pemeriksaan salinan ELF nyata menemukan ekspansi `.dynamic` mengenai `.got` dan ekspansi mapping file mengisi BSS dengan metadata/debug. Redesign memindahkan tabel dynamic/string setelah BSS, mengosongkan BSS asli, dan menggeser tail file beserta section headers. Run 47966613991 mencapai linker tetapi ditolak karena pergeseran tail tidak menjaga alignment `e_shoff`; perbaikan alignment berikutnya diterima linker pada run 47971385467. DSO harness unwind kemudian diberi edge bridge eksplisit; run 47976240956 lulus QEMU dan native kedua ABI. Sebanyak 41 tes lokal dan pemeriksaan memori/alignment pada salinan libc++ nyata kedua ABI lolos. Provenance patch kini memuat `loadedDataPreserved` dan `zeroFillPreserved`, yang diwajibkan oleh verifier native dan runtime review. Ini tetap salinan diagnostik, bukan pemasangan ke image ROM.
