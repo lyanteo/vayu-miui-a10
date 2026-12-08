@@ -2,7 +2,8 @@
 
 Workflow `init-permissive-audit.yml` disiapkan untuk membaca alur kontrol init
 tanpa menjalankan init, kernel, updater atau executable ROM lainnya. Implementasi
-ini belum dijalankan pada binary asli melalui Actions. Tidak ada klaim bahwa
+Run awal `48009325161` sudah membaca source asli tetapi berhenti pada rentang
+FDE yang tidak diterima analyzer, sebelum laporan analisis terbentuk. Tidak ada klaim bahwa
 permissive sudah diterima atau port dapat boot.
 
 Input tetap adalah donor raphael Android 10 `V12.0.6.0.QFKMIXM` dan base vayu
@@ -38,7 +39,10 @@ tidak perlu diunduh. Laporan sukses tetap bukan hasil boot.
    `security_setenforce`, argumen register yang diketahui secara lokal, syscall
    `execve` yang nomor `x8=221` dapat dibaca secara lokal, serta konteks assembly.
    Angka register berasal dari encoding instruksi dalam byte ELF.
-5. Kelompokkan xref lewat rentang unwind FDE bila tersedia, dan catat jalur CFG
+5. Kelompokkan xref hanya lewat rentang unwind FDE yang berada dalam satu section
+   executable dengan alignment dan mapping file yang cocok. Rentang lain dicatat
+   sebagai rejected dan tidak dipakai untuk grouping; bukti mentah disimpan
+   sebelum parsing agar tersedia saat kegagalan. Catat jalur CFG
    sintaktis antara xref key/value pada rentang yang sama. Kedua sisi conditional
    branch tetap dianggap mungkin; jalur itu tidak membuktikan kondisi benar.
 6. Ambil referensi source memakai commit dan SHA-256 tetap. Referensi AOSP init

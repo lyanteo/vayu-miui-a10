@@ -456,6 +456,15 @@ jalur SD/dual boot yang telah lulus.
   system+vendor 6.039.797.760. Ini belum alokasi final lima logical partition.
 - Audit init run `48009325161` gagal di `parseFrameRanges` dengan
   `Invalid unwind code range`; bukan hasil enforcement/kernel atau kegagalan boot.
-  Analyzer perlu menyimpan readelf/disassembly sebelum parsing dan membedakan
-  metadata FDE yang tidak valid untuk grouping dari rentang code yang diterima.
-  Parent menangani perbaikan setelah publikasi pin komponen/dispatch ZIP.
+  Parent kini menyimpan readelf/disassembly sebelum parsing serta mencatat FDE
+  yang tidak valid untuk grouping secara terpisah. Hanya rentang sejajar yang
+  seluruhnya dalam satu section executable dan mapping file sah boleh dipakai.
+  Parser strict tetap menolak input invalid pada unit test; audit melaporkan
+  rejected ranges dan tidak memakainya sebagai bukti. **16/16 tes init lolos**.
+  Suite penuh sempat mendapat satu failure pada draft audit namespace baru;
+  agen namespace sudah diberi temuan itu sebelum task dipublish.
+- Pin komponen dipublish pada commit
+  `de8d922c4362fc1b9adc888448ae648f6f7dc4e3`; `candidate-zip.yml` sudah
+  didispatch satu kali dengan system48008314146/vendor48009325230/
+  boot48000222985. Watcher latar `sh_25487f5f7001xE2Bsb5EUIHA9B` aktif.
+  Jangan ulang dispatch; ambil run untuk commit itu dan baca artifact laporan.

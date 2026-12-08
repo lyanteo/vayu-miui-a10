@@ -196,15 +196,25 @@ export function parseObjdump(text, elf) {
   return result.sort((a, b) => a.address - b.address);
 }
 
-export function parseFrameRanges(text, elf) {
-  const ranges = [];
+export function reviewFrameRanges(text, elf) {
+  const ranges = [], rejected = [];
   for (const match of text.matchAll(/\bFDE\b[^\n]*\bpc=([0-9a-f]+)\.\.([0-9a-f]+)/gi)) {
     const start = Number.parseInt(match[1], 16), end = Number.parseInt(match[2], 16);
-    if (start >= end || start % 4 || end % 4 || !elf.isCode(start) || !elf.isCode(end - 4)
-      || elf.offsetFor(start, end - start) === null) throw new Error('Invalid unwind code range');
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start >= end || start % 4 || end % 4
+      || !elf.executable.some(section => start >= section.address && end <= section.address + section.size)
+      || elf.offsetFor(start, end - start) === null) {
+      rejected.push({ start: match[1], end: match[2], reason: 'not-an-aligned-file-backed-range-within-one-executable-section' });
+      continue;
+    }
     if (!ranges.some(item => item.start === start && item.end === end)) ranges.push({ start, end, source: 'readelf-FDE' });
   }
-  return ranges.sort((a, b) => a.start - b.start);
+  return { ranges: ranges.sort((a, b) => a.start - b.start), rejected };
+}
+
+export function parseFrameRanges(text, elf) {
+  const review = reviewFrameRanges(text, elf);
+  if (review.rejected.length) throw new Error(`Invalid unwind code range: ${review.rejected[0].start}..${review.rejected[0].end}`);
+  return review.ranges;
 }
 
 export function markerAddresses(elf, marker) {
@@ -442,12 +452,15 @@ function inspect(bytes, name, work) {
     { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120000 });
   const readelf = execFileSync('readelf', ['--wide', '--headers', '--symbols', '--relocs', '--dynamic', '--debug-dump=frames', filename],
     { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120000 });
-  const instructions = parseObjdump(disassembly, elf), frames = parseFrameRanges(readelf, elf);
-  const analysis = analyzeStatic(elf, instructions, frames);
   zippedText(`${name}-objdump.txt`, disassembly);
   zippedText(`${name}-readelf.txt`, readelf);
+  const instructions = parseObjdump(disassembly, elf), frameReview = reviewFrameRanges(readelf, elf);
+  const analysis = analyzeStatic(elf, instructions, frameReview.ranges);
+  zippedText(`${name}-unwind-review.json`, JSON.stringify(frameReview));
   zippedText(`${name}-xref-callgraph.json`, JSON.stringify(analysis.full));
-  return { bytes: bytes.length, sha256: hash(bytes), ...analysis.report };
+  return { bytes: bytes.length, sha256: hash(bytes), ...analysis.report,
+    unwindMetadata: { acceptedRanges: frameReview.ranges.length, rejectedRanges: frameReview.rejected.length,
+      rejectedExamples: frameReview.rejected.slice(0, 32), rejectedRangesUsedForGrouping: false } };
 }
 
 async function sourceReferences() {
@@ -565,6 +578,7 @@ async function main() {
       proofObligations: obligations,
       analysisLimits: ['Only supported straight-line instruction encodings produce register facts; unknown instructions, control-flow joins and branches discard facts. Function calls clobber caller-saved registers. PC-relative addresses carry an unknown load bias and cannot be treated as integer zero.',
         'Unwind FDE ranges group evidence; they do not prove source-level function identity, callback invocation or global reachability.',
+        'FDE ranges outside one aligned file-backed executable section are rejected and reported; they never group code or provide reachability evidence.',
         'Syntactic CFG paths ignore predicates and assume call fallthrough; no such path alone is a semantic proof.',
         'No stack/mutable-memory propagation, C++ string semantics, lambda/callback model or interprocedural return-value proof is implemented.',
         'Full disassembly/readelf/relocation-callgraph evidence is a separate artifact; the small report caps contexts and xrefs.'],

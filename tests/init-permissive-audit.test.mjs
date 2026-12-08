@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INPUTS, REFERENCES, parseElf64, decodeAarch64, parseObjdump, parseFrameRanges, markerAddresses,
+import { INPUTS, REFERENCES, parseElf64, decodeAarch64, parseObjdump, parseFrameRanges, reviewFrameRanges, markerAddresses,
   mapPlt, localFacts, syntacticPath, analyzeStatic, assessKernelConfig } from '../scripts/init-permissive-audit.mjs';
 
 // Small synthetic ELF, not a ROM executable. Virtual/file addresses are equal.
@@ -119,6 +119,18 @@ test('unwind grouping accepts validated FDE ranges and rejects non-code/truncate
     [{ start: 0x200, end: 0x214, source: 'readelf-FDE' }]);
   assert.throws(() => parseFrameRanges('FDE cie=0 pc=00000400..00000420', elf), /unwind code range/);
   assert.throws(() => parseFrameRanges('FDE cie=0 pc=00000200..00000213', elf), /unwind code range/);
+});
+
+test('unwind review reports unusable FDEs while grouping only independently validated code', () => {
+  const elf = parseElf64(fixture().bytes);
+  const review = reviewFrameRanges('FDE cie=0 pc=00000000..00000000\n'
+    + 'FDE cie=0 pc=00000400..00000420\nFDE cie=0 pc=00000200..00000214\n'
+    + 'FDE cie=0 pc=00000200..00000213', elf);
+  assert.deepEqual(review.ranges, [{ start: 0x200, end: 0x214, source: 'readelf-FDE' }]);
+  assert.equal(review.rejected.length, 3);
+  assert.deepEqual(review.rejected[0], { start: '00000000', end: '00000000',
+    reason: 'not-an-aligned-file-backed-range-within-one-executable-section' });
+  assert.equal(analyzeStatic(elf, ins(fixture().words), review.ranges).report.permissiveControlFlowProven, false);
 });
 
 test('PLT proof binds the exact GOT relocation and rejects inconsistent ADD displacement', () => {
