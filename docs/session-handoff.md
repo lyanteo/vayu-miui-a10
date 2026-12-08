@@ -6,6 +6,11 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
 
 ## Pekerjaan terkini
 
+Checkpoint terbaru berada pada bagian **Kelanjutan sole parent
+ses_da97c395cffeQVlnI6Ehb3P5qX** di akhir dokumen. Instruksi terbaru pengguna
+melarang flash, format, erase dan penulisan partisi HP; izin umum historis dalam
+bagian lama telah digantikan. Gate paket/flash/boot tetap false.
+
 - Patch unwind ARM32 dan ARM64 dari run `47902098330` lolos QEMU dan tes
   userspace native pada HP Android 16/kernel 4.19.404R, memakai bundle
   `47902387116`. Laporan native asli tersimpan di direktori diagnostik lokal
@@ -1778,3 +1783,116 @@ jalur SD/dual boot yang telah lulus.
   ParentparseworkflowPower/Vibrator/Initproof/DTdenganuniqueKeys=true semuanya
   lolos. Semua sourcefreeze diatasbelumtermasukpublikasi sampaiindependentreview
   danselectedsnapshot; draftQ0tesyangaktifdikecualikan, janganpublishworkspace.
+
+## Kelanjutan sole parent ses_da97c395cffeQVlnI6Ehb3P5qX
+
+- Pengguna memindahkan kendali dari `ses_da9b218a7ffeV8dDPZoWzth8kT`, yang
+  terkonfirmasi interrupted/idle melalui riwayat read-only. Penerus satu-satunya
+  integrator/publisher/dispatcher. Tidak ada parent lama dibangunkan. Instruksi
+  pengguna terbaru **melarang flash, format, erase atau menulis partisi HP**,
+  menggantikan izin umum historis. AGENTS/plan sudah diselaraskan.
+- HEAD terkonfirmasi `66b7e5c54415fa0f2871668c385025e7633e2645`; seluruh 15
+  run terbaru selesai saat takeover. Snapshot DT `mWwyGu` telah dipublish oleh
+  parent lama, bukan dipublish ulang. Snapshot tepat **539/533/0/enam skip**,
+  248 hash cocok, log SHA-256
+  `d2342fadee66d04a8cca835243806bd2179c89a32979e4c518e2943c79ac2814`.
+- Scope **dt saja** didispatch sekali menggunakan manifest lama yang sama;
+  record eksklusif `vayu-reviewed-batch-mWwyGu-audits-dispatch.json`. Run
+  `48108421719` selesai success, watcher tunggal
+  `sh_25685d0a0001j8pDd3jMggIO10`, artifact
+  `vayu-a10-first-stage-dt-audit-reports`. Watcher selesai dan report aktual
+  143942 byte SHA-256
+  `6531d9406beb9bc0f037dad6eda75e4df5ed8ac133293c9c6116c183fa6e35aa` dibaca.
+  Reader libfdt/valid fixture/empat negative controls lolos; 5 DTB boot/20 DTBO,
+  69 input identik, cleanup true. Hanya inventaris offline: empat DTB awal punya
+  teks fstab vendor saja jika dianggap tanpa modifikasi pada default directory;
+  native AOSP parser, selected DT/overlay/fstab/Xiaomi dan first-stage tetap
+  unproved. Source R-first/Q-next `/apex` gap tetap terlihat. Jangan ulang run.
+- Pending koreksi init dalam `vayu-init-proof-corrections-da9b.txt` sudah
+  dikirim ke owner `ses_da9b568d3ffd92JXE0xlO42Pj4`, accepted
+  `msg_25684f28e00152lqn4oi5JeY1M`. Tiga blocker: guard canonical
+  workspace/CWD/temp sebelum side effects, fallback JSON/summary melebihi 1 MiB,
+  serta decoder menerima false branch B.AL/B.NV. Freeze JGoG4i tetap blocked.
+- Review Power `8qSaB8` selesai **blocked** pada dua masalah: exhausted output
+  retry meninggalkan success JSON dan enam kontrol strong/weak menunjukkan
+  tipe/ukuran data/provider VERNEED tidak ditegakkan. Exact review record
+  `vayu-hal-power-adapter-freeze-8qSaB8/independent-readonly-review-sol.json`
+  SHA-256 `877b31a72e551e603aa783fdf8f2d6eb6db25e73ea81191cf75397a6c14a1ea7`.
+  Correction request `vayu-power-corrections-da97.txt` dikirim ke owner
+  `ses_da9b568f3ffezhhZcnwkMoq5ic`, accepted
+  `msg_256871303001gv08wosYiGeWsI`. Lights/helper milik worker lain read-only.
+- Vibrator owner `ses_da9b568d3ffei3f4cfQRtZDj0s` memperbaiki tiga blocker
+  VIB1–3: mask eksternal 24, strict ELF metadata dan finalisasi cleanup/output.
+  Freeze awal cfb366e4 tetap blocked. Recovery owner
+  `ses_da9b568ceffedGUWF7GNhxOiEq` melaporkan focused 35/35 dan satu workspace
+  657/649/0/delapan skip, koreksi R1/R2 frozen pada
+  `recovery-install-contract-correction-freeze-J2b83L/freeze.json` SHA-256
+  `05096d7cb66abe718623c7635968bd8b6fefd92d85b94aaf92600f942e650a32`.
+  Reviewer baru `ses_da97499a4ffeQ32B0YoFi6L4en` read-only koreksi/preservasi;
+  belum ada fresh approval. Freeze utoFNd tetap blocked, jangan publish.
+- Reviewer baru `ses_da97a675effeZAr8Iaop377nr6` hanya read-only decoder GNU
+  VINTF freeze `vintf-abs-version-label-freeze-7GzmQY/manifest.json` SHA-256
+  `e929e4f5f39fb4f8ca662d3d623e6f4409adc574f3f4fd9c628d882f699a129a`.
+  Module `1abb5606839d935c750ca1a596ae9f3870b5ae73025c8cfef6fbfb5e61aea60e`;
+  bukti aktual libdoc offsets/version table belum ada, penerimaan belum diklaim.
+  Review selesai **changes requested**, record `review-record.json` SHA-256
+  `b62769cdd41cd10ab5c38d861ac222c4d06be80aa92ecf3b8f736e0f62dc234d` di freeze.
+  Tiga P1: complete binary-versus-GNU table coverage/presence, named VERNEED
+  provider yang dibuang, malformed/noncandidate dynsym/versym associations.
+  Reproduksi 12 incorrect acceptances/24 calls kedua ABI; source rule GNU sah,
+  downstream/rawbinary tetap terjaga. Correction request
+  `vayu-vintf-decoder-corrections-da97.txt` ditujukan owner consumer yang sama;
+  `7GzmQY` blocked, Q0/ashmem tidak boleh menganggap helper ini approved.
+- Q0 successor `ses_da97fd08effevNqoU8xEC2w1f0` tetap satu-satunya pemilik tujuh
+  file prefix. Worker lama `ses_da9e9d895ffes1wmik0lNWSCcZ` exhausted; jangan
+  resume/compact. Successor mempertahankan draft dan mengonfirmasi source
+  mendukung dua koreksi harness. Exact export surface tetap unresolved; shared
+  consumer dependency baru perlu hash/review eksplisit, bukan hash historis.
+- Owner stock `ses_da9ef7dacfferTCYMeE0hNuZtm`, framework-sphal-routing
+  `ses_da9cd1303ffeH41kGDBzqboHaC`, ashmem `ses_da9a5c678ffertP323N7bMkBoF`,
+  SELinux `ses_daac2d29cffeHibahhAtmDOZH7` dan consumer
+  `ses_da9ed1d97ffeoknlIoiHfCu9rN` menerima notice parent baru dan tetap pada
+  prefix masing-masing. Ashmem juga menerima fixture finding tests:138,
+  callback provider.so untuk missing.so memicu ABI/SONAME sebelum /bound/;
+  penegakan ABI/SONAME tidak boleh dilonggarkan demi expectation fixture.
+- Semua readiness/stock geometry/actual selection/fullVINTF/SELinux/AVB trust/
+  recovery/boot/hardware gate yang belum terbukti tetap false. ROM/image dan
+  inventaris penuh di GitHub; tidak ada akses driver, init, reboot, data atau
+  SELinux aktif HP. Hanya laporan kecil serta source/fixture lokal yang digunakan.
+- Task baru `ses_da97029dbffeTZLYXUOL4AEb6Y` memiliki **hanya prefix baru
+  first-stage-fstab-replay**. Tujuan berikutnya menjalankan parser/selector AOSP
+  asli pada host runner dengan I/O fixture yang eksplisit, terikat report DT
+  `48108421719`, tanpa mount/device/init dan tanpa menyebut mock sebagai bukti
+  binary Xiaomi. Audit DT lama read-only; pemilihan bootloader/overlay tetap
+  unknown. Belum ada freeze/build/workflow dispatch task ini.
+- Pengguna menanyakan device tree Android 10. Dijelaskan bahwa config build
+  source disiapkan sebelum boot, tetapi jalur port saat ini memakai kernel dan
+  DTB/DTBO stock vayu; belum membuat `device/xiaomi/vayu` baru. Pertanyaan itu
+  tidak mengubah sumber kernel/DT atau mengizinkan boot/penulisan partisi.
+- Stock correction frozen `stock-liblp-transfer-VJh12p/freeze.json` SHA-256
+  `fe418b142b39101b3d64bdf7e68eefde64fb08f5a87c89620c0044f259585a22`;
+  script `583f81ef30dae98e5c2e45e65f1be2269734fea4c1315e68c4869a30ce813397`.
+  Reviewer `ses_da97a675effeZAr8Iaop377nr6` kini read-only stock, sesudah review
+  VINTF selesai. Koreksi bounded 16 MiB HTTP206/validator/retry dalam total
+  45 menit yang sama; public HEAD hanya metadata, archive belum authenticated.
+  Focused34/34, workspace670/631/1/38skip gagal pada vibrator contract:101;
+  jangan salah sebut Q0. Belum independent approval atau dispatch stock baru.
+- Q0 successor freeze `vayu-vintf-q-platform-build-successor-freeze-qAY1Kr`,
+  owned manifest SHA-256
+  `60529a65959d181ec6cbceb77ec54a3e7d9def6fd7e70df69e54c4aef07238c6`,
+  patch `2dbcc889a7a189d182141e4a1b57cb6e332c67afd536f088abe14b50e09699a9`.
+  Reviewer baru `ses_da96d746cffeJDFr23ZPdMrD9y` read-only harness/export/source
+  fixes. Focused20/20 dan source5/5; workspace670/630/4fail/36skip hanya
+  vibrator101/162 dan init23/109. Consumer pin305f253d tetap historis, observed
+  blocked1abb5606 membuat hash gate menolak sebelum native. Jangan dispatch
+  Q0 sampai dependency snapshot/pin tepat direview; exact exports belum solved.
+- DT field dipertegas: yang dibangun adalah **reader inventory** tertaut
+  libfdt paket host, bukan library libfdt yang dikompilasi dari source.
+  Report replay finalizer lokal memberi hasil tepat dan semua closed gates
+  tetap false. Snapshot doc awal `DfuwXi` belum dipublish; plan wording ini
+  memerlukan snapshot doc pengganti. Tidak perlu mengulang suite kode untuk
+  doc-only changes jika seluruh hash kode sama dengan snapshot diuji `mWwyGu`.
+- Pengguna menanyakan transfer sesi ke HP lain. OpenCode skill/docs dibaca;
+  dijelaskan opsi akses server yang sama versus export/import sesi+workspace.
+  Belum ada transfer aktual, penghentian worker, pembukaan jaringan atau salinan
+  kredensial. Repo saja tidak memuat seluruh draft/helper/report lokal.

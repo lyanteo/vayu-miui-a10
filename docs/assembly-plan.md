@@ -649,6 +649,64 @@ review mereproduksi stale-success JSON sesudah retry output habis serta retry
 yang mengikuti symlink/hardlink ke fixture luar output. Owner memperbaiki writer
 dan regression sebelum freeze/review ulang. Draft ini tetap di luar publikasi.
 
+Snapshot macro DT `mWwyGu` lulus **539 tes, 533 pass, nol fail, enam skip**,
+dengan 248 hash sumber cocok; log SHA-256
+`d2342fadee66d04a8cca835243806bd2179c89a32979e4c518e2943c79ac2814`.
+Batch sudah terbit pada `66b7e5c54415fa0f2871668c385025e7633e2645`. Penerus
+memeriksa HEAD dan seluruh 15 run terbaru yang sudah selesai sebelum mendispatch
+**hanya DT sekali**, menjadi
+[48108421719](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48108421719),
+dengan satu watcher `sh_25685d0a0001j8pDd3jMggIO10` untuk laporan kecil saja.
+Run sudah **sukses sebagai inventaris offline**. Report 143.942 byte SHA-256
+`6531d9406beb9bc0f037dad6eda75e4df5ed8ac133293c9c6116c183fa6e35aa`
+telah dibaca: reader libfdt dibangun, fixture valid dan empat kontrol penolakan
+lolos, **5 DTB boot dan 20 entri DTBO** dibaca lengkap. Semua 69 input tercatat
+(65 independen/empat tool paket) tetap identik; cleanup lolos. Inventaris properti
+penuh tetap di GitHub.
+
+Empat DTB boot pertama, bila diasumsikan disajikan tanpa overlay/mutasi pada
+direktori default, memiliki teks fstab DT untuk **vendor saja** dengan sumber
+`/dev/block/platform/soc/8804000.sdhci/by-name/vendor`. Ini bukan bukti pemilihan
+bootloader atau penerimaan parser AOSP/Xiaomi. Source R menggunakan hasil DT
+sukses tanpa menambahkan fstab ramdisk; branch fallback ramdisk awal secara
+bersyarat memuat lima logical mount plus metadata. View `force_normal_boot`
+ramdisk yang diukur kosong. Pemilihan DT/overlay/fstab, `NO_SKIP_MOUNT`, visibilitas
+sesudah switch root dan ekuivalensi binary Xiaomi tetap unknown. Kontrak source
+R-first/Q-next juga belum menyediakan tmpfs `/apex` pada dua lokasi AOSP yang
+dipin. Tidak ada fungsi AOSP, init, mount Android atau image kandidat dijalankan;
+seluruh gate boot tetap false.
+
+Review freeze Power `8qSaB8` menahan persetujuan karena retry output yang habis
+dapat meninggalkan JSON sukses, serta pemeriksaan ELF belum menegakkan tipe,
+ukuran data yang relevan dan provider bernama pada VERNEED. Enam kontrol
+strong/weak mereproduksi masalah ELF. Review record SHA-256
+`877b31a72e551e603aa783fdf8f2d6eb6db25e73ea81191cf75397a6c14a1ea7`;
+pemilik menerima koreksi. Vibrator juga tertahan pada pemilihan capability
+amplitudo mode eksternal (mask valid 24), metadata ELF yang sama dan finalisasi
+cleanup/output. Init proof tertahan pada guard workspace/temp, batas fallback
+laporan dan false branch `B.AL/B.NV`. Koreksi init telah dikirim ke pemilik;
+semua freeze awal tetap di luar publikasi sampai review ulang byte baru.
+
+Decoder GNU VINTF `7GzmQY`, manifest
+`e929e4f5f39fb4f8ca662d3d623e6f4409adc574f3f4fd9c628d882f699a129a`,
+**ditahan review independen**. Dua belas incorrect acceptances dalam 24 kontrol
+synthetic kedua ABI menunjukkan tiga koreksi wajib: kelengkapan tabel VERDEF/
+VERNEED belum dibandingkan dengan raw inventory, provider GNU VERNEED dibuang,
+dan baris dynsym/versym noncandidate rusak atau tidak konsisten dapat diterima.
+Review record SHA-256
+`b62769cdd41cd10ab5c38d861ac222c4d06be80aa92ecf3b8f736e0f62dc234d`.
+Aturan offset GNU source terverifikasi dan raw export/downstream checks tetap
+terjaga. Pemilik memperbaiki prefix consumer; freeze awal tidak dipublish.
+Bukti aktual offset/versi `libdoc_photo.so` belum dikumpulkan dan tidak ada
+klaim file nyata diterima.
+Q0 diteruskan lewat worker baru setelah worker lama mencapai batas 100 balasan;
+draft dipertahankan dan hasil export/kontrol gagal historis belum berubah.
+
+Instruksi pengguna terbaru di sesi `ses_da97c395cffeQVlnI6Ehb3P5qX` kembali
+**melarang flash, format, erase dan seluruh penulisan partisi HP**. Ini
+menggantikan izin umum historis; seluruh kerja tetap offline dan gate
+paket/flash/boot tetap false. Tidak ada partisi HP yang pernah ditulis.
+
 ## Keputusan system_ext setelah laporan partisi
 
 Mode default audit system_ext hanya membaca laporan kecil run `48017428758`.

@@ -2,9 +2,9 @@
 
 This is the first implementation of the reviewed
 [first-stage source design](first-stage-source-path.md). It prepares a host-only
-GitHub Actions audit, not an Android mount or boot experiment. No hosted run has
-been dispatched by this worker. The parent session
-`ses_da9b218a7ffeV8dDPZoWzth8kT` owns integration, publication and dispatch.
+GitHub Actions audit, not an Android mount or boot experiment. The current parent
+session `ses_da97c395cffeQVlnI6Ehb3P5qX` owns integration, publication and dispatch;
+the actual completed hosted result is recorded below.
 
 The owned entry point is [`scripts/first-stage-dt-audit.mjs`](../scripts/first-stage-dt-audit.mjs),
 with a [host libfdt reader](../compat/first-stage-dt-audit/inventory.c),
@@ -79,8 +79,31 @@ macro collided with Linux `limits.h`'s existing macro under `-Werror`. Report
 
 The parent correction renames only that local definition and use to
 `DT_AUDIT_MAX_INPUT`. The 16 MiB bound, native reader logic, compiler flags and
-all warnings remain unchanged. A new hosted reader build/control/inventory is
-still required; the failed run extracted no stock DT and ran no native control.
+all warnings remain unchanged. The failed run extracted no stock DT and ran no
+native control; the corrected hosted result is separate evidence.
+
+Run [`48108421719`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48108421719)
+on `66b7e5c54415fa0f2871668c385025e7633e2645` completed successfully as
+`completed-offline-inventory-source-contract-only-selection-unknown`. The report
+is 143,942 bytes, SHA-256
+`6531d9406beb9bc0f037dad6eda75e4df5ed8ac133293c9c6116c183fa6e35aa`.
+The host reader built and accepted the valid fixture while rejecting all four
+bad-magic/structure/token/root controls. It inventoried five boot DTBs and twenty
+DTBO entries. All 69 tracked inputs remained unchanged and cleanup passed. The
+complete property inventories remain in the separate GitHub evidence artifact.
+
+Boot DTBs 0–3 contain default-directory Android firmware/fstab text with a vendor
+entry alone, pointing to `/dev/block/platform/soc/8804000.sdhci/by-name/vendor`.
+That observation assumes an unmodified tree exposed at the default directory;
+neither those assumptions nor native AOSP parser acceptance have been proved.
+The fifth boot tree has no matching Android firmware node. DTBO entries were
+inventoried without applying them. Conditional initial-ramdisk fallback has five
+logical entries plus metadata, while its measured force-normal-boot view is
+empty. Bootloader selection/overrides, effective overlays, Xiaomi DT-versus-file
+behavior and post-root-switch visibility remain unknown. Authenticated source
+observations retain the R-first/Q-next `/apex` creation gap; they do not execute
+source functions or prove a device boot failure. All first-stage/boot gates stay
+false.
 
 ## Authenticated inputs and ordering
 
