@@ -8,12 +8,12 @@ import { fileHash } from './cache.mjs';
 import { runtimeRoot, verifiedRuntimeInputs } from './prepare-runtime-inputs.mjs';
 import { vintfRoot, verifiedVintfInputs } from './prepare-vintf-inputs.mjs';
 import { executableLinkerCopy } from './runtime-linker.mjs';
-import { parseElf, crossCheckReadelf } from './vintf-consumer-closure.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const prefix = 'vintf-q-platform-build';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 export const SOURCE_PINS = JSON.parse(fs.readFileSync(path.join(project, `compat/${prefix}/source-pins.json`)));
+let elfParser;
 export const NDK_REVISION = '30.0.16248370';
 export const LOCALE_FALLBACK_GUARD = '_LIBCPP_SUPPORT_XLOCALE_POSIX_L_FALLBACK_H';
 export const STATIC_Q_API = '_ZN7android5vintf11VintfObject18CheckCompatibilityERKNSt3__16vectorINS2_12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEENS7_IS9_EEEEPS9_NS0_10CheckFlags4TypeE';
@@ -88,41 +88,74 @@ function checkSymbols(elf) {
 
 const symbolKey = s => JSON.stringify([s.name, s.version, s.default, s.versionHidden, s.versionIndex === 0]);
 const dataSymbol = s => ['OBJECT', 'TLS', 'COMMON'].includes(s.type);
+const exportKey = s => JSON.stringify([symbolKey(s), s.binding, s.visibility, s.type, dataSymbol(s) ? s.size : null]);
 
-// Compare the entire donor surface. Code size is recorded, not equated to ABI.
+// Match each donor row to at most one rebuilt row. Keep all raw candidates;
+// function code size is recorded, not part of the export identity.
 export function compareExports(donor, rebuilt) {
   checkSymbols(donor); checkSymbols(rebuilt);
   if (donor.abi !== rebuilt.abi || donor.soname !== 'libvintf.so' || rebuilt.soname !== 'libvintf.so') {
     throw new Error('Q0 donor/rebuild ABI or SONAME differs');
   }
-  const index = new Map();
-  for (const symbol of rebuilt.exports) {
+  const index = new Map(), available = new Map(), matched = new Set();
+  for (const [rebuiltExportIndex, symbol] of rebuilt.exports.entries()) {
     if (!index.has(symbol.name)) index.set(symbol.name, []);
     index.get(symbol.name).push(symbol);
+    const key = exportKey(symbol);
+    if (!available.has(key)) available.set(key, { indices: [], next: 0 });
+    available.get(key).indices.push(rebuiltExportIndex);
   }
-  const rows = donor.exports.map(original => {
+  const rows = donor.exports.map((original, donorExportIndex) => {
     const names = index.get(original.name) ?? [];
     const versions = names.filter(s => symbolKey(s) === symbolKey(original));
     const binding = versions.filter(s => s.binding === original.binding);
     const visibility = binding.filter(s => s.visibility === original.visibility);
     const kind = visibility.filter(s => s.type === original.type);
     const sizes = kind.filter(s => !dataSymbol(original) || s.size === original.size);
+    const candidates = available.get(exportKey(original));
+    const matchedRebuiltExportIndex = candidates && candidates.next < candidates.indices.length
+      ? candidates.indices[candidates.next++] : null;
+    if (matchedRebuiltExportIndex !== null) matched.add(matchedRebuiltExportIndex);
     const reason = !names.length ? 'missing-name' : !versions.length ? 'version-or-default-differs'
       : !binding.length ? 'binding-differs' : !visibility.length ? 'visibility-differs'
-        : !kind.length ? 'kind-differs' : !sizes.length ? 'data-size-differs' : null;
-    return { original, definitions: names, reason, passed: reason === null };
+        : !kind.length ? 'kind-differs' : !sizes.length ? 'data-size-differs'
+          : matchedRebuiltExportIndex === null ? 'export-row-multiplicity-differs' : null;
+    return { donorExportIndex, original, definitions: names, matchedRebuiltExportIndex, reason, passed: reason === null };
   });
-  const donorKeys = new Set(donor.exports.map(s => JSON.stringify([symbolKey(s), s.binding, s.visibility, s.type, dataSymbol(s) ? s.size : null])));
-  const additional = rebuilt.exports.filter(s => !donorKeys.has(JSON.stringify([symbolKey(s), s.binding, s.visibility, s.type, dataSymbol(s) ? s.size : null])));
+  const additional = rebuilt.exports.filter((symbol, rebuiltExportIndex) => !matched.has(rebuiltExportIndex));
   const mismatches = rows.filter(row => !row.passed);
-  return { abi: donor.abi, completeDonorExportRows: rows.length, rebuiltExportRows: rebuilt.exports.length,
+  return { abi: donor.abi, comparisonMethod: 'strict-export-row-multiset',
+    completeDonorExportRows: rows.length, rebuiltExportRows: rebuilt.exports.length,
     missingDonorExportNames: [...new Set(rows.filter(row => row.reason === 'missing-name').map(row => row.original.name))].sort(),
-    mismatchCounts: Object.fromEntries(['missing-name', 'version-or-default-differs', 'binding-differs', 'visibility-differs', 'kind-differs', 'data-size-differs']
+    mismatchCounts: Object.fromEntries(['missing-name', 'version-or-default-differs', 'binding-differs', 'visibility-differs', 'kind-differs', 'data-size-differs',
+      'export-row-multiplicity-differs']
       .map(reason => [reason, rows.filter(row => row.reason === reason).length])),
     donorExportsRetained: mismatches.length === 0, additionalExportRows: additional.length,
     exactExportSurface: mismatches.length === 0 && additional.length === 0,
     originalStaticPackageApiPresent: rebuilt.exports.some(s => s.name === STATIC_Q_API && s.type === 'FUNC' && s.versionIndex !== 0),
     rows, additional, abiLayoutValidated: false };
+}
+
+// Describe every mismatch without removing it from the exact-surface gate.
+export function exportDifferenceDetails(comparison) {
+  const describe = symbol => ({ name: symbol.name, version: symbol.version, default: symbol.default,
+    versionIndex: symbol.versionIndex, versionHidden: symbol.versionHidden,
+    binding: symbol.binding, visibility: symbol.visibility, type: symbol.type, size: symbol.size });
+  const groups = new Map();
+  for (const symbol of comparison.additional) {
+    const dataSize = dataSymbol(symbol) ? symbol.size : null;
+    const key = JSON.stringify([symbol.binding, symbol.type, symbol.visibility, symbol.version,
+      symbol.versionIndex, symbol.default, symbol.versionHidden, dataSize]);
+    if (!groups.has(key)) groups.set(key, { binding: symbol.binding, type: symbol.type, visibility: symbol.visibility,
+      version: symbol.version, versionIndex: symbol.versionIndex, default: symbol.default,
+      versionHidden: symbol.versionHidden, dataSize, rows: 0 });
+    groups.get(key).rows++;
+  }
+  return { missingOrMismatched: comparison.rows.filter(row => !row.passed).map(row => ({ reason: row.reason, donorExportIndex: row.donorExportIndex,
+    original: describe(row.original), definitions: row.definitions.map(describe) })),
+    additionalGroups: [...groups.values()], additionalDataRows: comparison.additional.filter(dataSymbol).map(describe),
+    additionalFunctionExamples: comparison.additional.filter(symbol => !dataSymbol(symbol)).slice(0, 12).map(describe),
+    namesClassifiedAsCompilerIncidentalOrSafeToRemove: false, donorSourceCompilerAndLayoutEquivalenceProven: false };
 }
 
 const exactVersion = (definition, request) => definition.versionIndex !== 0 && (request.version !== null
@@ -180,6 +213,20 @@ export const PACKAGE_CONTROLS = ['all-four-compatible', 'empty-vector-fallback',
   'default-flags', 'all-flags', 'zero-flags', 'disabled-runtime', 'disabled-avb', 'bad-avb', 'bad-kernel', 'disabled-kernel',
   'bad-policy', 'runtime-fetch-failure', 'runtime-virtual-and-cache', 'snapshot-lifetime', 'models-converters-halgroup', 'fqinstance-size-max'];
 
+export const CONTROL_SUBCASES = Object.freeze({
+  'replace-device-manifest': ['fallback-reads-present', 'replaced-role-file-not-fetched'],
+  'replace-framework-manifest': ['fallback-reads-present', 'matrix-enumeration-manifest-probe',
+    'package-framework-overrides-conflicting-filesystem', 'omitted-framework-selects-conflicting-filesystem'],
+  'replace-device-matrix': ['fallback-reads-present', 'replaced-role-file-not-fetched'],
+  'replace-framework-matrix': ['fallback-reads-present', 'replaced-role-file-not-fetched'],
+  'models-converters-halgroup': ['initial-manifest-parse', 'initial-matrix-parse', 'manifest-virtual-callback-copy-and-stop',
+    'matrix-virtual-callback-copy-and-stop', 'manifest-instance-copy-move-assignment', 'legacy-fqinstance-without-package',
+    'matrix-instance-copy-move-assignment', 'matrix-instance-satisfied-by', 'const-manifest-roundtrip', 'const-matrix-roundtrip',
+    'manifest-metadata-retained', 'roundtrip-model-compatibility', 'nested-kernel-copy-and-roundtrip', 'legacy-transport-and-instances',
+    'legacy-manifest-deserialize-fresh', 'mutable-manifest-parse-fresh', 'legacy-matrix-deserialize-fresh', 'mutable-matrix-parse-fresh',
+    'populated-manifest-reparse-rejected', 'invalid-manifest-and-last-error', 'invalid-matrix-and-last-error'],
+});
+
 const incompatibleControls = new Set(['incompatible-device-hal', 'incompatible-framework-hal', 'bad-avb', 'bad-kernel', 'bad-policy']);
 const malformedControls = new Set(['malformed-first', 'malformed-later', 'wrong-schema', 'wrong-type']);
 const expectedStatus = name => name.startsWith('duplicate-') || name === 'prefilled-error' ? -17
@@ -194,8 +241,11 @@ export function parseClientRun(run, expected = PACKAGE_CONTROLS) {
   const validRow = c => c?.passed === true && c.status === expectedStatus(c.name) && typeof c.error === 'string'
     && ['reads', 'properties'].every(key => Array.isArray(c[key]) && c[key].every(value => typeof value === 'string'))
     && Array.isArray(c.runtimeFlags) && c.runtimeFlags.every(value => Number.isSafeInteger(value) && value >= 0 && value <= 0xffffffff)
-    && Number.isSafeInteger(c.runtimeFactories) && c.runtimeFactories >= 0;
-  const valid = observation?.schema === 1 && observation.headers === 'original-aosp-q' && Array.isArray(observation.controls)
+    && Number.isSafeInteger(c.runtimeFactories) && c.runtimeFactories >= 0
+    && Array.isArray(c.subcases) && c.subcases.length === (CONTROL_SUBCASES[c.name] ?? []).length
+    && (CONTROL_SUBCASES[c.name] ?? []).every(name => c.subcases.filter(item => item?.name === name
+      && item.passed === true && typeof item.detail === 'string').length === 1);
+  const valid = observation?.schema === 2 && observation.headers === 'original-aosp-q' && Array.isArray(observation.controls)
     && observation.controls.length === expected.length && expected.every(name => observation.controls.filter(c => c?.name === name && validRow(c)).length === 1);
   return { passed: run?.status === 0 && !run.signal && !run.error && !!valid, observation, log };
 }
@@ -312,6 +362,18 @@ export async function snapshotFiles(entries) {
   return records;
 }
 
+export function verifyModuleHashes(records) {
+  const pins = SOURCE_PINS.localModulePins;
+  const files = Object.entries(pins.files).map(([member, expectedSha256]) => {
+    const matches = records.filter(record => record.member === member);
+    if (matches.length !== 1 || matches[0].error || matches[0].sha256 !== expectedSha256) {
+      throw new Error(`Q0 imported module differs from reviewed run ${pins.run}: ${member}; explicit hash review required`);
+    }
+    return { member, sha256: expectedSha256 };
+  });
+  return { verified: true, revision: pins.revision, run: pins.run, files };
+}
+
 export function compareIntegrity(before, after) {
   const valid = Array.isArray(before) && before.length > 0 && Array.isArray(after) && after.length === before.length;
   const mismatches = valid ? before.flatMap((first, index) => {
@@ -408,9 +470,10 @@ function linkFlags(directory) {
 }
 
 function inspectElf(paths, commands, filename, name) {
-  const bytes = fs.readFileSync(filename), parsed = parseElf(bytes);
+  if (!elfParser) throw new Error('Reviewed Q0 ELF parser module has not been verified and loaded');
+  const bytes = fs.readFileSync(filename), parsed = elfParser.parseElf(bytes);
   const output = command(paths, commands, `${name}-readelf`, 'readelf', ['--wide', '--dynamic', '--dyn-syms', '--version-info', filename]);
-  crossCheckReadelf(parsed, output);
+  elfParser.crossCheckReadelf(parsed, output);
   return { ...parsed, path: filename, name: path.basename(filename), sha256: hash(bytes), binaryReadelfCrossCheck: true };
 }
 
@@ -453,8 +516,12 @@ function buildFull(paths, commands, compiler, pin) {
   if (result.compileResults.some(item => !item.passed)) return result;
   const filename = path.join(paths.binaries, pin.directory, 'libvintf.so');
   try {
-    command(paths, commands, `${pin.directory}-q-full-link`, compiler, [...compileFlags(paths, pin.target), '-shared',
-      ...result.compileResults.map(item => item.object), '-Wl,-soname,libvintf.so', ...linkFlags(pin.directory), '-o', filename]);
+    const args = [...compileFlags(paths, pin.target), '-shared', ...result.compileResults.map(item => item.object),
+      '-Wl,-soname,libvintf.so', ...linkFlags(pin.directory), '-o', filename];
+    // Record the actual driver's implicit CRT/builtins/visibility link options
+    // for the next hosted review. This diagnostic does not change link flags.
+    command(paths, commands, `${pin.directory}-q-full-link-driver`, compiler, [...args, '-###']);
+    command(paths, commands, `${pin.directory}-q-full-link`, compiler, args);
     Object.assign(result, { built: true, filename, sha256: hash(fs.readFileSync(filename)) });
   } catch (error) { result.error = error.message; }
   return result;
@@ -638,10 +705,15 @@ export async function run({ setupFailure = false } = {}) {
   try {
     await trackBefore(['scripts/vintf-q-platform-build.mjs', 'tests/vintf-q-platform-build.test.mjs',
       `.github/workflows/${prefix}.yml`, `compat/${prefix}/source-pins.json`, `compat/${prefix}/q-header-client.cpp`,
-      `compat/${prefix}/locale-control.cpp`, `docs/${prefix}.md`, 'scripts/vintf-consumer-closure.mjs',
-      'scripts/vintf-q-integration.mjs', 'scripts/native-audit.mjs', 'scripts/cache.mjs',
-      'scripts/prepare-runtime-inputs.mjs', 'scripts/prepare-vintf-inputs.mjs', 'scripts/runtime-linker.mjs']
+      `compat/${prefix}/locale-control.cpp`, `docs/${prefix}.md`]
       .map(member => ({ path: path.join(project, member) })));
+    const moduleEntries = Object.entries(SOURCE_PINS.localModulePins.files)
+      .map(([member, expectedSha256]) => ({ member, path: path.join(project, member), expectedSha256 }));
+    await trackBefore(moduleEntries);
+    report.importedModules = verifyModuleHashes(before.filter(record => record.member));
+    // Keep actual Q0 inputs fixed while the separately owned consumer audit is
+    // being corrected. No native parser access precedes explicit hash review.
+    elfParser = await import('./vintf-consumer-closure.mjs');
     // Record manifest bytes even if JSON/path validation fails during discovery.
     await trackBefore([runtimeRoot, vintfRoot].map(root => ({ path: path.join(root, 'manifest.json') })));
     const known = new Set(tracked.map(item => item.path));
@@ -690,6 +762,7 @@ export async function run({ setupFailure = false } = {}) {
         const { rows, additional, ...smallComparison } = comparison;
         fs.writeFileSync(path.join(paths.evidence, `${pin.directory}-complete-export-comparison.json.gz`), gzipSync(JSON.stringify({ donor, rebuilt, comparison }), { level: 9 }));
         result.exportComparison = { ...smallComparison, evidence: `${pin.directory}-complete-export-comparison.json.gz`,
+          differences: exportDifferenceDetails(comparison),
           mismatches: rows.filter(row => !row.passed).map(row => ({ name: row.original.name, version: row.original.version, reason: row.reason })) };
         const dependencies = auditClosure(rebuilt, providers.filter(item => item.name !== 'libvintf.so'));
         fs.writeFileSync(path.join(paths.evidence, `${pin.directory}-library-dependencies.json.gz`), gzipSync(JSON.stringify(dependencies), { level: 9 }));

@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "kind": "offline-metadata-contract-only",
+  "target": "vayu",
+  "android": "10",
+  "candidateSelection": "provisional-relocation-option-unselected",
+  "recovery": {
+    "buildId": "twrp-3.6.2_11-0-vayu",
+    "imageSha256": "63f1d0887f190c17276c07ecbf55160991aca103dbf78dfbd472913b2982d04a",
+    "imageBytes": 134217728,
+    "stockUpdaterSha256": "791bc2108417397730ca8fa8d1e5d5ae6f89d6797366cab469d6db03042725d9"
+  },
+  "evidence": {
+    "recovery": "50abda801b3b07ed4080264ed9142f6f0f6ed23c43c4eb2dc5f9745391db460b",
+    "allocation": "70cbde0d36c6dca37a775416c70095568272065ca4814442262dd967350bc86b",
+    "allocationIntegrity": "c6ef7414b33e924ba0eb8b5428ac4d9342e7d1cd7f03adc67ac747f11f4a65ec",
+    "candidate": "0db861cd54203095a013dbf7a3a6c952a0e4aa386f9589280bd394c508376bd0",
+    "stock": "32dff4e8edda1b21fd3edaa8c78836e152b063b414f9fd58d1560f5f8ac58c91"
+  },
+  "model": {
+    "backend": "ordinary-file-metadata-only",
+    "geometry": "authenticated-serialized-stock-input-only",
+    "slots": "preserve-and-report-all-original-copies-no-default-slot",
+    "import": "MetadataBuilder::New(metadata, nullptr)",
+    "reader": "retained-read-only-allowlisted-ordinary-file-descriptors",
+    "writer": "WriteToImageFile(preopened-exclusive-new-ordinary-fd, metadata)",
+    "mapping": "extent-table-model-only",
+    "deviceFallback": false,
+    "updatePartitionTable": false,
+    "flashPartitionTable": false,
+    "updaterExecution": false,
+    "payloadWrites": false
+  },
+  "group": { "name": "qti_dynamic_partitions", "maximumBytes": 9122611200, "limitIsProjectChoice": true },
+  "images": [
+    { "name": "system", "file": "system.img", "fsType": "ext4", "bytes": 4464414720, "sha256": "54e01f654122b768e0967f445066a0b298e5375cab9216b0323cf8547750f98b" },
+    { "name": "system_ext", "file": "system_ext.img", "fsType": "ext4", "bytes": 187146240, "sha256": "be3e49678360cab7f4e65da1dc159a6f992baa790c5a042148bfa53e0d466545" },
+    { "name": "product", "file": "product.img", "fsType": "ext4", "bytes": 1225023488, "sha256": "18a9f914c27c05e27d3b8f670b39ff05757874696ec90bd0bf2d3810003e3b00" },
+    { "name": "vendor", "file": "vendor.img", "fsType": "ext4", "bytes": 1610612736, "sha256": "a3ae0f4b4cbca08899a92efb114b9d23412966dfcc16a9b223f44802b75875d6" },
+    { "name": "odm", "file": "odm.img", "fsType": "ext4", "bytes": 1179648, "sha256": "9094d4642812dc58e38cc743dcd02a158e589dbbbba93d14bc5aaed557764539" }
+  ],
+  "operations": [
+    { "op": "remove_all_groups" },
+    { "op": "add_group", "name": "qti_dynamic_partitions", "maximumBytes": 9122611200 },
+    { "op": "add", "name": "system", "group": "qti_dynamic_partitions", "attributes": ["readonly"] },
+    { "op": "add", "name": "vendor", "group": "qti_dynamic_partitions", "attributes": ["readonly"] },
+    { "op": "add", "name": "product", "group": "qti_dynamic_partitions", "attributes": ["readonly"] },
+    { "op": "add", "name": "odm", "group": "qti_dynamic_partitions", "attributes": ["readonly"] },
+    { "op": "add", "name": "system_ext", "group": "qti_dynamic_partitions", "attributes": ["readonly"] },
+    { "op": "resize", "name": "system", "bytes": 4464414720 },
+    { "op": "resize", "name": "vendor", "bytes": 1610612736 },
+    { "op": "resize", "name": "product", "bytes": 1225023488 },
+    { "op": "resize", "name": "odm", "bytes": 1179648 },
+    { "op": "resize", "name": "system_ext", "bytes": 187146240 }
+  ],
+  "claims": {
+    "fileModelExecuted": false,
+    "fileModelReadbackValidated": false,
+    "activeRecoveryIdentified": false,
+    "recoveryValidated": false,
+    "android10Validated": false,
+    "dynamicPartitionUpdaterValidated": false,
+    "installationAuthorized": false,
+    "readyToPackage": false,
+    "readyToFlash": false,
+    "deviceBootTested": false
+  }
+}

@@ -1,6 +1,23 @@
 {
   "schema": 1,
   "semanticAdaptations": [],
+  "localModulePins": {
+    "revision": "093186305049a5e0b0b369f49e9c137d76372330",
+    "run": "48097756829",
+    "sourceReportSha256": "2c008eb9d16f70088bce178dc66c1e702a01d0fe53f035a78a39558727304996",
+    "files": {
+      "scripts/vintf-consumer-closure.mjs": "305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d",
+      "scripts/vintf-q-integration.mjs": "618d949b21ecf322cb6791ab58f03e578baaad35ebf74ff0c463266d5131496d",
+      "scripts/native-audit.mjs": "272b7b3499629d84038b00a4a260c47394a9346c78fbd1b5258ad67c8933c550",
+      "scripts/cache.mjs": "cc36148f9826bfa07b8074831902810d04e3a467169149258e2306250acf00b9",
+      "scripts/prepare-runtime-inputs.mjs": "18813c9c1a4b9bbb7d9265a3e0568b74bf5ac7df8c9e5b2aa354393f6a612097",
+      "scripts/prepare-vintf-inputs.mjs": "7808d6125265aee47a7afbd20493e8e2847dc12f0fc42f9a5c9950b9400c4b8d",
+      "scripts/runtime-linker.mjs": "59812038c16576ff3018fb0699522ad7bc5b068a01f854c82ee0e4f2a88f4f9a",
+      "scripts/stream-ota.mjs": "aef2e654f6847b0b54a4bf36a60e2e47942f8fd25b0d5169067c5f9421de124d",
+      "compat/vintf-q-integration/source-pins.json": "03a757d40892166358c292e57c136ff6fbdce3107e7fcdf4a86996825a420b0f",
+      "compat/vintf-consumer-closure/source-pins.json": "0692157070b146f7fca391caaa9fb7c4dc85a9be54bfa622481690dec606db01"
+    }
+  },
   "sources": [
     {
       "id": "vintf-q",

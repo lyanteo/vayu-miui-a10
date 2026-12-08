@@ -7,7 +7,7 @@ karena penyedia membatasi satu percakapan hingga 100 balasan model.
 ## Pekerjaan terkini
 
 Checkpoint terbaru berada pada bagian **Kelanjutan sole parent
-ses_da97c395cffeQVlnI6Ehb3P5qX** di akhir dokumen. Instruksi terbaru pengguna
+ses_da9579c27ffehqT4cmpy7k7WJH** di akhir dokumen. Instruksi terbaru pengguna
 melarang flash, format, erase dan penulisan partisi HP; izin umum historis dalam
 bagian lama telah digantikan. Gate paket/flash/boot tetap false.
 
@@ -1896,3 +1896,290 @@ jalur SD/dual boot yang telah lulus.
   dijelaskan opsi akses server yang sama versus export/import sesi+workspace.
   Belum ada transfer aktual, penghentian worker, pembukaan jaringan atau salinan
   kredensial. Repo saja tidak memuat seluruh draft/helper/report lokal.
+- Lima file doc/plan/AGENTS dipublish pada
+  `027353f6d99f5cd766da32e086089f98c7580122`, snapshot `bPxDTZ`; 248 hash
+  cocok, seluruh source/test/native/workflow identik dengan `mWwyGu` yang sudah
+  diuji 539/533/0/enam skip. JSON unique keys/gate false dan replay report DT
+  diverifikasi; tidak mengulang suite kode untuk perubahan catatan saja.
+  Tidak ada workflow didispatch dari publikasi dokumentasi ini.
+- Recovery fresh review J2b83L **changes required R3**, record SHA-256
+  `bb79a13b89751b3a002209260410210a9ab602443cc5ad82b356ef7125682038`.
+  R1/R2 corrected, tetapi cached confirmation JSON lalu writer summary dapat
+  menghapus/substitusi JSON tanpa exception, tetap exit0/zeroerrors. Actual CLI
+  memberi success dengan hanya summary. Perlu validasi pair identity+bytes
+  sesudah writer terakhir pada initial/retry. Correction file
+  `vayu-recovery-final-pair-correction-da97.txt`; original J2b83L tetap blocked.
+  Crossfinding untuk finalizer Power/Vibrator/Init disimpan terpisah agar
+  masing-masing owner memperiksa own prefix tanpa mengubah helper bersama.
+- Ashmem owner frozen 12 file `ashmem-implementation-audit-freeze-gi8qOb`;
+  manifest `800371f0bd70e1274368c51588218cc4338812bf99ac4229cc139b7c6d11fa7d`,
+  patch `8d0a2ed4b2739b2db92e638d51809cfe7782c00a7358e02f899a6c500dc375ae`.
+  Focused24/24, workspace702/664/2fail/36skip pada framework-sphal:96 frozen
+  parser body dan Powercontract:167 dangling symlink summary. Owner lain
+  menerima crossfinding, tidak ada unowned fix atau suite ulang. Source15pin/
+  tiga actual report diperiksa; 47 native host controls disiapkan **belum run**.
+  Approved consumer execution hash **null**, lazy import/preflight sengaja
+  blocked sampai fresh parser/pin review. Reviewer
+  `ses_da97499a4ffeQ32B0YoFi6L4en` kini ashmem read-only sesudah recoveryR3
+  review selesai. Tidak ada native Android/Binder/stockkernel/compatibility
+  claim atau dispatch ashmem.
+- Stock transfer review VJh12p selesai **changes requested S1–S4**, record
+  `stock-liblp-transfer-VJh12p/review-record.json` SHA-256
+  `d39867f61fab7a462e310a8dee016ee219ab5b8ef8a7ddbb4abd9a0176c6e1a4`.
+  Genuine cancellation cleanup dapat tetap trusted; final read/sink melewati
+  whole deadline dapat authenticated/earlier attempt timeout salah diklasifikasi;
+  late full transfer evidence write meninggalkan success JSON; permanent TLS/
+  local unknown exception salah diretry network. Main small report finalizer,
+  native/gzip/tar/pins/compiler/ambiguity checks tetap terjaga. Initial private
+  extraction repro yang kurang validateDownloadHeaders tidak dipakai sebagai
+  finding; final corrected boundary results menjadi bukti. Owner menerima
+  `vayu-stock-transfer-corrections-da97.txt`, VJh12p tetap excluded, tidak ada
+  retry run stock baru.
+- Consumer owner lama `ses_da9ed1d97ffeoknlIoiHfCu9rN` terkonfirmasi idle,
+  completed **partial/tools unavailable**; R1–R3 hanya drafted pada script/test,
+  validation/24-call replay/full suite/doc/freshfreeze masih pending. Parent
+  menyimpan seluruh tiga draft sebelum pergantian dalam
+  `vayu-vintf-r1-r3-successor-preserve-EALulJ/preservation.json` SHA-256
+  `b18dc341ce051785b3f45a5994c48ad62914031eef92fe1d14e39f22eba1fa26`.
+  Script87418 SHA `c16c7dc28671c7a58f630e85d785767170466284906c8a750a87832096723fa3`,
+  test75669 SHA `d24a380670dd2e84fc81f3a379cc2720909db145736ffa230ff1dc63f18f4567`,
+  doc38012 SHA `239dd6fa3797e918967eb6baffd6ba533f02b619644410e853e7e3aec7cface7`.
+  **Exclusive successor** `ses_da963ef30ffezHp7l4XSDMZxUK` memiliki tiga file
+  yang sama; jangan resume/compact worker lama atau overwrite draft dengan
+  freeze historis. Native-audit/workflow/importers tetap read-only. Rejected
+  7GzmQY serta review tetap utuh, draft baru belum approved/hosted proof.
+- Q0 reviewer menerima klarifikasi dependency: parent dapat memilih tujuh file
+  Q0 di atas remote baseline `027353f…` yang masih menyimpan consumer approved
+  historis305f253d, sehingga pin existing cocok tanpa mengadopsi blocked/new
+  helper. Ini masih memerlukan independent source approval dan exact selected
+  suite/helperhash review sebelum dispatch; tidak mengubah pin diam-diam.
+- Q0 independent review **changes requested Q0-R1**, record
+  `vayu-q0-independent-review-4sw5pY/review-record.json` SHA-256
+  `105e33a4cc13e40fb526c22de40ceddc70630e66dd5e7ae991df6fbd0ce4cca0`.
+  Historical comparator accepts same identity duplicate row count mismatch
+  (eight synthetic donor/rebuilt/FUNC/OBJECT/bothABI cases). Tambahkan guard
+  multiplicity/duplicate tanpa dedup/menyembunyikan row. Dua harness fixes
+  source-backed accepted; all33/21/schema2 dan256mutation negative terjaga.
+  Reviewer mengonfirmasi sepuluh pin cocok historical305f253d; helper baru
+  tidak diperlukan untuk Q0 snapshot tersebut. Owner menerima
+  `vayu-q0-duplicate-corrections-da97.txt`; qAY1Kr tetap excluded sampai fresh
+  source/review/snapshot suite, tidak ada native Q0 retry baru.
+- Init proof corrections **final** frozen pada
+  `init-handoff-proof-final-pair-AIzAMb/manifest.json` SHA-256
+  `27a41f542c749886c587e64289e1928ad607daf47114572a87cb359d4698a8f5`,
+  aggregate `31f856239f29fd6eba8989b7cc937b345856ead7fee29cc2f5d385cecddc43e8`.
+  Tujuh exact copies di owned/; hosted script
+  `83876dea877604f9364c6c24f76a805915ff7aaf11ffbfe51bafc429d35781be`.
+  Owner memperbaiki P1canonical roots/authentication-before-output/cache,
+  P2semua output1MiB/error UTF8 caps, P3AL/NVtrue serta finalpair identity+bytes
+  sesudah later writer pada kedua urutan retry. Focused24/24,29root+2CLIrefusals,
+  12overflow/writefailure dan21paircontrols tercatat; nativecollector belumrun.
+  Historical237words/projection/replay154206byte SHA
+  `9b922be8c99b440006e6127f9ce6da2e0233ddfd06a358ac954fccc7e8d18595` unchanged.
+  Fullsuite702/668/2fail/32skip **hanya intermediate R6J8g3**, tidak memvalidasi
+  tiga finalpairfile terbaru. Jangan klaim suite final sudah pass. Reviewer
+  `ses_da96d746cffeJDFr23ZPdMrD9y` kini init read-only setelah review Q0 selesai;
+  parent exactselectedfullsuite diperlukan sesudah independent approval.
+- Ashmem independent review selesai **changes required R1–R7**, record
+  `ashmem-implementation-audit-freeze-gi8qOb/independent-readonly-review-sol.json`
+  SHA-256 `084c81d128efea94d7c9974530fb0399470bea7e809f4c6721af9ea0a49caead`.
+  R1exhaustedretry/stalesuccess, R2hardlink/parentaliasexternaloverwrite,
+  R3finalpairmissing/corruptaccepted, R4canonicalpreflight/tempguard,
+  R5ambiguousprovidercompleted, R6roms.jsonnotregisteredforrehash,
+  R7sendercloseFDtestmissingbarrier. Additional fallbackcap/evidencebudget
+  observations included in owner correction `vayu-ashmem-corrections-da97.txt`.
+  All15source/3report/hashandpatchverified, focused24/24; no native run. NULL
+  consumer execution gate remains effective, gi8qOb excluded until fresh review.
+- Recovery R3 correction frozen **eJ9nIl**, manifest
+  `recovery-install-contract-pair-freeze-eJ9nIl/freeze.json` SHA-256
+  `f642f5db6170a88fc72a1f4bfcf6a10941d880d66b583320d9b6ff3c480d6933`,
+  script `6f9d578842b11ca71137e3faaf04fbd1de473342dfd2bc5321fedf5d4d6e78b2`,
+  patch `de4a5067bf7540cd09e1fbad2b51552601f828838e78663dd28bd1810a4d4494`.
+  Complete finalpair identity/bytes checks pada initial/reversedretry, batas
+  4attempt/2paircheck; originalprefix/binding28input/pins unchanged. Focused50/50,
+  workspace762/746/3unownedVibrator552/621/648fail/13skip; source snapshot belum
+  certified. Reviewer `ses_da97499a4ffeQ32B0YoFi6L4en` kini fresh recovery
+  read-only setelah ashmemreview selesai, no oldfreeze/source approval reuse.
+- Namespace follow-up **framework-sphal-routing** frozen9filesBpwHZM;
+  manifest `f72ea560c24d405c8bedf1beb561f5acf0b77254194013f821373e249d2d6851`,
+  patch `6dc786eee670b9c36c4e1943452c126623c1aa65a5f8e15ccb5fecdbd6b09139`.
+  OwnELFhelper exacthistorical3functioncopyfrom305f253d, parsebody
+  `a15858a27e08a513e92163059d22ad6e54564b96be94a6f8b18b390321bcb8ba`;
+  no live consumer draft adoption. Focused22/22; workspace767/711/2unowned
+  Poweroutput104/176fail/54skip. Private vayu_sphal30 config hypothesis+safe
+  constructor-free synthetic sphal fixture prepared; no hosted actualroots/
+  imagepatch/linkerrun/actualHALtest. ObservedRequiredHalRoots[] means unknown,
+  nothing declared unused; historical258/293gaps+293/293identity retained.
+  Reviewer `ses_da97a675effeZAr8Iaop377nr6` now read-only framework prefix after
+  stockreview selesai. Source/dispatch/candidate/fullnamespace/readiness false.
+- Tentative Recovery/init snapshot `eQlmiV` sudah dibuat pada baseline remote
+  `027353f…`: 15selected/260sourcehash cocok, 12ownedfile cocok freeze eJ9nIl+
+  AIzAMb,245unselectedfiles cocok approvedbaseline. **Precheck saja**, belum
+  fullsuite/sourceapproval/publish/dispatch. Current shared notes/plan sudah
+  mendapat pembaruan sesudah snapshot dibuat; siapkan snapshot pengganti saat
+  source approved, jangan publish stale metadata atau menyebut tests pass.
+- Vibrator corrected **v2 tZd7wb** frozen15file, tujuh berubah dari rejected
+  original; manifest `2206c9b35aad554163cc6599557ced9d491793a6f05eb51e254e22803ef14ece`,
+  sourcefreeze `83e2c2dd84ea95911264d42c814a9804e4bbec9f3f80415f27030c15232cd34e`,
+  patch `b1d4c478078adbe50fabae6d9dd945cc8c40dcc7feec38eaa5bbc224d6b2158d`.
+  Normal/external amplitude capabilitymask24/sourcecontrols diperbaiki;
+  ownrawELF/GNUtype/size/namedprovider gate menambah checks selain Lights,
+  tidak mengimpor changingconsumer. NOTYPE requester tetap explicitblocker;
+  zero-sizeOBJECT/TLS tidak diberi bound fiktif. Outputfinalizer/ownidentity/
+  completepair/cleanup/hash/exhaustion diperbaiki menurut owner; belum approval.
+  Focused25/25; workspace771/713/2unownedPoweroutput104+stocktest132fail/56skip.
+  Stock reset now TRANSPORT_UNCLASSIFIED case berada pada draft koreksi owner
+  lain; bukan Vibrator gagal. C++/Android/ELFstock/provider/hardware belumrun.
+  Reviewer baru `ses_da95957e1ffeepwXCxsbjcF6Ho` independen read-only exact
+  v2 files; oldcfb366e4 tetap blocked, all gates false.
+
+## Kelanjutan sole parent ses_da9579c27ffehqT4cmpy7k7WJH
+
+- Takeover terkonfirmasi registry dan API: parent sebelumnya interrupted dan
+  tetap tidak memegang mutasi. Parent ini satu integrator/publisher/dispatcher.
+  Pengguna kembali melarang flash/format/erase/seluruh penulisan partisi HP,
+  driver/init/updater/reboot/perubahan data/SELinux aktif. Native/ROM/image besar
+  tetap GitHub; gate paket/flash/boot false dan 5350/16/8 tidak terselesaikan.
+- HEAD `027353f6d99f5cd766da32e086089f98c7580122`; 15 run terbaru selesai pada
+  takeover, termasuk DT `48108421719`. Tidak ada publish/dispatch/watcher baru.
+  Riwayat dan inbox parent lama diperiksa read-only, tanpa membangunkannya.
+- Init AIzAMb **rejected INIT-R4/R5**, record
+  `init-handoff-proof-final-pair-AIzAMb/independent-readonly-review-p6ohJ8/review-record.json`
+  SHA `1e5fe0363ae8f6f636dd19a13559c8ecb7d7147f5f44b0871666070b3714e38a`.
+  Error.txt denied/foreign menahan retry independen JSON/summary; owned-temp
+  unlink failure hilang dari diagnostik. P1-P3/finalpair dan replay 237 kata
+  tetap accepted terbatas, bukan proof boot. Owner sama menerima koreksi
+  `vayu-init-r4-r5-corrections-da9579.txt`, accepted `msg_256aa9bd00012Oq1wWQm1sgqZT`.
+  Fresh freeze/review/suite masih wajib; tentative eQlmiV stale, jangan publish.
+- Fstab replay 10-file freeze `first-stage-fstab-replay-freeze-20261209`, manifest
+  SHA `331e62573879520dd91d1d057936aa9ea491521336640368055686d610ab50b6`,
+  patch `8576cdfe046791de63b77b81b855f3850bc75aff1d0141420feb327e694a6728`.
+  13 teks/11 tree/dua commit response, tujuh proyeksi, 49 skenario/dua variant;
+  **98/98 native observasi pending**. Focused19/19, workspace772/716/2unowned/54skip.
+  Reviewer `ses_da96d746cffeJDFr23ZPdMrD9y` menerima task read-only baru,
+  accepted `msg_256aa9bff0015w8ENVz5vP9Anl`. Compile/ELF/seccomp/trace/actual selection
+  belum dilakukan; gap /apex dan kewajiban fallback Q tetap independen.
+- Q0 R1 freeze **pHbLPM**, owned-files.json SHA
+  `7f43a294a1aa13a757d16432c636361c2f58182816e01d2b1c72be0307b30b45`,
+  patch `dfb94b341e0e869d8e6dae28ec5773445855a184842a13bf73d6b89b78d017b1`.
+  Strict multiset mempertahankan semua raw rows; owner delapan duplicate
+  repro kini nol incorrect acceptance, 24/256 mutations masih ditolak.
+  Focused32/32, workspace772/715/2unowned/55skip bukan snapshot publikasi.
+  Fresh reviewer `ses_da95506ceffeEtPHlG5QwMVIVB`; historical consumer305f253d
+  plus sembilan helper boleh dipilih dari remote baseline tanpa decoder baru.
+  Native Q0 lama tetap gagal, tidak ada retry baru atau approval source.
+- Framework BpwHZM **rejected F1-F4**, review record SHA
+  `4391a34dac244cd815ec9892e0742eaa4f7fdda44072d8e9ab72791214a11208`:
+  alias output menimpa fixture luar, pair/failure/cleanup tidak tuntas,
+  root-union menggantikan requester-reachable compatible unique provider,
+  dan negative controls menerima unrelated framework-open. Aggregate evidence
+  budget juga wajib. Historical copied parser/helper pin verified, bukan blocker;
+  258/293 gaps dan 293/293 mismatch tetap berlaku. Koreksi konkret ada di
+  `vayu-framework-f1-f4-corrections-da9579.txt`; original freeze tetap excluded.
+- Power P1/P2 fresh **vcQ4Uc**: manifest21files SHA
+  `4a2d870f9fd5a12ad99de9452c97a679d45e43aa6bc0f7299c1f11c9802307ea`,
+  patch `b026fdb95e099a3f4a99d810bd959f3c2b321df9f50e55f1c7ccd99cb78e8f2f`.
+  Own output/receipt/ELF/reviewed-helper modules, six exact read-only dependencies,
+  original82pins/C++ preserved. Focused36/36, workspace785/724/5unowned/56skip.
+  Fresh reviewer `ses_da9514cb7ffeJUNuygt5NRSc7d`; native/Android/provider/NOTYPE/
+  service/HAL belum tervalidasi, original8qSaB8 tetap excluded.
+- SELinux owner lama `ses_daac2d29cffeHibahhAtmDOZH7` terkonfirmasi failed karena
+  tools unavailable; tidak diresume. Empat draft disimpan di
+  `vayu-selinux-q-successor-preserve-MIskal/preservation.json` SHA
+  `0fee7c71fa6436cac8928db75973be258281109daf207f5adf000c4a07bfc566`.
+  Successor eksklusif `ses_da953dbd5ffeIjx9Od1FOoopHS` hanya prefix
+  selinux-q-platform-build, menyelesaikan44unit/pins/provider Q .compat-input,
+  transitive closure/depfile/type-size/confinement/docs. Tidak ada source approval,
+  native build atau perubahan pada tujuh file backport lama.
+- Consumer/stock/ashmem/vibrator/recovery/framework/power menerima notice parent
+  baru tanpa permintaan suite ulang. Consumer successor tetap eksklusif;
+  ashmem pin eksekusi tetap null. Reviewer Recovery dan framework diminta
+  menuntaskan handoff review yang sudah berjalan, tanpa fullsuite ulang.
+  Frozen/rejected evidence dan seluruh draft tak terpilih dipertahankan.
+- Framework owner menerima F1-F4 correction request, accepted
+  `msg_256b191e3001zb5ykqkb4E5N4G`; source review tetap withheld.
+- Vibrator v2 tZd7wb **rejected VIB2-C1/VIB3-C2/C3**: named-provider filter
+  menyembunyikan incompatible reachable definitions (12 falsepasses kedua ABI),
+  cleanup menghapus foreign substituted symlink/hardlink/ordinary (24cases,
+  enam perubahan nlink2→1), dan canonical guard terlambat sesudah setup/cache.
+  Record `hal-vibrator-adapter-v2-freeze-tZd7wb/independent-current-parent-review.json`
+  21798byte SHA `9db2db62fa8023f5914b37e96a8aa966542983122df78e5ddb4a390b86dce433`.
+  Focused25/25/pins72/trees13 matched; tidak ada fullsuite/native ulang.
+  Koreksi di `vayu-vibrator-v2-corrections-da9579.txt`, hanya owned prefix;
+  source approval/dispatch tetap false, seluruh evidence lama dipertahankan.
+- Vibrator owner menerima koreksi, accepted `msg_256b2c864001MwPR3OMTPeupfU`.
+- Fstab review **rejected FSTAB-R1/R2/R3**, record
+  `first-stage-fstab-replay-freeze-20261209/independent-readonly-review-pRlSUh/review-record.json`
+  SHA `84e17a3f7e185ca938c0eb1aab25771c1122f0ae47c07c0264fc53ef97b76106`.
+  Mutable fixture membuat enam hash stale/empat initial-first memilih default;
+  pair writer tidak membaca kembali output/identity; verifier menerima missing
+  DT streams/parser-order. Seluruh pin/tree/tujuh proyeksi verified, focused19/19;
+  seluruh98native pending. Owner menerima `vayu-fstab-r1-r3-corrections-da9579.txt`,
+  accepted `msg_256b5203f001fpDjmPJGRUZTLL`. Original freeze excluded.
+- Stock fresh **JZ8l0l**, freeze SHA
+  `5c20fed762104d92888a6d7c6bc3b74cfd773b7c22edb944f9e5153d4ae0ad65`,
+  script `221994794b92378fe19a15665fa1192dd241f7767cf917f51c2a6699e472cf82`,
+  patch `f7f5072e1fb841ac92e409f89cf308688544fff4e77128adf8a3e95077bc1128`.
+  Focused46/46, workspace785/724/4unownedashmem/57skip; S1-S4 claims diuji
+  fresh reviewer `ses_da94b169bffeS0mlIbnKpPDYxG`. VJh12p tetap rejected;
+  belum ada GET/autentikasi/geometry/hosted retry baru.
+- Consumer R1-R3 fresh **Y03xtC**, manifest SHA
+  `eee9e9211963506a1d250db9d6c6eea201a58bcb80785be164ba54e23d742cf9`,
+  module `3b444bdc7a1550211858302013a3e6efd98750e197376ec2732693c662e5b980`,
+  patch `bb2c524cf59a1d5adba2d267336ee3d1d14ec06d27779827108aa4c87b6a9ffd`.
+  Owner replay unchanged24calls:18negative rejected/6positive retained; oldbefore/
+  after tetap12incorrectacceptances. Focused44/43/0/1GNUskip; workspace772/714/
+  2unowned/56skip. Fresh reviewer `ses_da94a7439ffe6gwZQwLOA9Y2IS`; Q0 masih
+  historical305f253d/ashmem null, belum importer adoption/actual libdoc acceptance.
+- Init R4/R5 fresh **G3vtR9**, manifest SHA
+  `b9032e038c6f1d8c5a6f163aa598d538065e1dce47f54e722ac49e3e0710d9a7`,
+  aggregate `abb5a6b330909a855770091a1d16848881e62a9e7193c17eeeabcdba889c37ab`,
+  hostedscript `9cc0b8ae8c003f4c5e81c96d27875db5c397b1b57151a703d2d4f7064b344b96`.
+  Tiga file berubah dari rejectedAIzAMb; independent diagnostic/main retries dan
+  bounded owned-temp cleanup causes diperbaiki menurut owner. Focused24/24;
+  workspace785/731/4unownedashmem/50skip. Reviewer lama
+  `ses_da96d746cffeJDFr23ZPdMrD9y` menerima fresh exactbytes task sesudah fstab,
+  accepted `msg_256b79bb3001qxeBWhcRX8CeY7`. Seluruh hasil historis237kata tetap
+  identik; source approval dan hostedproof masih pending.
+- Precheck Q0/Recovery **e1F8Ze**, 16selected/253records, belum diuji/publish/
+  sourceapproved. InitG3vtR9 datang sesudahnya; snapshot pengganti akan mengambil
+  exact frozen copies serta metadata terbaru, tanpa current consumer draft.
+- **Fresh source approval** Q0 pHbLPM: review record
+  `independent-r1-review-VGTiPD/review-record.json` SHA
+  `46bbdcadeef2e3180e45b2c5181187cb774978f96a0db88ca006f3ef194d956b`.
+  Reviewer35/35, delapan prior duplicatecases/24export/256controlmutations,
+  2048countcombinations/140balancedsubstitutions/16finalizercases semuanya sesuai.
+  Tujuh files/dua patches/sepuluh historicalpins/11protectedregions/84sourceblobs
+  verified. Source approval terbatas; native/ABI/ROM readiness tetap false.
+- **Fresh source approval** Recovery eJ9nIl: record
+  `independent-readonly-review-sol.json` SHA
+  `c565221218c8a66cad800abc814e12abd8b1d69296ca7572cb14a19f25ae80a4`,12769byte.
+  Lima files/R1-R3 approved sebagai kontrak statis text-only; reviewer50/50,
+  16old+16newproductioncases/CLIreplay lolos, original freezes tetap blocked.
+  Seluruh28inputs/pins/bindingbody preserved; acceptedForInstallation=false.
+  Parent menyiapkan snapshot gabungan exact Q0+Recovery dan metadata terbaru;
+  init/consumer/stock/Power/fstab/vibrator/ashmem/SELinux source tak terpilih tetap
+  draf/freeze terpisah. Publikasi/dispatch baru menunggu suite snapshot tepat.
+- Power vcQ4Uc **rejected empat finding**: request HIDDEN/INTERNAL dilayani DSO
+  luar; static explanation menerima versioned/duplicate input definitions;
+  raw/GNU version-table links berkonflik tetapi mendapat seal; stream-ota
+  transitif dievaluasi tanpa pin. Record
+  `independent-readonly-review-sol-OGLuy8/independent-review.json` SHA
+  `4513fcdabc12cd992f12d32aad070668d52eb47766c67974a88187fd8634270e`.
+  Focused48/48 termasuk reproduksi defect; exercised P1 tidak memberi blocker
+  tambahan. Koreksi `vayu-power-vcq4uc-corrections-da9579.txt` hanya ownedprefix.
+- Approved-source Q0/Recovery snapshot **U69ILx** lulus597tests/590pass/0fail/
+  7skip. Seluruh253records/12frozen sourcefiles/10historicalhelpers cocok dan
+  tetap sama sesudah suite. Log SHA
+  `32660c055a631a4b3972f76792b81e103a3d570036d6242d383c507336842e6d`.
+  Child Node exit0; wrapper pencatat awal salah membaca prefix `ℹ` sehingga
+  counts null/exit1, dikoreksi dari log sama tanpa suite ulang. Belum publish/
+  dispatch. Metadata final wajib diselaraskan dengan review terbaru;
+  source/test/workflow bytes tetap identik dengan snapshot yang diuji.
+- Power correction diterima owner, accepted `msg_256bbe7cb001pVn8D9yUEjh59l`.
+  U69ILx result asli dan corrected-summary record dipertahankan terpisah;
+  `.selected-suite-verified.json` mengikat Nodeexit0/597/590/0/7 ke log asli.
+  HEAD/15runs diperiksa lagi sesudah suite: masih027353f/seluruhnya selesai.
+  Snapshot publikasi berikut hanya memperbarui empat metadatafiles; semua code
+  harus dibandingkan byte-for-byte dengan U69ILx sebelum publish. Dispatch
+  direncanakan scopeq0 saja, bukan DT/liblp/Recovery/worker lain.

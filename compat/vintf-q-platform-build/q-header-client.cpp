@@ -62,6 +62,11 @@ void quoted(const std::string& text) {
     putchar('"');
 }
 
+struct Subcase {
+    std::string name;
+    bool passed;
+    std::string detail;
+};
 struct Observation {
     std::string name;
     bool passed;
@@ -71,11 +76,17 @@ struct Observation {
     std::vector<std::string> properties;
     std::vector<uint32_t> runtimeFlags;
     unsigned factories = 0;
+    std::vector<Subcase> subcases;
 };
 std::vector<Observation> observations;
 
 void simple(const char* name, bool passed) {
     observations.push_back({name, passed, passed ? 0 : 1, "", {}, {}, {}, 0});
+}
+
+void subcase(Observation& row, const char* name, bool passed, const std::string& detail = "") {
+    row.subcases.push_back({name, passed, detail});
+    row.passed &= passed;
 }
 
 // This remains an unresolved public-layout control for MIUI; these are compiled
@@ -119,10 +130,11 @@ struct RuntimeInput {
 // Own immutable XML/property snapshots. No host or device filesystem fallback.
 class ImmutableFiles final : public FileSystem {
  public:
-    ImmutableFiles(std::shared_ptr<Calls> calls, bool missing)
+    ImmutableFiles(std::shared_ptr<Calls> calls, bool missing, bool conflictingFramework)
         : calls_(std::move(calls)), files_(missing ? std::map<std::string, std::string>{}
             : std::map<std::string, std::string>{{"/vendor/etc/vintf/manifest.xml", kDeviceManifest},
-                {"/system/etc/vintf/manifest.xml", kFrameworkManifest},
+                {"/system/etc/vintf/manifest.xml", conflictingFramework
+                    ? replace(kFrameworkManifest, "<instance>default</instance>", "<instance>fromFilesystem</instance>") : kFrameworkManifest},
                 {"/vendor/etc/vintf/compatibility_matrix.xml", kDeviceMatrix},
                 {"/system/etc/vintf/compatibility_matrix.4.xml", kFrameworkMatrix}}) {}
     status_t fetch(const std::string& name, std::string* out, std::string* error) const override {
@@ -208,10 +220,10 @@ class ImmutableRuntimeFactory final : public ObjectFactory<RuntimeInfo> {
     const RuntimeInput input_;
 };
 
-std::shared_ptr<Calls> install(bool missing = false, RuntimeInput runtime = {}) {
+std::shared_ptr<Calls> install(bool missing = false, RuntimeInput runtime = {}, bool conflictingFramework = false) {
     auto calls = std::make_shared<Calls>();
     testing::VintfObjectTestBase::install(VintfObject::Builder()
-        .setFileSystem(std::make_unique<ImmutableFiles>(calls, missing))
+        .setFileSystem(std::make_unique<ImmutableFiles>(calls, missing, conflictingFramework))
         .setPropertyFetcher(std::make_unique<ImmutableProperties>(calls))
         .setRuntimeInfoFactory(std::make_unique<ImmutableRuntimeFactory>(calls, runtime)).build());
     return calls;
@@ -225,11 +237,12 @@ void check(const char* name, const std::vector<std::string>& xmls, CheckFlags::T
 #ifndef VINTF_Q_PUBLIC_ONLY
            RuntimeInput runtime = {},
 #endif
-           int expectedReads = -1, bool nullError = false, const std::string& initialError = "") {
+           int expectedReads = -1, bool nullError = false, const std::string& initialError = "", bool conflictingFramework = false) {
 #ifndef VINTF_Q_PUBLIC_ONLY
-    auto calls = install(missing, runtime);
+    auto calls = install(missing, runtime, conflictingFramework);
 #else
     (void)missing;
+    (void)conflictingFramework;
 #endif
     std::string error = initialError;
     // This is the original static vector<string> signature used by Q JNI.
@@ -294,10 +307,32 @@ void injectedControls() {
         "fetch:/vendor/etc/vintf/compatibility_matrix.xml", "fetch:/system/etc/vintf/compatibility_matrix.4.xml"};
     auto all = package();
     for (unsigned i = 0; i < 4; ++i) {
-        check(names[i], {all[i]}, CheckFlags::DEFAULT, COMPATIBLE);
+        check(names[i], {all[i]}, CheckFlags::DEFAULT, COMPATIBLE, "", false, {}, -1, false, "", i == 1);
         auto& row = observations.back();
-        row.passed &= !row.reads.empty();
-        for (const auto& path : row.reads) row.passed &= path != replacedPaths[i];
+        subcase(row, "fallback-reads-present", !row.reads.empty());
+        unsigned replacedReads = 0;
+        for (const auto& path : row.reads) if (path == replacedPaths[i]) ++replacedReads;
+        if (i == 1) {
+            // Q getAllFrameworkMatrixLevels probes every entry in this shared
+            // directory, then ignores manifest.xml when the matrix parse fails.
+            bool listedSystem = false, manifestProbe = false, matrixAfterProbe = false, manifestFragments = false;
+            for (const auto& path : row.reads) {
+                if (path == "list:/system/etc/vintf/") listedSystem = true;
+                if (path == replacedPaths[i] && listedSystem) manifestProbe = true;
+                if (path == "fetch:/system/etc/vintf/compatibility_matrix.4.xml" && manifestProbe) matrixAfterProbe = true;
+                if (path == "list:/system/etc/vintf/manifest/") manifestFragments = true;
+            }
+            subcase(row, "matrix-enumeration-manifest-probe", replacedReads == 1 && matrixAfterProbe && !manifestFragments,
+                "Q matrix discovery shares the directory; role selection is checked with conflicting immutable XML");
+            subcase(row, "package-framework-overrides-conflicting-filesystem", row.status == COMPATIBLE);
+            // Omit the replacement on the identical immutable snapshot. Real Q
+            // fallback must now reject the on-disk framework's wrong instance.
+            std::string fallbackError;
+            const int32_t fallbackStatus = VintfObject::CheckCompatibility({all[0], all[2], all[3]}, &fallbackError, CheckFlags::DEFAULT);
+            subcase(row, "omitted-framework-selects-conflicting-filesystem", fallbackStatus == INCOMPATIBLE
+                && fallbackError.find("Framework manifest and device compatibility matrix are incompatible: ") == 0,
+                "status=" + std::to_string(fallbackStatus) + "; " + fallbackError);
+        } else subcase(row, "replaced-role-file-not-fetched", replacedReads == 0);
     }
     check("missing-files", {}, CheckFlags::DISABLE_RUNTIME_INFO, NO_INIT,
           "No framework manifest file from device or from update package", true);
@@ -340,13 +375,17 @@ void injectedControls() {
 }
 
 void modelControls() {
+    Observation model{"models-converters-halgroup", true, 0, "", {}, {}, {}, 0};
     HalManifest manifest;
     CompatibilityMatrix matrix;
     std::string error;
     const std::string suppliedKernel = replace(kDeviceManifest, "</manifest>",
         "<kernel version=\"4.14.123\"><config><key>CONFIG_Q0</key><value>y</value></config></kernel></manifest>");
-    bool ok = gHalManifestConverter(&manifest, suppliedKernel, &error)
-        && gCompatibilityMatrixConverter(&matrix, kFrameworkMatrix, &error);
+    const bool parsedManifest = gHalManifestConverter(&manifest, suppliedKernel, &error);
+    subcase(model, "initial-manifest-parse", parsedManifest, error);
+    error.clear();
+    const bool parsedMatrix = gCompatibilityMatrixConverter(&matrix, kFrameworkMatrix, &error);
+    subcase(model, "initial-matrix-parse", parsedMatrix, error);
     // Heap, stack, container stride, copy/move/assignment, inline Q destruction.
     std::vector<HalManifest> manifests{manifest, manifest};
     auto owned = std::make_unique<HalManifest>(manifest);
@@ -371,7 +410,8 @@ void modelControls() {
         copiedRequirements.push_back(instance);
         return false;
     });
-    ok &= !completed && !matrixCompleted && count == 1 && copiedInstances.size() == 1 && copiedRequirements.size() == 1;
+    subcase(model, "manifest-virtual-callback-copy-and-stop", !completed && count == 1 && copiedInstances.size() == 1);
+    subcase(model, "matrix-virtual-callback-copy-and-stop", !matrixCompleted && copiedRequirements.size() == 1);
     if (!copiedInstances.empty() && !copiedRequirements.empty()) {
         ManifestInstance assigned;
         assigned = copiedInstances.front();
@@ -381,33 +421,82 @@ void modelControls() {
         assignedMatrix = copiedRequirements.front();
         MatrixInstance movedRequirement(std::move(assignedMatrix));
         assignedMatrix = std::move(movedRequirement);
-        ok &= assigned.package() == kPackage && assigned.interface() == kInterface && assigned.instance() == "default"
-            && assigned.format() == HalFormat::HIDL && assigned.getFqInstanceNoPackage().getInstance() == "default"
-            && assignedMatrix.package() == kPackage && assignedMatrix.matchInstance("default")
-            && !assignedMatrix.matchInstance("wrong") && assignedMatrix.isSatisfiedBy(assigned.getFqInstance());
+        subcase(model, "manifest-instance-copy-move-assignment", assigned.package() == kPackage && assigned.interface() == kInterface
+            && assigned.instance() == "default" && assigned.format() == HalFormat::HIDL);
+        subcase(model, "legacy-fqinstance-without-package", assigned.getFqInstanceNoPackage().getInstance() == "default");
+        subcase(model, "matrix-instance-copy-move-assignment", assignedMatrix.package() == kPackage && assignedMatrix.matchInstance("default")
+            && !assignedMatrix.matchInstance("wrong"));
+        subcase(model, "matrix-instance-satisfied-by", assignedMatrix.isSatisfiedBy(assigned.getFqInstance()));
+    } else {
+        for (const char* name : {"manifest-instance-copy-move-assignment", "legacy-fqinstance-without-package",
+                               "matrix-instance-copy-move-assignment", "matrix-instance-satisfied-by"}) {
+            subcase(model, name, false, "required callback values missing");
+        }
     }
     HalManifest reparsed;
     CompatibilityMatrix reparsedMatrix;
     const XmlConverter<HalManifest>& manifestConverter = gHalManifestConverter;
     const XmlConverter<CompatibilityMatrix>& matrixConverter = gCompatibilityMatrixConverter;
-    ok &= manifestConverter(&reparsed, manifestConverter(moved), &error)
-        && matrixConverter(&reparsedMatrix, matrixConverter(movedMatrix), &error)
-        && reparsed.getMetaVersion() == Version{1, 0} && reparsed.checkCompatibility(reparsedMatrix, &error)
-        && reparsed.kernel() && reparsed.kernel()->version() == KernelVersion{4, 14, 123}
-        && reparsed.kernel()->configs().at("CONFIG_Q0") == "y"
+    const std::string manifestXml = manifestConverter(moved);
+    const std::string matrixXml = matrixConverter(movedMatrix);
+    error.clear();
+    const bool manifestRoundTrip = manifestConverter(&reparsed, manifestXml, &error);
+    subcase(model, "const-manifest-roundtrip", manifestRoundTrip, error);
+    error.clear();
+    const bool matrixRoundTrip = matrixConverter(&reparsedMatrix, matrixXml, &error);
+    subcase(model, "const-matrix-roundtrip", matrixRoundTrip, error);
+    subcase(model, "manifest-metadata-retained", manifestRoundTrip && reparsed.getMetaVersion() == Version{1, 0});
+    error.clear();
+    const bool compatible = manifestRoundTrip && matrixRoundTrip && reparsed.checkCompatibility(reparsedMatrix, &error);
+    subcase(model, "roundtrip-model-compatibility", compatible, error);
+    const bool kernelVersion = reparsed.kernel() && reparsed.kernel()->version() == KernelVersion{4, 14, 123};
+    bool kernelConfig = false;
+    if (reparsed.kernel()) {
+        auto config = reparsed.kernel()->configs().find("CONFIG_Q0");
+        kernelConfig = config != reparsed.kernel()->configs().end() && config->second == "y";
+    }
+    subcase(model, "nested-kernel-copy-and-roundtrip", manifestRoundTrip && kernelVersion && kernelConfig);
+    subcase(model, "legacy-transport-and-instances", manifestRoundTrip
         && reparsed.getTransport(kPackage, Version{2, 0}, kInterface, "default") == Transport::HWBINDER
-        && reparsed.getInstances(kPackage, Version{2, 0}, kInterface).count("default") == 1;
+        && reparsed.getInstances(kPackage, Version{2, 0}, kInterface).count("default") == 1);
     // Exercise every old Q converter virtual entry point, including the legacy
     // mutable error APIs, through the actual exported converter references.
-    ok &= gHalManifestConverter.deserialize(&reparsed, manifestConverter.serialize(moved))
-        && gHalManifestConverter(&reparsed, manifestConverter(moved))
-        && gCompatibilityMatrixConverter.deserialize(&reparsedMatrix, matrixConverter.serialize(movedMatrix))
-        && gCompatibilityMatrixConverter(&reparsedMatrix, matrixConverter(movedMatrix));
-    const bool invalidManifest = gHalManifestConverter.deserialize(&reparsed, "<manifest>");
-    const bool invalidMatrix = gCompatibilityMatrixConverter(&reparsedMatrix, "<compatibility-matrix>");
-    ok &= !invalidManifest && !invalidMatrix && !gHalManifestConverter.lastError().empty()
-        && !gCompatibilityMatrixConverter.lastError().empty();
-    simple("models-converters-halgroup", ok);
+    // Q buildObject adds HALs to its destination; these positive entry-point
+    // controls must each own a fresh output, rather than duplicate the same HAL.
+    HalManifest legacyManifest, mutableManifest;
+    CompatibilityMatrix legacyMatrix, mutableMatrix;
+    const bool legacyManifestOk = gHalManifestConverter.deserialize(&legacyManifest, manifestConverter.serialize(moved));
+    const std::string legacyManifestError = gHalManifestConverter.lastError();
+    subcase(model, "legacy-manifest-deserialize-fresh", legacyManifestOk
+        && legacyManifest.hasInstance(kPackage, Version{2, 0}, kInterface, "default"), legacyManifestError);
+    const bool mutableManifestOk = gHalManifestConverter(&mutableManifest, manifestXml);
+    const std::string mutableManifestError = gHalManifestConverter.lastError();
+    subcase(model, "mutable-manifest-parse-fresh", mutableManifestOk
+        && mutableManifest.hasInstance(kPackage, Version{2, 0}, kInterface, "default"), mutableManifestError);
+    const bool legacyMatrixOk = gCompatibilityMatrixConverter.deserialize(&legacyMatrix, matrixConverter.serialize(movedMatrix));
+    const std::string legacyMatrixError = gCompatibilityMatrixConverter.lastError();
+    subcase(model, "legacy-matrix-deserialize-fresh", legacyMatrixOk
+        && legacyMatrix.getFqInstances(kPackage, Version{2, 0}).size() == 1, legacyMatrixError);
+    const bool mutableMatrixOk = gCompatibilityMatrixConverter(&mutableMatrix, matrixXml);
+    const std::string mutableMatrixError = gCompatibilityMatrixConverter.lastError();
+    subcase(model, "mutable-matrix-parse-fresh", mutableMatrixOk
+        && mutableMatrix.getFqInstances(kPackage, Version{2, 0}).size() == 1, mutableMatrixError);
+    // Preserve the former reparse path as an explicit negative control. Do not
+    // reset a populated model to hide the original harness's bad assumption.
+    const bool duplicateManifest = gHalManifestConverter.deserialize(&reparsed, manifestConverter.serialize(moved));
+    const std::string duplicateError = gHalManifestConverter.lastError();
+    subcase(model, "populated-manifest-reparse-rejected", manifestRoundTrip && !duplicateManifest
+        && duplicateError == "Duplicated manifest.hal entry android.hardware.light", duplicateError);
+    HalManifest invalidManifestOutput;
+    CompatibilityMatrix invalidMatrixOutput;
+    const bool invalidManifest = gHalManifestConverter.deserialize(&invalidManifestOutput, "<manifest>");
+    const std::string invalidManifestError = gHalManifestConverter.lastError();
+    subcase(model, "invalid-manifest-and-last-error", !invalidManifest && !invalidManifestError.empty(), invalidManifestError);
+    const bool invalidMatrix = gCompatibilityMatrixConverter(&invalidMatrixOutput, "<compatibility-matrix>");
+    const std::string invalidMatrixError = gCompatibilityMatrixConverter.lastError();
+    subcase(model, "invalid-matrix-and-last-error", !invalidMatrix && !invalidMatrixError.empty(), invalidMatrixError);
+    model.status = model.passed ? 0 : 1;
+    observations.push_back(std::move(model));
     FqInstance sentinel;
     const size_t maximum = SIZE_MAX;
     simple("fqinstance-size-max", sentinel.setTo(kPackage, maximum, maximum, kInterface, "default")
@@ -418,7 +507,7 @@ void modelControls() {
 
 bool emit() {
     bool passed = true;
-    printf("VINTF_Q_PLATFORM_BUILD_CONTROLS={\"schema\":1,\"headers\":\"original-aosp-q\",\"controls\":[");
+    printf("VINTF_Q_PLATFORM_BUILD_CONTROLS={\"schema\":2,\"headers\":\"original-aosp-q\",\"controls\":[");
     for (size_t i = 0; i < observations.size(); ++i) {
         const auto& row = observations[i];
         if (i) putchar(',');
@@ -430,7 +519,15 @@ bool emit() {
         for (size_t j = 0; j < row.properties.size(); ++j) { if (j) putchar(','); quoted(row.properties[j]); }
         printf("],\"runtimeFlags\":[");
         for (size_t j = 0; j < row.runtimeFlags.size(); ++j) { if (j) putchar(','); printf("%u", row.runtimeFlags[j]); }
-        printf("],\"runtimeFactories\":%u}", row.factories);
+        printf("],\"runtimeFactories\":%u,\"subcases\":[", row.factories);
+        for (size_t j = 0; j < row.subcases.size(); ++j) {
+            const auto& item = row.subcases[j];
+            if (j) putchar(',');
+            printf("{\"name\":"); quoted(item.name);
+            printf(",\"passed\":%s,\"detail\":", item.passed ? "true" : "false"); quoted(item.detail);
+            putchar('}');
+        }
+        printf("]}");
         passed &= row.passed;
     }
     puts("]}");

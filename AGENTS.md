@@ -10,7 +10,7 @@ and statements are superseded by the assembly plan.
 - Continue preparing and checking the port in the existing GitHub repository,
   `lyanteo/vayu-miui-a10`, using GitHub Actions for large ROM inputs.
 - Latest user instruction in successor session
-  `ses_da97c395cffeQVlnI6Ehb3P5qX`: do not flash, format, erase or write any
+  `ses_da9579c27ffehqT4cmpy7k7WJH`: do not flash, format, erase or write any
   phone partition. This supersedes the historical general partition-write
   permission relayed from `ses_da9d1d53dffePynGi4k9uhIJS5`. No partition has
   been written or concrete partition/image transaction selected. Do not decrypt

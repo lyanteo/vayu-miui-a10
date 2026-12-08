@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "repository": "lyanteo/vayu-miui-a10",
+  "reports": [
+    { "id": "recovery", "run": "48007731929", "file": "recovery-audit.json", "bytes": 31615, "sha256": "50abda801b3b07ed4080264ed9142f6f0f6ed23c43c4eb2dc5f9745391db460b" },
+    { "id": "allocation", "run": "48045738217", "file": "partition-assembly.json", "bytes": 19866, "sha256": "70cbde0d36c6dca37a775416c70095568272065ca4814442262dd967350bc86b" },
+    { "id": "allocationIntegrity", "run": "48045738217", "file": "source-integrity.json", "bytes": 3324, "sha256": "c6ef7414b33e924ba0eb8b5428ac4d9342e7d1cd7f03adc67ac747f11f4a65ec" },
+    { "id": "candidate", "run": "48046912665", "file": "avb-candidate.json", "bytes": 35250, "sha256": "0db861cd54203095a013dbf7a3a6c952a0e4aa386f9589280bd394c508376bd0" },
+    { "id": "stock", "run": "47996562939", "file": "boot-path.json", "bytes": 28228, "sha256": "32dff4e8edda1b21fd3edaa8c78836e152b063b414f9fd58d1560f5f8ac58c91" }
+  ],
+  "projectReferences": [
+    { "file": "roms.json", "bytes": 633, "sha256": "499ad8e367f2a6f099c7e0dbc2dce1c8fa7b95e5045c652e95d7dc338ad3c863" },
+    { "file": "scripts/recovery-audit.mjs", "bytes": 36633, "sha256": "72391606421bb651e466e1abf6bcac3cd7f4c9ef7d15d3cae8915b338107f951" },
+    { "file": "scripts/recovery-package.mjs", "bytes": 9324, "sha256": "a28abf2914c429e48ed0ef30abe7b961fd85ad06c0da1781e500a905d0cdac3e" }
+  ],
+  "trees": {
+    "teamwinRecovery": { "repository": "https://github.com/TeamWin/android_bootable_recovery", "revision": "03989a88a646f623d6cd16cdb0b31faccd84f907", "tree": "f9d4eff18074124a46ed943b33ffc08e660eb234" },
+    "teamwinDevice": { "repository": "https://github.com/TeamWin/android_device_xiaomi_vayu", "revision": "5c406d54af60a62c15f183e6cd18c182def3b021", "tree": "765899268afcda72d52298d3dfbef295bc3bef93" },
+    "aospRecovery": { "repository": "https://android.googlesource.com/platform/bootable/recovery", "revision": "1ed404b31fa668bdb6569fc7ba4e8009a0938ee6", "tree": "b17101211153d9af76b6c8e49c05cb573936c142" },
+    "aospCore": { "repository": "https://android.googlesource.com/platform/system/core", "revision": "6072de17cd812daf238092695f26a552d3122f8c", "tree": "a8c5c6b5144cb27cd55cb602c231840dd3d1905e" }
+  },
+  "commitEvidence": [
+    { "tree": "teamwinRecovery", "file": "teamwinRecovery-commit.txt", "bytes": 1407, "sha256": "a9c4305cd6b3bf765c2681083e45de580cc31fed818de4b98f60c5e31b880e3c", "url": "https://api.github.com/repos/TeamWin/android_bootable_recovery/git/commits/03989a88a646f623d6cd16cdb0b31faccd84f907" },
+    { "tree": "teamwinDevice", "file": "teamwinDevice-commit.txt", "bytes": 1297, "sha256": "88d92cf216f16013cef3ae6ee0ee38a076d11e2eb88b54bd132ba870fc8a58b7", "url": "https://api.github.com/repos/TeamWin/android_device_xiaomi_vayu/git/commits/5c406d54af60a62c15f183e6cd18c182def3b021" },
+    { "tree": "aospCore", "file": "aospCore-commit.txt", "bytes": 719, "sha256": "439bc234d51a59592a1f082301c83c5ba58f0190d7bb09a2fcc7b1715075892d", "url": "https://android.googlesource.com/platform/system/core/+/6072de17cd812daf238092695f26a552d3122f8c?format=JSON" },
+    { "tree": "aospRecovery", "file": "aospRecovery-commit.txt", "bytes": 719, "sha256": "68bdfb520d09632c59e049fdf8395f99d4d96152fa9d2a2f6571c0089b35c265", "url": "https://android.googlesource.com/platform/bootable/recovery/+/1ed404b31fa668bdb6569fc7ba4e8009a0938ee6?format=JSON" }
+  ],
+  "sources": [
+    { "id": "teamwin-zip", "tree": "teamwinRecovery", "path": "twrpinstall/twinstall.cpp", "bytes": 12075, "sha256": "661c973c678cbb4678d57de081a2959d4fe52202bb109e7601afc444acaa2443", "attestations": [
+      { "line": 128, "text": "\tint32_t err = ExtractEntryToFile(Zip, &binary_entry, fd);" },
+      { "line": 186, "text": "\t\texecve(chr_args[0], const_cast<char**>(chr_args), environ);" }
+    ] },
+    { "id": "teamwin-command", "tree": "teamwinRecovery", "path": "twrpinstall/installcommand.cpp", "bytes": 12962, "sha256": "f37c8e311952e62eb077f66753589c2b3166b185a8983c30b2c9daff0cd8a4e8", "attestations": [
+      { "line": 278, "text": "    cmd->push_back(EXPAND(RECOVERY_API_VERSION));" },
+      { "line": 279, "text": "    cmd->push_back(charfd);" },
+      { "line": 280, "text": "    cmd->push_back(path);" }
+    ] },
+    { "id": "teamwin-dynamic", "tree": "teamwinRecovery", "path": "updater/updater_runtime_dynamic_partitions.cpp", "bytes": 12676, "sha256": "1e8ce68357b37dc4f184730ef52fbdcc1e8b9c0a1e7883de7a5442d470171536", "attestations": [
+      { "line": 78, "text": "      .metadata_slot = SlotNumberForSlotSuffix(fs_mgr_get_slot_suffix())," },
+      { "line": 82, "text": "      .force_writable = true," },
+      { "line": 89, "text": "    return DeviceMapper::Instance().GetDmDevicePathByName(partition_name_suffix, path);" },
+      { "line": 178, "text": "  if (params.builder->AddPartition(partition_name_suffix, group_name_suffix," },
+      { "line": 179, "text": "                                   LP_PARTITION_ATTR_READONLY) == nullptr) {" },
+      { "line": 294, "text": "    params.builder->RemoveGroupAndPartitions(group_name_suffix);" },
+      { "line": 303, "text": "  auto builder = MetadataBuilder::New(PartitionOpener(), super_device, 0);" },
+      { "line": 350, "text": "  if (!UpdatePartitionTable(super_device, *metadata, 0)) {" }
+    ] },
+    { "id": "teamwin-functions", "tree": "teamwinRecovery", "path": "updater/dynamic_partitions.cpp", "bytes": 4912, "sha256": "42c07398b10c6377c20f33dc5908aa24086eee45810fb597afa38a5079328106", "attestations": [
+      { "line": 87, "text": "static constexpr char kMetadataUpdatedMarker[] = \"/dynamic_partition_metadata.UPDATED\";" },
+      { "line": 105, "text": "  std::string updated_marker = Paths::Get().stash_directory_base() + kMetadataUpdatedMarker;" },
+      { "line": 111, "text": "      return StringValue(\"t\");" },
+      { "line": 128, "text": "  if (!SetUpdatedMarker(updated_marker)) {" },
+      { "line": 138, "text": "  RegisterFunction(\"map_partition\", MapPartitionFn);" },
+      { "line": 139, "text": "  RegisterFunction(\"update_dynamic_partitions\", UpdateDynamicPartitionsFn);" }
+    ] },
+    { "id": "teamwin-fstab", "tree": "teamwinDevice", "path": "recovery/root/system/etc/recovery.fstab", "bytes": 2434, "sha256": "96eeaf49582b115ae4845a41bab53544297432bc9c17c761b1acfb8eea54a986", "attestations": [
+      { "line": 10, "text": "system_ext                                              /system_ext            ext4    ro,barrier=1,discard                                 wait,avb=vbmeta_system,logical,first_stage_mount" }
+    ] },
+    { "id": "aosp-dynamic", "tree": "aospRecovery", "path": "updater/updater_runtime_dynamic_partitions.cpp", "bytes": 12676, "sha256": "1e8ce68357b37dc4f184730ef52fbdcc1e8b9c0a1e7883de7a5442d470171536", "attestations": [
+      { "line": 303, "text": "  auto builder = MetadataBuilder::New(PartitionOpener(), super_device, 0);" },
+      { "line": 350, "text": "  if (!UpdatePartitionTable(super_device, *metadata, 0)) {" }
+    ] },
+    { "id": "aosp-builder-cpp", "tree": "aospCore", "path": "fs_mgr/liblp/builder.cpp", "bytes": 48875, "sha256": "76fa481eadb5f0348f0cf6dabc032c5caad5ef2c42b201cdcae05dc8b2353b90", "attestations": [
+      { "line": 149, "text": "    return New(*metadata.get(), &opener);" },
+      { "line": 173, "text": "    if (opener) {" },
+      { "line": 177, "text": "            if (opener->GetInfo(partition_name, &device_info)) {" },
+      { "line": 178, "text": "                builder->UpdateBlockDeviceInfo(i, device_info);" }
+    ] },
+    { "id": "aosp-partition_opener-cpp", "tree": "aospCore", "path": "fs_mgr/liblp/partition_opener.cpp", "bytes": 3904, "sha256": "8705a3a3a7990101a883e4b23b6bbe47c86dc698f8a89c0d94b13931608631e7", "attestations": [
+      { "line": 45, "text": "    auto by_name = \"/dev/block/by-name/\" + path;" },
+      { "line": 71, "text": "    if (ioctl(fd, BLKIOMIN, &device_info->alignment) < 0) {" },
+      { "line": 77, "text": "    if (ioctl(fd, BLKALIGNOFF, &alignment_offset) < 0) {" }
+    ] },
+    { "id": "aosp-writer-cpp", "tree": "aospCore", "path": "fs_mgr/liblp/writer.cpp", "bytes": 17312, "sha256": "1fa652dbbfed60cbc0f848a28b76dad7640d11c820d591a956029c45a5440b9b", "attestations": [
+      { "line": 326, "text": "    android::base::unique_fd fd = opener.Open(super_partition, O_RDWR | O_SYNC);" },
+      { "line": 350, "text": "    if (!CompareGeometry(geometry, old_geometry)) {" },
+      { "line": 362, "text": "    std::unique_ptr<LpMetadata> primary = ReadPrimaryMetadata(fd, geometry, slot_number);" },
+      { "line": 363, "text": "    std::unique_ptr<LpMetadata> backup = ReadBackupMetadata(fd, geometry, slot_number);" },
+      { "line": 393, "text": "    if (!WriteMetadata(fd, metadata, slot_number, blob, writer)) {" }
+    ] },
+    { "id": "aosp-images-cpp", "tree": "aospCore", "path": "fs_mgr/liblp/images.cpp", "bytes": 17404, "sha256": "a660617ddd8f2c689158339ad2a3380be94762194d1ae740d45ae45ad9e6fecf", "attestations": [
+      { "line": 70, "text": "std::unique_ptr<LpMetadata> ReadFromImageFile(int fd) {" },
+      { "line": 113, "text": "bool WriteToImageFile(borrowed_fd fd, const LpMetadata& input) {" },
+      { "line": 117, "text": "    std::string everything = geometry + metadata;" }
+    ] },
+    { "id": "aosp-reader-cpp", "tree": "aospCore", "path": "fs_mgr/liblp/reader.cpp", "bytes": 19042, "sha256": "1fcf3a40e963b23229bdfb3a80aa7a1ea0f62e13d11451ef7f5cc393204dd935", "attestations": [
+      { "line": 478, "text": "    return ReadMetadata(PartitionOpener(), super_partition, slot_number);" }
+    ] },
+    { "id": "aosp-metadata_format-h", "tree": "aospCore", "path": "fs_mgr/liblp/include/liblp/metadata_format.h", "bytes": 14828, "sha256": "5214bd291f5a7ea14b7ff110195e884d377fbbae87ba44d9e1513a1e7481c470", "attestations": [
+      { "line": 221, "text": "    LpMetadataTableDescriptor block_devices;" },
+      { "line": 241, "text": "#define LP_HEADER_FLAG_VIRTUAL_AB_DEVICE 0x1" },
+      { "line": 266, "text": "    uint32_t num_extents;" }
+    ] }
+  ]
+}

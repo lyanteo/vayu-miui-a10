@@ -3,10 +3,11 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { ABI_PINS, CLOSED_GATES, SOURCE_PINS, STATIC_Q_API, Q_SOURCES, Q_DEPENDENCIES, PACKAGE_CONTROLS, PUBLIC_CONTROLS,
+import { ABI_PINS, CLOSED_GATES, SOURCE_PINS, STATIC_Q_API, Q_SOURCES, Q_DEPENDENCIES, PACKAGE_CONTROLS, PUBLIC_CONTROLS, CONTROL_SUBCASES,
   assertHostedWorkspace, auditClosure, compareExports, compareIntegrity, compileFlags, evaluateBaseline, parseClientRun,
-  snapshotFiles, verifyBlueprint, finishBaseline } from '../scripts/vintf-q-platform-build.mjs';
+  snapshotFiles, verifyBlueprint, finishBaseline, exportDifferenceDetails, verifyModuleHashes } from '../scripts/vintf-q-platform-build.mjs';
 
 const hosted = '/home/runner/work/vayu-miui-a10/vayu-miui-a10';
 const env = { GITHUB_ACTIONS: 'true', GITHUB_RUN_ID: '1234', GITHUB_REPOSITORY: 'lyanteo/vayu-miui-a10', GITHUB_REPOSITORY_ID: '1486848241',
@@ -122,6 +123,101 @@ test('Q0 keeps version/default/hidden state, symbol kinds, visibility, ABI and a
   assert.throws(() => compareExports(donor, { ...rebuilt, exports: [] }), /Complete/);
 });
 
+test('Q0 consumes each export row once on both ABIs, including duplicates on either side and every sized data kind', () => {
+  for (const { abi } of ABI_PINS) for (const type of ['FUNC', 'OBJECT', 'TLS', 'COMMON']) {
+    const one = [definition(STATIC_Q_API), definition('repeated', { type, size: 40 })];
+    const two = [...structuredClone(one), { ...one[1], index: 99, size: type === 'FUNC' ? 9999 : 40 }];
+    for (const side of ['donor', 'rebuilt']) {
+      const donor = elf('libvintf.so', { abi, exports: structuredClone(side === 'donor' ? two : one) });
+      const rebuilt = elf('libvintf.so', { abi, exports: structuredClone(side === 'rebuilt' ? two : one) });
+      const before = structuredClone({ donor, rebuilt });
+      const comparison = compareExports(donor, rebuilt), details = exportDifferenceDetails(comparison);
+      assert.equal(comparison.comparisonMethod, 'strict-export-row-multiset');
+      assert.equal(comparison.exactExportSurface, false, `${abi} ${type} ${side}`);
+      assert.equal(comparison.completeDonorExportRows, donor.exports.length);
+      assert.equal(comparison.rebuiltExportRows, rebuilt.exports.length);
+      assert.deepEqual(comparison.rows.map(row => row.original), donor.exports);
+      assert.deepEqual(comparison.rows[1].definitions, rebuilt.exports.filter(row => row.name === 'repeated'));
+      assert.deepEqual({ donor, rebuilt }, before);
+      assert.equal(comparison.mismatchCounts['export-row-multiplicity-differs'], side === 'donor' ? 1 : 0);
+      assert.equal(comparison.additionalExportRows, side === 'rebuilt' ? 1 : 0);
+      const consumed = comparison.rows.map(row => row.matchedRebuiltExportIndex).filter(index => index !== null);
+      assert.equal(new Set(consumed).size, consumed.length);
+      if (side === 'donor') {
+        assert.equal(comparison.donorExportsRetained, false);
+        assert.equal(details.missingOrMismatched[0].donorExportIndex, 2);
+        assert.deepEqual(details.missingOrMismatched[0].definitions.map(row => row.size), [40]);
+        assert.equal(details.missingOrMismatched[0].original.size, type === 'FUNC' ? 9999 : 40);
+      } else {
+        assert.equal(comparison.donorExportsRetained, true);
+        assert.strictEqual(comparison.additional[0], rebuilt.exports[2]);
+        assert.equal(comparison.additional[0].index, 99);
+      }
+      const results = passingResults();
+      results.find(row => row.abi === abi).exportComparison = comparison;
+      assert.equal(evaluateBaseline(results, { passed: true }).baselinePassed, false);
+    }
+  }
+});
+
+test('Q0 rejects balanced-count export substitutions and matches reordered equal multisets without comparing function code sizes', () => {
+  for (const { abi } of ABI_PINS) for (const type of ['FUNC', 'OBJECT', 'TLS', 'COMMON']) {
+    const first = definition('first', { type, size: 40 }), second = definition('second', { type, size: 40 });
+    const left = [definition(STATIC_Q_API), first, { ...first }, second];
+    const right = [definition(STATIC_Q_API), first, second, { ...second }];
+    for (const [original, candidate] of [[left, right], [right, left]]) {
+      const donor = elf('libvintf.so', { abi, exports: structuredClone(original) });
+      const rebuilt = elf('libvintf.so', { abi, exports: structuredClone(candidate) });
+      const comparison = compareExports(donor, rebuilt);
+      assert.equal(comparison.completeDonorExportRows, comparison.rebuiltExportRows);
+      assert.equal(comparison.exactExportSurface, false);
+      assert.equal(comparison.mismatchCounts['export-row-multiplicity-differs'], 1);
+      assert.equal(comparison.additionalExportRows, 1);
+      assert.deepEqual(comparison.rows.map(row => row.original), donor.exports);
+    }
+    const donor = elf('libvintf.so', { abi, exports: structuredClone(left) });
+    const rebuilt = elf('libvintf.so', { abi, exports: structuredClone(left).reverse() });
+    if (type === 'FUNC') for (const row of rebuilt.exports) row.size += 777;
+    const comparison = compareExports(donor, rebuilt);
+    assert.equal(comparison.exactExportSurface, true);
+    assert.equal(comparison.additionalExportRows, 0);
+    assert.deepEqual([...comparison.rows.map(row => row.matchedRebuiltExportIndex)].sort(), [0, 1, 2, 3]);
+  }
+});
+
+test('Q0 multiplicity identity retains version, binding, visibility, kind and applicable sizes on both ABIs', () => {
+  const variants = [[{ version: 'Q_TAG', versionIndex: 2 }, 'version-or-default-differs'],
+    [{ default: false }, 'version-or-default-differs'], [{ versionHidden: true }, 'version-or-default-differs'],
+    [{ versionIndex: 0 }, 'version-or-default-differs'], [{ binding: 'WEAK' }, 'binding-differs'],
+    [{ visibility: 'PROTECTED' }, 'visibility-differs'], [{ type: 'TLS' }, 'kind-differs'], [{ size: 41 }, 'data-size-differs']];
+  for (const { abi } of ABI_PINS) for (const [change, reason] of variants) {
+    const original = definition('sized', { type: 'OBJECT', size: 40 });
+    const donor = elf('libvintf.so', { abi, exports: [definition(STATIC_Q_API), original, { ...original }] });
+    const rebuilt = elf('libvintf.so', { abi, exports: [definition(STATIC_Q_API), { ...original, ...change }, { ...original, ...change }] });
+    const comparison = compareExports(donor, rebuilt), details = exportDifferenceDetails(comparison);
+    assert.equal(comparison.exactExportSurface, false);
+    assert.equal(comparison.mismatchCounts[reason], 2);
+    assert.equal(comparison.additionalExportRows, 2);
+    assert.equal(details.missingOrMismatched.length, 2);
+    assert.deepEqual(details.missingOrMismatched[0].definitions, details.missingOrMismatched[1].definitions);
+    assert.equal(details.missingOrMismatched[0].definitions.length, 2);
+  }
+  for (const { abi } of ABI_PINS) {
+    const donor = elf('libvintf.so', { abi }), rebuilt = elf('libvintf.so', { abi, exports: [definition(STATIC_Q_API), definition(STATIC_Q_API)] });
+    assert.equal(compareExports(donor, rebuilt).exactExportSurface, false);
+    assert.equal(compareExports(rebuilt, donor).mismatchCounts['export-row-multiplicity-differs'], 1);
+    for (const type of ['TLS', 'COMMON']) {
+      const original = definition('sized', { type, size: 40 });
+      const a = elf('libvintf.so', { abi, exports: [definition(STATIC_Q_API), original, { ...original }] });
+      const b = elf('libvintf.so', { abi, exports: [definition(STATIC_Q_API), { ...original, size: 48 }, { ...original, size: 48 }] });
+      const comparison = compareExports(a, b);
+      assert.equal(comparison.exactExportSurface, false);
+      assert.equal(comparison.mismatchCounts['data-size-differs'], 2);
+      assert.equal(comparison.additionalExportRows, 2);
+    }
+  }
+});
+
 test('Q0 dependency checks require actual transitive providers and exact versions without unrelated sibling credit', () => {
   const request = { name: 'needed_symbol', version: 'LIBC_Q', type: 'FUNC', binding: 'GLOBAL', versionProvider: 'libb.so' };
   const root = elf('client', { needed: ['liba.so', 'libb.so'], imports: [] });
@@ -158,9 +254,11 @@ test('Q0 closure reports absent DT_NEEDED and unresolved weak imports honestly',
 function clientRun(names = PUBLIC_CONTROLS) {
   const status = name => name.startsWith('duplicate-') || name === 'prefilled-error' ? -17
     : ['malformed-first', 'malformed-later', 'wrong-schema', 'wrong-type'].includes(name) ? -22
-      : ['incompatible-device-hal', 'incompatible-framework-hal'].includes(name) ? 1 : 0;
-  const observation = { schema: 1, headers: 'original-aosp-q', controls: names.map(name => ({ name, passed: true, status: status(name),
-    error: '', reads: [], properties: [], runtimeFlags: [], runtimeFactories: 0 })) };
+      : ['missing-files', 'runtime-fetch-failure'].includes(name) ? -19
+        : ['incompatible-device-hal', 'incompatible-framework-hal', 'bad-avb', 'bad-kernel', 'bad-policy'].includes(name) ? 1 : 0;
+  const observation = { schema: 2, headers: 'original-aosp-q', controls: names.map(name => ({ name, passed: true, status: status(name),
+    error: '', reads: [], properties: [], runtimeFlags: [], runtimeFactories: 0,
+    subcases: (CONTROL_SUBCASES[name] ?? []).map(subcase => ({ name: subcase, passed: true, detail: '' })) })) };
   return { status: 0, signal: null, stdout: `VINTF_Q_PLATFORM_BUILD_CONTROLS=${JSON.stringify(observation)}\n`, stderr: '' };
 }
 
@@ -175,6 +273,111 @@ test('Q0 requires independent Q client completion, every expected case, actual s
   }
   assert.equal(PACKAGE_CONTROLS.length, 33);
 });
+
+test('Q0 detailed native controls cannot hide a failed, missing or duplicate role/model subcase under a passing composite', () => {
+  const run = clientRun(PACKAGE_CONTROLS);
+  assert.equal(parseClientRun(run).passed, true);
+  const observation = JSON.parse(run.stdout.split('=')[1]);
+  const mutated = change => {
+    const copy = structuredClone(observation); change(copy);
+    return parseClientRun({ ...run, stdout: `VINTF_Q_PLATFORM_BUILD_CONTROLS=${JSON.stringify(copy)}\n` });
+  };
+  assert.equal(mutated(o => { o.schema = 1; }).passed, false); // Historical opaque result is not new evidence.
+  assert.equal(mutated(o => { o.controls.find(c => c.name === 'models-converters-halgroup').subcases[0].passed = false; }).passed, false);
+  assert.equal(mutated(o => { o.controls.find(c => c.name === 'models-converters-halgroup').subcases.pop(); }).passed, false);
+  assert.equal(mutated(o => { const c = o.controls.find(c => c.name === 'replace-framework-manifest'); c.subcases[1] = c.subcases[0]; }).passed, false);
+  assert.equal(mutated(o => { o.controls.find(c => c.name === 'replace-framework-manifest').status = 1; }).passed, false);
+  const failed = mutated(o => { o.controls.find(c => c.name === 'replace-framework-manifest').subcases[3].passed = false; });
+  assert.equal(failed.passed, false);
+  assert.equal(failed.observation.controls.find(c => c.name === 'replace-framework-manifest').subcases[3].passed, false);
+  assert.equal(CONTROL_SUBCASES['models-converters-halgroup'].length, 21);
+});
+
+test('Q0 native parser/module inputs require explicitly reviewed hashes rather than concurrent draft bytes', () => {
+  const records = Object.entries(SOURCE_PINS.localModulePins.files).map(([member, sha256]) => ({ member, sha256, error: null }));
+  assert.equal(verifyModuleHashes(records).verified, true);
+  assert.equal(SOURCE_PINS.localModulePins.files['scripts/vintf-consumer-closure.mjs'],
+    '305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d');
+  const changed = structuredClone(records); changed[0].sha256 = '0'.repeat(64);
+  assert.throws(() => verifyModuleHashes(changed), /explicit hash review required/);
+  assert.throws(() => verifyModuleHashes(records.slice(1)), /explicit hash review required/);
+});
+
+test('Q0 export provenance keeps all missing weak/runtime names and additional data rows blocking', () => {
+  const donor = elf('libvintf.so', { exports: [definition(STATIC_Q_API), definition('weak-template', { binding: 'WEAK' }),
+    definition('__aeabi_memcpy')] });
+  const rebuilt = elf('libvintf.so', { exports: [definition(STATIC_Q_API), definition('new-template', { binding: 'WEAK' }),
+    definition('_ZTVExtra', { binding: 'WEAK', type: 'OBJECT', size: 72 })] });
+  const comparison = compareExports(donor, rebuilt);
+  const details = exportDifferenceDetails(comparison);
+  assert.equal(comparison.exactExportSurface, false);
+  assert.deepEqual(details.missingOrMismatched.map(row => row.original.name), ['weak-template', '__aeabi_memcpy']);
+  assert.equal(details.additionalDataRows[0].size, 72);
+  assert.equal(details.additionalGroups.find(group => group.type === 'OBJECT').rows, 1);
+  assert.equal(details.namesClassifiedAsCompilerIncidentalOrSafeToRemove, false);
+  assert.equal(details.donorSourceCompilerAndLayoutEquivalenceProven, false);
+});
+
+test('Q0 mismatch details retain competing definitions and distinct version/default/hidden/data groups', () => {
+  const object = definition('_ZTVModel', { type: 'OBJECT', size: 40 });
+  const donor = elf('libvintf.so', { exports: [definition(STATIC_Q_API), object] });
+  const rebuilt = elf('libvintf.so', { exports: [definition(STATIC_Q_API), { ...object, size: 48 },
+    definition('new-versioned-template', { binding: 'WEAK', version: 'Q_TAG', versionIndex: 2 }),
+    definition('new-versioned-template', { binding: 'WEAK', version: 'Q_TAG', versionIndex: 2, default: false, versionHidden: true })] });
+  const comparison = compareExports(donor, rebuilt), details = exportDifferenceDetails(comparison);
+  assert.equal(comparison.exactExportSurface, false);
+  assert.equal(details.missingOrMismatched[0].reason, 'data-size-differs');
+  assert.equal(details.missingOrMismatched[0].original.size, 40);
+  assert.deepEqual(details.missingOrMismatched[0].definitions.map(row => row.size), [48]);
+  assert.equal(details.additionalGroups.length, 3);
+  assert.deepEqual(details.additionalGroups.filter(row => row.version === 'Q_TAG').map(row => [row.versionIndex, row.default, row.versionHidden, row.rows]),
+    [[2, true, false, 1], [2, false, true, 1]]);
+  assert.equal(details.additionalDataRows[0].size, 48);
+});
+
+test('Q0 actual first-run report stays blocked after harness corrections and cannot become schema-2 evidence',
+  { skip: !process.env.VINTF_Q0_ACTUAL_REPORT }, () => {
+    const filename = process.env.VINTF_Q0_ACTUAL_REPORT;
+    assert.equal(fs.statSync(filename).size, 98442);
+    const bytes = fs.readFileSync(filename);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), SOURCE_PINS.localModulePins.sourceReportSha256);
+    const report = JSON.parse(bytes);
+    assert.equal(report.run, '48097756829');
+    assert.equal(report.revision, SOURCE_PINS.localModulePins.revision);
+    assert.equal(report.baselinePassed, false);
+    assert.equal(report.inputIntegrity.files, 768);
+    assert.equal(report.inputIntegrity.passed, true);
+    assert.equal(report.sourceIntegrity.passed, true);
+    assert.deepEqual(report.results.map(row => row.exportComparison.completeDonorExportRows), [730, 711]);
+    assert.deepEqual(report.results.map(row => row.exportComparison.rebuiltExportRows), [1333, 1327]);
+    assert.deepEqual(report.results.map(row => row.exportComparison.missingDonorExportNames.length), [24, 11]);
+    for (const row of report.results) {
+      assert.deepEqual(row.fullBuild.sourceFiles, Q_SOURCES);
+      assert.equal(row.fullBuild.compileResults.filter(unit => unit.passed).length, 22);
+      assert.equal(row.exportComparison.additionalExportRows, 627);
+      assert.equal(row.exportComparison.originalStaticPackageApiPresent, true);
+      assert.deepEqual(row.controlErrors, []);
+      const controls = row.qHeaderClient.observation.controls;
+      assert.equal(controls.filter(control => control.passed).length, 31);
+      assert.deepEqual(controls.filter(control => !control.passed).map(({ name, status }) => ({ name, status })),
+        [{ name: 'replace-framework-manifest', status: 0 }, { name: 'models-converters-halgroup', status: 1 }]);
+      for (const key of ['publicClient', 'donorClient']) {
+        assert.equal(row[key].passed, true);
+        assert.equal(row[key].observation.controls.length, 13);
+      }
+      const diagnostics = key => row[key].observation.controls.map(({ name, status, error }) => ({ name, status, error }));
+      assert.deepEqual(diagnostics('publicClient'), diagnostics('donorClient'));
+      const historical = { status: 0, signal: null, stdout: `VINTF_Q_PLATFORM_BUILD_CONTROLS=${JSON.stringify(row.qHeaderClient.observation)}\n` };
+      assert.equal(parseClientRun(historical).passed, false);
+    }
+    const gates = evaluateBaseline(report.results, report.inputIntegrity, report);
+    assert.equal(gates.fullBuildPassed, true);
+    assert.equal(gates.dependenciesPassed, true);
+    assert.equal(gates.controlsPassed, false);
+    assert.equal(gates.exactExportSurface, false);
+    assert.equal(gates.baselinePassed, false);
+    for (const key of Object.keys(CLOSED_GATES)) assert.equal(gates[key], false);
+  });
 
 test('Q0 integrity rechecks original bytes and expected checksums even after failure', async () => {
   const directory = fs.mkdtempSync(path.join(tmpdir(), 'vintf-q-platform-integrity-test-'));
