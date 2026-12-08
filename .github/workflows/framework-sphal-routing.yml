@@ -1,0 +1,148 @@
+name: Inspect actual framework SP-HAL candidates and bounded routing text hypothesis
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: framework-sphal-routing-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Guard exact hosted runner before tools and inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$GITHUB_REPOSITORY" = lyanteo/vayu-miui-a10
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(sudo -n id -u)" = 0
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$GITHUB_WORKSPACE" = "$PWD"
+          test "$RUNNER_TEMP" = "$(realpath -e "$RUNNER_TEMP")"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install hosted read-only image and isolated diagnostic tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user-static binutils e2fsprogs util-linux coreutils unzip
+      - name: Verify exact host tools before any artifact download
+        run: |
+          sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_RUN_ID=$GITHUB_RUN_ID" \
+            "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "RUNNER_OS=$RUNNER_OS" \
+            "GITHUB_WORKSPACE=$GITHUB_WORKSPACE" "GITHUB_SHA=$GITHUB_SHA" "RUNNER_TEMP=$RUNNER_TEMP" \
+            "ANDROID_HOME=$ANDROID_HOME" "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" \
+            "ANDROID_NDK_LATEST_HOME=$ANDROID_NDK_LATEST_HOME" \
+            node scripts/framework-sphal-routing-runner.mjs --host-prerequisites-only
+      - name: Check source fixtures
+        run: node --test tests/*.test.mjs
+      - name: Authenticate all source workflow identities
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const expected = [
+              { id: 48045738217, sha: 'd85a2020329f762dea4c800ea932ad9ec13849d4', path: '.github/workflows/logical-avb-allocation.yml', conclusion: 'success', artifacts: ['vayu-a10-partition-assembly-reports', 'vayu-a10-partition-components-not-flashable'] },
+              { id: 48037592728, sha: 'c63667a329592b33430b3c6e06a4d178f84534c7', path: '.github/workflows/system-ext-runtime-relocation.yml', conclusion: 'success', artifacts: ['vayu-a10-system-ext-runtime-relocation-reports'] },
+              { id: 48008314146, sha: 'bee48ad6f54bf93cb0e08035e0a5eb7dc7e59712', path: '.github/workflows/system-assembly.yml', conclusion: 'success', artifacts: ['vayu-a10-system-assembly-reports'] },
+              { id: 48009325230, sha: '6885e205f2992da68fe0bb55ddb46fe58a54ddfb', path: '.github/workflows/vendor-assembly.yml', conclusion: 'success', artifacts: ['vayu-a10-vendor-assembly-reports'] },
+              { id: 48046733908, sha: '825c674c3e5d810229f67c9d80b40584ae2af103', path: '.github/workflows/rom-namespace-audit.yml', conclusion: 'failure', artifacts: ['vayu-a10-rom-namespace-audit-reports'] },
+              { id: 48097663136, sha: '093186305049a5e0b0b369f49e9c137d76372330', path: '.github/workflows/relocated-namespace-audit.yml', conclusion: 'success', artifacts: ['vayu-a10-relocated-namespace-reports'] },
+            ];
+            for (const pin of expected) {
+              const { data: run } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: pin.id });
+              if (run.head_repository?.full_name !== 'lyanteo/vayu-miui-a10' || run.head_sha !== pin.sha || run.path !== pin.path
+                  || run.status !== 'completed' || run.conclusion !== pin.conclusion || run.run_attempt !== 1 || run.event !== 'workflow_dispatch') throw new Error(`Source run identity differs: ${pin.id}`);
+              const { data } = await github.rest.actions.listWorkflowRunArtifacts({ ...context.repo, run_id: pin.id, per_page: 100 });
+              for (const name of pin.artifacts) if (data.artifacts.filter(a => a.name === name && !a.expired && a.size_in_bytes > 0).length !== 1) throw new Error(`Expected one live artifact: ${name}`);
+            }
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-partition-assembly-reports
+          run-id: '48045738217'
+          path: framework-sphal-routing-input/allocation/
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-system-ext-runtime-relocation-reports
+          run-id: '48037592728'
+          path: framework-sphal-routing-input/relocation/
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-system-assembly-reports
+          run-id: '48008314146'
+          path: framework-sphal-routing-input/system/
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-vendor-assembly-reports
+          run-id: '48009325230'
+          path: framework-sphal-routing-input/vendor/
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-rom-namespace-audit-reports
+          run-id: '48046733908'
+          path: framework-sphal-routing-input/baseline/
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-relocated-namespace-reports
+          run-id: '48097663136'
+          path: framework-sphal-routing-input/history/
+          github-token: ${{ github.token }}
+      - name: Validate pinned small history before images
+        env:
+          FRAMEWORK_SPHAL_HISTORY: ${{ github.workspace }}/framework-sphal-routing-input/history/relocated-namespace-audit.json
+        run: node --test tests/framework-sphal-routing.test.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-partition-components-not-flashable
+          run-id: '48045738217'
+          path: framework-sphal-routing-input/components/
+          github-token: ${{ github.token }}
+      - name: Inspect actual root closures and isolated synthetic routing hypothesis
+        run: |
+          ulimit -c 0
+          sudo env "PATH=$PATH" "GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_RUN_ID=$GITHUB_RUN_ID" \
+            "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "RUNNER_OS=$RUNNER_OS" \
+            "GITHUB_WORKSPACE=$GITHUB_WORKSPACE" "GITHUB_SHA=$GITHUB_SHA" "RUNNER_TEMP=$RUNNER_TEMP" \
+            "ANDROID_HOME=$ANDROID_HOME" "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" \
+            "ANDROID_NDK_LATEST_HOME=$ANDROID_NDK_LATEST_HOME" \
+            node scripts/framework-sphal-routing-runner.mjs
+      - name: Publish bounded blocked-candidate summary
+        if: always()
+        run: |
+          if [ -f framework-sphal-routing-reports/summary.md ]; then
+            cat framework-sphal-routing-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-framework-sphal-routing-reports
+          path: framework-sphal-routing-reports/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-framework-sphal-routing-evidence
+          path: framework-sphal-routing-evidence/*.gz
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9

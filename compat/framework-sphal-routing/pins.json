@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "history": { "run": "48097663136", "commit": "093186305049a5e0b0b369f49e9c137d76372330", "bytes": 579433, "sha256": "30f640d97ec48238c27fa9a862a322229d0a9291ce28e567bbc90e500d167578" },
+  "helpers": {
+    "scripts/rom-namespace-audit.mjs": "868f85f39d9eafedfb5e3badd63e095b3df214aa1863147410bfb2654d9d84a2",
+    "scripts/relocated-namespace-audit.mjs": "076cae87acde0357c6542017d797ef7717b2ed35bc83ac208855064cdb5f8d2b"
+  },
+  "elfFunctionPins": {
+    "parseElf": "a15858a27e08a513e92163059d22ad6e54564b96be94a6f8b18b390321bcb8ba",
+    "classifyElfScope": "b2f7c1a97f9aac35664bdff69495736c5a168d756b332e9545cdf0aef7843f59",
+    "elfHeaderEvidence": "3becb1754ac90f367d506703aa495a5dd43d4cb14b9eb3e57083941deb9d84af"
+  },
+  "elfProjection": { "commit": "093186305049a5e0b0b369f49e9c137d76372330", "source": "scripts/vintf-consumer-closure.mjs", "sha256": "305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d", "exactFunctionsOnly": true },
+  "fixtureSources": {
+    "compat/framework-sphal-routing/consumer.cpp": "3303dc0fa7d9783559a9a99e0c79cc782bba4180a9cb7c38a7b3aea46caba1d5",
+    "tests/framework-sphal-routing-probe.cpp": "c6eb15105005742aedfe018f9810c5d442353832bc91da7eee7fcb90fcf1707d"
+  },
+  "referenceRevision": "android-10.0.0_r47",
+  "matchesDonorBuildSource": false,
+  "sources": [
+    { "id": "libdl-android", "repository": "bionic", "member": "libdl/libdl_android.cpp", "sha256": "011384cd858708f7f09bdf10d1729a9014222b0b15753204c13003bb585442d5", "anchors": ["android_get_exported_namespace", "__loader_android_get_exported_namespace(name)"] },
+    { "id": "vndksupport", "repository": "system/core", "member": "libvndksupport/linker.c", "sha256": "944e75cf54ead6b93f77d7a20a732393958d6b406f325130462d307dcc45f3a6", "anchors": ["android_load_sphal_library", "ANDROID_DLEXT_USE_NAMESPACE", "\"sphal\", \"default\""] },
+    { "id": "hidl", "repository": "system/libhidl", "member": "transport/ServiceManagement.cpp", "sha256": "0b104ff3511a57a5684fc4578fa415321b94dce7b226ab9e270e38efe1922009", "anchors": ["packageAndVersion + \"-impl\"", "\"HIDL_FETCH_\" + ifaceName", "android_load_sphal_library(fullPath.c_str(), dlMode)"] },
+    { "id": "egl", "repository": "frameworks/native", "member": "opengl/libs/EGL/Loader.cpp", "sha256": "24b4c2b84aff82457bab025812e5bdbd96c0ec5f1a29a0f6b445a7fe0bfbf63f", "anchors": ["\"ro.hardware.egl\"", "\"/vendor/lib64/egl\"", "do_android_load_sphal_library(driver_absolute_path"] },
+    { "id": "hardware", "repository": "hardware/libhardware", "member": "hardware.c", "sha256": "539202900d4a24f01e1bdcb7148ab3b3404ad453d340d42e53291aaff22b2fe3", "anchors": ["android_load_sphal_library(path, RTLD_NOW)", "\"ro.hardware.%s\""] },
+    { "id": "mapper", "repository": "frameworks/native", "member": "libs/ui/GraphicBufferMapper.cpp", "sha256": "1986a7d54fcb0f5c18054fe9169d15df19b3292fbbc48ea67067118444efe6c6", "anchors": ["Gralloc3Mapper", "Gralloc2Mapper", "gralloc-mapper is missing"] },
+    { "id": "gralloc2", "repository": "frameworks/native", "member": "libs/ui/Gralloc2.cpp", "sha256": "13009288fe6194301ceadc789554ebf440fc8a15500a5b02afba29a1882d7eb1", "anchors": ["preloadPassthroughService<hardware::graphics::mapper::V2_0::IMapper>", "mMapper->isRemote()"] },
+    { "id": "gralloc3", "repository": "frameworks/native", "member": "libs/ui/Gralloc3.cpp", "sha256": "76e041bef87b925156fb412354693a0716c9408461789cda1b9867b7e1d4f187", "anchors": ["preloadPassthroughService<IMapper>", "mMapper = IMapper::getService()", "mMapper->isRemote()"] },
+    { "id": "vulkan", "repository": "frameworks/native", "member": "vulkan/libvulkan/driver.cpp", "sha256": "037d6a163b6dd27b7704783d438120bbe909c8a8eb5d76f300d29d5ad0f7766e", "anchors": ["android_get_exported_namespace(\"sphal\")", "HAL_SUBNAME_KEY_PROPERTIES", "hw_get_module(HWVULKAN_HARDWARE_MODULE_ID"] }
+  ]
+}

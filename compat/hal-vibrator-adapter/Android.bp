@@ -1,0 +1,29 @@
+// Offline source only; not added to a product or any ROM image.
+cc_binary {
+    name: "vayu.vibrator-hidl-bridge",
+    vendor: true,
+    relative_install_path: "hw",
+    compile_multilib: "both",
+    multilib: {
+        lib32: { suffix: "32" },
+        lib64: { suffix: "64" },
+    },
+    srcs: ["core.cpp", "android.cpp", "service.cpp"],
+    local_include_dirs: ["."],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    arch: { arm64: { cflags: ["-march=armv8-a", "-mno-outline-atomics"] } },
+    shared_libs: [
+        "android.hardware.vibrator@1.0",
+        "android.hardware.vibrator@1.1",
+        "android.hardware.vibrator@1.2",
+        "android.hardware.vibrator@1.3",
+        "android.hardware.vibrator-V1-ndk_platform",
+        "libbinder_ndk",
+        "libbinder",
+        "libhidlbase",
+        "liblog",
+        "libutils",
+    ],
+    init_rc: ["vayu_vibrator_hidl_to_aidl_bridge.rc"],
+    vintf_fragments: ["vayu_vibrator_hidl_to_aidl_bridge.xml"],
+}

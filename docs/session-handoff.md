@@ -2590,3 +2590,38 @@ jalur SD/dual boot yang telah lulus.
   updater ROM, reboot, perubahan data atau SELinux aktif. Semua ROM/image besar
   dan eksekusi native tetap di GitHub Actions. Snapshot terpilih berikut hanya
   boleh memuat byte frozen yang mendapat review baru dan lulus suite tepat.
+- Snapshot metadata empat file `JPadkg` kemudian diterbitkan pada
+  `a6e020aa73bf628a14650ddbf51c8f9cf5bbaa06`. Seluruh 292 record diperiksa dan
+  setiap byte nonmetadata identik dengan baseline terpublikasi `ce19ce3`.
+  Validasi mencakup JSON/cap plan 128 KiB, gate false, larangan tulis partisi,
+  ashmem pin null dan 5350/16/8; suite kode tidak diulang untuk perubahan catatan.
+  Kegagalan hosted prasyarat Power/stock tetap berlaku. Tidak ada dispatch baru.
+  Untuk batch berikut gunakan manifest `vayu-reviewed-batch-JPadkg.json` sebagai
+  baseline tepat dan HEAD `a6e020a`; helper `vayu-selected-da8c.mjs` menyiapkan
+  snapshot dari baseline serta source frozen terpilih, lalu menguji byte tepat.
+- Builder baru `ses_da8b8c298ffeWuJ7zct632Nj0S` mengerjakan prefix terpisah
+  `vintf-q0-build-evidence`: koleksi bounded bukti compiler/header/CRT/weak/export
+  dari output asli run `48120970319`, mengikuti rekomendasi diagnosis sebelumnya.
+  Ini bukan pengulangan diagnosis, adopsi pin consumer Q0, atau build profil baru.
+  Tujuh file Q0 lama dan helper historis tetap terpilih; 24/11 nama hilang dan
+  627 export tambahan per ABI tetap unresolved. Tidak ada dispatch Q0/native baru.
+- Review vibrator V4 kini memberi **limited source approval**: record
+  `vibrator-v4-exact-review-HqQDky/review-record.json` SHA
+  `81e8cbdac85896f935dfc0a87d7c654d7a64eef62456b529d1206330163aaa7d`;
+  15 source/378 artifact, patch replay, focused 36/36 serta sembilan kontrol
+  independen lolos. Framework Nb0IYM juga **source-only approved**: record
+  `framework-sphal-routing-successor-review-nLaZ1C/review-record.json` SHA
+  `5247697e94b0ed635cc68f3e113e6a3e1e3b87e4708382af6689217491c31b42`;
+  12 source/patch/protection cocok, focused 152 pass/0 fail/2 skip dan 52 kontrol
+  lama lolos. Parent menyiapkan snapshot terpilih kedua prefix tanpa draft lain.
+  Native/namespace/HAL/ROM approval tidak diberikan; dispatch tetap ditahan oleh
+  prasyarat Power yang belum dikoreksi dan direview.
+- Review follow-up init `jbkdra` **rejected tiga defect source**, record
+  `init-followup-independent-review-kQYYaz/review-record.json` SHA
+  `fcf415dc9d79e6bb1c30190fc63ac2490c8030e65d36514c6f28a109d50eb794`:
+  dua import transitif tidak terautentikasi sebelum evaluasi; error output bisa
+  meninggalkan JSON collection-success dengan errors kosong; kegagalan stream
+  extractor tidak membatalkan/reap child dengan deadline. Focused 8/8 dan 12
+  assertion termasuk repro tidak memberi approval. Koreksi konkret sudah dikirim
+  ke builder yang sama `ses_da8dc252fffeE9b7PkDdF9cm0c`; shared helpers tetap
+  baca-saja, freeze/review lama dipertahankan dan koleksi hosted belum didispatch.

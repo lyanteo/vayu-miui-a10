@@ -1,0 +1,129 @@
+name: Diagnose Q HIDL to R AIDL V1 vibrator offline
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hal-vibrator-adapter-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  offline-diagnostic:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Guard exact hosted runner before checkout, installs or cache restore
+        id: canonical_host
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          [[ "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 ]]
+          [[ "$GITHUB_REPOSITORY" == lyanteo/vayu-miui-a10 ]]
+          [[ "$GITHUB_WORKSPACE" == /home/runner/work/vayu-miui-a10/vayu-miui-a10 ]]
+          [[ "$RUNNER_TEMP" == /home/runner/work/_temp ]]
+          [[ "$PWD" == "$GITHUB_WORKSPACE" && "$(pwd -P)" == "$GITHUB_WORKSPACE" ]]
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const workspace = '/home/runner/work/vayu-miui-a10/vayu-miui-a10';
+          const temporary = '/home/runner/work/_temp';
+          if (process.platform !== 'linux' || process.cwd() !== workspace) throw new Error('Canonical hosted cwd required before checkout');
+          const identity = item => [item.dev, item.ino, item.mode, item.uid].map(String).join(':');
+          for (const directory of [workspace, temporary]) {
+            const before = fs.lstatSync(directory, { bigint: true });
+            if (!before.isDirectory() || before.isSymbolicLink() || fs.realpathSync(directory) !== directory) throw new Error('Canonical ordinary workspace/temp required before checkout');
+            const descriptor = fs.openSync(directory, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+            try {
+              const opened = fs.fstatSync(descriptor, { bigint: true });
+              const after = fs.lstatSync(directory, { bigint: true });
+              if (!opened.isDirectory() || !after.isDirectory() || after.isSymbolicLink()
+                  || identity(before) !== identity(opened) || identity(opened) !== identity(after)
+                  || fs.realpathSync(directory) !== directory) throw new Error('Workspace/temp identity changed before checkout');
+            } finally { fs.closeSync(descriptor); }
+          }
+          NODE
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate source entry point confinement
+        id: source_guard
+        run: node scripts/hal-vibrator-adapter-runner.mjs --guard
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install hosted compilation and read-only image inspection tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++ git binutils e2fsprogs
+      - name: Install or reuse exact reviewed NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME-${ANDROID_SDK_ROOT-/usr/local/lib/android/sdk}}"
+          ndk_dir="$sdk_root/ndk/27.2.12479018"
+          [[ "$sdk_root" == /* && -d "$sdk_root" ]]
+          if [[ -f "$ndk_dir/source.properties" && -x "$ndk_dir/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++" ]] && grep -Eq '^Pkg\.Revision[[:space:]]*=[[:space:]]*27\.2\.12479018[[:space:]]*$' "$ndk_dir/source.properties"; then
+            exit 0
+          fi
+          sdk_manager=''
+          for candidate in "$sdk_root/cmdline-tools/latest/bin/sdkmanager" "$sdk_root"/cmdline-tools/*/bin/sdkmanager "$sdk_root/tools/bin/sdkmanager"; do
+            if [[ -x "$candidate" && -f "$candidate" ]]; then
+              sdk_manager="$candidate"
+              break
+            fi
+          done
+          [[ -n "$sdk_manager" ]]
+          "$sdk_manager" "--sdk_root=$sdk_root" --install 'ndk;27.2.12479018'
+      - name: Identify fixed existing ROM caches
+        id: keys
+        run: node scripts/audit.mjs cache-keys
+      - name: Restore unchanged R Binder and Q core runtime providers
+        uses: actions/cache/restore@v4
+        with:
+          path: .compat-input/
+          key: ${{ runner.os }}-miui-runtime-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-runtime-inputs.mjs') }}
+      - name: Restore unchanged Q libc++ provider
+        uses: actions/cache/restore@v4
+        with:
+          path: .vintf-input/
+          key: ${{ runner.os }}-miui-vintf-v1-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-vintf-inputs.mjs') }}
+      - name: Restore actual vayu vibrator service and implementation image for offline ELF audit
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.base_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ runner.os }}-miui-vendor-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.extractor }}
+      - name: Focused source and orchestration controls
+        run: node --test tests/hal-vibrator-adapter*.test.mjs
+      - name: Real host core controls and both-ABI cross-build; never execute Android code
+        run: node scripts/hal-vibrator-adapter-runner.mjs
+      - name: Always preserve prerequisite failure without opening readiness gates
+        id: final_report_confirmation
+        if: always() && steps.canonical_host.outcome == 'success' && steps.source_guard.outcome == 'success'
+        env:
+          HAL_VIBRATOR_PRIOR_JOB_STATUS: ${{ job.status }}
+        run: node scripts/hal-vibrator-adapter-runner.mjs --finalize-prerequisite
+      - name: Upload bounded reports suitable for local review
+        if: always() && steps.final_report_confirmation.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-hal-vibrator-adapter-reports
+          path: ${{ runner.temp }}/hal-vibrator-adapter-reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Keep full native evidence on GitHub separately
+        if: always() && steps.canonical_host.outcome == 'success' && steps.source_guard.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-hal-vibrator-adapter-full-evidence
+          path: ${{ runner.temp }}/hal-vibrator-adapter-full-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9
+      - name: Summarize evidence boundary
+        if: always() && steps.final_report_confirmation.outcome == 'success'
+        shell: bash
+        run: node scripts/hal-vibrator-adapter-runner.mjs --print-summary >> "$GITHUB_STEP_SUMMARY"

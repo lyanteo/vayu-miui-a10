@@ -1,0 +1,9 @@
+# Offline candidate; select one ABI before integration. Stock AIDL service stays.
+service vendor.vibrator-hidl-bridge /vendor/bin/hw/vayu.vibrator-hidl-bridge64
+    class hal
+    user system
+    group system
+    interface android.hardware.vibrator@1.0::IVibrator default
+    interface android.hardware.vibrator@1.1::IVibrator default
+    interface android.hardware.vibrator@1.2::IVibrator default
+    interface android.hardware.vibrator@1.3::IVibrator default
