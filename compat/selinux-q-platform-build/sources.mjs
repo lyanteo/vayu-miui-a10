@@ -2,7 +2,7 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { sha256, readBounded, jsonBytes } from './io.mjs';
+import { sha256, readBounded, jsonBytes, inside, noSymlinks } from './io.mjs';
 
 export const MAX_SOURCE_BYTES = 16 * 1024 * 1024;
 export const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -54,14 +54,38 @@ export async function boundedFetch(url, limit, { fetchImpl = globalThis.fetch,
   return Buffer.concat(parts);
 }
 
+export function sourceCachePaths(directory, approvedRoot) {
+  const cacheDirectory = inside(directory, approvedRoot);
+  if (directory !== cacheDirectory) throw new Error('Expected canonical source artifact root');
+  noSymlinks(cacheDirectory, { directory: true });
+  // upload-artifact uses the common ancestor of the workflow's source/tree/alias
+  // paths. The bounded runner restore preserves those relative ZIP members here.
+  // Never search for a plausible nested root or choose between competing roots.
+  const allowed = ['work', 'tree-evidence', 'alias-evidence', 'binaries', 'objects', 'depfiles',
+    'probe-depfiles', 'probe-evidence', 'maps', 'compile-evidence', 'elf-evidence', 'logs'];
+  for (const name of fs.readdirSync(cacheDirectory)) {
+    if (!allowed.includes(name)) throw new Error('Noncanonical or ambiguous source artifact root');
+    noSymlinks(path.join(cacheDirectory, name), { directory: true });
+  }
+  const work = path.join(cacheDirectory, 'work');
+  noSymlinks(work, { directory: true });
+  for (const name of fs.readdirSync(work)) {
+    if (!['sources', 'variants', 'frozen-inputs'].includes(name)) throw new Error('Noncanonical source artifact work directory');
+    noSymlinks(path.join(work, name), { directory: true });
+  }
+  for (const member of ['work/sources', 'tree-evidence', 'alias-evidence', 'work/frozen-inputs']) noSymlinks(path.join(cacheDirectory, member), { directory: true });
+  return { cacheDirectory, sourceDirectory: path.join(cacheDirectory, 'work/frozen-inputs') };
+}
+
 export class Gitiles {
-  constructor(providers, output, { cacheDirectory = null, integrity = null } = {}) {
+  constructor(providers, output, { cacheDirectory = null, integrity = null, fetchBytes = boundedFetch } = {}) {
     this.providers = providers; this.output = output; this.trees = new Map(); this.total = 0; this.files = new Map();
-    this.cacheDirectory = cacheDirectory; this.integrity = integrity;
+    this.cacheDirectory = cacheDirectory; this.integrity = integrity; this.fetchBytes = fetchBytes;
   }
   cached(member, limit) {
     if (!this.cacheDirectory) return null;
     const filename = path.join(this.cacheDirectory, member);
+    noSymlinks(filename, { missing: true });
     try { fs.lstatSync(filename); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
     // Cached text is never evaluated; all trees/blobs are rechecked against the same upstream pins.
     return this.integrity ? this.integrity.add(filename, limit) : readBounded(filename, limit);
@@ -81,7 +105,7 @@ export class Gitiles {
     let data;
     if (cached) data = JSON.parse(cached);
     else {
-      const text = (await boundedFetch(`https://android.googlesource.com/${p.repository}/+/${p.revision}/${directory}?format=JSON`, 2 * 1024 * 1024)).toString('utf8');
+      const text = (await this.fetchBytes(`https://android.googlesource.com/${p.repository}/+/${p.revision}/${directory}?format=JSON`, 2 * 1024 * 1024)).toString('utf8');
       if (!text.startsWith(")]}'\n")) throw new Error('Gitiles JSON prefix differs'); data = JSON.parse(text.slice(5));
     }
     const tree = verifyTree(data, expected); this.trees.set(cacheKey, tree);
@@ -98,7 +122,7 @@ export class Gitiles {
     const p = this.providers[key];
     let blob = this.cached(entry.mode === 0o120000 ? `alias-evidence/${id}.link` : `work/sources/${id}`, MAX_FILE_BYTES);
     if (!blob) {
-      const encoded = (await boundedFetch(`https://android.googlesource.com/${p.repository}/+/${p.revision}/${member}?format=TEXT`, Math.ceil(MAX_FILE_BYTES / 3) * 4 + 4)).toString('ascii').trim();
+      const encoded = (await this.fetchBytes(`https://android.googlesource.com/${p.repository}/+/${p.revision}/${member}?format=TEXT`, Math.ceil(MAX_FILE_BYTES / 3) * 4 + 4)).toString('ascii').trim();
       if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw new Error('Gitiles source is not canonical base64');
       blob = Buffer.from(encoded, 'base64');
     }

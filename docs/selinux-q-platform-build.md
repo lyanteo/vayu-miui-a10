@@ -1,20 +1,77 @@
 # Complete Android Q libselinux source lane
 
-Latest hosted attempt `48334170005` on `0155ac3` prepared the pinned source set
+Latest hosted attempt `48343005482` on `743d52039cb9e012aead059037945261a96172fe`
+stopped before cache validation or native work when the pinned BoringSSL root
+request exhausted the existing three-attempt 429/502/503/504 handling with
+HTTP 503. Its fourteen checked inputs remained unchanged. The small report
+SHA-256 is `fbb72df217be19ba2f8bea4b74350636f92633449d98a59e90665c6e608c9262`.
+
+The source-reuse candidate restores the retained
+`vayu-a10-selinux-q-platform-build-evidence` artifact on the hosted runner,
+defaulting `source_run` to `48334170005`. The upload paths share the build
+output directory as their common ancestor, so extraction directly contains
+`work/sources`, `tree-evidence`, `alias-evidence` and `work/frozen-inputs`.
+The runner helper `compat/selinux-q-platform-build/restore-source.py` first
+requires `source_run` to be a positive safe integer, selects exactly one named
+artifact from the fixed repository/run API, and rejects expired, ambiguous or
+oversized metadata. It downloads at most 16 MiB, requires the streamed length to
+match the metadata, and closes responses on success or failure. A single HTTPS
+storage redirect receives no GitHub token. A five-minute process alarm and
+stream deadline cover metadata, download and extraction; transport and ZIP
+corruption are never retried.
+
+Before extraction, the helper accepts at most 2,000 entries and checks every
+relative path, duplicate, file/directory collision, file type and compression
+method. This is an extraction limit: a rejected archive with forged EOCD counts
+can cause Python's ZIP parser to allocate more than 2,000 entry objects before
+the count mismatch is rejected, while the archive stays within the 16 MiB cap.
+Only regular files/directories with stored or deflated content are accepted;
+symlinks, encryption and unsupported compression fail closed. ZIP64 directory
+layouts reject, but bounded per-member local ZIP64 headers with ordinary
+central-directory sizes may be accepted. Declared and streamed expansion are
+limited to 32 MiB in total and 4 MiB per file. Existing output is rejected before
+network or extraction;
+new files use exclusive creation, and failure removes only the newly reserved
+output root when its filesystem identity still matches. Partial archives are
+temporary and cleaned up on failure. Archive metadata and CRC checks bound
+transport; they do not authenticate source content.
+
+The workflow requires the canonical layout strictly inside `RUNNER_TEMP`,
+rejects unexpected or competing roots and directory aliases, and passes it
+through the existing `--source-tree-cache` and `--source-dir` readers. It never
+searches nested roots or evaluates restored JavaScript. Each used tree, source,
+alias target and frozen input still requires its original Git object identity,
+SHA-256 anchor and size limits as applicable. The artifact name and originating
+run's conclusion provide no integrity authority. Existing provider, compiler
+and readiness checks remain in force.
+
+Missing or expired retained artifacts and malformed layouts stop the workflow.
+A missing individual tree/blob may use the unchanged bounded Gitiles fetch;
+invalid cached bytes, filesystem aliases or pin mismatches fail without a
+replacement fetch. Frozen input omissions fail in the existing pinned reader.
+The cache reader checks existing path components before its missing-file probe,
+so dangling provider ancestors in tree, source and alias evidence reject with
+zero replacement fetches. Genuine individual omissions retain the original
+bounded Gitiles behavior. These R1/R2 corrections await independent review.
+The artifact's seven-day retention and actual hosted extraction/revalidation
+remain runner checks; no evidence payload is downloaded to the phone for this
+correction. Source reuse establishes no native build, policy load or boot result.
+
+Earlier hosted attempt `48334170005` on `0155ac3` prepared the pinned source set
 and five exact upstream function comparisons, then stopped with
 `Unsafe/duplicate cache provider entry` before native compilation. All 435
 checked inputs remained identical. The report SHA-256 is
 `d0f0caaf9869c1c9b33d2765172c0ea0f66e4bd931aa928e48cf466a3dfc4dbb`.
 The exact rejected manifest row was not retained and remains unknown.
 
-The next reviewed correction accepts `@` in confined cache inventory paths,
+The published cache-schema correction accepts `@` in confined cache inventory paths,
 matching versioned HIDL names emitted by the existing VNDK runtime producer.
 Selected provider paths, hashes, source/ABI requirements, duplicate checks and
 size limits remain mandatory. Rejections now retain a bounded escaped path,
 cache kind, row index and reason. Eight focused controls pass, including a
 producer-shaped HIDL row rejected by the old validator. This reproduces one
 producer/consumer mismatch; it does not establish the exact cause of the hosted
-failure. A new exact suite and runner result remain required. Historical
+failure. Retry `48343005482` did not reach that validator. Historical
 neverallow 5350/16/8 and every ROM, policy-load, package, flash and boot gate
 remain unresolved.
 
@@ -29,8 +86,8 @@ hashes authenticate before either module is imported. This source correction
 does not establish a build, init probe, policy load or boot result.
 
 The source-retrieval correction was published and exercised by `48334170005`.
-The cache-schema correction is a new reviewed candidate awaiting its exact
-snapshot suite and hosted retry. No native build or Android execution result
+The cache-schema correction was published in `743d520` and remains unchanged
+in this source-reuse candidate. No native build or Android execution result
 is established by the source-preparation stage.
 All ROM, policy, consumer, packaging, flashing and device gates remain false.
 

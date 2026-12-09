@@ -166,3 +166,17 @@ normal execution of that local block only; earlier reader/destructor effects,
 actual reachability and cmdline provenance remain unknown. The reproduction
 record SHA-256 is
 `24bf71f31420409957ac6b741aa166ffdfe35e874d8488eeda978382731f0272`.
+
+
+The next read-only upstream derivation decoded 229 raw words from the same pinned
+report. BL at `0x726f0` is relocation-bound through PLT/GOT to
+`security_getenforce`; `0x72700` copies the arbitrary returned W0 into W20.
+The caller writes 1 to `[SP+32]` before the reader, then passes a capture that
+can reach that word. This establishes pre-reader definitions only. Reader calls,
+saved slots, return paths and cleanup callees still require preservation proof.
+The observed normal epilogue yields W20=G only under those explicit premises.
+With subsequent preservation, the earlier predicate permits substituting S=G;
+final R remains unconstrained. No zero argument, cmdline provenance or global
+reachability is established. Raw callback body `0x752c4` and cleanup word
+`0x24210` are absent from every collected donor window. Result SHA-256:
+`fa153633a151979ecd5f70218a3c7783093a1d2aaec72f5293c3a94644ffa6e8`. Init and kernel were not executed.

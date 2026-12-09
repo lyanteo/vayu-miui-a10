@@ -129,6 +129,19 @@ Version needs section '.gnu.version_r' contains 1 entry:
 `;
 }
 
+function localSectionVersionLabelFixture(wide) {
+  const item = versionLabelFixture(wide), p = item.symAt + item.symSize;
+  item.bytes.writeUInt32LE(0, p); item.bytes[p + (wide ? 4 : 12)] = 3;
+  item.bytes.writeUInt16LE(7, p + (wide ? 6 : 14)); item.bytes.writeUInt16LE(0, item.verAt + 2);
+  if (wide) item.bytes.writeBigUInt64LE(0x56820n, p + 8); else item.bytes.writeUInt32LE(0x56820, p + 4);
+  const sectionNameOffset = item.bytes.readUInt32LE(item.shoff + item.sh * 7);
+  item.bytes.write('.text\0', 1408 + sectionNameOffset, 'latin1');
+  const output = versionLabelReadelfText(wide)
+    .replace(' 1: 00000000 0 FUNC GLOBAL DEFAULT UND q_api', ' 1: 00056820 0 SECTION LOCAL DEFAULT 7 .text')
+    .replace('0 (*local*) 1 (*global*)', '0 (*local*) 0 (*local*)');
+  return { ...item, output, sectionNameOffset };
+}
+
 function highOrdinalVersionLabelFixture({ mismatchFirstOrdinaryRow = false } = {}) {
   const source = versionLabelFixture(true), bytes = Buffer.alloc(16384); bytes.set(source.bytes);
   const width = 8, eh = 64, ph = 56, sh = 64, oldSh = source.shoff, newSh = 12000, dynAt = 4096, verAt = 11000, dynamicAt = 960, count = 282;
@@ -526,6 +539,60 @@ test('GNU self-named ABS version-label presentation is decoded only with indepen
     assert.equal(label.versionSource, 'verdef'); assert.equal(label.default, true);
     assert.equal(item.imports.find(row => row.name === 'dl_api_new').binding, 'WEAK');
     assert.equal(item.imports.find(row => row.name === 'dl_api_new').versionProvider, 'libdl.so');
+  }
+});
+
+test('unnamed local SECTION display requires its binary section name and preserves every other row check', () => {
+  for (const wide of [false, true]) {
+    const f = localSectionVersionLabelFixture(wide), item = parseElf(f.bytes), before = JSON.stringify(item);
+    const raw = item.rawDynamicSymbols[1];
+    assert.equal(raw.name, ''); assert.equal(raw.nameOffset, 0); assert.equal(raw.value, '56820');
+    assert.equal(raw.typeCode, 3); assert.equal(raw.bindingCode, 0); assert.equal(raw.versionIndex, 0);
+    assert.equal(raw.sectionNameEvidence.name, '.text'); assert.equal(raw.sectionNameEvidence.sectionIndex, 7);
+    assert.equal(raw.sectionNameEvidence.nameOffset, f.sectionNameOffset);
+    assert.equal(raw.sectionNameEvidence.stringTableSection, 8);
+    assert.equal(raw.sectionNameEvidence.sectionHeaderOffset, f.shoff + f.sh * 7);
+    assert.equal(raw.sectionNameEvidence.stringTableOffset, 1408);
+    let labels;
+    assert.equal(crossCheckReadelf(item, f.output, { onVersionLabels: value => { labels = value; } }), true);
+    assert.deepEqual(labels.map(row => row.dynsymIndex), [6]);
+    assert.equal(item.imports.filter(row => row.binding === 'WEAK').length, 3);
+    assert.equal(item.exports.find(row => row.name === 'DOCDET_1.0').version, 'DOCDET_1.0');
+    assert.equal(item.rawDynamicSymbols.length, 8); assert.equal(JSON.stringify(item), before);
+    const row = ' 1: 00056820 0 SECTION LOCAL DEFAULT 7 .text';
+    for (const altered of [row.replace('.text', '.wrong'), row.replace('.text', ''), row.replace('56820', '56821'),
+      row.replace(' 0 SECTION', ' 1 SECTION'), row.replace('SECTION', 'NOTYPE'), row.replace('LOCAL', 'WEAK'),
+      row.replace('DEFAULT', 'PROTECTED'), row.replace(' 7 ', ' 6 '), row.replace('.text', '.text@@DOCDET_1.0')]) {
+      const output = f.output.replace(row, altered); assert.notEqual(output, f.output);
+      assert.throws(() => crossCheckReadelf(item, output), /exports differ/);
+      assert.equal(JSON.stringify(item), before);
+    }
+    const changedType = Buffer.from(f.bytes); changedType[f.symAt + f.symSize + (wide ? 4 : 12)] = 0;
+    assert.throws(() => crossCheckReadelf(parseElf(changedType), f.output), /exports differ/);
+    const ignoredName = Buffer.from(f.bytes);
+    ignoredName.writeUInt32LE(ignoredName.readUInt32LE(f.symAt + f.symSize * 3), f.symAt + f.symSize);
+    assert.equal(crossCheckReadelf(parseElf(ignoredName), f.output), true); // STT_SECTION uses its section-name table, not st_name.
+    const wrongSectionName = Buffer.from(f.bytes); wrongSectionName.write('.data\0', 1408 + f.sectionNameOffset, 'latin1');
+    assert.throws(() => crossCheckReadelf(parseElf(wrongSectionName), f.output), /exports differ/);
+    const invalidSectionIndex = Buffer.from(f.bytes);
+    invalidSectionIndex.writeUInt16LE(0xfff1, f.symAt + f.symSize + (wide ? 6 : 14));
+    assert.throws(() => parseElf(invalidSectionIndex), /Invalid ELF section symbol section index/);
+    for (const binding of [1, 2]) {
+      const bytes = Buffer.from(f.bytes); bytes[f.symAt + f.symSize + (wide ? 4 : 12)] = binding * 16 + 3;
+      assert.throws(() => parseElf(bytes), /Unnamed externally bound ELF symbol/);
+    }
+    for (const shstrndx of [0, 7, 9]) {
+      const bytes = Buffer.from(f.bytes); bytes.writeUInt16LE(shstrndx, wide ? 62 : 50);
+      assert.throws(() => parseElf(bytes), /section-name string table/);
+    }
+    const invalidName = Buffer.from(f.bytes);
+    invalidName.writeUInt32LE(0xffffffff, f.shoff + f.sh * 7);
+    assert.throws(() => parseElf(invalidName), /string-table reference/);
+    const missingName = Buffer.from(f.bytes); missingName.writeUInt32LE(0, f.shoff + f.sh * 7);
+    assert.throws(() => parseElf(missingName), /Empty ELF section name/);
+    const extended = Buffer.from(f.bytes); extended.writeUInt16LE(0xffff, wide ? 62 : 50);
+    extended.writeUInt32LE(8, f.shoff + (wide ? 40 : 24));
+    assert.equal(crossCheckReadelf(parseElf(extended), f.output), true);
   }
 });
 
@@ -1168,6 +1235,18 @@ test('real GNU readelf agrees with ARM table fixtures and the excluded Hexagon m
       const result = spawnSync(reader, ['--wide', '--dynamic', '--dyn-syms', '--version-info', filename], { encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
       assert.equal(crossCheckReadelf(parseElf(bytes), result.stdout), true);
+    }
+    for (const wide of [false, true]) {
+      const f = localSectionVersionLabelFixture(wide), filename = path.join(root, `local-section-${wide ? 'arm64' : 'arm32'}.so`);
+      fs.writeFileSync(filename, f.bytes);
+      const result = spawnSync(reader, ['--wide', '--dynamic', '--dyn-syms', '--version-info', filename], { encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr); assert.match(result.stdout, /SECTION\s+LOCAL\s+DEFAULT\s+7\s+\.text/);
+      const item = parseElf(f.bytes), before = JSON.stringify(item);
+      assert.equal(item.rawDynamicSymbols[1].name, '');
+      assert.equal(crossCheckReadelf(item, result.stdout), true);
+      const altered = result.stdout.replace(/(SECTION\s+LOCAL\s+DEFAULT\s+7\s+)\.text/, '$1.wrong');
+      assert.notEqual(altered, result.stdout); assert.throws(() => crossCheckReadelf(item, altered), /exports differ/);
+      assert.equal(JSON.stringify(item), before);
     }
     for (const wide of [false, true]) for (const separateNameOffset of [false, true]) {
       const { bytes } = versionLabelFixture(wide, { separateNameOffset });

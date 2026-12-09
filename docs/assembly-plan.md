@@ -1430,3 +1430,46 @@ Riwayat lama yang dipindahkan dari plan dipertahankan utuh pada
 [history integrasi](integration-history-20261209.json), agar plan tetap di bawah
 128 KiB. Q0/ashmem tetap blocked, neverallow **5350/16/8** belum selesai, seluruh
 gate paket/flash/boot false. Tidak ada operasi partisi HP atau unduhan ROM besar.
+
+## Publikasi fstab/vibrator dan hasil runner berikutnya
+
+Snapshot `i5uceI` terbit pada `3cbd9885475b5227a2a081406642fc1014bc31ba`: 14 path
+terpilih dan 346 record cocok, **1.044 tes / 1.035 pass / 0 fail / 9 skip**.
+Log suite SHA-256 `897e245854f401b3ae6f51821be694d4644e24a7bcc56cf634d7eeec67e3a656`.
+Percobaan suite awal dihentikan timeout proses latar satu detik dengan log kosong;
+sesudah tidak ada proses suite tersisa, bukti interupsi disimpan lalu satu suite
+penuh di atas diselesaikan. Tidak ada hasil parsial dihitung sebagai lulus.
+
+| Run unik | Hasil aktual dan batas |
+| --- | --- |
+| [Power 48346943044](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48346943044) | Failure `blocked-diagnostic-checks`. Source/core host 312 kontrol, kompilasi source Android dan generated binding kedua ABI lolos. Seluruh 998 input identik dan cleanup lolos. Audit keseluruhan tetap false; detail 7.407.083 byte SHA-256 `bb8a13d89c5a54022bb6810e45fcfab36dd3ca109397904faba84136834fbedd` dihapus karena batas laporan 4 MiB. Laporan kecil SHA-256 `9707b178ec114e68a97790a3154f40724bbc26a085da7c85c285d6ef8e7690bc`; blocker per ABI yang dibuang belum diketahui. Tidak ada layanan dijalankan. |
+| [Fstab 48349146300](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48349146300) | Failure pada langkah audit. Log job `148464511007` 481.085 byte SHA-256 `a74ee75455d1595b3040f9718cdfcea9b08147c8d79612db68ee0c3a3c38baf6` menunjukkan prasyarat tes/tools sukses, marker pasangan laporan terverifikasi, lalu exit 1. Workflow menahan laporan/evidence dan hanya mengunggah pemberitahuan tetap. Penyebab dan tahap build/native tidak terlihat; native success tidak diklaim. |
+| [Vibrator V5 48349155536](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48349155536) | Failure sebelum kompilasi Android, source/core host dan input integrity lolos. Laporan SHA-256 `f210620aff120166e644f81d944a99941465015f4bb250ae7397fbb26b4e3a8d` mengidentifikasi ARM32 `/vayu/system/lib/liblog.so`, VERNEED berukuran 80 byte: header pertama offset 0, header berikutnya 16, auxiliary pertama 32. Parser menganggap akhir record 16 dan menolak auxiliary tersebut. Ini bukti penyebab penolakan parser, belum validasi seluruh section aktual. |
+
+Koreksi Power menyimpan fakta kegagalan bounded, diagnostik kegagalan fstab dan
+parser GNU vibrator sedang disiapkan terpisah. Tidak ada retry ketiganya tanpa
+source berubah, review dan suite tepat. Stock `48338244431` masih memakai
+watcher lama; tidak ada watcher atau dispatch duplikat.
+
+Review ulang menyetujui tepat **enam file source reuse SELinux**: R1/R2 selesai,
+16 kontrol JS dan 14 Python tersimpan diautentikasi; empat kontrol independen
+lolos. Restore membatasi 16 MiB compressed, 32 MiB expanded, 2.000 entri ekstraksi,
+4 MiB/file dan lima menit. Dua batas dinyatakan tepat: ZIP64 lokal per member kecil
+dapat diterima dalam cap, dan parser Python dapat mengalokasikan lebih dari 2.000
+objek sebelum arsip dengan count palsu ditolak. Setiap source tetap memerlukan
+pin Git/blob/SHA-256 asli; restore hosted belum diuji.
+
+Koreksi consumer **dua file** mendapat approval source, delapan tes synthetic
+independen lolos dengan 44 tes tidak dipilih. Nama display LOCAL STT_SECTION
+diambil dari tabel nama section binary; nama mentah dan pemeriksaan baris lain
+tetap. ELF aktual `libdoc_photo.so` belum direparse. Seleksi gabungan ini masih
+menunggu suite snapshot baru dan review metadata; Q0/ashmem tetap diblokir.
+
+Follow-up init membaca 229 raw words: W20 menangkap return transfer yang terikat
+`security_getenforce`, dan word stack mula-mula diisi 1 sebelum reader. Reader
+serta cleanup belum terbukti mempertahankan nilainya. Body callback `0x752c4`
+dan word cleanup `0x24210` belum tersedia; substitusi `S=G` tetap bersyarat,
+R akhir unconstrained. Semua proof global tetap false. Riwayat dan hash lengkap
+disimpan di [history integrasi](integration-history-20261209.json).
+Neverallow **5350/16/8** belum selesai; seluruh gate paket/flash/boot false.
+Tidak ada operasi partisi HP, boot test atau unduhan ROM besar.

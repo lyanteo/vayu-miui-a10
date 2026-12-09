@@ -10,7 +10,7 @@ import { parseElf, elfHash, compareExports, inspectDependencyClosure } from '../
 import { LOCAL_TEMP, Output, Integrity, noSymlinks, confinedOutput, readBounded, parseDepfile, sha256, sealOutput, verifySealedOutput } from '../compat/selinux-q-platform-build/io.mjs';
 import { runReservedCommand } from '../compat/selinux-q-platform-build/io.mjs';
 import { runCompiler, compileVariant, syntaxProbes } from '../scripts/selinux-q-platform-build.mjs';
-import { verifyTree, gitHash, safeMember, aliasTarget, Gitiles, frozenBackport, boundedFetch, downloadBackportInputs } from '../compat/selinux-q-platform-build/sources.mjs';
+import { verifyTree, gitHash, safeMember, aliasTarget, Gitiles, frozenBackport, boundedFetch, downloadBackportInputs, sourceCachePaths, MAX_FILE_BYTES } from '../compat/selinux-q-platform-build/sources.mjs';
 
 // These are synthetic test fixtures. The production Android-only preparation
 // root remains LOCAL_TEMP; Linux fixtures use their host's temporary directory.
@@ -395,6 +395,108 @@ test('Git tree evidence detects altered IDs, entry bytes, duplicate names and un
   assert.equal(aliasTarget('include/cutils/header.h', Buffer.from('../private/header.h')), 'include/private/header.h');
   for (const target of ['/external.h', '../../../external.h', '', 'header.h\n', 'bad\0header']) assert.throws(() => aliasTarget('include/cutils/header.h', Buffer.from(target)));
 });
+
+test('retained artifact uses the workflow upload common root and rejects competing, missing or aliased roots', () => temporary(root => {
+  const workflow = fs.readFileSync(new URL('../.github/workflows/selinux-q-platform-build.yml', import.meta.url), 'utf8');
+  const members = [...workflow.matchAll(/\$\{\{ runner.temp \}\}\/selinux-q-platform-build-\$\{\{ github.run_id \}\}\/([a-z/-]+)\/$/gm)].map(match => match[1]);
+  assert.ok(members.includes('work/sources') && members.includes('tree-evidence') && members.includes('alias-evidence') && members.includes('work/frozen-inputs'));
+  const cache = path.join(root, 'cache');
+  for (const member of members) fs.mkdirSync(path.join(cache, member), { recursive: true });
+  assert.deepEqual(sourceCachePaths(cache, root), { cacheDirectory: cache, sourceDirectory: path.join(cache, 'work/frozen-inputs') });
+  assert.throws(() => sourceCachePaths(cache, cache), /strictly inside/);
+  assert.throws(() => sourceCachePaths(`${cache}/.`, root), /canonical/);
+  const competing = path.join(cache, 'another-build'); fs.mkdirSync(competing);
+  assert.throws(() => sourceCachePaths(cache, root), /ambiguous/); fs.rmdirSync(competing);
+  const wrapped = path.join(root, 'wrapped'); fs.mkdirSync(wrapped); fs.mkdirSync(path.join(wrapped, 'build-root'));
+  assert.throws(() => sourceCachePaths(wrapped, root), /ambiguous/);
+  const unexpected = path.join(cache, 'work/another-source'); fs.mkdirSync(unexpected);
+  assert.throws(() => sourceCachePaths(cache, root), /work directory/); fs.rmdirSync(unexpected);
+  fs.rmdirSync(path.join(cache, 'work/frozen-inputs'));
+  assert.throws(() => sourceCachePaths(cache, root), /ENOENT/);
+  fs.symlinkSync(path.join(cache, 'work/sources'), path.join(cache, 'work/frozen-inputs'));
+  assert.throws(() => sourceCachePaths(cache, root), /Symlink/);
+  const alias = path.join(root, 'alias'); fs.symlinkSync(cache, alias);
+  assert.throws(() => sourceCachePaths(alias, root), /Symlink/);
+}));
+
+function retainedSourceFixture(root) {
+  const cache = path.join(root, 'cache'), out = path.join(root, 'out'); fs.mkdirSync(cache); fs.mkdirSync(out);
+  const write = (member, bytes) => { const filename = path.join(cache, member); fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.writeFileSync(filename, bytes); return filename; };
+  const bytes = Buffer.from('exact retained header\n'), link = Buffer.from('target.h');
+  const entries = [{ name: 'alias.h', mode: 0o120000, type: 'blob', id: gitHash('blob', link) }, { name: 'target.h', mode: 0o100644, type: 'blob', id: gitHash('blob', bytes) }];
+  const tree = { id: gitHash('tree', Buffer.concat(entries.map(e => Buffer.concat([Buffer.from(`${e.mode.toString(8)} ${e.name}\0`), Buffer.from(e.id, 'hex')])))), entries };
+  write('tree-evidence/p/_root.json', JSON.stringify(tree)); write('alias-evidence/p/alias.h.link', link); write('work/sources/p/target.h', bytes);
+  // A materialized alias copy from an artifact is not its authenticated link blob.
+  write('work/sources/p/alias.h', 'ignored materialized alias copy');
+  const providers = { p: { repository: 'platform/test', revision: 'a'.repeat(40), tree: tree.id, anchors: { 'target.h': sha256(bytes) } } };
+  return { cache, out, write, bytes, tree, providers };
+}
+
+test('retained tree, blob, anchor, alias and filesystem integrity errors never fetch replacement bytes', async () => {
+  for (const corruption of ['tree-content', 'tree-id', 'blob', 'anchor', 'alias', 'size', 'symlink', 'hardlink']) await temporary(async root => {
+    const f = retainedSourceFixture(root), target = path.join(f.cache, 'work/sources/p/target.h');
+    if (corruption === 'tree-content') { f.tree.entries[1].id = '0'.repeat(40); f.write('tree-evidence/p/_root.json', JSON.stringify(f.tree)); }
+    if (corruption === 'tree-id') { f.tree.id = '0'.repeat(40); f.write('tree-evidence/p/_root.json', JSON.stringify(f.tree)); }
+    if (corruption === 'blob') fs.writeFileSync(target, 'forged');
+    if (corruption === 'anchor') f.providers.p.anchors['target.h'] = '0'.repeat(64);
+    if (corruption === 'alias') f.write('alias-evidence/p/alias.h.link', 'forged.h');
+    if (corruption === 'size') fs.writeFileSync(target, Buffer.alloc(MAX_FILE_BYTES + 1));
+    if (corruption === 'symlink') { fs.renameSync(target, path.join(root, 'held')); fs.symlinkSync(path.join(root, 'held'), target); }
+    if (corruption === 'hardlink') fs.linkSync(target, path.join(root, 'held'));
+    let fetches = 0;
+    const reader = new Gitiles(f.providers, new Output(f.out), { cacheDirectory: f.cache, integrity: new Integrity(), fetchBytes: async () => { fetches++; throw new Error('Unexpected replacement fetch'); } });
+    await assert.rejects(reader.file('p', 'alias.h'), /Pinned tree|Pinned source|bounded|Symlink|one link/);
+    assert.equal(fetches, 0, corruption);
+  });
+});
+
+test('retained provider ancestor aliases reject with zero fetches even when the expected file is absent', async () => {
+  for (const member of ['tree-evidence/p', 'work/sources/p', 'alias-evidence/p']) await temporary(async root => {
+    const f = retainedSourceFixture(root), ancestor = path.join(f.cache, member);
+    fs.mkdirSync(path.join(f.cache, 'work/frozen-inputs'));
+    fs.renameSync(ancestor, path.join(root, 'held-provider'));
+    fs.symlinkSync(path.join(root, 'absent-provider'), ancestor);
+    // Layout validation does not traverse provider contents; the reader must
+    // distinguish this dangling ancestor from a genuine optional cache miss.
+    assert.equal(sourceCachePaths(f.cache, root).cacheDirectory, f.cache);
+    let fetches = 0;
+    const reader = new Gitiles(f.providers, new Output(f.out), { cacheDirectory: f.cache, integrity: new Integrity(), fetchBytes: async () => { fetches++; throw new Error('Unexpected ancestor fallback fetch'); } });
+    await assert.rejects(reader.file('p', 'alias.h'), /Symlink/);
+    assert.equal(fetches, 0, member);
+  });
+});
+
+test('retained genuine source and alias omissions still fetch only their pinned missing blob', async () => {
+  for (const [member, bytes] of [['work/sources/p/target.h', Buffer.from('exact retained header\n')], ['alias-evidence/p/alias.h.link', Buffer.from('target.h')]]) await temporary(async root => {
+    const f = retainedSourceFixture(root); fs.unlinkSync(path.join(f.cache, member)); let fetches = 0;
+    const reader = new Gitiles(f.providers, new Output(f.out), { cacheDirectory: f.cache, integrity: new Integrity(), fetchBytes: async url => {
+      fetches++; assert.ok(url.endsWith(member.endsWith('.link') ? '/alias.h?format=TEXT' : '/target.h?format=TEXT'));
+      return Buffer.from(bytes.toString('base64'));
+    } });
+    assert.deepEqual(fs.readFileSync((await reader.file('p', 'alias.h')).path), f.bytes); assert.equal(fetches, 1);
+  });
+});
+
+test('retained sources avoid Gitiles 503 and only a genuine cache miss uses the existing three attempts', async () => temporary(async root => {
+  const f = retainedSourceFixture(root); let fetches = 0; const delays = [], integrity = new Integrity();
+  const unavailable = async () => { fetches++; return new Response('busy', { status: 503 }); };
+  const fetchBytes = (url, limit) => boundedFetch(url, limit, { fetchImpl: unavailable, wait: async delay => delays.push(delay) });
+  const reader = new Gitiles(f.providers, new Output(f.out), { cacheDirectory: f.cache, integrity, fetchBytes });
+  assert.deepEqual(fs.readFileSync((await reader.file('p', 'alias.h')).path), f.bytes);
+  assert.equal(fetches, 0); assert.equal(integrity.check().unchanged, true);
+  fs.unlinkSync(path.join(f.cache, 'tree-evidence/p/_root.json'));
+  const failed = path.join(root, 'failed'); fs.mkdirSync(failed);
+  await assert.rejects(new Gitiles(f.providers, new Output(failed), { cacheDirectory: f.cache, fetchBytes }).file('p', 'alias.h'), /HTTP 503/);
+  assert.equal(fetches, 3); assert.deepEqual(delays, [5000, 10000]);
+  fetches = 0; delays.length = 0;
+  const recovered = path.join(root, 'recovered'); fs.mkdirSync(recovered);
+  const recoveringFetch = (url, limit) => boundedFetch(url, limit, {
+    fetchImpl: async () => ++fetches < 3 ? new Response('busy', { status: 503 }) : new Response(")]}'\n" + JSON.stringify(f.tree)),
+    wait: async delay => delays.push(delay),
+  });
+  const result = await new Gitiles(f.providers, new Output(recovered), { cacheDirectory: f.cache, fetchBytes: recoveringFetch }).file('p', 'alias.h');
+  assert.deepEqual(fs.readFileSync(result.path), f.bytes); assert.equal(fetches, 3); assert.deepEqual(delays, [5000, 10000]);
+}));
 
 test('real pinned source aliases materialize exact target bytes without creating filesystem symlinks', async () => {
   const root = fs.mkdtempSync(path.join(fixtureRoot, 'selinux-q-alias-'));

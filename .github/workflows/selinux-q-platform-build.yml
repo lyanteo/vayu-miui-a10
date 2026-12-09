@@ -8,6 +8,11 @@ on:
         type: string
         required: true
         default: '48029499436'
+      source_run:
+        description: Retained source evidence run; every used input is rechecked against the fixed pins
+        type: string
+        required: true
+        default: '48334170005'
 
 permissions:
   contents: read
@@ -110,8 +115,31 @@ jobs:
           NODE
           printf 'SELINUX_Q_PLATFORM_AUDIT=%s\n' "$report" >> "$GITHUB_ENV"
 
+      - name: Restore bounded retained source evidence on the runner
+        env:
+          SOURCE_RUN: ${{ inputs.source_run }}
+          SOURCE_CACHE_DIR: ${{ runner.temp }}/selinux-q-platform-source-cache-${{ github.run_id }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 compat/selinux-q-platform-build/restore-source.py
+
+      - name: Validate the canonical source artifact root
+        env:
+          SOURCE_CACHE_DIR: ${{ runner.temp }}/selinux-q-platform-source-cache-${{ github.run_id }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { requireHosted } from './scripts/selinux-q-platform-build.mjs';
+          import { sourceCachePaths } from './compat/selinux-q-platform-build/sources.mjs';
+          requireHosted();
+          const { cacheDirectory, sourceDirectory } = sourceCachePaths(process.env.SOURCE_CACHE_DIR, process.env.RUNNER_TEMP);
+          fs.appendFileSync(process.env.GITHUB_ENV, `SELINUX_Q_PLATFORM_SOURCE_CACHE=${cacheDirectory}\nSELINUX_Q_PLATFORM_FROZEN_INPUTS=${sourceDirectory}\n`);
+          NODE
+
       - name: Run focused Q platform build tests
-        run: node --test tests/selinux-q-platform-build.test.mjs
+        run: |
+          node --test tests/selinux-q-platform-build.test.mjs
+          python3 tests/selinux-q-source-restore.test.py
 
       - name: Build all original and patched Q libselinux sources for both ABIs
         shell: bash
@@ -120,7 +148,7 @@ jobs:
           ulimit -c 0
           ulimit -f 131072
           out="$RUNNER_TEMP/selinux-q-platform-build-$GITHUB_RUN_ID"
-          node scripts/selinux-q-platform-build.mjs --out "$out" --vintf-root "$GITHUB_WORKSPACE/.vintf-input" --runtime-root "$GITHUB_WORKSPACE/.compat-input" --audit-report "$SELINUX_Q_PLATFORM_AUDIT"
+          node scripts/selinux-q-platform-build.mjs --out "$out" --source-tree-cache "$SELINUX_Q_PLATFORM_SOURCE_CACHE" --source-dir "$SELINUX_Q_PLATFORM_FROZEN_INPUTS" --vintf-root "$GITHUB_WORKSPACE/.vintf-input" --runtime-root "$GITHUB_WORKSPACE/.compat-input" --audit-report "$SELINUX_Q_PLATFORM_AUDIT"
 
       - name: Test the complete suite with the actual pinned small source evidence
         if: always()

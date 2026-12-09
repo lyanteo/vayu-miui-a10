@@ -169,7 +169,7 @@ export function parseElf(bytes) {
   if (!shoff || shsize !== (wide ? 64 : 40)) throw new Error('ELF section evidence unavailable; no empty-inventory fallback');
   const section = index => {
     const p = shoff + index * shsize; bounds(p, shsize);
-    const result = { index, type: bytes.readUInt32LE(p + 4), offset: word(p + (wide ? 24 : 16)), size: word(p + (wide ? 32 : 20)),
+    const result = { index, headerOffset: p, nameOffset: bytes.readUInt32LE(p), type: bytes.readUInt32LE(p + 4), offset: word(p + (wide ? 24 : 16)), size: word(p + (wide ? 32 : 20)),
       link: bytes.readUInt32LE(p + (wide ? 40 : 24)), info: bytes.readUInt32LE(p + (wide ? 44 : 28)), entsize: word(p + (wide ? 56 : 36)) };
     if (result.type !== 8) bounds(result.offset, result.size);
     return result;
@@ -187,6 +187,18 @@ export function parseElf(bytes) {
     const value = bytes.subarray(start, end).toString('utf8');
     if (!allowWhitespace && /[\x00-\x20\x7f]/.test(value) || value.includes('\ufffd')) throw new Error('Unsupported ELF symbol or library name');
     return value;
+  };
+  const sectionName = index => {
+    const target = sections[index];
+    if (!target) throw new Error('Invalid ELF section symbol section index');
+    let sectionNameIndex = bytes.readUInt16LE(wide ? 62 : 50);
+    if (sectionNameIndex === 0xffff) sectionNameIndex = sections[0]?.link ?? -1;
+    const sectionNameTable = sections[sectionNameIndex];
+    if (!sectionNameTable || sectionNameTable.type !== 3) throw new Error('ELF section-name string table is unavailable');
+    const value = string(sectionNameTable, target.nameOffset);
+    if (!value) throw new Error('Empty ELF section name for local SECTION symbol');
+    return { name: value, sectionIndex: index, nameOffset: target.nameOffset, stringTableSection: sectionNameIndex,
+      sectionHeaderOffset: target.headerOffset, stringTableOffset: sectionNameTable.offset };
   };
    const dynamic = only(6), needed = [], searchPaths = [], versionNeeds = new Map(), versionDefinitions = new Map(),
      versionNeedRecords = [], versionNeedRecordEvidence = [], versionDefinitionRecordEvidence = [];
@@ -272,9 +284,12 @@ export function parseElf(bytes) {
     for (let i = 0; i < n; ++i) {
       const p = dynsym.offset + i * size, info = bytes[p + (wide ? 4 : 12)], binding = info >> 4;
       const rawNameOffset = bytes.readUInt32LE(p), rawVersion = versions ? bytes.readUInt16LE(versions.offset + i * 2) : 1;
+      const rawType = info & 15, rawSectionIndex = bytes.readUInt16LE(p + (wide ? 6 : 14));
+      const sectionNameEvidence = rawType === 3 && binding === 0 ? sectionName(rawSectionIndex) : null;
       rawDynamicSymbols.push({ index: i, name: string(sections[dynsym.link], rawNameOffset, ![1, 2, 10].includes(binding)),
         nameOffset: rawNameOffset, stringTableSection: dynsym.link, typeCode: info & 15, bindingCode: binding,
-        visibilityCode: bytes[p + (wide ? 5 : 13)] & 3, sectionIndex: bytes.readUInt16LE(p + (wide ? 6 : 14)),
+        ...(sectionNameEvidence ? { sectionNameEvidence } : {}),
+        visibilityCode: bytes[p + (wide ? 5 : 13)] & 3, sectionIndex: rawSectionIndex,
         value: (wide ? bytes.readBigUInt64LE(p + 8) : BigInt(bytes.readUInt32LE(p + 4))).toString(16),
         size: word(p + (wide ? 16 : 8)), versionIndex: rawVersion & 0x7fff, versionHidden: Boolean(rawVersion & 0x8000) });
       if (![1, 2, 10].includes(binding)) continue;
@@ -476,8 +491,10 @@ function readelfVersionLabelProjection(elf, output, parsed) {
     const candidateIndices = new Set(candidates.map(item => item.index));
     for (let index = 0; index < dynCount; ++index) {
       const raw = elf.rawDynamicSymbols[index], row = dynRows.get(index), version = versionRows.get(index);
+      const expectedName = raw?.sectionNameEvidence?.name ?? raw?.name;
       const differences = !raw || raw.index !== index || !row || !version ? ['missing-row-or-versym'] : [
-        ...(['name', 'value', 'size', 'typeCode', 'bindingCode', 'visibilityCode', 'sectionIndex']
+        ...(row.name !== expectedName ? ['name'] : []),
+        ...(['value', 'size', 'typeCode', 'bindingCode', 'visibilityCode', 'sectionIndex']
           .filter(field => row[field] !== raw[field])),
       ];
       if (differences.length) {

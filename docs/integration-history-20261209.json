@@ -2269,6 +2269,1122 @@
       "readyToPackage": false,
       "readyToFlash": false,
       "deviceBootTested": false
+    },
+    {
+      "session": "ses_da466a36dffet8azwl2WU6f5nb",
+      "kind": "fstab-v5-published-three-hosted-failures-corrected-selinux-and-consumer-selection",
+      "before": {
+        "latestSelectedIntegrationSnapshot": {
+          "snapshot": "vayu-reviewed-batch-eG8VrE",
+          "publishedCommit": "56a8405fa2300749eb606575b26f544d8ec1ab60",
+          "selectedFiles": 11,
+          "sourceRecords": 338,
+          "tests": 1029,
+          "pass": 1020,
+          "fail": 0,
+          "skipped": 9,
+          "logSha256": "624053b991ac4f35096f4bd5adf51b6d7ef9914224abb78c176bedba9170ffae",
+          "allRecordsUnchanged": true,
+          "published": true,
+          "dispatched": true,
+          "hostedRunLedger": "docs/integration-history-20261209.json",
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        },
+        "latestParentPreparedSnapshot": {
+          "status": "exact-fstab-eight-and-vibrator-three-source-selection-awaiting-suite-review",
+          "baselinePublishedCommit": "56a8405fa2300749eb606575b26f544d8ec1ab60",
+          "integratorSession": "ses_da466a36dffet8azwl2WU6f5nb",
+          "sourceSelectionFinalized": true,
+          "sourceSuitePending": true,
+          "independentMetadataReviewPending": true,
+          "published": false,
+          "dispatched": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        },
+        "halPowerAdapter": {
+          "status": "reviewed-ifunc-sysroot-correction-published-hosted-report-pending",
+          "workflow": "hal-power-adapter.yml",
+          "freezeSha256": "4a2d870f9fd5a12ad99de9452c97a679d45e43aa6bc0f7299c1f11c9802307ea",
+          "patchSha256": "b026fdb95e099a3f4a99d810bd959f3c2b321df9f50e55f1c7ccd99cb78e8f2f",
+          "originalRejectedFreezeSha256": "63a92d5b2ac984e7939ff8dae7314fd72507374b49f7249c9c83d85bee3e4047",
+          "sourceFiles": 21,
+          "readOnlyReviewedHelpers": 6,
+          "pinnedSourceFiles": 82,
+          "focusedNodeTestsPassed": 36,
+          "independentReviewerSession": "ses_da9514cb7ffeJUNuygt5NRSc7d",
+          "independentReviewSha256": "4513fcdabc12cd992f12d32aad070668d52eb47766c67974a88187fd8634270e",
+          "reviewBlockers": [],
+          "consumerParserImported": false,
+          "sourceApproved": true,
+          "published": true,
+          "hostCppControlsExecuted": true,
+          "androidBuildExecuted": false,
+          "actualStockProviderAuditCompleted": false,
+          "unencodedRequesterKindObligationsResolved": false,
+          "serviceExecuted": false,
+          "binderDriverIpcTested": false,
+          "frameworkHalTested": false,
+          "hardwareTested": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false,
+          "phonePartitionsWritten": false,
+          "publishedCommit": "56a8405fa2300749eb606575b26f544d8ec1ab60",
+          "latestAttempt": {
+            "run": "48346943044",
+            "commit": "56a8405fa2300749eb606575b26f544d8ec1ab60",
+            "status": "dispatched-once-awaiting-existing-watcher-result",
+            "reportPending": true,
+            "serviceExecuted": false
+          },
+          "hostedSourceCorrection": {
+            "status": "exact-five-files-reviewed-selected-suite-passed-published-dispatched-once",
+            "independentReviewSha256": "0ec1998a51bfd7d74c64c17b946c0cd229286ec1fdf9f50e9a5c7f0c4928b0a2",
+            "sourceFiles": 5,
+            "focusedTests": 51,
+            "focusedPassed": 51,
+            "independentlySelectedControlsPassed": 3,
+            "arm32GnuIfuncTokenization": true,
+            "canonicalSysrootSupplied": true,
+            "strictAliasAndElfChecksPreserved": true,
+            "hostedCorrectionExecuted": false,
+            "remainingProviderGaps": 47,
+            "remainingStockBindingGaps": 26,
+            "gapCountsOverlap": true,
+            "missingRequestedTypeOrSizeEvidenceResolved": false,
+            "publishedCommit": "56a8405fa2300749eb606575b26f544d8ec1ab60",
+            "hostedRun": "48346943044",
+            "selectedSuite": {
+              "tests": 1029,
+              "pass": 1020,
+              "fail": 0,
+              "skipped": 9,
+              "logSha256": "624053b991ac4f35096f4bd5adf51b6d7ef9914224abb78c176bedba9170ffae"
+            }
+          },
+          "historyFile": "docs/integration-history-20261209.json",
+          "sourceApprovalScope": "Exact five-file IFUNC/sysroot correction; provider size and weak kind obligations remain unresolved."
+        },
+        "halVibratorAdapter": {
+          "status": "published-source-approved-hosted-cross-build-blocked-gnu-version-record",
+          "workflow": "hal-vibrator-adapter.yml",
+          "freezeSha256": "34ff7959d310c36402970b0daf97122bb2de81403393911e0ee4656029f526c1",
+          "sourceFreezeSha256": "83e2c2dd84ea95911264d42c814a9804e4bbec9f3f80415f27030c15232cd34e",
+          "patchSha256": "b1d4c478078adbe50fabae6d9dd945cc8c40dcc7feec38eaa5bbc224d6b2158d",
+          "originalRejectedFreezeSha256": "cfb366e48f07128b45e4d38684cb2dc949677c8472f1b8921e8643e29e1925ce",
+          "sourceFiles": 15,
+          "changedFilesFromOriginalFreeze": 7,
+          "pinnedSourceFiles": 72,
+          "pinnedCommitTrees": 13,
+          "focusedNodeTestsPassed": 36,
+          "independentReviewSha256": "81e8cbdac85896f935dfc0a87d7c654d7a64eef62456b529d1206330163aaa7d",
+          "reviewBlockers": [],
+          "consumerParserImported": false,
+          "sourceApproved": true,
+          "published": true,
+          "hostCppControlsExecuted": false,
+          "androidBuildExecuted": false,
+          "actualStockProviderAuditCompleted": false,
+          "unencodedRequesterKindObligationsResolved": false,
+          "serviceExecuted": false,
+          "binderDriverIpcTested": false,
+          "frameworkHalTested": false,
+          "hardwareTested": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false,
+          "phonePartitionsWritten": false,
+          "latestIndependentReview": {
+            "manifestSha256": "34ff7959d310c36402970b0daf97122bb2de81403393911e0ee4656029f526c1",
+            "reviewRecordSha256": "81e8cbdac85896f935dfc0a87d7c654d7a64eef62456b529d1206330163aaa7d",
+            "verdict": "limited-source-approval",
+            "sourceApproved": true,
+            "focusedTestsPassed": 36,
+            "independentControlsPassed": 9,
+            "nativeExecuted": false
+          },
+          "publishedCommit": "9eb0afcf8a0721d3fb17b106e008b6bac0626793",
+          "latestAttempt": {
+            "run": "48152312836",
+            "commit": "9eb0afcf8a0721d3fb17b106e008b6bac0626793",
+            "status": "failure-before-android-compile-at-actual-provider-gnu-version-auxiliary-parser",
+            "reportSha256": "70e8d37646f082515214eda0f531afc4b42b9a69ed1fcd43c9638c0d4304419b",
+            "reportBytes": 36237,
+            "sourcesVerified": true,
+            "hostCoreControlsPassed": true,
+            "inputIntegrityPassed": true,
+            "crossBuildPassed": false,
+            "androidCompiledBothAbis": false,
+            "generatedAidlCompiledBothAbis": false,
+            "linkedBothAbis": false,
+            "actualFail": "GNU version auxiliary escaped its associated record",
+            "actualParserPath": "scripts/hal-vibrator-adapter-cross-build.mjs:134",
+            "hostedJobLogSha256": "dfe28cfd517db3159ee3adea5d7254be50795dafc8ab64d7b9039e83ae5f2896",
+            "nativeBuildExecuted": false,
+            "serviceExecuted": false,
+            "readyToPackage": false,
+            "readyToFlash": false,
+            "deviceBootTested": false
+          },
+          "historyFile": "docs/integration-history-20261209.json",
+          "v5Diagnostic": {
+            "status": "exact-three-file-source-approved-selected-suite-and-hosted-reparse-pending",
+            "sourceReviewSha256": "c05ecb145bc9f982f009b42305067aacb157d084cbec580c7cc4def696cdbda5",
+            "freezeSha256": "fd6772189ebc83522cff7f884049136e9bbcf6dd343893a70f1e6be20cd5f0fe",
+            "selectedFiles": 3,
+            "savedFocusedTests": 37,
+            "savedFocusedPass": 37,
+            "diagnosticOnly": true,
+            "gnuAcceptanceChecksChanged": false,
+            "nativeProviderCauseResolved": false,
+            "published": false,
+            "dispatched": false
+          }
+        },
+        "firstStageFstabReplay": {
+          "status": "hosted-native-source-function-mocks-completed-actual-selection-unknown",
+          "workflow": "first-stage-fstab-replay.yml",
+          "freezeSha256": "331e62573879520dd91d1d057936aa9ea491521336640368055686d610ab50b6",
+          "freezeIsHistoricalRejected": true,
+          "approvedFreezeSha256": "2c3cd5e21c75d79ece5fb636f212ea93df0d8a79652605fe0952b8f633020cf1",
+          "currentIndependentReviewSha256": "7a36ebcfaea31b77a7024f98bd8c8ca3a916e7f754c108a54de8f1aba5cb8fbe",
+          "currentReviewBlockers": [],
+          "patchSha256": "8576cdfe046791de63b77b81b855f3850bc75aff1d0141420feb327e694a6728",
+          "sourceFiles": 10,
+          "pinnedSourceTexts": 13,
+          "exactSourceProjections": 7,
+          "sourceProjectionBytes": 29795,
+          "sourceProjectionSha256": "244112dd691c327dd62577bc715c1e5eda255ffad44b2a4972e5c88cd465ff5d",
+          "sourceDtRun": "48108421719",
+          "sourceDtReportSha256": "6531d9406beb9bc0f037dad6eda75e4df5ed8ac133293c9c6116c183fa6e35aa",
+          "focusedNodeTestsPassed": 19,
+          "independentReviewSha256": "84e17a3f7e185ca938c0eb1aab25771c1122f0ae47c07c0264fc53ef97b76106",
+          "reviewBlockers": [
+            "shared mutable scenario fixtures invalidate six recorded hashes",
+            "final pair accepts damaged or foreign outputs",
+            "fallback native parser stream and call order evidence is incomplete"
+          ],
+          "preparedCorrection": {
+            "freezeSha256": "2c3cd5e21c75d79ece5fb636f212ea93df0d8a79652605fe0952b8f633020cf1",
+            "sourceFiles": 10,
+            "focusedTestsPassed": 51,
+            "correctionPatchSha256": "b1f8f7eb063a86e730bd05a6c82ad0f746aaec5935fa07892dc722d81d12a793",
+            "independentReviewerSession": "ses_da934304affewCElmGirkWVXGc",
+            "sourceApproved": true,
+            "independentReviewSha256": "7a36ebcfaea31b77a7024f98bd8c8ca3a916e7f754c108a54de8f1aba5cb8fbe",
+            "selectedSnapshotPassed": true,
+            "selectedSnapshotTests": 681,
+            "selectedSnapshotPassCount": 674,
+            "selectedSnapshotFailed": 0,
+            "selectedSnapshotSkipped": 7,
+            "selectedSnapshotLogSha256": "9276488c0c955edc3332172d53af56fdfd398b1fab6aea8e95c012d84e396a4c",
+            "nativeObservationsCompleted": 98,
+            "nativeObservationScope": "source-function-mocks-only"
+          },
+          "independentReviewerSession": "ses_da96d746cffeJDFr23ZPdMrD9y",
+          "scenariosPrepared": 49,
+          "parserVariantsPrepared": 2,
+          "expectedNativeObservations": 98,
+          "completedNativeObservations": 98,
+          "sourceApproved": true,
+          "published": true,
+          "hostedDispatchReady": false,
+          "nativeBuildExecuted": true,
+          "nativeElfAuditCompleted": false,
+          "sandboxControlsExecuted": false,
+          "actualDtSelectionKnown": false,
+          "actualFstabSelectionKnown": false,
+          "xiaomiBinaryEquivalenceProven": false,
+          "firstStageMountsValidated": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false,
+          "phonePartitionsWritten": false,
+          "latestHostedAttempt": {
+            "run": "48129382363",
+            "commit": "cb97b5552d66584f0f3f51523113484cecf592be",
+            "status": "success-completed-native-source-mocks-only-actual-selection-unknown",
+            "reportSha256": "4b2a280b5bb4e8dca6377474164fbb2cea5ee303cbbfe1d447b2147ce695e5",
+            "reportBytes": 481337,
+            "pinnedSources": 13,
+            "aospProjections": 7,
+            "evidenceRecords": 144,
+            "controls": 98,
+            "scenarios": 11,
+            "integrityRecords": 373,
+            "errors": [],
+            "inputRehashCompleted": true,
+            "allInputsUnchanged": true,
+            "temporaryCleanupPassed": true,
+            "actualDtSelectionKnown": false,
+            "actualFstabSelectionKnown": false,
+            "xiaomiBinaryEquivalenceProven": false,
+            "firstStageMountsValidated": false,
+            "romInitExecuted": false,
+            "phonePartitionsWritten": false
+          },
+          "publishedCommit": "cb97b5552d66584f0f3f51523113484cecf592be",
+          "completedNativeObservationScope": "pinned-AOSP-source-functions-with-host-memory-I/O-mocks-only",
+          "nativeParserFollowup": {
+            "historyFile": "docs/continuity-history-20261209.json",
+            "status": "exact-eight-file-source-approved-selected-awaiting-suite-and-first-hosted-run",
+            "workflow": "first-stage-fstab-native-audit.yml",
+            "freezeManifestSha256": "f837d4aa21dcaff1c876824b93ea54b933dcf1609b6cd95c720dab4407038df3",
+            "sealSha256": "6e49fb87a75d2c164675794136924601b083c09d64cbaaf44a729e9cf57786a5",
+            "independentReviewSha256": "60ef9aa22327b06d335dd1f9bdaa7c0f33faf3c3413109d898022f5278037725",
+            "sourceFiles": 7,
+            "focusedTests": {
+              "total": 14,
+              "passed": 14,
+              "failed": 0,
+              "skipped": 0
+            },
+            "parserVariants": 1,
+            "serializedProjectionOnly": true,
+            "workflowFinalPairMarkerVerified": true,
+            "sourceIntegrationApproved": true,
+            "nativeAuditDispatched": false,
+            "nativeBuildExecuted": false,
+            "actualXiaomiSelectionProven": false,
+            "bootValidated": false,
+            "selectedFilesIncludingEmbeddedManifest": 8,
+            "syntheticFixtures": 6,
+            "negativeOpenatControls": 1
+          }
+        },
+        "selinuxSystemExtBackport": {
+          "status": "isolated-source-controls-passed-full-android-build-blocked",
+          "latestAttempt": {
+            "run": "48061377975",
+            "commit": "d5c602e630efff63b2f266ca232fb6f64e4d8115",
+            "status": "success-isolated-source-controls-only"
+          },
+          "reportSha256": "5922c66f7411133c110e3b9315aa6b444fee3cce4c86420264368a5d86552df8",
+          "workflow": "selinux-system-ext-backport.yml",
+          "sourceAuditRun": "48029499436",
+          "sourceAuditReportSha256": "6d6788e37bf5165245ee6b707f96e8492b0cdae9054651b0fa888ca7a9c6a938",
+          "patchedSourceUnits": 4,
+          "exactQrFunctionComparisonsPrepared": 5,
+          "sourceSha256": "00a88a2d19006ad1f6bc847496a990dbdeac67f227ea202022c52c53279fc240",
+          "hostControlsExecuted": true,
+          "hostControlsPassed": true,
+          "hostControlVariants": 2,
+          "casesPerVariant": 12,
+          "hostAddressAndUndefinedSanitizersEnabled": true,
+          "actualAndroidSourceSyntaxProbes": 8,
+          "actualAndroidSourceSyntaxProbesPassed": 0,
+          "missingHeadersObserved": [
+            "android-base/chrono_utils.h",
+            "property_service.h",
+            "openssl/sha.h"
+          ],
+          "newWholeLibraryBuildPrepared": true,
+          "wholeLibraryDraft": {
+            "status": "hosted-gitiles-http503-before-cache-and-native-build",
+            "workflow": "selinux-q-platform-build.yml",
+            "historyFile": "docs/continuity-history-20261209.json",
+            "sourceFiles": 8,
+            "qLibselinuxSourceUnits": 44,
+            "sourceHeaderFilesPinned": 375,
+            "treeObjectsPinned": 50,
+            "correctedFreezeSha256": "df5ceb0eefd4799ebe54c1e19d7a7733e23a7bc3d23f607aff61647a7da8ca63",
+            "correctedIndependentReviewSha256": "e1324b41a551d1df23f404f34519a9a5ca487611775fdcde0585258c0c6391e6",
+            "correctedSourceApproved": true,
+            "focused": {
+              "tests": 48,
+              "pass": 48,
+              "fail": 0,
+              "skipped": 0
+            },
+            "previousSelectedSnapshot": "bsExXz",
+            "previousSelectedSuite": {
+              "tests": 985,
+              "pass": 974,
+              "fail": 0,
+              "skipped": 11
+            },
+            "published": true,
+            "dispatched": true,
+            "nativeBuildExecuted": false,
+            "policyLoadValidated": false,
+            "readyToPackage": false,
+            "readyToFlash": false,
+            "deviceBootTested": false,
+            "publishedCommit": "743d52039cb9e012aead059037945261a96172fe",
+            "latestAttempt": {
+              "run": "48343005482",
+              "commit": "743d52039cb9e012aead059037945261a96172fe",
+              "status": "blocked-source-fetch-http503-before-native-build",
+              "reportSha256": "fbb72df217be19ba2f8bea4b74350636f92633449d98a59e90665c6e608c9262",
+              "reportBytes": 2979,
+              "inputIntegrityChecked": 14,
+              "inputIntegrityUnchanged": true,
+              "nativeBuildExecuted": false,
+              "cacheCorrectionReached": false,
+              "libraryBuiltBothAbis": false,
+              "dynamicAbiChecksPassedBothAbis": false,
+              "failedEntryIdentified": false
+            },
+            "fixtureCorrection": {
+              "sha256": "f532f50f7c32f720751e11ee8691b289763764b8e4f33ba70ccc7bdbdaa04fec",
+              "syntheticLinuxFocused": {
+                "tests": 48,
+                "pass": 46,
+                "fail": 0,
+                "skipped": 2
+              },
+              "actualUbuntuExecution": true,
+              "hostedFixtureStagePassed": true
+            },
+            "cacheManifestCorrection": {
+              "scriptSha256": "a71151d031425d256e4142c75d07ac318164af70cc69486bb121b9b1cfd31e56",
+              "testsSha256": "d5a54e5e58b9fea8c0bcef6384db7f34425f9340cb8c98ed4cfdeb637d81d006",
+              "independentReviewSha256": "47fa75845565e9b3de213f81e81a940ec664e9070833e0566b72a6e2801c71dd",
+              "focusedTests": 8,
+              "focusedPass": 8,
+              "focusedFail": 0,
+              "producerShapedHidlNamesAccepted": true,
+              "rejectionDiagnosticsBounded": true,
+              "actualRejectedEntryIdentified": false,
+              "providerPinsChanged": false,
+              "nativeBuildExecuted": false
+            },
+            "retainedSourceReuse": {
+              "status": "v1-source-review-request-changes-R1-R2-successor-correcting-unselected",
+              "reviewSha256": "8f5515ce61e4ce6c6ba56b25fcd8c4e0e17d1e689435beecc44002bae01d7321",
+              "requiredCorrections": [
+                "reject-symlink-ancestors-before-cache-miss",
+                "bounded-artifact-restore-and-source-run-validation"
+              ],
+              "sourceApproved": false,
+              "selected": false,
+              "hostedTested": false
+            }
+          },
+          "fullQInitBuildValidated": false,
+          "fullLibselinuxBuildValidated": false,
+          "libselinuxConsumersRelinked": false,
+          "strictPolicyGate": false,
+          "historicalNeverallowSolved": false,
+          "sourcePatchIntegratedInRom": false,
+          "policyLoadValidated": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        },
+        "vintfConsumerClosure": {
+          "status": "local-rejection-diagnostics-source-reviewed-actual-row1-cause-still-unproven",
+          "latestAttempt": {
+            "run": "48129366223",
+            "commit": "cb97b5552d66584f0f3f51523113484cecf592be",
+            "status": "failure-blocked-incomplete-consumer-audit",
+            "reportSha256": "caa90791d107bfbdcfb419a9eb8149f51c6294aa151a002b3fda6e4a8a29e6cb",
+            "reportBytes": 54202,
+            "parsedArmTables": 1299,
+            "excludedHexagonElfs": 7,
+            "allElfCoverageComplete": false,
+            "blockedPath": "/system/lib64/libdoc_photo.so",
+            "blockedElfSha256": "bf2bf4773c586843c63508218b9b72d18931837defc008bb22db480a7351f1a0",
+            "binaryOnlyKeys": 1,
+            "gnuOnlyKeys": 1,
+            "gnuVersionLabelsDecoded": 0,
+            "actualMismatchCauseEstablished": false,
+            "pthreadOnceInventoryEntryMissing": true,
+            "sourceInputsUnchanged": true,
+            "mountCleanupPassed": true,
+            "cleanupErrors": []
+          },
+          "previousGnuCrossCheckAttempt": {
+            "run": "48087991382",
+            "commit": "2fad4a3b43574a4be7cefc444f327da595786fe2",
+            "status": "failed-arm64-libdoc-photo-gnu-export-cross-check-without-differing-keys",
+            "reportSha256": "0c2f55ccc68ff2baea0d2ba620b4d2f66301a88cf9bbdba768214be666f07a1a"
+          },
+          "elfScopeFailedAttempt": {
+            "run": "48082071939",
+            "commit": "343041294dfae8939e2269fcff291c3ce51e4b9b",
+            "status": "failed-elf-machine-or-type-scope-at-rfsa-adsp",
+            "reportSha256": "6c37d2e31a69c20ec933df9bb3266b7fe5052be45d38acc3edcf91327b35b1d1"
+          },
+          "reservedIndexFailedAttempt": {
+            "run": "48071507057",
+            "commit": "9ced87705ea2a0d5c3d981b1f0ef6604cb9174f8",
+            "status": "failed-versym-index-1-misread-as-base-verdef",
+            "reportSha256": "844d9bb5af849665e8fbcad69847b86bd76cac659b6e696c3deabf3e28acb1e8"
+          },
+          "reportSha256": "20ec3803ad9390a4ccf812732a20406f4a15307a6d7f546958970bc2252ea13d",
+          "partialTreesScanned": [
+            {
+              "role": "donorSystem",
+              "tree": "bin",
+              "elfFiles": 179
+            },
+            {
+              "role": "donorSystem",
+              "tree": "xbin",
+              "elfFiles": 8
+            },
+            {
+              "role": "donorSystem",
+              "tree": "sbin",
+              "elfFiles": 0
+            }
+          ],
+          "reportedError": "Strict exports cross-check rejects one differing version key for dynsym 280 DOCDET_1.0: binary verdef/versym 2 versus GNU ABS OBJECT row with no version suffix; independent GNU presentation semantics still under investigation",
+          "resolvedParserRootCause": {
+            "dynsymIndex": 7,
+            "symbol": "__loader_shared_globals",
+            "versymIndex": 1,
+            "versymMeaning": "reserved global-unversioned",
+            "numericVerdefCollision": {
+              "index": 1,
+              "name": "libc.so",
+              "flags": "BASE"
+            },
+            "externalVersionNeeds": [
+              {
+                "dynsymIndices": "1-6",
+                "index": 10,
+                "name": "LIBC",
+                "provider": "libdl.so"
+              },
+              {
+                "dynsymIndex": 8,
+                "index": 11,
+                "name": "LIBC_N",
+                "provider": "libdl.so"
+              }
+            ],
+            "localRows": {
+              "dynsymIndices": "12-14",
+              "versymIndex": 0
+            },
+            "boundedEvidenceSha256": "1be87ab617f2e1be778cbd8baaab1b86b303483b18ef9f2d904719871f1344a7"
+          },
+          "sourceInputsUnchanged": true,
+          "mountCleanupPassed": true,
+          "previousAttempt": {
+            "run": "48064476892",
+            "commit": "ae78386360b6a9e94e1d57a70e5945632681d002",
+            "status": "failed-shared-text-output-test-before-rom-scan",
+            "reportAvailable": false,
+            "jobLogSha256": "5e18a38ffd0c984338bed313857b5bc8df8ef1508dafb596a433d47991d9201b"
+          },
+          "initialAttempt": {
+            "run": "48061411154",
+            "commit": "d5c602e630efff63b2f266ca232fb6f64e4d8115",
+            "status": "failed-nonroot-scandir-eacces",
+            "reportSha256": "76ad4f34b798873e63257ef912208d81d72e6964a5213e12f964f6a29f01ca2d"
+          },
+          "latestAttemptReportAvailable": true,
+          "treesScanned": 5,
+          "trackedInputsUnchanged": 15,
+          "workflow": "vintf-consumer-closure.yml",
+          "preparedPermissionFix": {
+            "status": "hosted-partial-root-scan-reached-version-index-parser-blocker",
+            "sourceSha256": "5fdfb30133c6509de60cfe53717d171bf6ac4d8291704122de66cb9e83c36cd3",
+            "preservedImageMetadataUnchanged": true,
+            "requiresEffectiveRootAndExactHostedRepository": true,
+            "actualRootRomScanReached": true,
+            "actualRootRomScanCompleted": false
+          },
+          "boundedVersionEvidence": {
+            "sourceRun": "48071507057",
+            "path": "donorSystem:/system/lib/bootstrap/libc.so",
+            "elfSha256": "0b060a0860004daaf90b3dd475c8340c4cba746c8a4c6ad738c38a7da690cef6",
+            "finding": "__loader_shared_globals uses reserved global versym index 1, which is distinct from the VERDEF base entry at index 1",
+            "fullElfDownloadedLocally": false,
+            "consumerAuditCompleted": false
+          },
+          "preparedReservedIndexFix": {
+            "status": "hosted-GNU-controls-and-actual-libc-stage-passed-audit-blocked-later-at-rfsa-adsp",
+            "sourceSha256": "eda40dfbba87759fc89c6034521e054d394b078623448f3fdb6822fe087901e1",
+            "testSha256": "ba6764328f7b100a55353b291ae0177fac647504d4c9d135bfaf28cbecb4b0a7",
+            "workflowSha256": "ffdc7bd8529fbd63160f1fe746ecfce322b6e12d5e79d0301de0a0d5241f5bda",
+            "reservedVersymIndicesDoNotBindVersionTables": true,
+            "baseVerdefRetainedAsTableEvidence": true,
+            "hostedRetryCompleted": true,
+            "run": "48082071939",
+            "actualConsumerAuditCompleted": false
+          },
+          "preparedElfScopeFix": {
+            "status": "hosted-header-scope-validated-seven-hexagon-exclusions-later-arm-cross-check-blocked",
+            "commit": "2fad4a3b43574a4be7cefc444f327da595786fe2",
+            "run": "48087991382",
+            "selectedSnapshotTests": 442,
+            "selectedSnapshotPassed": 436,
+            "selectedSnapshotSkipped": 6,
+            "sourceSha256": "7e8d70ee78d943bcd2406387705b08b3fd1d1bbc91690c4c824248461c571f1e",
+            "testSha256": "6ccf4f7f128d0f23f2c2f218f9ede1fdd75b093daaa27ba9b38dadfe39401807",
+            "actualBlockedElfHeaderKnown": true,
+            "actualHexagonFilesExcluded": 7,
+            "acceptedArmTableFilesBeforeFailure": 1299,
+            "excludedMachine": "ELF32 little-endian EM_HEXAGON EXEC/DYN only; its tables are not audited",
+            "unknownOrMalformedTargetEvidenceRejected": true,
+            "allElfCoverageComplete": false,
+            "hostedRetryCompleted": true
+          },
+          "boundedArm64CrossCheckFailure": {
+            "run": "48087991382",
+            "role": "donorSystem",
+            "path": "/system/lib64/libdoc_photo.so",
+            "bytes": 9430960,
+            "sha256": "bf2bf4773c586843c63508218b9b72d18931837defc008bb22db480a7351f1a0",
+            "header": "ELF64 little-endian EM_AARCH64 DYN",
+            "phase": "gnu-cross-check",
+            "causeProven": false,
+            "completeDonorTrees": [
+              "bin",
+              "xbin",
+              "sbin",
+              "lib"
+            ],
+            "partialDonorTree": "lib64",
+            "failureEvidenceOnGitHub": "975bb712334e7e25662968adc01a7cd843b81a60b016fc2c493e6d69a32912e0-parser-failure.json",
+            "fullElfDownloadedLocally": false
+          },
+          "preparedReadelfMismatchDiagnostics": {
+            "status": "hosted-bounded-mismatch-evidence-obtained-strict-rejection-preserved",
+            "commit": "093186305049a5e0b0b369f49e9c137d76372330",
+            "run": "48097646131",
+            "selectedSnapshotTests": 523,
+            "selectedSnapshotPassed": 517,
+            "selectedSnapshotSkipped": 6,
+            "manifestSha256": "60d94f3dcde98737af7f103ae54fc66a2eb05fc9f9b9d14723f07de6845bd9e5",
+            "independentReviewSha256": "44566c98ab73ff0a0735d09bdbcbe0f265f34f4e095decec096834397be27426",
+            "sourceSha256": "305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d",
+            "testSha256": "4f7c87956d23f5faef4c09f2394d7e3403518156e083506989594cc8f2dedd36",
+            "focusedTests": 35,
+            "focusedPassed": 34,
+            "focusedSkipped": 1,
+            "skipReason": "GNU readelf unavailable locally; hosted requirement retained",
+            "strictFullKeyEqualityUnchanged": true,
+            "binaryHeaderVersionAndProviderParserUnchanged": true,
+            "samplesPerSide": 4,
+            "comparisonByteCap": 24576,
+            "standaloneEvidenceByteCap": 65536,
+            "rejectedFileAcceptedIntoArmInventory": false,
+            "actualMismatchCauseEstablished": false
+          },
+          "boundedAbsVersionLabelComparison": {
+            "run": "48097646131",
+            "path": "/system/lib64/libdoc_photo.so",
+            "elfSha256": "bf2bf4773c586843c63508218b9b72d18931837defc008bb22db480a7351f1a0",
+            "binaryExportRows": 13,
+            "gnuExportRows": 13,
+            "binaryOnlyKeys": 1,
+            "gnuOnlyKeys": 1,
+            "dynsymIndex": 280,
+            "symbol": "DOCDET_1.0",
+            "binaryVersion": "DOCDET_1.0",
+            "binaryVersionIndex": 2,
+            "binaryVersionSource": "verdef",
+            "type": "OBJECT",
+            "binding": "GLOBAL",
+            "visibility": "DEFAULT",
+            "size": 0,
+            "sectionIndex": 65521,
+            "gnuRow": "   280: 0000000000000000     0 OBJECT  GLOBAL DEFAULT  ABS DOCDET_1.0",
+            "parsedGnuVersion": null,
+            "gnuPresentationRuleIndependentlyValidated": false,
+            "parserCorrectionValidated": false,
+            "acceptedIntoArmInventory": false,
+            "fullRejectedTablesRetainedOnGitHub": true
+          },
+          "preparedAbsVersionLabelDecoder": {
+            "status": "r1-r3-exact-source-and-consumer-only-importer-strategy-approved-selected-snapshot-passed",
+            "rejectedFreezeSha256": "e929e4f5f39fb4f8ca662d3d623e6f4409adc574f3f4fd9c628d882f699a129a",
+            "rejectedModuleSha256": "1abb5606839d935c750ca1a596ae9f3870b5ae73025c8cfef6fbfb5e61aea60e",
+            "independentReviewSha256": "42228322586aa5d977ddf753938415d894884a22b8a164ced0b8ad644944b2fc",
+            "previousRejectedReviewSha256": "b62769cdd41cd10ab5c38d861ac222c4d06be80aa92ecf3b8f736e0f62dc234d",
+            "resolvedOriginalBlockers": [
+              "complete binary versus GNU version-table presence and record coverage",
+              "named GNU VERNEED provider identity",
+              "complete dynsym and noncandidate version associations"
+            ],
+            "blockers": [],
+            "preservedDraftManifestSha256": "b18dc341ce051785b3f45a5994c48ad62914031eef92fe1d14e39f22eba1fa26",
+            "preservedUnreviewedModuleSha256": "c16c7dc28671c7a58f630e85d785767170466284906c8a750a87832096723fa3",
+            "correctedFreezeSha256": "eee9e9211963506a1d250db9d6c6eea201a58bcb80785be164ba54e23d742cf9",
+            "correctedModuleSha256": "3b444bdc7a1550211858302013a3e6efd98750e197376ec2732693c662e5b980",
+            "correctedPatchSha256": "bb2c524cf59a1d5adba2d267336ee3d1d14ec06d27779827108aa4c87b6a9ffd",
+            "reportedIndependentReplayCalls": 24,
+            "reportedReplayUnexpectedResults": 0,
+            "independentReviewerSession": "ses_da94a7439ffe6gwZQwLOA9Y2IS",
+            "correctedSourceApproved": true,
+            "importerSelectionApproved": true,
+            "importerSelectionReviewSha256": "f3f07d6762f735c130bb9ee2a0fa8678a5289b594e71c63c2fe61d786dbde59c",
+            "importerSelection": "consumer-only-with-all-seven-published-q0-files-retained-and-q0-execution-blocked-by-historical-pin",
+            "q0NewParserPinAdopted": false,
+            "ashmemExecutionPinAdopted": false,
+            "selectedSnapshotTests": 681,
+            "selectedSnapshotPassed": 674,
+            "selectedSnapshotFailed": 0,
+            "selectedSnapshotSkipped": 7,
+            "selectedSnapshotLogSha256": "9276488c0c955edc3332172d53af56fdfd398b1fab6aea8e95c012d84e396a4c",
+            "independentAdditionalBoundaryCalls": 306,
+            "gnuFullSourceFreshlyRehashed": false,
+            "newCorrectedHostedAuditExecuted": false,
+            "actualLibdocPhotoOffsetsAndGnuTablesProved": false
+          },
+          "previousGateRun": "48050021883",
+          "sourceSha256": "a3dbab4893cb014b52ef0fd18348ad7680bd534fee74e276c294e8a4616493d1",
+          "symbolParser": 2,
+          "closureParser": 1,
+          "actualElfAuditCompleted": false,
+          "consumerCoverageComplete": false,
+          "providerBindingValidated": false,
+          "dynamicLookupTargetsValidated": false,
+          "qObjectLayoutValidated": false,
+          "qApiSemanticsValidated": false,
+          "fullLibraryDropInReady": false,
+          "fullVintfCompatibilityValidated": false,
+          "installedInRom": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false,
+          "latestHostedAttempt": {
+            "run": "48338214811",
+            "commit": "8a7d35d9da20498fde8a077eef9a5dc8367388b5",
+            "status": "blocked-incomplete-consumer-audit",
+            "reportSha256": "09113413891f5de146d602630f46f987c625dfe21e6845c3be7309768e0541c3",
+            "reportBytes": 64982,
+            "parsedArmTables": 1299,
+            "excludedHexagonElfs": 7,
+            "allElfCoverageComplete": false,
+            "actualMismatchCauseEstablished": false
+          },
+          "terminalOwner": {
+            "session": "ses_da963ef30ffezHp7l4XSDMZxUK",
+            "state": "error",
+            "reason": "100-model-turn-limit",
+            "successor": "ses_da8c5f055ffeoacPvft73C5wmw",
+            "successorState": "corrected-draft-frozen-review-pending"
+          },
+          "liveUnfrozenDraft": {
+            "preservationDirectory": "/data/data/com.termux/files/usr/tmp/opencode/vayu-consumer-terminal-preserve-da8e-UUDBkz",
+            "preservationManifestSha256": "7c04e8f527fad519de0a7c67b3dffc2293f2508b68a9131dfd593f0d38d323ff",
+            "files": [
+              {
+                "path": "scripts/vintf-consumer-closure.mjs",
+                "sha256": "046cc02c5ee0ca1d49fadd75fa9b90f25c475fbd47c999786800f21037af0fdc",
+                "frozen": false
+              },
+              {
+                "path": "tests/vintf-consumer-closure.test.mjs",
+                "sha256": "43b206c0093e8aa5f9806299a89311fbce7c62b0c21ecd1f86fb296289984dcb",
+                "frozen": false
+              },
+              {
+                "path": "docs/vintf-consumer-closure.md",
+                "sha256": "300c18c9b17df54b07ed5a257ebf40a6487561a177b649d191f6b751f5872635",
+                "matchesRemote": true,
+                "frozen": false
+              }
+            ],
+            "actualMismatchCauseEstablished": false,
+            "strictEqualityPreserved": true,
+            "reviewed": false,
+            "retryAuthorized": false,
+            "published": false,
+            "dispatched": false
+          },
+          "exclusiveSuccessorSession": "ses_da8c5f055ffeoacPvft73C5wmw",
+          "latestAttemptStillCauseUnproven": true,
+          "successorHandoffStatus": "completed-frozen-reviewed-source-only",
+          "currentFreeze": {
+            "directory": "/data/data/com.termux/files/usr/tmp/opencode/vayu-consumer-correction-20261209-1XvTdv/candidate",
+            "manifestSha256": "e57dbca739daa2e2a8ac631e72cf98e608baa57ffd2cfd24aec2a63cdc1fa552",
+            "files": [
+              {
+                "path": "scripts/vintf-consumer-closure.mjs",
+                "bytes": 113502,
+                "sha256": "dcb612e566af62467f5c68855536e0feda10355bf533035f366e5d0a64012c73"
+              },
+              {
+                "path": "tests/vintf-consumer-closure.test.mjs",
+                "bytes": 106431,
+                "sha256": "918ca54cf2e8ddb6cfc560fc5b95109fc2bb43091ad8daf35b3b295eed3c9642"
+              },
+              {
+                "path": "docs/vintf-consumer-closure.md",
+                "bytes": 46397,
+                "sha256": "31c0e1e2ae0def3a02ea64b9bf334f6580d822d4eff5e39770b07abd9acfcac5"
+              }
+            ],
+            "focusedTests": {
+              "tests": 51,
+              "passed": 50,
+              "failed": 0,
+              "skipped": 1,
+              "todo": 0
+            },
+            "actualRejectedElfAccepted": false,
+            "actualRow1CauseProven": false,
+            "published": false,
+            "dispatched": false,
+            "readyToPackage": false,
+            "readyToFlash": false,
+            "deviceBootTested": false
+          },
+          "independentReview": {
+            "status": "completed-source-integration-approved-with-hosted-blockers",
+            "recordSha256": "8a896e3c72a5088f0d9fd42f3b3e6194e90d0c1510b472e9a22d6b993d4cedba",
+            "integrationEligibilitySha256": "f6e16282b351b9ec336d7d9db6d8868787328f69b33c680f516eab91bc09a625",
+            "strictGnuEqualityPreserved": true,
+            "missingOrCappedEvidenceCannotComplete": true,
+            "actualRow1CauseProven": false,
+            "publicationApproved": false,
+            "dispatchApproved": false
+          },
+          "selectedLocalSourceSha256": "dcb612e566af62467f5c68855536e0feda10355bf533035f366e5d0a64012c73",
+          "dependentImporterBlockers": [
+            {
+              "scope": "hosted Q0 importer",
+              "finding": "Selected baseline Q0 pins scripts/vintf-consumer-closure.mjs to 305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d; separate unselected live Q0 draft pins 3b444bdc7a1550211858302013a3e6efd98750e197376ec2732693c662e5b980. Both differ from selected consumer dcb612e566af62467f5c68855536e0feda10355bf533035f366e5d0a64012c73. Exact module hashes are required before import.",
+              "action": "Do not run Q0 with this changed consumer until its selected module hash/closure is explicitly reviewed and pins/tests are updated."
+            },
+            {
+              "scope": "ashmem helper execution",
+              "finding": "compat/ashmem-implementation-audit/pins.json still has an empty helper closure and consumer hash null; this candidate alone does not approve the transitive helper manifest.",
+              "action": "Keep ashmem native helper evaluation blocked pending a complete reviewed import-closure manifest."
+            }
+          ],
+          "combinedLocalSuite": {
+            "tests": 1023,
+            "pass": 1014,
+            "fail": 0,
+            "skipped": 9
+          },
+          "selectedQ0PinSha256": "305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d",
+          "q0PinExecutionBlocked": true,
+          "liveUnselectedQ0PinSha256": "3b444bdc7a1550211858302013a3e6efd98750e197376ec2732693c662e5b980",
+          "q0PinContexts": {
+            "selectedPinFileSha256": "6eef5fbeafa416929f730040758c5f27aea96e52408dff0f5e2d48376dfec94e",
+            "liveUnselectedPinFileSha256": "8345e04fdb47638362e19dad8d85e376d288ec31380bcbbc41d378c91702f7e4",
+            "liveDraftAdopted": false,
+            "pinFilesChanged": false,
+            "correctionSha256": "992ff6f14226c7abae51d90f49107b9da517a19e06b6740d9eeb7ecb0ed06648"
+          }
+        },
+        "initHandoffProof": {
+          "status": "hosted-static-raw-elf-observations-completed-proof-obligations-still-blocked",
+          "latestAttempt": {
+            "run": "48127701380",
+            "commit": "fa5186b5a3dc5023496952de6ad32ac61c9c7f24",
+            "status": "success-static-evidence-only-proof-obligations-still-blocked"
+          },
+          "reportSha256": "1cf00f49c654593dbc36d2c62990b5684da0691070e46f86210b9870e38c5f81",
+          "reportBytes": 330820,
+          "actualStaticObservations": {
+            "sourceChecksMatched": 7,
+            "projectedWordsChecked": {
+              "firstStage": 26,
+              "donor": 211
+            },
+            "projectedFunctionBoundsChecked": {
+              "firstStage": 2,
+              "donor": 4
+            },
+            "additionalCodeWindows": {
+              "firstStage": 6,
+              "donor": 5
+            },
+            "additionalRawWords": {
+              "firstStage": 188,
+              "donor": 330
+            },
+            "pointersChecked": {
+              "firstStage": 1,
+              "donor": 10
+            },
+            "donorRelocationPltBindingsChecked": 6,
+            "rawExecveNumberAndTrapObserved": true,
+            "syscallActuallyReached": false,
+            "incompletePreEnforcementHelperWindow": true,
+            "originalZipCachesUnchanged": true,
+            "temporaryCleanupPassed": true,
+            "errors": 0
+          },
+          "workflow": "init-handoff-proof.yml",
+          "sourceFiles": 7,
+          "freezeSha256": "b9032e038c6f1d8c5a6f163aa598d538065e1dce47f54e722ac49e3e0710d9a7",
+          "sourceAggregateSha256": "abb5a6b330909a855770091a1d16848881e62a9e7193c17eeeabcdba889c37ab",
+          "previousRejectedFreezeSha256": "27a41f542c749886c587e64289e1928ad607daf47114572a87cb359d4698a8f5",
+          "historicalSourceReportRun": "48082060990",
+          "historicalSourceReportSha256": "734221083c27de7263ce13dd8efb3e78cbce259f268b64106be80697326e8d9e",
+          "projectionRawWords": 237,
+          "historicalReplaySha256": "9b922be8c99b440006e6127f9ce6da2e0233ddfd06a358ac954fccc7e8d18595",
+          "focusedNodeTestsPassed": 24,
+          "independentReviewSha256": "e249d83a1cdc466ad390581217a164000e18a7b1160ae9b14867bee12aaa49b7",
+          "previousRejectedReviewSha256": "1e5fe0363ae8f6f636dd19a13559c8ecb7d7147f5f44b0871666070b3714e38a",
+          "resolvedReviewBlockers": [
+            "error.txt refusal suppresses independent JSON and summary recovery",
+            "owned temporary unlink failures are silently discarded"
+          ],
+          "reviewBlockers": [],
+          "correctionOwnerSession": "ses_da9b568d3ffd92JXE0xlO42Pj4",
+          "correctionRequestDelivered": true,
+          "correctedFreezeSha256": "b9032e038c6f1d8c5a6f163aa598d538065e1dce47f54e722ac49e3e0710d9a7",
+          "correctedSourceAggregateSha256": "abb5a6b330909a855770091a1d16848881e62a9e7193c17eeeabcdba889c37ab",
+          "correctedHostedSourceSha256": "9cc0b8ae8c003f4c5e81c96d27875db5c397b1b57151a703d2d4f7064b344b96",
+          "correctedDeltaPatchSha256": "1d6739956ae898fbf4ba9e783b32036e10eb602720c6bd291e67075dae75b42a",
+          "correctedIndependentReviewPending": false,
+          "finalPairBytesCoveredByEarlierWorkspaceSuite": false,
+          "sourceApproved": true,
+          "selectedSnapshotTests": 621,
+          "selectedSnapshotPassed": 614,
+          "selectedSnapshotFailed": 0,
+          "selectedSnapshotSkipped": 7,
+          "selectedSnapshotLogSha256": "7ade9abc8a8746903baa9c2a172cba7be931dddea8aba96b64b254ee556d6f1a",
+          "selectedSnapshotSourceRecords": 260,
+          "published": true,
+          "publishedCommit": "fa5186b5a3dc5023496952de6ad32ac61c9c7f24",
+          "hostedCollectionDispatched": true,
+          "hostedCollectionExecuted": true,
+          "actualFirstStageHandoffProven": false,
+          "actualDonorEntryDispatchProven": false,
+          "cmdlineToEnforcementArgumentProven": false,
+          "kernelAndPolicyAcceptanceProven": false,
+          "permissiveBootValidated": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false,
+          "phonePartitionsWritten": false,
+          "independentInterpretation": {
+            "reviewDirectory": "/data/data/com.termux/files/usr/tmp/opencode/init-static-review-pA8sSr",
+            "reviewRecordSha256": "cfd3f14fb01e8e29787f48c665ba7ac199339504969629b9ac80a22b2df3b06c",
+            "verdictSha256": "e9bac5ac3d967d8178e6698d15f99f027374a97c2b678a115c4ddb05529272a1",
+            "verdict": "new-bounded-static-observations-accepted-global-proof-blocked",
+            "rawWordsRechecked": 518,
+            "sourceHashesMatched": 7,
+            "callbackIdentity": "0xb5250->0x752c4",
+            "destructorSlots": {
+              "ret": "0xb5240->one-word-RET",
+              "alternate": "0xb5248->0xb10d0-unexamined"
+            },
+            "argvEnvpNoClobberProven": false,
+            "donorEntryDispatchProven": false,
+            "policyHelperWordsOmitted": 1531,
+            "nextPriority": [
+              "complete-reader-0x9ba24-0x9bc5c",
+              "complete-setup-0x72690-0x72bd0",
+              "bind-alternate-destructor-and-startup-PLT-GOT",
+              "complete-first-stage-child-targets-and-helper-tail"
+            ]
+          },
+          "followup": {
+            "status": "hosted-static-evidence-collected-global-proofs-blocked",
+            "workflow": "init-handoff-proof-followup.yml",
+            "sourceFiles": 4,
+            "focusedTestsPassed": 19,
+            "sourceApproved": true,
+            "scriptSha256": "2da3ef2aac279efe5d804f276a63b77ff401c018ac84362cd5fa7b42ae8c38f9",
+            "independentReviewSha256": "d69a205bf88234b7609e02256a223328ec4614744de809cdd5fa5d43639f32c3",
+            "planProvenance": "selected-field-validation-and-before-after-sha256-only",
+            "fullPlanAuthenticated": false,
+            "helperClosureFiles": 7,
+            "helperExpectedHashesRequiredBeforeImport": true,
+            "preflightClaimsHelperImported": false,
+            "published": true,
+            "hostedCollectionExecuted": true,
+            "readyToPackage": false,
+            "readyToFlash": false,
+            "deviceBootTested": false,
+            "combinedLocalSuite": {
+              "tests": 1023,
+              "pass": 1014,
+              "fail": 0,
+              "skipped": 9
+            },
+            "publishedCommit": "8a7d35d9da20498fde8a077eef9a5dc8367388b5",
+            "rawStaticObservations": {
+              "reviewSha256": "e019569b19d65783497b91df55e7b995d843f0898954ef8dfaf54079981ac119",
+              "requestedDonorWindowsComplete": 6,
+              "rawDonorWords": 2398,
+              "unknownDecodedWords": 394,
+              "directTransferTargets": 132,
+              "matchedPltGotBindings": 60,
+              "unmatchedToPlt": 72,
+              "unmatchedTargetsImplyProviderDeficit": false,
+              "rawBytesRecheckedOnRunner": true,
+              "initExecuted": false,
+              "globalProofObligationsProven": false,
+              "localPredicate": {
+                "resultSha256": "24bf71f31420409957ac6b741aa166ffdfe35e874d8488eeda978382731f0272",
+                "words": 10,
+                "range": "0x72750..0x72778",
+                "bypass": "(S==1)==(R==1)",
+                "conditionalArgument": "W0=(R==1)",
+                "RAndSUnconstrained": true,
+                "reachabilityProven": false,
+                "globalProofPromoted": false
+              }
+            }
+          },
+          "followupHostedAttempt": {
+            "run": "48338263677",
+            "commit": "8a7d35d9da20498fde8a077eef9a5dc8367388b5",
+            "status": "static-evidence-collected-global-proof-obligations-still-blocked",
+            "reportSha256": "49d3829b8ef871a11fb99e22a60676d470e278cb8df5db0e5fb736dd361ea344",
+            "reportBytes": 664880,
+            "initExecuted": false,
+            "globalProofObligationsProven": false
+          }
+        }
+      },
+      "movedExactHistoricalFields": [
+        "vintfConsumerClosure.preparedPermissionFix",
+        "vintfConsumerClosure.preparedReservedIndexFix",
+        "vintfConsumerClosure.preparedElfScopeFix",
+        "vintfConsumerClosure.preparedReadelfMismatchDiagnostics"
+      ],
+      "publication": {
+        "state": "published-verified",
+        "session": "ses_da466a36dffet8azwl2WU6f5nb",
+        "expectedHead": "56a8405fa2300749eb606575b26f544d8ec1ab60",
+        "receipt": {
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-i5uceI.review-receipt.json",
+          "bytes": 1198,
+          "sha256": "9628c1cb44e540ba63022ab64129c0cc4f3d21ad0a84cbfaef3711a07103b822"
+        },
+        "activeRunsReviewedWithoutRestart": [
+          "48338244431"
+        ],
+        "tree": "97485b7dd1944890c661cd2fb27021cf12f81af4",
+        "commit": "3cbd9885475b5227a2a081406642fc1014bc31ba",
+        "allPublishedBlobsMatch": true
+      },
+      "exactSuite": {
+        "schema": 1,
+        "manifest": {
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-i5uceI.json",
+          "bytes": 94689,
+          "sha256": "317fd04cfd74a2be945ccefc1ca291e5671f81e5a90224777614c7b1c2475553"
+        },
+        "snapshot": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-i5uceI",
+        "command": "node --test --test-reporter=tap tests/*.test.mjs",
+        "exit": {
+          "code": 0,
+          "signal": null
+        },
+        "tests": 1044,
+        "pass": 1035,
+        "fail": 0,
+        "skipped": 9,
+        "cancelled": 0,
+        "sourceRecords": 346,
+        "selectedFiles": 14,
+        "allRecordsUnchanged": true,
+        "log": {
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-i5uceI.selected-suite.tap",
+          "bytes": 272114,
+          "sha256": "897e245854f401b3ae6f51821be694d4644e24a7bcc56cf634d7eeec67e3a656"
+        },
+        "readyToPackage": false,
+        "readyToFlash": false,
+        "deviceBootTested": false
+      },
+      "interruption": {
+        "schema": 1,
+        "session": "ses_da466a36dffet8azwl2WU6f5nb",
+        "observedAt": "2026-12-09T16:22:42.441Z",
+        "priorShell": "sh_25b9c28b7001TgMWkj9lqESGdl",
+        "outerTermination": "SIGTERM-after-1000ms-background-timeout",
+        "noRemainingSuiteProcessObserved": true,
+        "processQuery": "ps -A -o pid,ppid,args",
+        "matchingProcesses": [],
+        "priorLog": {
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-i5uceI.selected-suite.tap",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "priorJournal": {
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-i5uceI.suite-state.json",
+          "bytes": 389,
+          "sha256": "e156f6a74239b58a24e63b2ba3fa4160f6bd44221d69465a21d5d17585b60848"
+        },
+        "completedSuiteEstablished": false,
+        "sourceChanges": false,
+        "requiredAction": "Archive interrupted empty attempt, then complete one exact suite with sufficient background timeout."
+      },
+      "fullSuiteResumedOnlyAfterEmptyLogAndNoRemainingProcesses": true,
+      "runLedger": {
+        "schema": 1,
+        "session": "ses_da466a36dffet8azwl2WU6f5nb",
+        "commit": "3cbd9885475b5227a2a081406642fc1014bc31ba",
+        "runs": [
+          {
+            "workflow": "first-stage-fstab-native-audit.yml",
+            "inputs": {},
+            "artifact": "vayu-a10-first-stage-fstab-native-audit-reports",
+            "report": "first-stage-fstab-native-audit.json",
+            "id": "48349146300",
+            "statusAtDiscovery": "in_progress",
+            "url": "https://github.com/lyanteo/vayu-miui-a10/actions/runs/48349146300"
+          },
+          {
+            "workflow": "hal-vibrator-adapter.yml",
+            "inputs": {},
+            "artifact": "vayu-a10-hal-vibrator-adapter-reports",
+            "report": "hal-vibrator-adapter.json",
+            "id": "48349155536",
+            "statusAtDiscovery": "in_progress",
+            "url": "https://github.com/lyanteo/vayu-miui-a10/actions/runs/48349155536"
+          }
+        ],
+        "dispatchEachOnce": true,
+        "phoneOperations": false,
+        "largePhoneDownloads": false,
+        "readyToPackage": false,
+        "readyToFlash": false,
+        "deviceBootTested": false
+      },
+      "powerReport": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48346943044/hal-power-adapter.json",
+        "bytes": 36672,
+        "sha256": "9707b178ec114e68a97790a3154f40724bbc26a085da7c85c285d6ef8e7690bc"
+      },
+      "vibratorReport": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48349155536/hal-vibrator-adapter.json",
+        "bytes": 37260,
+        "sha256": "f210620aff120166e644f81d944a99941465015f4bb250ae7397fbb26b4e3a8d"
+      },
+      "fstabJobLog": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48349146300/job-148464511007.log",
+        "bytes": 481085,
+        "sha256": "a74ee75455d1595b3040f9718cdfcea9b08147c8d79612db68ee0c3a3c38baf6"
+      },
+      "selinuxReview": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-selinux-corrected-source-review-da466.json",
+        "bytes": 23256,
+        "sha256": "43fcc89eee279794dbe6681d2a111735d07cc91ba72a0b246e8f19389ccfc0e2"
+      },
+      "selinuxDocClarificationReview": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-selinux-doc-clarification-review-da466.json",
+        "bytes": 4775,
+        "sha256": "5574d334d4a9f2ab68283a51039320488482859a60853df57ed68dfd66754850"
+      },
+      "consumerReview": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-consumer-source-review-da466.json",
+        "bytes": 15113,
+        "sha256": "f7109ca23e92c615cf33d81b6bcc3272b200be47def2702287b477f9b692402e"
+      },
+      "initUpstreamConditional": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-init-upstream-da466/result.json",
+        "bytes": 12849,
+        "sha256": "fa153633a151979ecd5f70218a3c7783093a1d2aaec72f5293c3a94644ffa6e8"
+      },
+      "selectedImplementationScope": "Six corrected SELinux source-reuse files and two consumer SECTION display files; no Power/fstab/vibrator source corrections included.",
+      "phoneOperations": false,
+      "largePhoneDownloads": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
     }
   ]
 }
