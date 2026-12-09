@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { tmpdir } from 'node:os';
 import { EventEmitter } from 'node:events';
 import { ABIS, VARIANTS, SELECTED_REPOSITORY, pins, requireHosted, parseOptions, buildFlags, closedGates,
   validateAndroidBp, validateCacheManifest, explicitLinkArgs, consumedHeaders } from '../scripts/selinux-q-platform-build.mjs';
@@ -11,8 +12,11 @@ import { runReservedCommand } from '../compat/selinux-q-platform-build/io.mjs';
 import { runCompiler, compileVariant, syntaxProbes } from '../scripts/selinux-q-platform-build.mjs';
 import { verifyTree, gitHash, safeMember, aliasTarget, Gitiles, frozenBackport } from '../compat/selinux-q-platform-build/sources.mjs';
 
+// These are synthetic test fixtures. The production Android-only preparation
+// root remains LOCAL_TEMP; Linux fixtures use their host's temporary directory.
+const fixtureRoot = process.platform === 'android' ? LOCAL_TEMP : tmpdir();
 function temporary(fn) {
-  const root = fs.mkdtempSync(path.join(LOCAL_TEMP, 'selinux-q-boundary-'));
+  const root = fs.mkdtempSync(path.join(fixtureRoot, 'selinux-q-boundary-'));
   const cleanup = () => fs.rmSync(root, { recursive: true, force: true });
   try {
     const result = fn(root);
@@ -393,7 +397,7 @@ test('Git tree evidence detects altered IDs, entry bytes, duplicate names and un
 });
 
 test('real pinned source aliases materialize exact target bytes without creating filesystem symlinks', async () => {
-  const root = fs.mkdtempSync(path.join(LOCAL_TEMP, 'selinux-q-alias-'));
+  const root = fs.mkdtempSync(path.join(fixtureRoot, 'selinux-q-alias-'));
   try {
     const cache = path.join(root, 'cache'), out = path.join(root, 'out'); fs.mkdirSync(cache); fs.mkdirSync(out);
     const write = (name, bytes) => { const f = path.join(cache, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, bytes); };
@@ -417,7 +421,7 @@ test('real pinned source aliases materialize exact target bytes without creating
 });
 
 test('approved frozen JS import closure verifies every hash before evaluating code', async () => {
-  const root = fs.mkdtempSync(path.join(LOCAL_TEMP, 'selinux-q-import-'));
+  const root = fs.mkdtempSync(path.join(fixtureRoot, 'selinux-q-import-'));
   try {
     fs.mkdirSync(path.join(root, 'scripts')); const file = path.join(root, 'scripts/selinux-system-ext-backport.mjs');
     fs.writeFileSync(file, 'globalThis.__selinuxQUnapprovedEvaluated = true;');

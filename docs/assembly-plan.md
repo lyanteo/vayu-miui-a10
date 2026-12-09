@@ -1107,3 +1107,38 @@ digunakan hilang dari seal supplement, sehingga integrator hanya menerima seleks
 source/dependensi persis yang lengkap. Snapshot Power+SELinux menjalani suite
 penuh baru sebelum publikasi; source/runtime/boot tetap dibedakan. Review fstab
 mereproduksi 14/14 untuk satu parser/proyeksi; belum ada bukti native baru.
+
+## Publikasi Power/SELinux dan koreksi fixture Ubuntu, 9 Desember 2026
+
+Snapshot tepat `m1XArJ` dipublikasikan sebagai commit
+`f37442bbcc9a2f4fcce0660e404e3327aaeb99b3`: 16 file terpilih, 329 record
+source, **987 tes / 978 pass / 0 fail / 9 skip**. Seluruh record tetap cocok;
+SHA-256 log `a91b17255b36735434841bea69762e07f0c5ccd7052de7d5c6a58bab1367c0bc`.
+Percobaan lokal sebelumnya `PfXyzq` gagal 176 fixture karena direktori temporary
+induk Termux berizin `0500`; source yang sama lulus setelah memakai `TMPDIR`
+OpenCode yang diizinkan. Riwayat kegagalan itu dipertahankan.
+
+| Run aktual pada commit tersebut | Hasil dan batas |
+| --- | --- |
+| [Power 48259830204](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48259830204) | Gagal suite prasyarat; laporan `blocked-workflow-prerequisite`, build Power dan audit binding belum dimulai. |
+| [Geometri stock 48259840062](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48259840062) | Gagal suite sebelum download/audit arsip; belum ada geometri stock baru. |
+| [Routing framework 48259849179](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48259849179) | Gagal source-fixture suite sebelum input scan; tidak menghasilkan laporan routing. |
+| [SELinux Q 48259859960](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48259859960) | Gagal tes fokus; build tidak dimulai. Suite akhir juga menolak source fixture aktual yang belum dibuat. |
+
+Tiga suite umum masing-masing melaporkan **987 / 905 pass / 22 fail / 60 skip**.
+Semua 22 kegagalan berada di tes SELinux yang mencoba membuat fixture pada path
+Termux yang tidak ada di Ubuntu. Assertion Power terdahulu sudah lolos. Koreksi
+memilih `LOCAL_TEMP` untuk fixture Android dan `os.tmpdir()` untuk host lain pada
+tiga lokasi test saja. Source produksi, guard, compiler dan audit ELF tetap
+identik. Simulasi pemilihan cabang Linux pada Android lulus **48 / 46 pass / 0
+fail / 2 skip**; ini bukan eksekusi Ubuntu atau native build. Suite snapshot
+terpilih baru tetap wajib sebelum publikasi/retry.
+
+Replay vibrator V5 dari salinan checkout yang writable lulus **37/37** dengan
+28 file tetap cocok; dua kegagalan reviewer lama berasal dari izin fixture.
+V5 belum dipilih. Collector awal audio memiliki empat tes lulus dalam direktori
+terisolasi, tetapi belum direview/dipublish/didispatch. Ia hanya menargetkan
+permukaan vendor terpilih; framework donor, closure, routing dan hardware belum
+tervalidasi. Catatan hash dan status historis dipertahankan dalam
+[`integration-history-20261209.json`](integration-history-20261209.json).
+Neverallow **5350/16/8**, gate paket/flash/boot dan larangan operasi HP tetap berlaku.

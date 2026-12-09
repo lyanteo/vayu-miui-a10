@@ -3045,3 +3045,38 @@ integrator harus membuat satu snapshot final baru sebelum publication.
   14/14 cocok. Hanya satu parser path dan proyeksi field terukur; marker final-pair
   workflow sudah benar. Fstab belum masuk batch awal. Delta V5 vibrator juga
   belum dipilih: replay reviewer 35/37 perlu rekonsiliasi fixture izin/input.
+
+## Kelanjutan integrator ses_da61783a4ffeH9EZ7IPNP3o6k5
+
+- Continuity registry dan pesan kelanjutan pengguna memilih sesi ini. Environment
+  shell masih mewarisi ID sesi sebelumnya; perintah orkestrasi memakai ID aktif
+  registry secara eksplisit. Parent/worker terputus tidak di-resume.
+- Snapshot tepat `m1XArJ` sudah terbit sebagai `f37442bbcc9a2f4fcce0660e404e3327aaeb99b3`:
+  16 file terpilih, 329 record cocok, suite **987/978 pass/0 fail/9 skip**, log
+  SHA-256 `a91b17255b36735434841bea69762e07f0c5ccd7052de7d5c6a58bab1367c0bc`.
+- Empat dispatch unik selesai failure: Power `48259830204`, stock `48259840062`,
+  framework `48259849179`, SELinux Q `48259859960`. Semua berhenti pada 22 tes
+  fixture SELinux yang memakai path Termux tidak ada di Ubuntu, sebelum native
+  build/image scan. Tiga suite umum 987/905/22/60; test Power lama lolos. SELinux
+  suite akhir juga gagal source fixture belum tersedia karena build tidak mulai.
+  Empat log job kecil dan laporan Power `blocked-workflow-prerequisite` sudah
+  diunduh; bukan bukti build/ROM berhasil.
+- Koreksi tepat test SELinux mengimpor `os.tmpdir()` dan memilihnya untuk tiga
+  fixture root non-Android; source produksi/guard/compiler/ELF tetap cocok.
+  Review delta `vayu-selinux-test-temp-correction-da6a-bN8NEQ/review.json`, hash
+  test baru `f532f50f7c32f720751e11ee8691b289763764b8e4f33ba70ccc7bdbdaa04fec`.
+  Shell fokus yang pending sudah selesai **48/46 pass/0 fail/2 skip**; cabang
+  Linux disimulasikan pada Android, bukan native/Ubuntu execution. Berikutnya
+  buat snapshot baru dari remote `f37442b`, suite penuh, cek HEAD/Actions, publish
+  lalu dispatch empat workflow sekali. Jangan memakai proposal skip suite penuh.
+- Replay vibrator V5 di `vayu-v5-focused-da6a-g8NpfU/result.json` lulus **37/37**,
+  28 source tetap cocok; reviewer gagal karena source fixture read-only, bukan
+  kegagalan delta. V5 belum selected/published/didispatch.
+- Collector audio baru berada di `vayu-audio-audit-da6a`, empat tes fokus lulus;
+  belum reviewed/published/didispatch. Framework donor, include/provider closure,
+  XML schema, pemilihan konfigurasi, routing/service/hardware tetap unvalidated.
+  Consumer/init/ODM masih draft preserved; fstab reseal terpisah tetap utuh.
+- Riwayat metadata lama dan hash empat run ada di
+  `docs/integration-history-20261209.json`. Plan tetap di bawah 128 KiB. Semua
+  gate readiness/boot false, consumer parser pin null, neverallow 5350/16/8
+  belum terselesaikan; tidak ada operasi HP.

@@ -1,0 +1,350 @@
+{
+  "schema": 1,
+  "kind": "completed-publication-and-four-hosted-failures-with-prior-orchestration-fields",
+  "created": "2026-12-09T08:31:44.813Z",
+  "integrator": "ses_da61783a4ffeH9EZ7IPNP3o6k5",
+  "inheritedShellSession": "ses_da61783a4ffeH9EZ7IPNP3o6k5",
+  "note": "Shell inherited predecessor environment; commands select active registry session explicitly. No previous parent is resumed.",
+  "previousPlan": {
+    "bytes": 127321,
+    "sha256": "8200975a61cc220ef49f98032ffb4852ce6c78e840904524d93e8df58ed0f9c4"
+  },
+  "previous": {
+    "latestSelectedIntegrationSnapshot": {
+      "status": "published-source-reviewed-hosted-runs-blocked-before-native-evidence",
+      "baselinePublishedCommit": "a6e020aa73bf628a14650ddbf51c8f9cf5bbaa06",
+      "snapshot": "vayu-reviewed-batch-HL1xr5",
+      "manifest": "vayu-reviewed-batch-HL1xr5.json",
+      "selectedFiles": 31,
+      "remoteSourceRecords": 319,
+      "includedPrefixes": [
+        "hal-vibrator-adapter-v4-exact-15",
+        "framework-sphal-routing-Nb0IYM-exact-12"
+      ],
+      "excludedPrefixes": [
+        "power-delta-DkfENV-pending-review",
+        "stock-geometry",
+        "consumer-unfrozen-draft",
+        "init-followup-kQYYaz-rejected",
+        "selinux-q-XpByqr-pending-review",
+        "ashmem-live-correction",
+        "fstab-native-unpublished",
+        "q0-build-evidence-unpublished"
+      ],
+      "tests": 937,
+      "pass": 930,
+      "fail": 0,
+      "skipped": 7,
+      "logSha256": "f9769eead911b447ab9dc1b60148b083e14b1cff250e657c3e5324d635068827",
+      "published": true,
+      "dispatched": true,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false,
+      "publishedCommit": "9eb0afcf8a0721d3fb17b106e008b6bac0626793",
+      "hostedRuns": [
+        {
+          "workflow": "hal-vibrator-adapter.yml",
+          "run": "48152312836",
+          "status": "failure-cross-build-preflight-gnu-version-auxiliary-record"
+        },
+        {
+          "workflow": "framework-sphal-routing.yml",
+          "run": "48152313032",
+          "status": "failure-test-suite-prerequisite-power-output-assertion-247"
+        }
+      ]
+    },
+    "latestHostedStatusCheck": {
+      "remoteHead": "9eb0afcf8a0721d3fb17b106e008b6bac0626793",
+      "checkedAt": "2026-12-09T06:20:32.225Z",
+      "latestRunsChecked": 100,
+      "activeActions": 0,
+      "queuedActions": 0,
+      "waitingActions": 0,
+      "pendingActions": 0,
+      "requestedActions": 0
+    },
+    "latestParentPreparedSnapshot": {
+      "status": "preparing-reviewed-power-and-selinux-integration",
+      "historyFile": "docs/continuity-history-20261209.json",
+      "baselinePublishedCommit": "9eb0afcf8a0721d3fb17b106e008b6bac0626793",
+      "integratorSession": "ses_da6ab8e74ffeAIZcohWxMaxILu",
+      "sourceSuitePending": true,
+      "published": false,
+      "dispatched": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    },
+    "audioHalAudit": {
+      "status": "source-research-recovered-collector-not-yet-implemented-worker-rate-limited",
+      "ownerSession": "ses_da6737d6cffeg43kf5ei7cq44v",
+      "sourceApproved": false,
+      "published": false,
+      "dispatched": false,
+      "runtimeTested": false,
+      "hardwareTested": false,
+      "installedInRom": false,
+      "readyToPackage": false,
+      "deviceBootTested": false,
+      "workerOutcome": "rate_limit_exceeded-no-completed-patch"
+    },
+    "halPowerAdapter.latestAttempt": {
+      "run": "48144083142",
+      "commit": "718bc2c01432a727ccf0df4a74e1853498e625e8",
+      "status": "failure-blocked-workflow-prerequisite-before-power-build",
+      "reportSha256": "df859f95d07b967dac43dd7c4e6c9d6f93cb766998d52d0314a13492520364bf",
+      "reportBytes": 1227,
+      "sourceInputsUnchanged": false,
+      "buildExecuted": false,
+      "serviceExecuted": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    },
+    "halPowerAdapter.deltaReview": {
+      "historyFile": "docs/continuity-history-20261209.json",
+      "freeze": "DkfENV",
+      "verdict": "blocked",
+      "sourceApproved": false,
+      "manifestSha256": "18e0fd7e151d2924c4de015a3074cb39ed3b814c9852b85e4caae821fefd749a",
+      "reviewRecordSha256": "c7ff8efc9d2e69dda8b0d151debc108da1998ae4b3b0c38456afb39633a127d5",
+      "blocker": "Retained descriptor acquisition had close/reopen windows. New source supplement awaits fresh review.",
+      "replacementSupplement": {
+        "manifestSha256": "f49452cd2563312c2815bb5923849ee4a6e57c76973f3c5dbd89e335de9d88ac",
+        "sealSha256": "f5bfb08daf9ef2a6fc080f78f8e540c0b46ed8db36c9d787cabb9bc48d9364ec",
+        "sourceFiles": 22,
+        "changedFiles": 2,
+        "readOnlyHelperDependencies": 7,
+        "romsMetadataBytes": 633,
+        "missingRomsControl": {
+          "tests": 47,
+          "pass": 46,
+          "fail": 1,
+          "skipped": 0
+        },
+        "correctedFocused": {
+          "tests": 47,
+          "pass": 47,
+          "fail": 0,
+          "skipped": 0
+        },
+        "sourceApproved": false,
+        "published": false,
+        "dispatched": false,
+        "nativeBuildExecuted": false,
+        "selectionDecisionSha256": "d49ffcafa39462c58c315489a7db4f2aa956079e7318327cb8d14a8bc3381091",
+        "sourceSelectionAccepted": true,
+        "wholeSupplementSealAccepted": false,
+        "independentFocused": {
+          "tests": 47,
+          "pass": 47,
+          "fail": 0,
+          "skipped": 0
+        },
+        "descriptorBoundaryControlsPassed": 8,
+        "finalIndependentVerdictProduced": false,
+        "selectionScope": "Exact source bytes only; missing unused seal builder excluded; no native/HAL/readiness approval"
+      }
+    },
+    "stockLiblpGeometryAudit.latestAttempt": {
+      "run": "48144010574",
+      "commit": "718bc2c01432a727ccf0df4a74e1853498e625e8",
+      "status": "failure-suite-prerequisite-power-output-test-before-archive-download",
+      "jobId": "147752939641",
+      "jobLogBytes": 346067,
+      "jobLogSha256": "4d0c8a37e7d41450c5b7331b2cb19cb7d3d8a539a2fb933cd976f3c7d10d4a8c",
+      "failedTest": "complete pair is revalidated after later initial AND retry writers without relying on exceptions or cached booleans",
+      "failedTestNumber": 247,
+      "archiveAuthenticated": false,
+      "inputIntegrityEvidenceCompleted": false,
+      "nativeLiblpBuilt": false,
+      "nativeLiblpExecuted": false,
+      "stockMetadataGeometryKnown": false,
+      "finalPartitionAllocationValidated": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    },
+    "frameworkSphalRouting.latestAttempt": {
+      "run": "48152313032",
+      "commit": "9eb0afcf8a0721d3fb17b106e008b6bac0626793",
+      "status": "failure-source-fixture-suite-before-report-or-input-scan",
+      "failedStep": "Check source fixtures",
+      "failedTestNumber": 401,
+      "failedTest": "complete pair is revalidated after later initial AND retry writers without relying on exceptions or cached booleans",
+      "sharedPowerTestNumber": 247,
+      "sharedPowerSource": "tests/hal-power-adapter-output.test.mjs:125",
+      "expected": false,
+      "actual": true,
+      "jobId": "147782399201",
+      "jobLogBytes": 446064,
+      "jobLogSha256": "17d1e98f6a4fdd8a461f88ce088c8a2180f2dc59908d12712a581568426be52d",
+      "reportArtifactAvailable": false,
+      "actualRootsScanned": false,
+      "namespaceValidated": false,
+      "fullRomNamespaceValidated": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    },
+    "selinuxSystemExtBackport.wholeLibraryDraft": {
+      "status": "eight-exact-source-files-approved-awaiting-selected-integration",
+      "workflow": "selinux-q-platform-build.yml",
+      "historyFile": "docs/continuity-history-20261209.json",
+      "sourceFiles": 8,
+      "qLibselinuxSourceUnits": 44,
+      "sourceHeaderFilesPinned": 375,
+      "treeObjectsPinned": 50,
+      "correctedFreezeSha256": "df5ceb0eefd4799ebe54c1e19d7a7733e23a7bc3d23f607aff61647a7da8ca63",
+      "correctedIndependentReviewSha256": "e1324b41a551d1df23f404f34519a9a5ca487611775fdcde0585258c0c6391e6",
+      "correctedSourceApproved": true,
+      "focused": {
+        "tests": 48,
+        "pass": 48,
+        "fail": 0,
+        "skipped": 0
+      },
+      "previousSelectedSnapshot": "bsExXz",
+      "previousSelectedSuite": {
+        "tests": 985,
+        "pass": 974,
+        "fail": 0,
+        "skipped": 11
+      },
+      "published": false,
+      "dispatched": false,
+      "nativeBuildExecuted": false,
+      "policyLoadValidated": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    }
+  },
+  "publication": {
+    "commit": "f37442bbcc9a2f4fcce0660e404e3327aaeb99b3",
+    "snapshot": "m1XArJ",
+    "selectedFiles": 16,
+    "records": 329,
+    "suite": {
+      "tests": 987,
+      "pass": 978,
+      "fail": 0,
+      "skipped": 9,
+      "logSha256": "a91b17255b36735434841bea69762e07f0c5ccd7052de7d5c6a58bab1367c0bc"
+    }
+  },
+  "hostedRuns": [
+    {
+      "lane": "power",
+      "workflow": "hal-power-adapter.yml",
+      "run": "48259830204",
+      "job": "148150629651",
+      "commit": "f37442bbcc9a2f4fcce0660e404e3327aaeb99b3",
+      "conclusion": "failure",
+      "status": "blocked-selinux-test-fixture-root-before-native-or-image-audit",
+      "log": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48259830204/job-148150629651.log",
+        "bytes": 494336,
+        "sha256": "ffbfe186ca85824d2dc5fc691017bc31ba11a6e478c4130a9f7c0b918656c695"
+      },
+      "sharedFixtureFailures": 22,
+      "nativeBuildExecuted": false,
+      "reportAvailable": true,
+      "report": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48259830204/hal-power-adapter.json",
+        "bytes": 1227,
+        "sha256": "df859f95d07b967dac43dd7c4e6c9d6f93cb766998d52d0314a13492520364bf"
+      }
+    },
+    {
+      "lane": "stock",
+      "workflow": "stock-liblp-geometry-audit.yml",
+      "run": "48259840062",
+      "job": "148150661313",
+      "commit": "f37442bbcc9a2f4fcce0660e404e3327aaeb99b3",
+      "conclusion": "failure",
+      "status": "blocked-selinux-test-fixture-root-before-native-or-image-audit",
+      "log": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48259840062/job-148150661313.log",
+        "bytes": 476116,
+        "sha256": "6d9be4b5aee6b6eb57cee9fa1473b7520330e40191be924c36eeb059e3abf270"
+      },
+      "sharedFixtureFailures": 22,
+      "nativeBuildExecuted": false,
+      "reportAvailable": false
+    },
+    {
+      "lane": "framework",
+      "workflow": "framework-sphal-routing.yml",
+      "run": "48259849179",
+      "job": "148150693159",
+      "commit": "f37442bbcc9a2f4fcce0660e404e3327aaeb99b3",
+      "conclusion": "failure",
+      "status": "blocked-selinux-test-fixture-root-before-native-or-image-audit",
+      "log": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48259849179/job-148150693159.log",
+        "bytes": 495497,
+        "sha256": "31336d8c9e6a6b30fe11694fc2535288d15e28398fbe4832746803fa5f5c5bb6"
+      },
+      "sharedFixtureFailures": 22,
+      "nativeBuildExecuted": false,
+      "reportAvailable": false
+    },
+    {
+      "lane": "selinux",
+      "workflow": "selinux-q-platform-build.yml",
+      "run": "48259859960",
+      "job": "148150727056",
+      "commit": "f37442bbcc9a2f4fcce0660e404e3327aaeb99b3",
+      "conclusion": "failure",
+      "status": "blocked-selinux-test-fixture-root-before-native-or-image-audit",
+      "log": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48259859960/job-148150727056.log",
+        "bytes": 552428,
+        "sha256": "5b1dafbd446eae2400f9dfd7a621dc2eaaafcb0848d52e44f36a6a6b1189c7b4"
+      },
+      "sharedFixtureFailures": 22,
+      "nativeBuildExecuted": false,
+      "reportAvailable": false
+    }
+  ],
+  "fixtureReview": {
+    "schema": 1,
+    "reviewer": "ses_da6ab8e74ffeAIZcohWxMaxILu",
+    "scope": "Exact synthetic fixture temp-root portability correction only; production source, guard, byte caps, compiler recipe and ELF checks unchanged",
+    "oldSha256": "8f0576de8dd8a210ca233aeb9ca66f100f0a939ec1919ce2817416d14063d55f",
+    "newSha256": "f532f50f7c32f720751e11ee8691b289763764b8e4f33ba70ccc7bdbdaa04fec",
+    "pathsChanged": 3,
+    "limitedSourceAccepted": true,
+    "requiresFocusedLinuxBranchAndSelectedFullSuite": true,
+    "allReadinessGatesFalse": true
+  },
+  "focused": {
+    "schema": 1,
+    "tests": 48,
+    "pass": 46,
+    "fail": 0,
+    "skipped": 2,
+    "log": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-fixture-checkpoint-da617-HjYWdv/simulated-linux-focused.log",
+      "bytes": 5398,
+      "sha256": "8ac442ddd87860142feaeeb73a4aa0ba79c3ad4a9ab9a10f62a4765ba30bfb68"
+    },
+    "platform": "Android arm64 with JavaScript process.platform set to linux for fixture selection",
+    "actualUbuntuExecution": false,
+    "nativeBuildExecuted": false,
+    "sourceSha256": "f532f50f7c32f720751e11ee8691b289763764b8e4f33ba70ccc7bdbdaa04fec"
+  },
+  "limits": {
+    "nativeBuildExecuted": false,
+    "deviceBootTested": false,
+    "phoneOperations": false,
+    "historicalNeverallow": [
+      5350,
+      16,
+      8
+    ]
+  }
+}
