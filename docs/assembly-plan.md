@@ -1291,3 +1291,52 @@ retry SELinux memerlukan koreksi manifest cache terpisah. Entri aktual yang
 ditolak belum teridentifikasi, sehingga penyebab spesifik belum diklaim.
 Q0/ashmem tetap diblokir, neverallow **5350/16/8** belum terselesaikan dan seluruh
 gate paket/flash/boot tetap false. Tidak ada ROM/image besar diunduh atau operasi HP.
+
+## Publikasi koreksi tes dan enam audit independen
+
+Snapshot `9nGQfn` lulus **1.023 tes / 1.014 pass / 0 fail / 9 skip**, seluruh
+338 record cocok, lalu dipublikasikan sebagai
+`8a7d35d9da20498fde8a077eef9a5dc8367388b5`. Enam path terpilih hanya koreksi
+tes negatif dan metadata; log SHA-256
+`f7acd36ad12bc517314b2903da13880dc93cd2075c0e2505a3f5cf359c996129`.
+Review source dan metadata independen menyetujui byte persis tersebut.
+Instruksi pengguna untuk mempercepat dengan agen paralel mempertahankan tugas
+sempit, handoff singkat, satu integrator dan unduhan laporan kecil.
+
+Enam dispatch unik pada commit itu adalah consumer
+[48338214811](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48338214811),
+routing [48338226349](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48338226349),
+Power [48338235315](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48338235315),
+geometri stock [48338244431](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48338244431),
+audio [48338253327](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48338253327)
+dan init follow-up [48338263677](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48338263677).
+Consumer/routing menguji ulang sesudah koreksi prasyarat; Power/stock menguji
+koreksi reviewed yang belum pernah dijalankan; audio/init merupakan pengumpulan
+pertama collector baru. Setiap run memiliki satu watcher; jangan dispatch ulang.
+
+Audio `48338253327` selesai sukses sebagai
+`audio-vendor-surface-collected-compatibility-unproved`: dua peran, nol error,
+nol omission dan sebelas input identik. Laporan 827.573 byte SHA-256
+`7e48cd2e34a3d84babb9ec9b44773bd78928b2a05f3dd015c71415e03c85ec2a` sudah
+dibaca. Framework donor, closure provider/transitif, parsing/schema XML,
+konfigurasi efektif, routing, layanan, hardware dan ROM tetap belum tervalidasi.
+Empat laporan tambahan kini tersedia:
+
+| Run | Hasil aktual dan batas |
+| --- | --- |
+| Consumer `48338214811` | Audit membaca 1.299 tabel ARM dan mengecualikan tujuh ELF Hexagon, lalu kembali menolak export GNU/raw `/system/lib64/libdoc_photo.so` (satu binary-only/satu GNU-only). Diagnostik baru tersimpan; penyebab spesifik masih ditinjau. Report SHA-256 `09113413891f5de146d602630f46f987c625dfe21e6845c3be7309768e0541c3`. Coverage penuh tetap false. |
+| Routing `48338226349` | Audit masih incomplete: `JSON string exceeds bounded bytes before escaping`, nol file kandidat dan nol observasi fixture diterima. Report SHA-256 `352f27d4f01b404ba81da3769b2fb6ccd92599ae1df4569d20c8ef29ccaa9a50`. |
+| Power `48338235315` | Pin/kontrol core host lolos, input tetap identik dan cleanup lolos. Strict ELF/compiler-dependency checks tetap menolak; diagnostik terstruktur aktual ditinjau terpisah. Report SHA-256 `02a21dfb6ce2f6ad9d3b7ecee055c87c214237e233b03019d93a9fc436c61503`. Compile/link final kedua ABI dan layanan belum diterima. |
+| Init `48338263677` | Sukses `static-evidence-collected-global-proof-obligations-still-blocked`, nol error; tujuh helper terautentikasi sebelum import, plan hanya validasi field terpilih dan hash before/after, extraction bounded selesai dan kedua ZIP asli utuh. Report SHA-256 `49d3829b8ef871a11fb99e22a60676d470e278cb8df5db0e5fb736dd361ea344`. Init/kernel tidak dijalankan; argv/envp no-clobber, handoff, dispatch, cmdline enforcement dan kernel/policy acceptance tetap false. |
+
+Geometri stock masih menunggu watcher yang sama. Agen terpisah menangani
+kegagalan consumer/routing/Power dari laporan aktual dalam salinan baru;
+kandidat tersebut tidak otomatis ikut batch SELinux berikut.
+
+Koreksi manifest SELinux mendapat review independen dan delapan kontrol fokus
+lulus. Validator menerima karakter `@` yang benar-benar dapat dihasilkan
+producer VNDK/HIDL, mempertahankan pin provider dan penolakan path/duplikat/
+ukuran/hash, serta menambahkan diagnostik entri yang bounded dan escaped. Entri
+aktual yang ditolak run `48334170005` tetap belum diketahui. Source correction
+ini menunggu suite snapshot baru dan satu retry SELinux terpisah; bukan bukti
+native build, policy load atau penyelesaian neverallow **5350/16/8**.

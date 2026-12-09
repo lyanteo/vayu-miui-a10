@@ -1181,6 +1181,169 @@
       "readyToPackage": false,
       "readyToFlash": false,
       "deviceBootTested": false
+    },
+    {
+      "schema": 1,
+      "session": "ses_da49b306fffeWDAxz32C8v6yKb",
+      "kind": "six-independent-hosted-audits-and-reviewed-selinux-cache-correction",
+      "prior": {
+        "latestSelectedIntegrationSnapshot": {
+          "snapshot": "vayu-reviewed-batch-d4QTbw",
+          "publishedCommit": "0155ac322efb47b00b7ee5d9f6996a8b547ec209",
+          "selectedFiles": 29,
+          "sourceRecords": 338,
+          "tests": 1023,
+          "pass": 1014,
+          "fail": 0,
+          "skipped": 9,
+          "logSha256": "8f493c6b908464fc3d8226b1ec0d6d5804e782152b872a5c960161f1f62cc2f3",
+          "allRecordsUnchanged": true,
+          "published": true,
+          "dispatched": true,
+          "hostedRuns": [
+            {
+              "workflow": "vintf-consumer-closure.yml",
+              "run": "48334159287",
+              "status": "failure-prerequisite-negative-cli-environment",
+              "reportAvailable": false,
+              "logSha256": "c20efa1b2fdd98aa95f850abd312b42d7e8b78c5ace93be42e27cb3d8223b538"
+            },
+            {
+              "workflow": "selinux-q-platform-build.yml",
+              "run": "48334170005",
+              "status": "blocked-cache-provider-manifest-before-native-build",
+              "reportAvailable": true,
+              "reportSha256": "d0f0caaf9869c1c9b33d2765172c0ea0f66e4bd931aa928e48cf466a3dfc4dbb"
+            },
+            {
+              "workflow": "framework-sphal-routing.yml",
+              "run": "48334181802",
+              "status": "failure-prerequisite-negative-cli-environment",
+              "reportAvailable": false,
+              "logSha256": "ccd1620f4cbf10f82ac0e0f1241e25c2be2c490c312c69b400c0c16fa3c044bf"
+            }
+          ],
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        },
+        "latestParentPreparedSnapshot": {
+          "status": "reviewed-negative-test-environment-correction-awaiting-exact-suite",
+          "baselinePublishedCommit": "0155ac322efb47b00b7ee5d9f6996a8b547ec209",
+          "integratorSession": "ses_da49b306fffeWDAxz32C8v6yKb",
+          "sourceReviewSha256": "7d9b4778c72e427aa2a43d8f9be6d5a1b0da2151e57185790c3d7bb7c7dd23fa",
+          "focusedTests": 19,
+          "focusedPass": 19,
+          "focusedFail": 0,
+          "exactSuiteReceipt": "vayu-exact-review-da49b.json",
+          "publicationApproved": true,
+          "dispatchApproved": true,
+          "selectedRetryWorkflows": [
+            "vintf-consumer-closure.yml",
+            "framework-sphal-routing.yml"
+          ],
+          "selinuxRetryBlockedBySeparateManifestFailure": true,
+          "published": false,
+          "dispatched": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        },
+        "wholeLibraryStatus": "pinned-source-prepared-cache-manifest-blocked-before-native-build"
+      },
+      "baseline": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-9nGQfn.json",
+        "bytes": 89011,
+        "sha256": "3db1679412dffb6d3b20b4d1535d1e04c900f6f34f8f648a2877ad018736a76f"
+      },
+      "preservation": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-before-selinux-da49b-XTqdjh/preservation.json",
+        "bytes": 2546,
+        "sha256": "4d4cf355f0d7971570035c1fe4d673e500e058f0767350014f2ff563160434f5"
+      },
+      "publishedCommit": "8a7d35d9da20498fde8a077eef9a5dc8367388b5",
+      "exactReview": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-exact-review-da49b.json",
+        "bytes": 2275,
+        "sha256": "de809f34af7ab1317b2f339b478ea6750991d2a985163a6bff884108672aad90"
+      },
+      "sourceHandoff": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-selinux-cache-fix-da49b/handoff.json",
+        "bytes": 5029,
+        "sha256": "cf48d3afedf2af0b7d546dd6d3117861c0fb4de915f41c0acde73bdc511419ce"
+      },
+      "independentReview": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-selinux-cache-review-da49b.json",
+        "bytes": 7908,
+        "sha256": "47fa75845565e9b3de213f81e81a940ec664e9070833e0566b72a6e2801c71dd"
+      },
+      "hostedRuns": [
+        {
+          "run": "48338214811",
+          "workflow": "vintf-consumer-closure.yml",
+          "conclusion": "failure",
+          "report": {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48338214811/vintf-consumer-closure.json",
+            "bytes": 64982,
+            "sha256": "09113413891f5de146d602630f46f987c625dfe21e6845c3be7309768e0541c3"
+          },
+          "status": "blocked-incomplete-consumer-audit"
+        },
+        {
+          "run": "48338226349",
+          "workflow": "framework-sphal-routing.yml",
+          "conclusion": "failure",
+          "report": {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48338226349/framework-sphal-routing.json",
+            "bytes": 147381,
+            "sha256": "352f27d4f01b404ba81da3769b2fb6ccd92599ae1df4569d20c8ef29ccaa9a50"
+          },
+          "status": "blocked-audit-incomplete"
+        },
+        {
+          "run": "48338235315",
+          "workflow": "hal-power-adapter.yml",
+          "conclusion": "failure",
+          "report": {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48338235315/hal-power-adapter.json",
+            "bytes": 621883,
+            "sha256": "02a21dfb6ce2f6ad9d3b7ecee055c87c214237e233b03019d93a9fc436c61503"
+          },
+          "status": "blocked-diagnostic-checks"
+        },
+        {
+          "run": "48338244431",
+          "workflow": "stock-liblp-geometry-audit.yml",
+          "state": "monitoring",
+          "conclusion": null
+        },
+        {
+          "run": "48338253327",
+          "workflow": "audio-hal-audit.yml",
+          "conclusion": "success",
+          "report": {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48338253327/audio-hal-audit.json",
+            "bytes": 827573,
+            "sha256": "7e48cd2e34a3d84babb9ec9b44773bd78928b2a05f3dd015c71415e03c85ec2a"
+          },
+          "status": "audio-vendor-surface-collected-compatibility-unproved"
+        },
+        {
+          "run": "48338263677",
+          "workflow": "init-handoff-proof-followup.yml",
+          "conclusion": "success",
+          "report": {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48338263677/init-handoff-proof-followup.json",
+            "bytes": 664880,
+            "sha256": "49d3829b8ef871a11fb99e22a60676d470e278cb8df5db0e5fb736dd361ea344"
+          },
+          "status": "static-evidence-collected-global-proof-obligations-still-blocked"
+        }
+      ],
+      "actualSelinuxRejectedEntryIdentified": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
     }
   ]
 }

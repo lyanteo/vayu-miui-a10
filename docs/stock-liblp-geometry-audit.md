@@ -121,7 +121,7 @@ before gzip/tar or native work. Response validators are transport consistency
 checks, not cryptographic archive authentication. Partial files remain untrusted
 and stay on the runner.
 
-The whole transfer retains its 45-minute budget, within the unchanged 150-minute
+The whole transfer uses its 90-minute budget, within the unchanged 150-minute
 job ceiling. Header wait is bounded at 30 seconds, body idle time at 60 seconds,
 and each range attempt at three minutes, all clipped by the whole budget. Each
 range/HEAD gets at most three attempts; there are at most 32 retries and 2,048

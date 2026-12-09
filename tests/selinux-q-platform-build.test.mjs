@@ -678,6 +678,51 @@ test('cache provenance rejects forged source choices, duplicate members and trav
   assert.notEqual(pins.runtimeCache['ELF64-machine183']['libm.so'].sha256, 'd51fe5a3ce41d2cdf46fda99bd3e0c10c2c81e39416ccaf1414c50063ba9f3f3');
 });
 
+test('runtime cache accepts versioned HIDL filenames copied by the VNDK producer', () => {
+  const files = ABIS.flatMap(abi => [
+    { path: `donor/bin/linker${abi.directory === 'lib64' ? '64' : ''}`, source: `/system/apex/com.android.runtime.release/bin/linker${abi.directory === 'lib64' ? '64' : ''}` },
+    { path: `donor/${abi.directory}/libc++.so`, source: `/system/${abi.directory}/libc++.so` },
+    { path: `vndk30/${abi.directory}/android.frameworks.automotive.display@1.0.so`, source: `/vayu/system/apex/com.android.vndk.current.apex!/${abi.directory}/android.frameworks.automotive.display@1.0.so` },
+  ]).map(item => ({ ...item, bytes: 100, sha256: '1'.repeat(64) }));
+  const manifest = { schema: 1, source: { donor: pins.runtimeCache.source }, files };
+  const items = validateCacheManifest(manifest, 'runtime');
+  assert.equal(items.size, files.length);
+  for (const item of files) assert.equal(items.get(item.path), item);
+});
+
+test('runtime cache versioned names retain traversal, duplicate, size and record guards with useful diagnostics', () => {
+  const item = { path: 'vndk30/lib/android.hardware.audio@2.0.so', source: '/vayu/system/apex/com.android.vndk.current.apex!/lib/android.hardware.audio@2.0.so', bytes: 100, sha256: '1'.repeat(64) };
+  const manifest = { schema: 1, source: { donor: pins.runtimeCache.source }, files: [item] };
+  const rejected = (files, index, reason) => assert.throws(() => validateCacheManifest({ ...manifest, files }, 'runtime'), error => {
+    assert.match(error.message, /Unsafe\/duplicate cache provider entry/);
+    assert.ok(error.message.includes(`runtime files[${index}]`));
+    assert.ok(error.message.includes(reason));
+    assert.ok(error.message.length < 1024);
+    return true;
+  });
+  for (const member of ['/absolute@1.0.so', '../audio@2.0.so', 'vndk30//audio@2.0.so', 'vndk30/./audio@2.0.so', 'vndk30/../audio@2.0.so', 'vndk30/lib/audio@2.0.so/', 'vndk30\\audio@2.0.so', 'vndk30/$(id)@2.0.so', 'vndk30/audio;id@2.0.so', 'vndk30/audio @2.0.so', 'vndk30/audio!@2.0.so', 'vndk30/audio:@2.0.so', 'vndk30/audio\n@2.0.so', 'vndk30/audio\0@2.0.so']) rejected([{ ...item, path: member }], 0, 'invalid-path');
+  rejected([item, { ...item }], 1, 'duplicate-path');
+  for (const record of [null, [], 'not a record']) rejected([record], 0, 'invalid-record');
+  rejected([{ ...item, path: null }], 0, 'invalid-path');
+  for (const bytes of [0, -1, 0.5, '100', 32 * 1024 * 1024 + 1, Number.MAX_SAFE_INTEGER + 1]) rejected([{ ...item, bytes }], 0, 'invalid-bytes');
+  for (const sha256 of ['invalid', 'A'.repeat(64), null, ['1'.repeat(64)]]) rejected([{ ...item, sha256 }], 0, 'invalid-sha256');
+  rejected([{ ...item, source: null }], 0, 'invalid-source');
+});
+
+test('cache rejection diagnostics bound and escape untrusted paths without dumping records', () => {
+  const item = { path: 'donor/lib/libc.so', source: '/system/lib/bootstrap/libc.so', bytes: 100, sha256: '1'.repeat(64) };
+  const bad = { ...item, path: 'vndk30/lib/' + '\n\0\x1b'.repeat(2000), source: 'unreported-source-marker' };
+  for (const kind of ['runtime', 'vintf']) {
+    const manifest = { schema: 1, source: kind === 'runtime' ? { donor: pins.runtimeCache.source } : pins.runtimeCache.source, files: [item, bad] };
+    assert.throws(() => validateCacheManifest(manifest, kind), error => {
+      assert.ok(error.message.includes(`${kind} files[1]`)); assert.match(error.message, /invalid-path/);
+      assert.ok(error.message.includes('path="vndk30/lib/')); assert.ok(error.message.includes('bytes=100'));
+      assert.ok(error.message.length < 1024); assert.equal(/[\n\r\0\x1b]/.test(error.message), false);
+      assert.equal(error.message.includes(bad.source), false); return true;
+    });
+  }
+});
+
 test('all ROM, policy, integration and device gates remain false', () => {
   assert.ok(Object.values(closedGates()).every(v => v === false));
   assert.deepEqual(VARIANTS, ['original', 'patched']); assert.equal(pins.androidBpSources.length, 44);

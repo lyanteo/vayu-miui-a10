@@ -73,3 +73,15 @@ dipilih sesudah koreksi tes reviewed dan suite penuh snapshot baru. SELinux masi
 memerlukan koreksi cache manifest; source berhasil disiapkan bukan native build.
 Worker/helper/preservasi terbaru ditunjuk `vayu-active-da49b.json` di temporary
 OpenCode; Q0/ashmem dan seluruh readiness tetap false.
+
+Checkpoint `8a7d35d`: koreksi tes terpublikasi setelah suite tepat 1023/1014/0/9
+dan review independen. Enam audit consumer/routing/Power/stock/audio/init sudah
+didispatch sekali; ID dan watcher ada di handoff/ledger, jangan ulangi.
+Audio `48338253327` selesai mengumpulkan dua permukaan vendor tanpa error atau
+omission; framework/closure/XML/routing/hardware tetap unknown. Init juga selesai
+pengumpulan statis dengan semua proof global false. Consumer/routing/Power sudah
+menghasilkan laporan kegagalan aktual dan memiliki task koreksi eksklusif;
+stock masih menunggu satu watcher. Kandidat cache manifest SELinux menerima nama HIDL `@` dengan guard
+tetap ketat dan diagnostik bounded, delapan kontrol fokus/review pass; satu suite
+snapshot baru dan retry SELinux saja tetap diperlukan. Penyebab entri gagal
+aktual belum terbukti. Gate readiness dan neverallow historis tidak berubah.

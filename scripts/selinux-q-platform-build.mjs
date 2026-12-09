@@ -58,10 +58,18 @@ export function validateCacheManifest(manifest, kind) {
   if (manifest.schema !== 1 || source?.md5 !== pins.runtimeCache.source.md5 || source?.version !== pins.runtimeCache.source.version
       || !Array.isArray(manifest.files) || !manifest.files.length || manifest.files.length > 4000) throw new Error('Cache source/manifest differs from selected Q donor');
   const items = new Map();
-  for (const item of manifest.files) {
-    if (typeof item.path !== 'string' || !/^[A-Za-z0-9_.+/-]+$/.test(item.path) || item.path.split('/').some(s => !s || s === '.' || s === '..')
-        || items.has(item.path) || !Number.isSafeInteger(item.bytes) || item.bytes <= 0 || item.bytes > ELF_LIMIT
-        || !/^[0-9a-f]{64}$/.test(item.sha256) || typeof item.source !== 'string') throw new Error('Unsafe/duplicate cache provider entry');
+  for (const [index, item] of manifest.files.entries()) {
+    const reject = reason => {
+      const member = typeof item?.path === 'string' ? JSON.stringify(item.path.slice(0, 120)) + (item.path.length > 120 ? '...' : '') : '<non-string>';
+      throw new Error(`Unsafe/duplicate cache provider entry: ${kind === 'runtime' ? 'runtime' : 'vintf'} files[${index}]; ${reason}; path=${member}; bytes=${typeof item?.bytes === 'number' ? item.bytes : '<non-number>'}`);
+    };
+    if (!item || typeof item !== 'object' || Array.isArray(item)) reject('invalid-record');
+    // The runtime producer also inventories versioned HIDL libraries from VNDK.
+    if (typeof item.path !== 'string' || !/^[A-Za-z0-9_.+@/-]+$/.test(item.path) || item.path.split('/').some(s => !s || s === '.' || s === '..')) reject('invalid-path');
+    if (items.has(item.path)) reject('duplicate-path');
+    if (!Number.isSafeInteger(item.bytes) || item.bytes <= 0 || item.bytes > ELF_LIMIT) reject('invalid-bytes');
+    if (typeof item.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(item.sha256)) reject('invalid-sha256');
+    if (typeof item.source !== 'string') reject('invalid-source');
     items.set(item.path, item);
   }
   return items;

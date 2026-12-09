@@ -3277,3 +3277,57 @@ integrator harus membuat satu snapshot final baru sebelum publication.
   `vayu-selinux-cache-fix-da49b/handoff.json`. Entri gagal aktual belum diketahui;
   jangan menebak hasil native atau retry SELinux sebelum review/koreksi/suite.
   Tidak ada watcher lama yang perlu diduplikasi.
+
+### Publikasi `8a7d35d`, audit paralel dan kandidat SELinux
+
+- Snapshot `9nGQfn` terminal **1023/1014/0/9**, seluruh 338 record cocok;
+  log SHA-256 `f7acd36ad12bc517314b2903da13880dc93cd2075c0e2505a3f5cf359c996129`.
+  Source/metadata review APPROVE, receipt `vayu-exact-review-da49b.json`.
+  Enam path terpilih dipublikasikan sebagai
+  `8a7d35d9da20498fde8a077eef9a5dc8367388b5`, seluruh remote blob cocok.
+- Pengguna meminta **“okee cepatkan kerahkan semua agent”**. Review sempit Power,
+  stock, audio dan init menyetujui satu audit berguna per lane. Prasyarat init
+  live diperiksa 15:35 UTC: artifact sebelumnya belum expired dan kedua cache
+  ROM exact tersedia; payload tidak diunduh ke HP. Bukti
+  `vayu-init-live-prerequisites-da49b.json` tetap di temporary OpenCode.
+- Enam dispatch unik, ledger `vayu-hosted-runs-da49b.json`: consumer
+  `48338214811`, routing `48338226349`, Power `48338235315`, stock `48338244431`,
+  audio `48338253327`, init `48338263677`. Masing-masing satu watcher helper
+  `vayu-watch-small-da49b.mjs`; source/dispatch batch lama tidak boleh diulang.
+- Audio selesai success dan laporan kecil tersedia `vayu-reports-48338253327/`:
+  dua peran, nol error/omission, sebelas input identik, report SHA-256
+  `7e48cd2e34a3d84babb9ec9b44773bd78928b2a05f3dd015c71415e03c85ec2a`.
+  Collector selesai bukan audio berfungsi. Worker audio meninjau angka/path dan
+  dependensi follow-up tanpa menjalankan layanan atau mengambil raw evidence.
+- Kandidat SELinux dua file di `vayu-selinux-cache-fix-da49b/work/` cocok dengan
+  review `vayu-selinux-cache-review-da49b.json`: script SHA
+  `a71151d031425d256e4142c75d07ac318164af70cc69486bb121b9b1cfd31e56`, test SHA
+  `d5a54e5e58b9fea8c0bcef6384db7f34425f9340cb8c98ed4cfdeb637d81d006`.
+  Handoff membedakan expected parent `04ddb690` dari source terpublikasi
+  `0155ac3`. Delapan fokus lolos; exact failed row run lama masih unknown.
+  Metadata/payload `9nGQfn` dipreservasi sebelum integrasi baru;
+  pointer `vayu-selinux-next-da49b.json` mengikat baseline `8a7d35d`.
+  Setelah sembilan file source/metadata final, satu suite snapshot tepat,
+  review metadata, cek HEAD/run, publish dan dispatch **SELinux saja**.
+  Enam audit lain tetap terikat `8a7d35d` dan tidak diulang.
+- Registry tugas `vayu-workers-da49b.json` serta pointer `vayu-active-da49b.json`
+  menyimpan receipt dan lokasi bukti. Semua gate false; Q0/ashmem tetap blocked,
+  5350/16/8 belum selesai dan tidak ada operasi HP atau unduhan ROM/image besar.
+
+- Lima dari enam watcher baru sudah terminal dan laporan kecil dibaca: audio
+  serta init sukses pengumpulan terbatas; consumer/routing/Power gagal pemeriksaan
+  aktual. Geometri stock `48338244431` masih satu watcher aktif
+  `sh_25b73c984001axUQ7kaKQ86OIL`; jangan poll/duplikasi/dispatch ulang.
+  Init report SHA `49d3829b8ef871a11fb99e22a60676d470e278cb8df5db0e5fb736dd361ea344`;
+  consumer `09113413891f5de146d602630f46f987c625dfe21e6845c3be7309768e0541c3`;
+  routing `352f27d4f01b404ba81da3769b2fb6ccd92599ae1df4569d20c8ef29ccaa9a50`;
+  Power `02a21dfb6ce2f6ad9d3b7ecee055c87c214237e233b03019d93a9fc436c61503`.
+- Consumer masih 1.299 tabel ARM/tujuh Hexagon excluded lalu GNU/raw export
+  `libdoc_photo.so` mismatch; routing kini string-byte budget; Power memiliki
+  diagnostik rejected ELF/compiler dependency yang baru. Task eksklusif dalam
+  salinan baru: consumer `ses_da486cc29ffefDBftLHQt2BYh4`, routing
+  `ses_da494a80bffeTBiT3hF2rSBswK`, Power `ses_da494a731ffeqZC6eRG3ol19fJ`.
+  Handoff target masing-masing `vayu-{consumer,routing,power}-hosted-fix-da49b/handoff.json`.
+  Jangan memasukkan source mereka ke snapshot SELinux yang sedang difinalisasi.
+  Audio/init reviewer menyimpan ringkasan hasil aktual tersendiri; tidak ada
+  proof global atau readiness dinaikkan dari status workflow success.

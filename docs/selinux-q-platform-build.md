@@ -1,6 +1,24 @@
 # Complete Android Q libselinux source lane
 
-Run `48263371928` passed the corrected hosted fixture stage but stopped before
+Latest hosted attempt `48334170005` on `0155ac3` prepared the pinned source set
+and five exact upstream function comparisons, then stopped with
+`Unsafe/duplicate cache provider entry` before native compilation. All 435
+checked inputs remained identical. The report SHA-256 is
+`d0f0caaf9869c1c9b33d2765172c0ea0f66e4bd931aa928e48cf466a3dfc4dbb`.
+The exact rejected manifest row was not retained and remains unknown.
+
+The next reviewed correction accepts `@` in confined cache inventory paths,
+matching versioned HIDL names emitted by the existing VNDK runtime producer.
+Selected provider paths, hashes, source/ABI requirements, duplicate checks and
+size limits remain mandatory. Rejections now retain a bounded escaped path,
+cache kind, row index and reason. Eight focused controls pass, including a
+producer-shaped HIDL row rejected by the old validator. This reproduces one
+producer/consumer mismatch; it does not establish the exact cause of the hosted
+failure. A new exact suite and runner result remain required. Historical
+neverallow 5350/16/8 and every ROM, policy-load, package, flash and boot gate
+remain unresolved.
+
+Earlier run `48263371928` passed the corrected hosted fixture stage but stopped before
 native compilation when the frozen backport helper received HTTP 429 for
 `q-property-service`. Its fourteen recorded inputs remained unchanged. The
 follow-up obtains the same eighteen frozen source files sequentially through
@@ -10,9 +28,10 @@ before the unchanged helper reads those local files. All three helper-module
 hashes authenticate before either module is imported. This source correction
 does not establish a build, init probe, policy load or boot result.
 
-This lane is prepared for source review. It has not been published or dispatched,
-and no new native build or Android execution result is claimed. The current
-integrator must select an exact frozen snapshot after fresh independent review.
+The source-retrieval correction was published and exercised by `48334170005`.
+The cache-schema correction is a new reviewed candidate awaiting its exact
+snapshot suite and hosted retry. No native build or Android execution result
+is established by the source-preparation stage.
 All ROM, policy, consumer, packaging, flashing and device gates remain false.
 
 The earlier [system_ext backport](selinux-system-ext-backport.md) run
