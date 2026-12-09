@@ -1,22 +1,30 @@
 # Antrean integrasi dan bukti
 
 Checkpoint 9 Desember 2026, integrator aktif mengikuti continuity registry.
-Seluruh 23 worker terputus pada sesi sebelumnya; mereka tidak dianggap sedang
-bekerja atau telah menyelesaikan tugas. File yang ditemukan dipreservasi sebelum
+
+Preferensi kuota terbaru: banyak subagent diizinkan dengan tugas/konteks sempit
+dan handoff singkat; log penuh disimpan, riwayat tidak dibaca ulang. Perbaikan
+berikut masih kandidat lokal; hasil run 04ddb690 sudah selesai dan
+dibaca. Power `48263335313` tertahan GNU/raw row17 serta compiler alias; stock
+`48263349776` tertahan whole-transfer 45 menit pada 3.44/4.89 GB; routing
+`48263360866` tertahan JSON node cap; SELinux `48263371928` tertahan HTTP429.
+Snapshot lokal berikut harus lulus suite penuh; tidak ada retry otomatis.
+Worker yang terputus tidak dianggap masih bekerja atau sudah menyelesaikan
+tugas. File yang ditemukan dipreservasi sebelum
 kelanjutan eksklusif. Semua pekerjaan di bawah offline; image besar hanya di
 GitHub Actions. Gate paket, flash, boot dan pengujian perangkat tetap false.
 
 | Lane | Status terverifikasi | Langkah berikutnya dan dependensi |
 | --- | --- | --- |
-| Power | Source descriptor terbit `f37442b`; run 48259830204 gagal 22 fixture SELinux, tes Power lolos | Pilih koreksi path fixture setelah suite penuh; satu retry build kedua ABI |
-| Geometri stock | Run 48259840062 gagal fixture SELinux sebelum download | Source transfer/short-write reviewed tetap dipilih; retry setelah fixture/snapshot lulus |
-| Routing framework | Run 48259849179 gagal fixture SELinux sebelum image scan | Retry setelah koreksi fixture; baca closure dan laporan aktual |
+| Power | Run 48263335313 lolos source/host controls lalu menolak GNU/raw row17 serta compiler dependency alias | Koreksi diagnostik reviewed; pilih snapshot gabungan setelah suite, pertahankan strict ELF dan kind/size closure |
+| Geometri stock | Run 48263349776 berhenti whole-transfer deadline 45 menit, 3.44/4.89 GB; arsip belum authenticated | Koreksi whole-transfer 90 menit reviewed; native geometry tetap unknown sampai arsip lengkap terautentikasi |
+| Routing framework | Run 48263360866 menolak serialisasi closure/inventory karena node cap; input/fsck/cleanup lolos | Koreksi finite traversal budget reviewed; hasil closure/config/fixture masih belum ada |
 | Vibrator | Run 48152312836 menolak GNU aux; replay V5 kini 37/37, 28 file cocok, dua kegagalan reviewer adalah izin fixture | Selesaikan review delta dan snapshot; kumpulkan field ELF aktual sebelum memperbaiki parser |
-| Consumer GNU/ELF | Run 48129366223 belum menyelesaikan scan; row 1, dynsym 280 dan pthread_once terpisah | Successor menutup evidence yang hilang/cap, menyegel satu revisi, lalu review dan audit runner |
-| Init follow-up | Hasil statis 48127701380 belum membuktikan handoff/dataflow; koreksi provenance belum disegel | Successor menyelesaikan klaim input plan dan closure/helper; review sebelum pengumpulan window ELF berikutnya |
+| Consumer GNU/ELF | Run 48129366223 belum menyelesaikan scan; koreksi evidence reviewed, focused 51/50/0/1 | Source integration saja; row1/ABS280/pthread_once, audit hosted dan coverage tetap unresolved |
+| Init follow-up | Hasil statis 48127701380 belum membuktikan handoff/dataflow; koreksi provenance reviewed, 19/19 | Plan hanya validasi field/hash-before-after; helper closure wajib cocok sebelum import; hosted follow-up masih belum berjalan |
 | Fstab native | Run 48129382363 hanya source-function mocks; reseal successor 14/14 tersedia | Review kedua parser path/marker output dan pilih satu set source; build parser asli di runner |
 | DT/first-stage | Run 48108421719 membaca lima DTB dan 20 DTBO; pemilihan Xiaomi belum terbukti | Ikat pemilihan DT/overlay/fstab dan ekuivalensi binary ke hasil init/fstab; pertahankan gap /apex |
-| SELinux Q build | B1–B3 terbit `f37442b`; run 48259859960 gagal path fixture sebelum native; koreksi cabang Linux simulasi 46 pass/2 skip | Suite snapshot lalu retry build 44 unit/variant/ABI dan probe header init; baca failure apa pun |
+| SELinux Q build | Run 48263371928 melewati fixture lalu HTTP429 source sebelum native | Source retrieval 18 pin berurutan dengan bounded retry reviewed; native build/header probe belum teruji |
 | SELinux layanan/domain | Strict stock lolos; kandidat masih 5350/16/8 | Identifikasi implementasi/startup/protokol vps, perf, UCE, ashmem dan install_recovery sebelum migrasi domain |
 | Ashmem | Freeze VvAVV1 memiliki source review terbatas; pin consumer null dan kontrol native 0/47 | Setelah consumer approved, segel transitive closure dan pin; selesaikan R1–R7/C1/C2 sebelum native |
 | VINTF Q provider | Q0 membangun 22 unit/ABI dan 33 kontrol; exact export masih gagal 24/11 nama dan 627 baris tambahan/ABI | Selesaikan consumer coverage dan provenance ABI/compiler MIUI; pertahankan API static Q, layout dan semantik |
@@ -26,7 +34,7 @@ GitHub Actions. Gate paket, flash, boot dan pengujian perangkat tetap false.
 | Lights | Run 48061397603 lolos compile/link/provider statis kedua ABI | Registrasi HIDL/AIDL, IPC, perilaku framework serta namespace/SELinux menunggu runtime terintegrasi |
 | Binder | Guest common 5.10 lolos 16 transaksi/ABI; driver stock vayu belum diuji | Siapkan integrasi framework/service-manager/HAL di runner; guest tidak menggantikan bukti vayu |
 | Grafis/media | Bridge dan filesystem copy terverifikasi; codec/hardware belum dijalankan | Audit closure pada layout final, lalu uji perilaku setelah namespace/framework/HAL terintegrasi |
-| Audio | 17 referensi Q/R pulih; collector vendor terisolasi punya 4 tes lulus, belum review/publikasi | Review batas/guard/integritas, suite snapshot, lalu audit aktual di runner; suara belum diuji |
+| Audio | Collector vendor reviewed, 6/6 focused; suite gabungan audio+init 1012/1003/0/9 | Collector hosted belum dijalankan; framework, closure, XML/schema, routing, service/driver/hardware tetap belum diuji |
 | HAL lain | Kamera, radio, sensor, GNSS, Bluetooth, NFC dan keamanan belum terbukti berfungsi | Consumer/provider/VINTF coverage harus memetakan setiap service; manifest/ELF bukan bukti hardware |
 | Plaintext data | Flag enkripsi dihapus dari kandidat boot/vendor; data aktif tidak disentuh | Buktikan jalur vold/fs_mgr dan mount kandidat; userdata terenkripsi sekarang tidak didukung sebagai plaintext |
 | Permissive | Cmdline kandidat terpasang; DEVELOP=y/BOOTPARAM=n belum membuktikan init menerapkan permissive | Lengkapi callback/dataflow dan penerimaan kernel/policy dari source/binary; 5350/16/8 tetap gagal |
@@ -36,3 +44,24 @@ GitHub Actions. Gate paket, flash, boot dan pengujian perangkat tetap false.
 Mengganti suite penuh dengan suite khusus untuk melewati kegagalan Power bukan
 koreksi yang dipilih. Setiap retry harus memakai perubahan reviewed, snapshot
 tepat yang lulus suite penuh, pemeriksaan HEAD/run terbaru dan satu dispatch.
+
+Checkpoint successor 13:55 UTC: HEAD `04ddb690` dan nol Actions aktif/antre.
+Snapshot core `3RScc0` lulus 991/982/0/9; audio+init `oO0M0H` 1012/1003/0/9;
+combined core/audio/init/consumer `vkYZ4T` 1023/1014/0/9. Seluruh hash suite cocok.
+Final metadata snapshot menyimpan hasil tersebut sebelum suite tepat terakhir;
+receipt disimpan di luar source. Source approval tetap tidak membuka gate ROM.
+
+Eligibility consumer sudah memberi source integration approval untuk tiga file
+exact. Q0 tetap terblokir pin consumer lama; ashmem tetap terblokir closure helper
+dan pin consumer null. Perbarui kontrak dependency hanya melalui review khusus,
+sesudah full consumer audit dan kebutuhan importer jelas.
+
+Pemeriksaan successor 14:34 UTC kembali menemukan HEAD `04ddb690` tanpa run
+aktif/antre. Pin eksekusi Q0 terpilih/baseline tetap `305f253d…`; file live di luar
+seleksi mem-pin `3b444bdc…` dengan referensi historis `305f253d…`. Keduanya tetap
+berbeda dari consumer baru. Snapshot `k0QDgC` 1023/1014/0/9 belum mencakup
+penjelasan kedua konteks ini; persiapan parsial `8xsbGe` berhenti sebelum suite.
+Pointer snapshot final dan receipt di temporary OpenCode masing-masing
+`vayu-final-snapshot-da4ca.json` dan `vayu-final-review-da4ca.json`. Periksa
+receipt final sebelum keputusan integrasi; Q0/ashmem dan seluruh gate ROM tetap
+terblokir, tanpa publikasi atau retry otomatis.

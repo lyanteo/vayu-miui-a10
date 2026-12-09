@@ -34,15 +34,16 @@ export function verifyTree(tree, expected) {
   return tree;
 }
 
-async function boundedFetch(url, limit) {
+export async function boundedFetch(url, limit, { fetchImpl = globalThis.fetch,
+  wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)) } = {}) {
   let response;
   for (let attempt = 0; attempt < 3; attempt++) {
-    response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(45000) });
+    response = await fetchImpl(url, { redirect: 'error', signal: AbortSignal.timeout(45000) });
     if (![429, 502, 503, 504].includes(response.status) || attempt === 2) break;
     await response.body?.cancel();
     const requested = Number(response.headers.get('retry-after'));
     const delay = Number.isFinite(requested) && requested > 0 ? Math.min(requested * 1000, 15000) : 5000 * (attempt + 1);
-    await new Promise(resolve => setTimeout(resolve, delay));
+    await wait(delay);
   }
   if (!response.ok) throw new Error(`Pinned Gitiles input: HTTP ${response.status}: ${url}`);
   if (Number(response.headers.get('content-length')) > limit) throw new Error('Oversized Gitiles response');
@@ -136,7 +137,30 @@ export class Gitiles {
 export async function frozenBackport(project, pins, integrity) {
   for (const [member, digest] of Object.entries(pins.frozenModules)) integrity.add(path.join(project, member), 128 * 1024, { sha256: digest });
   // Validate the entire three-module import closure before JavaScript evaluates it.
-  return import(pathToFileURL(path.join(project, 'scripts/selinux-system-ext-backport.mjs')).href);
+  const [backport, references] = await Promise.all([
+    import(pathToFileURL(path.join(project, 'scripts/selinux-system-ext-backport.mjs')).href),
+    import(pathToFileURL(path.join(project, 'compat/selinux-system-ext-backport/pins.mjs')).href),
+  ]);
+  return Object.freeze({ ...backport, sourcePins: references.SOURCES });
+}
+
+export async function downloadBackportInputs(output, sourcePins, fetchBytes = boundedFetch) {
+  if (!Array.isArray(sourcePins) || sourcePins.length !== 18 || new Set(sourcePins.map(pin => pin.id)).size !== 18) throw new Error('Complete frozen backport source pins required');
+  const directory = output.filename('work/backport-inputs');
+  // The original helper fans out eighteen requests with no 429 retry. Obtain
+  // the same exact bytes sequentially with the existing bounded Gitiles reader,
+  // then give its unchanged file-based reader the authenticated local source.
+  for (const pin of sourcePins) {
+    if (!/^[a-z0-9-]+$/.test(pin.id) || !/^https:\/\/android\.googlesource\.com\/platform\/[a-z0-9_/-]+$/.test(pin.repository)
+      || !/^[a-f0-9]{40}$/.test(pin.revision) || !/^[a-f0-9]{64}$/.test(pin.sha256)) throw new Error('Invalid frozen backport source identity');
+    safeMember(pin.member);
+    const encoded = (await fetchBytes(`${pin.repository}/+/${pin.revision}/${pin.member}?format=TEXT`, 350 * 1024)).toString('ascii').trim();
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw new Error(`Noncanonical backport source base64: ${pin.id}`);
+    const bytes = Buffer.from(encoded, 'base64');
+    if (bytes.length > 256 * 1024 || sha256(bytes) !== pin.sha256) throw new Error(`Frozen backport source checksum/size differs: ${pin.id}`);
+    output.write(`work/backport-inputs/${pin.id}.txt`, bytes);
+  }
+  return directory;
 }
 
 export function validateAndroidBp(text, pins) {
@@ -207,10 +231,11 @@ export async function prepareSources(output, pins, backport, sourceDirectory, in
     ['coreQ', 'property_service/libpropertyinfoparser/include'], ['coreQ', 'property_service/libpropertyinfoserializer/include'],
   ];
   for (const [key, directory] of requests) await gitiles.headers(key, directory, member => /\.(h|inc|generic)$/.test(member));
-  const original = await backport.obtainSources(sourceDirectory), patched = new Map(original), changes = [];
+  const inputDirectory = sourceDirectory ?? await downloadBackportInputs(output, backport.sourcePins);
+  const original = await backport.obtainSources(inputDirectory), patched = new Map(original), changes = [];
   const frozenInputs = [];
   for (const [id, bytes] of original) {
-    if (sourceDirectory) integrity.add(path.join(sourceDirectory, `${id}.txt`), 256 * 1024, { bytes: bytes.length, sha256: sha256(bytes) });
+    integrity.add(path.join(inputDirectory, `${id}.txt`), 256 * 1024, { bytes: bytes.length, sha256: sha256(bytes) });
     const filename = output.write(`work/frozen-inputs/${id}.txt`, bytes); integrity.add(filename, 256 * 1024);
     frozenInputs.push({ id, bytes: bytes.length, sha256: sha256(bytes), path: filename });
   }

@@ -1,0 +1,74 @@
+name: Collect follow-up bounded init handoff evidence without execution
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: init-handoff-proof-followup-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  static-followup:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Authenticate collector and helper closure; validate plan fields before tests or cache restoration
+        env:
+          INIT_HANDOFF_FOLLOWUP_SCRIPT_SHA256: 2da3ef2aac279efe5d804f276a63b77ff401c018ac84362cd5fa7b42ae8c38f9
+        run: node scripts/init-handoff-proof-followup.mjs verify-source
+      - name: Run focused follow-up tests
+        run: node --test tests/init-handoff-proof-followup.test.mjs
+      - name: Run repository test suite before source extraction
+        run: node --test tests/*.test.mjs
+      - name: Download only the pinned previous small report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-init-handoff-proof-reports
+          path: init-handoff-proof-followup-input/
+          run-id: '48127701380'
+          github-token: ${{ github.token }}
+      - name: Authenticate previous report before cache restoration
+        run: node scripts/init-handoff-proof-followup.mjs authenticate
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/eccd7da42b35f027c314b508d4675e31.zip
+          key: ${{ runner.os }}-miui-rom-v1-eccd7da42b35f027c314b508d4675e31
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/07255317488e52a0962470a8e2622475.zip
+          key: ${{ runner.os }}-miui-rom-v1-07255317488e52a0962470a8e2622475
+          fail-on-cache-miss: true
+      - name: Install read-only ELF and image inspection tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends binutils e2fsprogs unzip
+      - name: Collect exact follow-up windows and raw bindings
+        id: collect
+        env:
+          INIT_HANDOFF_FOLLOWUP_SCRIPT_SHA256: 2da3ef2aac279efe5d804f276a63b77ff401c018ac84362cd5fa7b42ae8c38f9
+        run: node scripts/init-handoff-proof-followup.mjs collect
+      - name: Show bounded static scope and unresolved relations
+        if: always()
+        run: |
+          if [ -f init-handoff-proof-followup-reports/summary.md ]; then
+            cat init-handoff-proof-followup-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.collect.outcome == 'success'
+        with:
+          name: vayu-a10-init-handoff-proof-followup-reports
+          path: init-handoff-proof-followup-reports/
+          if-no-files-found: warn
+          retention-days: 7

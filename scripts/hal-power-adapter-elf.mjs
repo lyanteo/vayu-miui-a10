@@ -363,7 +363,18 @@ export function crossCheckPowerGnu(binary, text) {
   for (const raw of table.rows) {
     const actual = binary.symbolRows[raw.index];
     if (!equal([raw.value, raw.size, raw.type, raw.binding, raw.visibility, raw.section],
-      [actual.value, actual.size, actual.type, actual.binding, actual.visibility, sectionText(actual.sectionIndex)])) fail(`GNU symbol kind/binding/size/value/section differs at ${raw.index}`);
+      [actual.value, actual.size, actual.type, actual.binding, actual.visibility, sectionText(actual.sectionIndex)])) {
+      const fields = ['value', 'size', 'type', 'binding', 'visibility', 'section'];
+      const binaryRow = { value:actual.value, size:actual.size, type:actual.type, binding:actual.binding,
+        visibility:actual.visibility, section:sectionText(actual.sectionIndex) };
+      const error = new Error(`Power strict ELF evidence rejected: GNU symbol kind/binding/size/value/section differs at ${raw.index}`);
+      error.powerElfMismatch = { table:binary.table, index:raw.index, binarySha256:binary.binarySha256,
+        differingFields:fields.filter(field=>raw[field]!==binaryRow[field]),
+        binary:binaryRow, gnu:Object.fromEntries(fields.map(field=>[field,raw[field]])),
+        symbolName:{preview:actual.name.slice(0,256),bytes:Buffer.byteLength(actual.name),sha256:hash(actual.name)},
+        accepted:false, rawMetadataUnchanged:true };
+      throw error;
+    }
     const suffix = raw.rawName.match(/^(.*?)(@@?)([^@\s]+)(?:\s+\((\d+)\))?$/);
     const rawName = suffix ? suffix[1] : raw.rawName;
     if (rawName !== actual.name && !(actual.type === 'SECTION' && !actual.name && rawName.startsWith('.'))) fail(`GNU symbol name differs at ${raw.index}`);

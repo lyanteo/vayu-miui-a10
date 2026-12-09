@@ -1,0 +1,133 @@
+# Init handoff proof follow-up
+
+Status: **prepared, not dispatched**. This separate follow-up owns only the
+four new paths with the `init-handoff-proof-followup` prefix. It does not alter
+the previous init analyzer, report, assembly plan, handoff, or readiness flags.
+
+## Bounded target
+
+The runner rechecks the exact pinned ROM and ELF identities and retains raw
+bounded observations for the unresolved relations recorded after run
+`48127701380`:
+
+| Evidence | Requested bound | Interpretation kept separate |
+| --- | --- | --- |
+| First-stage reader | donor `0x9ba24..0x9bc5c` (142 words) | Complete bytes/FDE overlap only; ReadFileToString, parser, callback, and memory-lifetime behavior remain unknown. |
+| Setup | donor `0x72690..0x72bd0` (336 words) | Complete bytes/FDE overlap only; status preservation across reader/destructor calls remains unknown. |
+| Alternate destructor slot | donor `0xb5248` relocation target `0x24214`, one-word thunk `0x24214..0x24218`, direct PLT target `0xb10d0` | Raw slot, relocation, thunk/PLT bytes and load/RELRO metadata are retained; destructor identity/effects are not inferred. |
+| Donor startup/dispatch | `0x24000..0x2405c`, `0x2405c..0x24210` | Entry and dispatch bytes/FDE observations are adjacent evidence, not entry reachability or dispatch proof. |
+| Helper tail | donor accepted helper `0x7358c..0x75178` (1,787 words) | Full accepted bound is collected; unsupported instructions, calls and imported semantics remain barriers. |
+| Referenced PLT/GOT | direct call/branch targets in those windows | Only raw PLT instructions, GOT slot bytes and relocation identity are recorded. Dynamic implementation semantics remain unknown. |
+
+The report also keeps all ten donor slots `0xb5210..0xb5258`, marker-byte
+occurrences, ELF file offsets, accepted/rejected FDE records, source and ROM
+hashes, and raw words. The reader is the donor first-stage handoff path in the
+existing report terminology; no new first-stage ELF identity is substituted.
+
+## Pinned inputs and runner boundary
+
+The workflow downloads only the previous small report from Actions run
+`48127701380`, requiring 330,820 bytes and SHA-256
+`1cf00f49c654593dbc36d2c62990b5684da0691070e46f86210b9870e38c5f81` before
+restoring either ROM cache. It restores the existing cache entries without a
+download fallback:
+
+- vayu `V12.0.6.0.RJUMIXM`, MD5 `eccd7da42b35f027c314b508d4675e31`, SHA-256
+  `f719ac40851716032ed5ae85a073537511839603ddb8b926ba854ce772439339`;
+- raphael `V12.0.6.0.QFKMIXM`, MD5 `07255317488e52a0962470a8e2622475`,
+  SHA-256 `a62da1906f49eff0bbea7c992a75742577e7681f2b2d497fba44ca8ee549dd56`.
+
+Extracted bytes must remain vayu first-stage init 1,778,624 bytes with SHA-256
+`8d1953f2c6c1d7b8c671dff8472395f40d0b054673003a39abbd9c58da53ee6f` and
+raphael donor init 771,760 bytes with SHA-256
+`9b3598d47639fdbb37277036450a0be9f715ae0071863c1a32714adc6751a069`.
+The read-only ELF parser source remains pinned to
+`5a2ce00064858d9a9cb0ccf5b64210f6f48921a85ab6865e850a3c2bd66f5f3d`.
+
+Before the first helper import, the runner authenticates a complete seven-file
+static import closure by exact length and SHA-256: `init-permissive-audit`,
+`cache`, `layout-audit`, `native-audit`, `stream-ota`,
+`build-boot-candidate` (`a699fe6598dc6b0a563fe1ca633ab1c3b070e711f3598191668441b5149788ac`),
+and `boot-path-audit` (`0c68f14941252e0dd0595b708f62660ab53b91a99597b88848fc44b09cd5250b`).
+It also authenticates `roms.json` against its expected digest. `port-plan.json`
+is bounded to 512 KiB and parsed before helper import. Only the three readiness
+flags, requested permissive/unencrypted profile and historical `5350/16/8`
+counts are validated. Unrelated integrator metadata may change between runs.
+The plan's size and SHA-256 are recorded before helper import and again during
+finalization; any change during collection blocks the report. These are field
+validation and before/after byte observations, not authentication against an
+independently expected plan digest. The whole plan is not externally
+authenticated: only the selected fields are validated, with the plan's
+before/after bytes and hashes recorded. No full-plan identity or validation of
+its other fields is claimed.
+
+The collector bytes are checked against the explicit workflow SHA-256
+environment pin. All seven helper files are copied to a new mode-0700
+runner-temp tree as mode-0400 files, verified again, and imported only from that
+copy. The preflight record keeps `importedFromAuthenticatedCopy: false` until
+those imports complete successfully, then records `true`; a failed import never
+gets that claim. Source and ROM-selection identities are rehashed in finalization
+on success or failure. The copied helper tree is itself rechecked and then removed.
+
+The runner-local donor `system.new.dat.br` extractor has a 25-minute deadline,
+12-GiB image/data-plan caps, a 16-MiB transfer-list cap, a compressed member
+budget of planned data plus 512 MiB, and bounded SIGTERM/SIGKILL/close-reap
+windows of 2/5 seconds. A transform/write/deadline error aborts the pipeline,
+requests child termination, and waits only through those bounds while retaining
+the first failure. If child close cannot be confirmed, that uncertainty remains
+in the blocked report. This is a bounded handling mechanism; it is not a claim
+that the pinned archive is malformed or that a previous real run hung.
+
+Output is written under a newly created, exclusively owned report directory.
+The summary is written and read back first; the JSON completion record is last
+and is not attempted if summary creation/readback fails. Both are bounded,
+exclusive/no-follow/single-link files with fsync and exact identity/byte/digest
+readback. Any later transaction failure removes only this invocation's
+positively identified files, then independently attempts a blocked pair with the
+original failure retained. Foreign files/directories are never removed.
+The workflow uploads only when collection exits successfully; a fallback blocked
+report is retained locally on the runner but does not become an artifact from a
+failed collection step. A failed fallback cannot leave an uploaded success JSON.
+
+The script refuses local, self-hosted, non-Linux, non-manual, differently
+canonicalized, or differently rooted execution before input/cache/helper/child
+access. It uses `unzip`, `debugfs`, `readelf`, and Node parsing only for data
+collection. It never runs init, a ROM, a syscall, an updater, a kernel, a
+device operation, or a phone interaction. Temporary extracted images and ELF
+files are removed and both original archive hashes are checked again.
+
+## Explicit barriers
+
+Complete raw windows do **not** prove:
+
+- argv/envp no-clobber or first-stage handoff;
+- actual donor entry reachability or conditional dispatch;
+- parser/string-object semantics, destructor behavior, callback reachability,
+  or status lifetime;
+- cmdline-to-enforcement argument flow, kernel acceptance, policy loading,
+  permissive control flow, boot, packaging, flashing, or device behavior.
+
+All global proof, readiness, boot, execution, and phone-operation fields are
+overwritten to `false` in the output, including on error. Historical
+neverallow counts remain 5350 statements, 16 conflict checks, and 8 conflicting
+candidate allows; they are not treated as passing policy evidence.
+
+## Local validation
+
+The owned focused suite is:
+
+```sh
+node --test tests/init-handoff-proof-followup.test.mjs
+```
+
+The focused regressions replay the rejected-review C07/C08 output failures and
+C10 transform/deadline controls using Node, filesystem fixtures and inert child
+process doubles only. They also import the authenticated copied closure in a
+temporary test fixture. Plan regressions accept unrelated metadata/formatting,
+reject altered or missing selected fields, and preserve before/after hashes
+without claiming plan authentication. The exported source-check functions read
+only small files for those fixtures; `collect` remains behind the exact hosted
+runner guard. The Actions workflow runs that suite, then
+`node --test tests/*.test.mjs`, before downloading the previous report or
+restoring ROM caches. No hosted collection result or run ID is claimed by this
+prepared change.

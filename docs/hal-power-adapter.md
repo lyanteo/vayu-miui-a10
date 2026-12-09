@@ -1,5 +1,14 @@
 # Power HIDL 1.0–1.3 to AIDL V1 diagnostic source
 
+Run `48263335313` passed pinned source verification and C++ core host controls.
+It stopped on a GNU/raw symbol-field mismatch at ARM32 row 17 and a rejected
+compiler dependency alias on ARM64; final provider/type/size obligations remain
+unresolved. The diagnostic follow-up retains the failing input path/hash/ABI,
+independent scalar fields and differing field names, plus requested/canonical
+dependency paths. It keeps both rejections and changes no ELF interpretation,
+alias acceptance or closure gate. Actual causes need runner evidence; this is
+not an adapter compile or compatibility fix.
+
 This is an offline implementation candidate. The pure C++ core, real Android
 wrapper and service entry point, source pins, host controls and both-ABI build
 workflow are prepared. No native compilation or execution has occurred locally.

@@ -1,43 +1,85 @@
 # Actual VINTF consumer closure supplement
 
-Status: **R1–R3 complete-evidence correction prepared; fresh independent review
-and actual GNU version-table/offset proof remain pending**.
-Latest unique diagnostic retry
-[48097646131](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48097646131)
-at `093186305049a5e0b0b369f49e9c137d76372330` remained a failure at
-`donorSystem:/system/lib64/libdoc_photo.so`, SHA-256
+Status: **actual audit rejected; row-1 mismatch cause unproved; bounded
+rejection-only evidence projection corrected; fresh independent review pending**.
+
+Latest actual run
+[48129366223](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48129366223)
+at `cb97b5552d66584f0f3f51523113484cecf592be` returned
+`blocked-incomplete-consumer-audit`. It stopped at
+`donorSystem:/system/lib64/libdoc_photo.so`, ELF SHA-256
 `bf2bf4773c586843c63508218b9b72d18931837defc008bb22db480a7351f1a0`. The
-52680-byte small report SHA-256 is
-`20ec3803ad9390a4ccf812732a20406f4a15307a6d7f546958970bc2252ea13d`.
-It now establishes the exact set difference: 13 binary and 13 GNU exports,
-with one binary-only and one GNU-only key. Dynsym 280 is binary GLOBAL OBJECT,
-size 0, DEFAULT, SHN_ABS (65521), with name `DOCDET_1.0`, versym 2, VERDEF name
-`DOCDET_1.0`, hidden false and default true. GNU prints the same ordinal as
-`280: 0000000000000000 0 OBJECT GLOBAL DEFAULT ABS DOCDET_1.0`, without a suffix;
-the frozen text inventory therefore reads its version as null. The omitted
-weak `pthread_once` import is separate and is not the export mismatch. All
-15 inputs and cleanup remained intact. The file was rejected, and no full
-consumer-coverage result was produced.
+54,202-byte report SHA-256 is
+`caa90791d107bfbdcfb419a9eb8149f51c6294aa151a002b3fda6e4a8a29e6cb`.
+Its strict decoder reports `GNU dynsym row 1 fields differ from raw
+observation`; the report does not retain either side's row-1 fields, so the
+actual row-1 discrepancy and overall cause remain unproved.
 
-GNU binutils 2.42's source explains this display behavior: in
-[`get_symbol_version_string`](https://gnu.googlesource.com/binutils-gdb/+/c7f28aad0c99d1d2fec4e52ebfa3735d90ceb8e9/binutils/readelf.c#13538),
-a VERDEF suffix is returned only when `psym->st_name != ivda.vda_name`.
-The same-offset case leaves a version label unsuffixed; this does not remove
-the binary version association. The source at commit
-`c7f28aad0c99d1d2fec4e52ebfa3735d90ceb8e9`, tree
-`f966233e7c20da536dd316bf8f5ae0ca77a57613`, was rechecked as 639425 bytes,
-SHA-256 `06087ee74c0513a174f45205e9b199ac2a9ff574865de891abc9a66662d4ed15`.
-Only a bounded source excerpt was retained; its 1504-byte evidence JSON SHA-256
-is `c83a3bed8aa1fbe4a5f973af522482e828e3cc1a7b81a788bea828caee0998ad`.
+The candidate and the first reported mismatch are different rows. The parser
+finds the candidate from raw dynsym ordinal 280, then validates GNU dynsym rows
+in ascending ordinal order. It stops at row 1 before it reaches row 280. Thus
+the candidate report does not mean row 280 caused the earlier decoder error.
+The report separately records a 13-versus-13 export comparison with one key on
+each difference side. Candidate 280 is a GLOBAL OBJECT of size zero,
+DEFAULT/SHN_ABS, named `DOCDET_1.0`; its raw versym is 2 and its raw VERDEF name
+has the same string-table section and offset (section 5, offset 5565). GNU
+prints row 280 unsuffixed as `OBJECT GLOBAL DEFAULT ABS DOCDET_1.0`; the
+independent GNU versym row at hexadecimal offset `0x118` shows index 2 and the
+VERDEF row names index 2 `DOCDET_1.0`.
 
-The actual report contains neither the binary string offsets nor independent
-GNU versym/VERDEF rows for dynsym 280. Those remain unproved for this file;
-no new native ELF, inventory or full readelf output was fetched locally. The
-conditional decoder below cannot use the binary version name as a substitute
-for missing GNU tables. A hosted run must observe both independent GNU evidence
-and the binary offsets before it can accept this presentation. Missing or
-conflicting evidence still fails and retains bounded diagnostic rows. Source
-and synthetic fixture validation are not an actual-file acceptance result.
+The pinned GNU binutils 2.42 implementation explains that candidate
+presentation: `get_symbol_version_string` adds a VERDEF suffix only when
+`psym->st_name != ivda.vda_name`. Equal offsets leave the version label
+unsuffixed without removing its binary version association. The source is pinned
+at commit `c7f28aad0c99d1d2fec4e52ebfa3735d90ceb8e9`, tree
+`f966233e7c20da536dd316bf8f5ae0ca77a57613`, source SHA-256
+`06087ee74c0513a174f45205e9b199ac2a9ff574865de891abc9a66662d4ed15`; the
+bounded excerpt evidence SHA-256 is
+`c83a3bed8aa1fbe4a5f973af522482e828e3cc1a7b81a788bea828caee0998ad`. This
+accounts for row 280's unsuffixed display only; it does not explain the row-1
+mismatch.
+
+The hosted, rejection-only projection is gated to this exact path and ELF
+SHA-256. It records row 1, its neighboring raw/GNU dynsym and versym rows,
+candidate 280 and its neighbors, raw table section offsets and hashes, complete
+raw VERDEF/VERNEED records, GNU table links and relevant rows, and string-offset
+associations. Each selected GNU header, table link, VERDEF/VERNEED row, and
+selected failure line retains the original full-line byte length and SHA-256
+before its at-most-512-byte preview is made. Truncation and byte-cap flags are
+derived from the original line. Missing selected rows remain explicit rejected
+evidence and make the projection incomplete; they never satisfy the strict
+audit. The 48 KiB total cap reports omitted evidence as incomplete, and
+`accepted=false` never alters comparison or inventory. This projection was not
+present in report 48129366223 and has not yet been run on the actual file. The separate
+uncatalogued weak `pthread_once@LIBC` row at index 52 remains visible and has no
+exemption. No inventory entry or strict key/type/size/provider/weak/missing
+obligation was changed. No full ELF, native inventory or full GNU output was
+downloaded locally. All 15 tracked inputs remained intact and mount cleanup
+passed; the file was rejected and no full consumer-coverage result was produced.
+
+The evidence projection's actual-file output needs fresh independent source
+review before any hosted retry. These corrected files have not been selected for publication
+or dispatched. All readiness and device-test gates remain false.
+
+Focused local validation of this exact three-file draft: `node --test
+tests/vintf-consumer-closure.test.mjs` ran 51 tests, 50 passed, zero failed,
+and one hosted-only actual GNU `readelf` fixture skipped because GNU `readelf`
+is unavailable in this Termux environment. Synthetic regressions check that
+missing selected versym rows preserve the original strict failure and are
+reported as incomplete, that >512-byte selected lines retain their original
+full-line digest and byte length with truthful preview/cap flags, that row 1
+and candidate 280 remain independently bound, and that selected-row capture
+overflow is marked incomplete. They also independently count missing
+VERDEF/VERNEED headers, links and grouped auxiliary rows, and mark ordinal,
+candidate and string capture caps incomplete without weakening strict GNU
+equality.
+This does not establish the actual ELF's row-1 cause or validate real GNU output.
+
+After the consumer script change, the shared-workspace command `node --test
+tests/*.test.mjs` ran 1,078 tests: 1,016 passed, 62 skipped, zero failed. That
+run included other live drafts and is not validation of a selected publication
+snapshot or native/ROM result. The focused consumer result above is the exact
+three-file lane's test record.
 
 Independent review of predecessor module SHA-256
 `1abb5606839d935c750ca1a596ae9f3870b5ae73025c8cfef6fbfb5e61aea60e`
@@ -633,13 +675,16 @@ update records those results.
 Fresh independent review and any later hosted run must still require the full
 independent GNU evidence, strict rehash of all 15 source inputs and successful
 mount cleanup. Complete rejected native tables remain only on GitHub. The
-actual libdoc_photo string offsets/version rows, accepted-file result and
-complete consumer coverage are still unproved; run `48097646131` remains failed.
+48129366223 report supplies candidate 280's binary string-name offset
+association and GNU version rows, but not its full table-section file offsets.
+The row-1 raw/GNU fields, its cause, any accepted-file result and complete
+consumer coverage remain unproved. Runs `48129366223` and `48097646131` remain
+failures.
 
-The sole current integrator/publisher/dispatcher
-`ses_da9579c27ffehqT4cmpy7k7WJH` publishes and dispatches after review.
-This correction changes
-only `scripts/vintf-consumer-closure.mjs`, its test file, and this document. The
+The active integrator/publisher/dispatcher is recorded in the workspace
+continuity registry and owns any future selection, publication or dispatch after
+review. This correction changes only `scripts/vintf-consumer-closure.mjs`, its
+test file, and this document. The
 workflow already enforces GNU fixtures and needs no change. Existing
 VINTF/backport files and shared plan/handoff files remain outside this owner's
 scope. All full VINTF, FCM5, framework/HAL, namespace,

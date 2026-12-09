@@ -157,7 +157,13 @@ async function checkout(directory, pin, selected, ledger) {
 }
 async function consume(filename, trees, ndk, ledger) {
   const absolute = fs.realpathSync(filename);
-  if (absolute !== filename) throw new Error('Compiler dependency alias rejected');
+  if (absolute !== filename) {
+    const error = new Error('Compiler dependency alias rejected');
+    error.compilerDependencyAlias = { requested:filename.slice(0,1024), canonical:absolute.slice(0,1024),
+      requestedSha256:digest(filename), canonicalSha256:digest(absolute),
+      requestedPathTruncated:filename.length>1024, canonicalPathTruncated:absolute.length>1024, accepted:false };
+    throw error;
+  }
   for (const tree of trees) if (contained(tree.directory, absolute)) {
     const member = path.relative(tree.directory, absolute), bytes = fs.readFileSync(absolute);
     const blob = createHash('sha1').update(Buffer.from(`blob ${bytes.length}\0`)).update(bytes).digest('hex');
@@ -179,7 +185,12 @@ function compile(compiler, args, reports, label, commands) {
 function inspect(filename, target, name = null, source = {}) {
   const bytes = fs.readFileSync(filename);
   const abi = inspectElfIdentity(bytes, target, 3);
-  const symbols = powerElfEvidence(bytes, gnuReadelf(['--wide', '--section-headers', '--dynamic', '--dyn-syms', '--version-info', filename]));
+  let symbols;
+  try { symbols = powerElfEvidence(bytes, gnuReadelf(['--wide', '--section-headers', '--dynamic', '--dyn-syms', '--version-info', filename])); }
+  catch (error) {
+    if (error.powerElfMismatch) error.powerElfMismatch.input = {filename,bytes:bytes.length,sha256:digest(bytes),abi,name};
+    throw error;
+  }
   if (name && name !== 'ld-android.so' && symbols.soname !== name) throw new Error(`Unexpected SONAME: ${name}`);
   const { toolsReadelf: _ignored, ...provenance } = source;
   return { path: filename, name, abi, sha256: digest(bytes), ...symbols, ...provenance };
@@ -446,7 +457,11 @@ export async function crossBuild({ reports, work, ledger }) {
           item.baselineFinal = { passed: references.length === 0, references };
           result.stockPowerService = await stockServiceAudit({ work, providers: all, target, ledger });
         }
-      } catch (error) { item.error = String(error.stack ?? error).slice(-8192); }
+      } catch (error) {
+        item.error = String(error.stack ?? error).slice(-8192);
+        if (error.powerElfMismatch) item.rejectedElfDiagnostic = error.powerElfMismatch;
+        if (error.compilerDependencyAlias) item.rejectedCompilerDependency = error.compilerDependencyAlias;
+      }
     }
     result.checksPassed = bothAbiPassed(result.results) && result.stockPowerService?.passed === true;
   } catch (error) { result.error = String(error.stack ?? error).slice(-8192); }

@@ -105,7 +105,10 @@ export class OutputBudget {
 export function boundedJsonBytes(value, maximum, { pretty = false } = {}) {
   if (!Number.isSafeInteger(maximum) || maximum < 1) throw new Error('Positive bounded JSON byte cap required');
   const chunks = [], active = new WeakSet(); let bytes = 0, visits = 0;
-  const nodeLimit = Math.min(1000000, maximum);
+  // The selected ELF catalogs contain more than a million field/value visits
+  // while remaining inside the existing per-file byte ceiling. Keep a finite
+  // traversal ceiling proportional to that byte allowance, including failures.
+  const nodeLimit = Math.min(16 * 1024 * 1024, maximum);
   const write = text => {
     const size = Buffer.byteLength(text);
     if (bytes + size > maximum) throw new Error('JSON serialization exceeded bounded bytes');

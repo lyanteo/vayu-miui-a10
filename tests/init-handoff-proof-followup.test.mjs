@@ -1,0 +1,457 @@
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+import { spawnSync } from 'node:child_process';
+import { brotliCompressSync } from 'node:zlib';
+import test from 'node:test';
+import { assertHosted, authenticatePreviousReport, captureReferencedPlt, collectExactWindow,
+  observePointer, requireClosedPlan, validatePortPlan, verifyInitialSourceInputs, verifyFinalPlanSource,
+  stringObservation, authenticateSourceClosure, copyAuthenticatedSourceClosure,
+  verifySourceClosure, importAuthenticatedSourceClosure, extractDonorSystem, writeHostedResult, SOURCE_CLOSURE_PINS,
+  EXTRACTION_COMPRESSED_OVERHEAD_BYTES, OUTPUT_MAX_BYTES, PORT_PLAN_MAX_BYTES, PINS } from '../scripts/init-handoff-proof-followup.mjs';
+
+function syntheticElf() {
+  const bytes = Buffer.alloc(0x200);
+  bytes.writeUInt32LE(0x94000001, 0);
+  bytes.writeBigUInt64LE(0x24214n, 0x100);
+  const relocation = { address: 0x1100, type: 1026, symbol: 'fixture_import', addend: '0', pointer: 0, format: 'rela' };
+  return { bytes, segments: [{ type: 1, address: 0x1000, offset: 0, fileSize: 0x200, memorySize: 0x200, flags: 6 },
+    { type: 0x6474e552, address: 0x1100, memorySize: 8 }],
+  offsetFor: (address, length = 1) => address >= 0x1000 && address + length <= 0x1200 ? address - 0x1000 : null,
+  isCode: address => address >= 0x1000 && address < 0x1200,
+  relocationAt: address => address === 0x1100 ? relocation : null,
+  decodeWord: (word, address) => ({ op: 'raw', word, address }) };
+}
+
+function removeTestTree(directory) {
+  if (!fs.existsSync(directory)) return;
+  const info = fs.lstatSync(directory);
+  if (info.isDirectory() && !info.isSymbolicLink()) {
+    fs.chmodSync(directory, 0o700);
+    for (const item of fs.readdirSync(directory)) removeTestTree(path.join(directory, item));
+    fs.rmdirSync(directory);
+  } else {
+    fs.chmodSync(directory, 0o600);
+    fs.unlinkSync(directory);
+  }
+}
+
+test('host guard refuses local execution before reading hosted roots', () => {
+  assert.throws(() => assertHosted({}, 'android'), /Exact manual GitHub-hosted/);
+  assert.equal(OUTPUT_MAX_BYTES, 2 * 1024 * 1024);
+  assert.equal(PINS.previousReport.run, '48127701380');
+});
+
+test('previous report authentication rejects changed bytes and malformed data', () => {
+  assert.throws(() => authenticatePreviousReport(Buffer.from('{}')), /checksum\/size differs/);
+  assert.throws(() => authenticatePreviousReport(Buffer.alloc(PINS.previousReport.bytes)), /checksum\/size differs/);
+});
+
+test('exact code collection retains raw words and accepted FDE overlap without inventing identity', () => {
+  const elf = syntheticElf(), frames = [{ start: 0x1000, end: 0x1010, source: 'accepted-readelf-FDE' }];
+  const result = collectExactWindow(elf, frames, 0x1000, 0x1010, 'synthetic-window');
+  assert.equal(result.completeRequestedWindow, true);
+  assert.equal(result.completeAcceptedFunction, true);
+  assert.deepEqual(result.acceptedFdeCoverage, [{ start: 0x1000, end: 0x1010, functionStart: 0x1000,
+    functionEnd: 0x1010, source: 'accepted-readelf-FDE' }]);
+  assert.equal(result.rows.length, 4);
+  assert.equal(result.rows[0].rawWord, '94000001');
+  assert.equal(result.rows[0].op, 'raw');
+  assert.equal(collectExactWindow(elf, frames, 0x1000, 0x1018, 'cross-function').completeAcceptedFunction, false);
+  assert.throws(() => collectExactWindow(elf, frames, 0x1000, 0x2004, 'too-large', 128), /Invalid bounded/);
+  assert.throws(() => collectExactWindow(elf, frames, 0x1200, 0x1204, 'not-code'), /not executable/);
+});
+
+test('pointer observation keeps raw bytes, RELR target and runtime uncertainty separate', () => {
+  const result = observePointer(syntheticElf(), 0x1100);
+  assert.equal(result.rawLittleEndian, '1442020000000000');
+  assert.equal(result.rawUnsigned, '147988');
+  assert.equal(result.relocation.type, 1026);
+  assert.equal(result.relativeTarget, null);
+  assert.equal(result.runtimeValueOrNoClobberProven, false);
+  const elf = syntheticElf();
+  elf.relocationAt = address => address === 0x1100
+    ? { address, type: 1027, pointer: 0x24214, addend: '148' , format: 'relr' } : null;
+  assert.equal(observePointer(elf, 0x1100).relativeTarget, '0x24214');
+  assert.throws(() => observePointer(elf, 0x1101), /Unaligned/);
+});
+
+test('referenced direct transfer retains only an independently matched PLT/GOT record', () => {
+  const elf = syntheticElf();
+  const decode = (_word, address) => address === 0x1020 ? { kind: 'call', target: 0x1080 } : { kind: 'nop' };
+  const mapPlt = (_binary, rows) => rows[0]?.address === 0x1080
+    ? new Map([[0x1080, { symbol: 'fixture_import', got: 0x1100, relocationType: 1026 }]]) : new Map();
+  const result = captureReferencedPlt(elf, decode, mapPlt,
+    [{ rows: [{ address: '0x1020', rawWord: '94000001' }] }]);
+  assert.deepEqual(result.directTransferTargets, ['0x1080']);
+  assert.deepEqual(result.unmatchedDirectTransferTargets, []);
+  assert.equal(result.entries.length, 1);
+  assert.equal(result.entries[0].symbol, 'fixture_import');
+  assert.equal(result.entries[0].gotBytes, '1442020000000000');
+  assert.equal(result.entries[0].rawPltAndGotBindingObserved, true);
+  assert.equal(result.entries[0].importedImplementationSemanticsProven, false);
+  const noBinding = captureReferencedPlt(elf, decode, () => new Map(),
+    [{ rows: [{ address: '0x1020', rawWord: '94000001' }] }]);
+  assert.deepEqual(noBinding.unmatchedDirectTransferTargets, ['0x1080']);
+});
+
+test('string bytes are reported as observations and missing markers remain explicit', () => {
+  const elf = syntheticElf();
+  const marker = Buffer.from('selinux_setup\0');
+  marker.copy(elf.bytes, 0x40);
+  const present = stringObservation(elf, elf.bytes, 'selinux_setup');
+  assert.equal(present.exactBytesFound, true);
+  assert.equal(present.occurrences[0].address, '0x1040');
+  const absent = stringObservation(elf, elf.bytes, 'androidboot.selinux');
+  assert.equal(absent.exactBytesFound, false);
+  assert.deepEqual(absent.occurrences, []);
+});
+
+test('plan validation permits unrelated metadata and formatting changes without a snapshot pin', () => {
+  const planBytes = fs.readFileSync(new URL('../port-plan.json', import.meta.url));
+  const original = JSON.parse(planBytes);
+  assert.deepEqual(validatePortPlan(planBytes), original);
+  const changed = structuredClone(original);
+  changed.reviewMetadata = { reviewer: 'synthetic-fixture', note: 'Unrelated integration notes may change.' };
+  const changedBytes = Buffer.from(JSON.stringify(changed, null, 2) + '\n');
+  assert.notEqual(createHash('sha256').update(changedBytes).digest('hex'),
+    createHash('sha256').update(planBytes).digest('hex'));
+  assert.deepEqual(validatePortPlan(changedBytes), changed);
+  assert.deepEqual(validatePortPlan(Buffer.concat([planBytes, Buffer.from('\n')])), original);
+  assert.equal(Object.hasOwn(PINS, 'portPlan'), false);
+});
+
+function closedPlanFixture() {
+  return { readyToPackage: false, readyToFlash: false, deviceBootTested: false,
+    experimentalProfile: { selinux: 'permissive', dataEncryption: 'disabled' },
+    policyCandidate: { neverallowStatementsInStock: 5350, neverallowConflictChecks: 16, conflictingCandidateAllows: 8 } };
+}
+
+test('altered selected plan fields, missing values and malformed or oversized JSON are rejected', () => {
+  const plan = closedPlanFixture();
+  requireClosedPlan(plan);
+  const fields = [
+    ['readyToPackage', true], ['readyToFlash', true], ['deviceBootTested', true],
+    ['experimentalProfile.selinux', 'enforcing'], ['experimentalProfile.dataEncryption', 'enabled'],
+    ['policyCandidate.neverallowStatementsInStock', 0], ['policyCandidate.neverallowConflictChecks', 0],
+    ['policyCandidate.conflictingCandidateAllows', 0],
+  ];
+  for (const [field, replacement] of fields) {
+    for (const value of [replacement, undefined]) {
+      const changed = structuredClone(plan), parts = field.split('.'), key = parts.pop();
+      const owner = parts.reduce((object, part) => object[part], changed);
+      if (value === undefined) delete owner[key]; else owner[key] = value;
+      assert.throws(() => validatePortPlan(Buffer.from(JSON.stringify(changed))), /contract differs/, field);
+    }
+  }
+  for (const input of ['null', '[]', '{}', 'true']) {
+    assert.throws(() => validatePortPlan(Buffer.from(input)), /contract differs/);
+  }
+  assert.throws(() => validatePortPlan(Buffer.from('{malformed')), SyntaxError);
+  assert.throws(() => validatePortPlan(Buffer.alloc(PORT_PLAN_MAX_BYTES + 1)), /512 KiB bound/);
+  assert.throws(() => validatePortPlan('{}'), /512 KiB bound/);
+});
+
+test('source preflight reports selected-field validation while helper, collector and ROM pins remain required', async () => {
+  const project = path.resolve(new URL('..', import.meta.url).pathname);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'init-followup-plan-preflight-'));
+  const copy = relative => {
+    const destination = path.join(root, relative);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.copyFileSync(path.join(project, relative), destination);
+    fs.chmodSync(destination, 0o600);
+  };
+  try {
+    for (const relative of [...SOURCE_CLOSURE_PINS.map(pin => pin.path),
+      'scripts/init-handoff-proof-followup.mjs', 'roms.json']) copy(relative);
+    const filename = path.join(root, 'port-plan.json');
+    fs.writeFileSync(filename, JSON.stringify({ ...closedPlanFixture(), notes: 'New integration metadata.' }));
+    const env = { INIT_HANDOFF_FOLLOWUP_SCRIPT_SHA256:
+      createHash('sha256').update(fs.readFileSync(path.join(root, 'scripts/init-handoff-proof-followup.mjs'))).digest('hex') };
+    const initial = await verifyInitialSourceInputs(root, env);
+    const record = initial.observations.find(item => item.path === 'port-plan.json');
+    assert.equal(record.validatedBeforeFirstHelperImport, true);
+    assert.equal(record.validation, 'selected-closed-field-contract-only');
+    assert.equal(record.externallyAuthenticated, false);
+    assert.equal(record.sha256, createHash('sha256').update(fs.readFileSync(filename)).digest('hex'));
+    assert.equal(Object.hasOwn(record, 'expectedSha256'), false);
+    assert.equal(Object.hasOwn(record, 'authenticatedBeforeFirstHelperImport'), false);
+    assert.ok(initial.observations.filter(item => item.path !== 'port-plan.json')
+      .every(item => item.authenticatedBeforeFirstHelperImport === true));
+    assert.ok(initial.observations.filter(item => SOURCE_CLOSURE_PINS.some(pin => pin.path === item.path))
+      .every(item => item.importedFromAuthenticatedCopy === false));
+    const rejectField = async field => assert.rejects(verifyInitialSourceInputs(root, env), error => {
+      assert.ok(error.sourceObservations.some(item => item.path === field
+        && (field === 'port-plan.json' ? item.validatedBeforeFirstHelperImport === false
+          : item.authenticatedBeforeFirstHelperImport === false)));
+      return true;
+    });
+    fs.writeFileSync(filename, JSON.stringify({ ...closedPlanFixture(), readyToFlash: true }));
+    await rejectField('port-plan.json');
+    fs.writeFileSync(filename, JSON.stringify(closedPlanFixture()));
+    await assert.rejects(verifyInitialSourceInputs(root, { INIT_HANDOFF_FOLLOWUP_SCRIPT_SHA256: '0'.repeat(64) }),
+      /workflow-pinned source identity/);
+    const romsPath = path.join(root, 'roms.json'), romsBytes = fs.readFileSync(romsPath);
+    const alteredRoms = Buffer.from(romsBytes); alteredRoms[alteredRoms.length - 1] ^= 0x29;
+    fs.writeFileSync(romsPath, alteredRoms);
+    await rejectField('roms.json');
+    fs.writeFileSync(romsPath, romsBytes);
+    const helper = path.join(root, SOURCE_CLOSURE_PINS[0].path), helperBytes = fs.readFileSync(helper);
+    helperBytes[helperBytes.length - 1] ^= 0x20;
+    fs.writeFileSync(helper, helperBytes);
+    await rejectField(SOURCE_CLOSURE_PINS[0].path);
+  } finally { removeTestTree(root); }
+});
+
+test('final plan checks retain before/after hashes and flag any within-run drift without an authentication claim', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'init-followup-plan-final-'));
+  try {
+    const filename = path.join(root, 'port-plan.json'), bytes = Buffer.from(JSON.stringify(closedPlanFixture()));
+    fs.writeFileSync(filename, bytes);
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    const same = verifyFinalPlanSource(root, digest);
+    assert.equal(same.unchangedSincePreflight, true);
+    assert.equal(same.selectedFieldsValidated, true);
+    assert.equal(same.sha256, digest);
+    assert.equal(Object.hasOwn(same, 'authenticated'), false);
+    assert.equal(Object.hasOwn(same, 'expectedSha256'), false);
+    fs.appendFileSync(filename, '\n');
+    const drift = verifyFinalPlanSource(root, digest);
+    assert.equal(drift.unchangedSincePreflight, false);
+    assert.equal(drift.selectedFieldsValidated, true);
+    assert.notEqual(drift.sha256, digest);
+    assert.equal(drift.bytes, bytes.length + 1);
+    fs.writeFileSync(filename, JSON.stringify({ ...closedPlanFixture(), deviceBootTested: true }));
+    const invalid = verifyFinalPlanSource(root, digest);
+    assert.equal(invalid.unchangedSincePreflight, false);
+    assert.equal(invalid.selectedFieldsValidated, false);
+    assert.match(invalid.error, /contract differs/);
+    fs.unlinkSync(filename);
+    assert.equal(verifyFinalPlanSource(root, digest).unchangedSincePreflight, false);
+    assert.equal(verifyFinalPlanSource(root, digest).sha256, null);
+    fs.writeFileSync(filename, bytes);
+    assert.equal(verifyFinalPlanSource(root).unchangedSincePreflight, false);
+  } finally { removeTestTree(root); }
+});
+
+test('CLI collection refuses outside GitHub Actions before any ROM or ELF subprocess', () => {
+  const child = spawnSync(process.execPath, ['scripts/init-handoff-proof-followup.mjs', 'collect'],
+    { cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 10000 });
+  assert.notEqual(child.status, 0);
+  assert.match(child.stderr, /Exact manual GitHub-hosted repository runner required/);
+});
+
+test('complete transitive helper closure authenticates before copies can be imported', async () => {
+  const closure = authenticateSourceClosure(path.resolve(new URL('..', import.meta.url).pathname));
+  assert.equal(closure.authenticated, true);
+  assert.equal(closure.records.length, 7);
+  assert.deepEqual(closure.records.map(item => item.path), SOURCE_CLOSURE_PINS.map(item => item.path));
+  assert.equal(closure.records.find(item => item.path === 'scripts/build-boot-candidate.mjs').sha256,
+    'a699fe6598dc6b0a563fe1ca633ab1c3b070e711f3598191668441b5149788ac');
+    assert.equal(closure.records.find(item => item.path === 'scripts/boot-path-audit.mjs').sha256,
+    '0c68f14941252e0dd0595b708f62660ab53b91a99597b88848fc44b09cd5250b');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'init-followup-closure-'));
+  try {
+    const copyRoot = path.join(root, 'copy');
+    const runtime = await importAuthenticatedSourceClosure(closure, copyRoot);
+    const copies = runtime.copied;
+    assert.equal(copies.copies.length, 7);
+    assert.ok(copies.copies.every(item => item.mode === '0400'));
+    assert.equal(verifySourceClosure(copyRoot, closure.records).authenticated, true);
+    assert.equal(typeof runtime.helper.parseElf64, 'function');
+    assert.equal(typeof runtime.helper.decodeAarch64, 'function');
+    assert.equal(typeof runtime.cache.checkChecksum, 'function');
+    assert.equal(typeof runtime.layout.bootHeader, 'function');
+    assert.equal(typeof runtime.streamOta.reconstructStream, 'function');
+    assert.ok(runtime.importedSourceClosure.every(item => item.importedFromAuthenticatedCopy === true));
+    assert.throws(() => copyAuthenticatedSourceClosure({ ...closure, authenticated: false }, path.join(root, 'rejected')),
+      /Complete authenticated helper closure/);
+    const changed = fs.readFileSync(path.join(copyRoot, 'scripts/build-boot-candidate.mjs'));
+    fs.chmodSync(path.join(copyRoot, 'scripts'), 0o700);
+    fs.chmodSync(path.join(copyRoot, 'scripts/build-boot-candidate.mjs'), 0o600);
+    fs.appendFileSync(path.join(copyRoot, 'scripts/build-boot-candidate.mjs'), '\n// synthetic changed dependency\n');
+    const drift = authenticateSourceClosure(copyRoot);
+    assert.equal(drift.authenticated, false);
+    assert.equal(drift.records.find(item => item.path === 'scripts/build-boot-candidate.mjs').authenticated, false);
+    assert.equal(changed.length, SOURCE_CLOSURE_PINS.find(item => item.path === 'scripts/build-boot-candidate.mjs').bytes);
+  } finally { removeTestTree(root); }
+});
+
+test('output transaction falls back to blocked pair after summary open or JSON fsync failure', () => {
+  const cases = [
+    { id: 'C07', fail: 'summary-open', error: 'Synthetic ENOSPC at summary open' },
+    { id: 'C08', fail: 'json-fsync', error: 'Synthetic EIO at JSON fsync' },
+  ];
+  for (const scenario of cases) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), `init-followup-${scenario.id}-`));
+    const output = path.join(root, 'init-handoff-proof-followup-reports');
+    const descriptors = new Map(); let failedOnce = false, summaryAttempts = 0, jsonOpenAttempts = 0, jsonSyncAttempts = 0;
+    const io = { ...fs };
+    io.openSync = (filename, ...args) => {
+      if (path.basename(filename) === 'summary.md' && (args[0] & fs.constants.O_CREAT)) {
+        summaryAttempts++;
+        if (scenario.fail === 'summary-open' && !failedOnce) { failedOnce = true; const error = new Error(scenario.error); error.code = 'ENOSPC'; throw error; }
+      }
+      if (path.basename(filename) === 'init-handoff-proof-followup.json' && (args[0] & fs.constants.O_CREAT)) jsonOpenAttempts++;
+      const fd = fs.openSync(filename, ...args); descriptors.set(fd, filename); return fd;
+    };
+    io.fsyncSync = fd => {
+      if (scenario.fail === 'json-fsync' && path.basename(descriptors.get(fd) ?? '') === 'init-handoff-proof-followup.json') {
+        jsonSyncAttempts++;
+        if (!failedOnce) { failedOnce = true; const error = new Error(scenario.error); error.code = 'EIO'; throw error; }
+      }
+      return fs.fsyncSync(fd);
+    };
+    try {
+      const planSource = { path: 'port-plan.json', bytes: 123, sha256: 'a'.repeat(64),
+        validatedBeforeFirstHelperImport: true, unchangedAtFinalCheck: true };
+      const finalPlanSource = { path: 'port-plan.json', bytes: 123, sha256: 'a'.repeat(64),
+        selectedFieldsValidated: true, unchangedSincePreflight: true };
+      const result = writeHostedResult({ status: 'static-evidence-collected-global-proof-obligations-still-blocked',
+        errors: [], readyToPackage: true, sourceChecks: [planSource], finalPlanSource }, { project: root, output }, io);
+      assert.equal(result.fallback, true, scenario.id);
+      assert.equal(result.report.status, 'blocked-output-transaction');
+      assert.match(result.report.errors.join('\n'), new RegExp(scenario.error));
+      const saved = JSON.parse(fs.readFileSync(path.join(output, 'init-handoff-proof-followup.json')));
+      assert.equal(saved.status, 'blocked-output-transaction');
+      assert.ok(saved.errors.length > 0);
+      assert.equal(saved.readyToPackage, false);
+      assert.equal(saved.sourceChecks[0].validatedBeforeFirstHelperImport, true);
+      assert.equal(saved.sourceChecks[0].authenticatedBeforeFirstHelperImport, false);
+      assert.equal(saved.sourceChecks[0].sha256, planSource.sha256);
+      assert.equal(saved.sourceChecks[0].unchangedAtFinalCheck, true);
+      assert.deepEqual(saved.finalPlanSource, finalPlanSource);
+      assert.ok(fs.readFileSync(path.join(output, 'summary.md'), 'utf8').startsWith('Status: blocked-output-transaction\n'));
+      assert.equal(summaryAttempts, 2, `${scenario.id}: summary attempted on initial and fallback commits`);
+      assert.equal(jsonOpenAttempts, scenario.fail === 'summary-open' ? 1 : 2,
+        `${scenario.id}: failed summary must not be followed by a success JSON attempt`);
+      if (scenario.fail === 'json-fsync') assert.equal(jsonSyncAttempts, 2);
+    } finally { removeTestTree(root); }
+  }
+});
+
+test('output failure cannot publish success when blocked fallback also fails and preserves foreign output', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'init-followup-output-fail-'));
+  const output = path.join(root, 'init-handoff-proof-followup-reports');
+  const io = { ...fs };
+  io.openSync = (filename, ...args) => {
+    if (path.basename(filename) === 'summary.md') { const error = new Error('Persistent ENOSPC'); error.code = 'ENOSPC'; throw error; }
+    return fs.openSync(filename, ...args);
+  };
+  try {
+    assert.throws(() => writeHostedResult({ status: 'static-evidence-collected-global-proof-obligations-still-blocked', errors: [] },
+      { project: root, output }, io), /blocked fallback failed/);
+    assert.equal(fs.existsSync(output), false);
+    fs.mkdirSync(output);
+    fs.writeFileSync(path.join(output, 'foreign.txt'), 'keep me');
+    assert.throws(() => writeHostedResult({ status: 'static-evidence-collected-global-proof-obligations-still-blocked', errors: [] },
+      { project: root, output }, fs), /blocked fallback failed/);
+    assert.equal(fs.readFileSync(path.join(output, 'foreign.txt'), 'utf8'), 'keep me');
+  } finally { removeTestTree(root); }
+});
+
+test('workflow pre-authenticates the pinned collector/closure and uploads only successful collection output', () => {
+  const workflow = fs.readFileSync(new URL('../.github/workflows/init-handoff-proof-followup.yml', import.meta.url), 'utf8');
+  const script = fs.readFileSync(new URL('../scripts/init-handoff-proof-followup.mjs', import.meta.url));
+  const scriptHash = createHash('sha256').update(script).digest('hex');
+  const pins = [...workflow.matchAll(/INIT_HANDOFF_FOLLOWUP_SCRIPT_SHA256: ([a-f0-9]{64})/g)].map(match => match[1]);
+  assert.deepEqual(pins, [scriptHash, scriptHash]);
+  assert.ok(workflow.indexOf('node scripts/init-handoff-proof-followup.mjs verify-source')
+    < workflow.indexOf('actions/cache/restore@v4'));
+  assert.match(workflow, /steps\.collect\.outcome == 'success'/);
+  assert.equal((workflow.match(/INIT_HANDOFF_FOLLOWUP_SCRIPT_SHA256:/g) ?? []).length, 2);
+});
+
+function fakeUnzip({ onKill = () => {}, initialOutput = null } = {}) {
+  const child = new EventEmitter();
+  child.stdout = new PassThrough();
+  child.killedSignals = [];
+  child.kill = signal => { child.killedSignals.push(signal); onKill(child, signal); return true; };
+  if (initialOutput !== null) queueMicrotask(() => child.stdout.end(initialOutput));
+  return child;
+}
+
+test('owned extractor kills and reaps unzip on invalid Brotli while preserving decompression error', async () => {
+  const child = fakeUnzip({ initialOutput: Buffer.from('fabricated invalid brotli') });
+  child.kill = signal => { child.killedSignals.push(signal); queueMicrotask(() => child.emit('close', 143, signal)); return true; };
+  await assert.rejects(extractDonorSystem('synthetic.zip', '/not-created.img', 'synthetic transfer list', {
+    spawnProcess: () => child, planFullOta: () => ({ imageBytes: 8192, dataBytes: 4096 }),
+      reconstructStream: async (_plan, source) => { for await (const _chunk of source) {} },
+    deadlineMs: 1000, terminateGraceMs: 50, reapGraceMs: 50,
+    fileSystem: { ...fs, lstatSync(filename) { if (filename === '/not-created.img') { const error = new Error('missing'); error.code = 'ENOENT'; throw error; } return fs.lstatSync(filename); },
+      statfsSync: () => ({ bavail: 10 ** 9, bsize: 4096 }) },
+  }), error => {
+    assert.match(error.message, /Decompression failed/i);
+    assert.deepEqual(error.extractionTermination.requestedSignals, ['SIGTERM']);
+    assert.equal(error.extractionTermination.closeObserved, true);
+    assert.equal(error.extractionTermination.pipelineSettled, true);
+    return true;
+  });
+});
+
+test('owned extractor applies deadline, SIGKILL escalation, bounded reap and compressed-byte budget', async () => {
+  const makeOptions = child => ({ spawnProcess: () => child, planFullOta: () => ({ imageBytes: 8192, dataBytes: 4096 }),
+    reconstructStream: async (_plan, source) => { for await (const _chunk of source) {} },
+    deadlineMs: 12, terminateGraceMs: 8, reapGraceMs: 20, compressedByteLimit: 16,
+    fileSystem: { ...fs, lstatSync(filename) { if (filename === '/timeout.img' || filename === '/budget.img') { const error = new Error('missing'); error.code = 'ENOENT'; throw error; } return fs.lstatSync(filename); },
+      statfsSync: () => ({ bavail: 10 ** 9, bsize: 4096 }) } });
+  const timed = fakeUnzip({ onKill(child, signal) { if (signal === 'SIGKILL') queueMicrotask(() => child.emit('close', 137, signal)); } });
+  const before = Date.now();
+  await assert.rejects(extractDonorSystem('synthetic.zip', '/timeout.img', 'x', makeOptions(timed)), error => {
+    assert.match(error.message, /deadline/);
+    assert.deepEqual(error.extractionTermination.requestedSignals, ['SIGTERM', 'SIGKILL']);
+    assert.equal(error.extractionTermination.closeObserved, true);
+    return true;
+  });
+  assert.ok(Date.now() - before < 500);
+  const limited = fakeUnzip({ initialOutput: Buffer.alloc(17, 0x61) });
+  limited.kill = signal => { limited.killedSignals.push(signal); queueMicrotask(() => limited.emit('close', 143, signal)); return true; };
+  await assert.rejects(extractDonorSystem('synthetic.zip', '/budget.img', 'x', makeOptions(limited)), error => {
+    assert.match(error.message, /exceeded 16 byte limit/);
+    assert.deepEqual(error.extractionTermination.requestedSignals, ['SIGTERM']);
+    assert.equal(error.extractionTermination.closeObserved, true);
+    return true;
+  });
+  assert.equal(EXTRACTION_COMPRESSED_OVERHEAD_BYTES, 512 * 1024 * 1024);
+});
+
+test('owned extractor bounded success waits for both stream completion and child close without termination', async () => {
+  const compressed = brotliCompressSync(Buffer.from('tiny synthetic payload'));
+  const child = fakeUnzip({ initialOutput: compressed });
+  child.stdout.once('end', () => queueMicrotask(() => child.emit('close', 0, null)));
+  let output = Buffer.alloc(0);
+  const result = await extractDonorSystem('synthetic.zip', '/success.img', 'x', {
+    spawnProcess: () => child,
+    planFullOta: () => ({ imageBytes: 8192, dataBytes: 4096 }),
+    reconstructStream: async (_plan, source) => { for await (const chunk of source) output = Buffer.concat([output, chunk]); },
+    deadlineMs: 1000, terminateGraceMs: 25, reapGraceMs: 25,
+    compressedByteLimit: compressed.length + 1,
+    fileSystem: { ...fs, lstatSync(filename) { if (filename === '/success.img') { const error = new Error('missing'); error.code = 'ENOENT'; throw error; } return fs.lstatSync(filename); },
+      statfsSync: () => ({ bavail: 10 ** 9, bsize: 4096 }) },
+  });
+  assert.equal(result.status, 'extracted-within-bounds');
+  assert.equal(result.childCloseObserved, true);
+  assert.deepEqual(child.killedSignals, []);
+  assert.equal(output.toString(), 'tiny synthetic payload');
+});
+
+test('owned extractor reports unconfirmed child close after bounded SIGTERM/SIGKILL grace', async () => {
+  const child = fakeUnzip();
+  await assert.rejects(extractDonorSystem('synthetic.zip', '/unreaped.img', 'x', {
+    spawnProcess: () => child, planFullOta: () => ({ imageBytes: 8192, dataBytes: 4096 }),
+    reconstructStream: async (_plan, source) => { for await (const _chunk of source) {} },
+    deadlineMs: 8, terminateGraceMs: 4, reapGraceMs: 5,
+    fileSystem: { ...fs, lstatSync(filename) { if (filename === '/unreaped.img') { const error = new Error('missing'); error.code = 'ENOENT'; throw error; } return fs.lstatSync(filename); },
+      statfsSync: () => ({ bavail: 10 ** 9, bsize: 4096 }) },
+  }), error => {
+    assert.match(error.message, /deadline/);
+    assert.match(error.message, /child close\/reap was not confirmed/);
+    assert.deepEqual(error.extractionTermination.requestedSignals, ['SIGTERM', 'SIGKILL']);
+    assert.equal(error.extractionTermination.closeObserved, false);
+    return true;
+  });
+});

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import test from 'node:test';
 import { CALLER_PINS, GATES, ROM_PINS, assertInspectionRunner, checkTrackedFiles, classifyElfScope, consumerEvidence, createReportDirectories, crossCheckReadelf, definitionEvidence,
-  elfHeaderEvidence, inspectElf, neededClosure, parseElf, scanElfTree, summarizeConsumers, summarizeElfScope,
+  createGnuVersionLabelDiagnosticProjection, elfHeaderEvidence, inspectElf, neededClosure, parseElf, scanElfTree, summarizeConsumers, summarizeElfScope,
   verifyCallerSources, versionProviderObligations, walkTree } from '../scripts/vintf-consumer-closure.mjs';
 
 // Small real ELF table fixtures. Every test constructs fresh bytes for ARM32 or
@@ -127,6 +127,82 @@ Version needs section '.gnu.version_r' contains 1 entry:
   0x0010: Name: LIBC Flags: none Version: 10
   0x0020: Name: LIBC_N Flags: none Version: 11
 `;
+}
+
+function highOrdinalVersionLabelFixture({ mismatchFirstOrdinaryRow = false } = {}) {
+  const source = versionLabelFixture(true), bytes = Buffer.alloc(16384); bytes.set(source.bytes);
+  const width = 8, eh = 64, ph = 56, sh = 64, oldSh = source.shoff, newSh = 12000, dynAt = 4096, verAt = 11000, dynamicAt = 960, count = 282;
+  const symSize = source.symSize, symAt = source.symAt;
+  const label = Buffer.from(bytes.subarray(symAt + symSize * 6, symAt + symSize * 7));
+  const resolver = Buffer.from(bytes.subarray(symAt + symSize * 7, symAt + symSize * 8));
+  const weakUndefined = Buffer.from(bytes.subarray(symAt + symSize * 2, symAt + symSize * 3));
+  const oldDynstr = Number(bytes.readBigUInt64LE(oldSh + sh + 24)), oldDynstrSize = Number(bytes.readBigUInt64LE(oldSh + sh + 32));
+  const weakNameOffset = oldDynstrSize;
+  bytes.write('pthread_once\0', oldDynstr + weakNameOffset, 'latin1');
+  bytes.copy(bytes, dynAt, symAt, symAt + symSize * 6);
+  bytes.writeUInt32LE(weakNameOffset, symAt + symSize * 2);
+  for (let i = 6; i < count; ++i) resolver.copy(bytes, dynAt + symSize * i);
+  label.copy(bytes, dynAt + symSize * 280);
+  weakUndefined.copy(bytes, dynAt + symSize * 52); bytes.writeUInt32LE(weakNameOffset, dynAt + symSize * 52);
+  for (let i = 0; i < count; ++i) bytes.writeUInt16LE(i < 6 ? bytes.readUInt16LE(source.verAt + i * 2) : i === 280 ? 2 : 1, verAt + i * 2);
+  bytes.writeUInt16LE(10, verAt + 52 * 2);
+  const oldHeaders = Buffer.from(bytes.subarray(oldSh, oldSh + sh * 9)); oldHeaders.copy(bytes, newSh);
+  bytes.writeBigUInt64LE(BigInt(newSh), 40);
+  const section = (index, field, value, wordWidth = width) => {
+    const p = newSh + index * sh + field;
+    if (wordWidth === 8) bytes.writeBigUInt64LE(BigInt(value), p); else bytes.writeUInt32LE(value, p);
+  };
+  for (const index of [2, 3]) section(index, 24, index === 2 ? dynAt : verAt);
+  section(1, 32, oldDynstrSize + Buffer.byteLength('pthread_once\0'));
+  section(2, 32, count * symSize); section(3, 32, count * 2);
+  const dynSize = bytes.readBigUInt64LE(newSh + 6 * sh + 32);
+  for (let p = dynamicAt; p < dynamicAt + Number(dynSize); p += 16) {
+    const tag = bytes.readBigUInt64LE(p);
+    if (tag === 10n) bytes.writeBigUInt64LE(BigInt(oldDynstrSize + Buffer.byteLength('pthread_once\0')), p + 8);
+    if (tag === 6n) bytes.writeBigUInt64LE(BigInt(dynAt), p + 8);
+    if (tag === 0x6ffffff0n) bytes.writeBigUInt64LE(BigInt(verAt), p + 8);
+  }
+  const total = newSh + sh * 9;
+  bytes.writeBigUInt64LE(BigInt(total), eh + 32); bytes.writeBigUInt64LE(BigInt(total), eh + 40);
+  const prefix = versionLabelReadelfText(true).slice(0, versionLabelReadelfText(true).indexOf("Symbol table '.dynsym'"));
+  const dynRows = ['   Num:    Value          Size Type    Bind   Vis      Ndx Name',
+    '     0: 0000000000000000     0 NOTYPE  LOCAL  DEFAULT  UND',
+    '     1: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND q_api',
+    '     2: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND optional',
+    '     3: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND optional_local',
+    '     4: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND dl_api@LIBC (10)',
+    '     5: 0000000000000000     0 FUNC    WEAK   DEFAULT  UND dl_api_new@LIBC_N (11)'];
+  for (let i = 6; i < count; ++i) dynRows.push(i === 52
+    ? '    52: 0000000000000000     0 NOTYPE  WEAK   DEFAULT  UND pthread_once@LIBC (10)'
+    : i === 280
+    ? '   280: 0000000000000000     0 OBJECT  GLOBAL DEFAULT  ABS DOCDET_1.0'
+    : `   ${String(i).padStart(3)}: 0000000000000000    36 <OS specific>: 10 WEAK   DEFAULT    7 resolver`);
+  const versionRows = [];
+  for (let start = 0; start < count; start += 4) {
+    const entries = [];
+    for (let i = start; i < Math.min(start + 4, count); ++i) {
+      const index = i < 6 ? bytes.readUInt16LE(verAt + i * 2) : i === 280 ? 2 : i === 52 ? 10 : 1;
+      const name = index === 0 ? '*local*' : index === 1 ? '*global*' : index === 2 ? 'DOCDET_1.0' : index === 10 ? 'LIBC' : 'LIBC_N';
+      entries.push(`${index.toString(16)} (${name})`);
+    }
+    versionRows.push(`  ${start.toString(16).padStart(3, '0')}: ${entries.join(' ')}`);
+  }
+  const output = `${prefix}Symbol table '.dynsym' contains ${count} entries:\n${dynRows.join('\n')}\n`
+    + `Version symbols section '.gnu.version' contains ${count} entries:\n`
+    + ` Addr: 0x0000000000002af8  Offset: 0x00002af8  Link: 2 (.dynsym)\n${versionRows.join('\n')}\n`
+    + `Version definition section '.gnu.version_d' contains 2 entries:\n`
+    + ` Addr: 0x00000000000003a0  Offset: 0x000003a0  Link: 1 (.dynstr)\n`
+    + `  000000: Rev: 1 Flags: BASE Index: 1 Cnt: 1 Name: libc.so\n`
+    + `  0x001c: Rev: 1 Flags: none Index: 2 Cnt: 1 Name: DOCDET_1.0\n`
+    + `Version needs section '.gnu.version_r' contains 1 entry:\n`
+    + ` Addr: 0x0000000000000320  Offset: 0x00000320  Link: 1 (.dynstr)\n`
+    + `  000000: Version: 1 File: libdl.so Cnt: 2\n`
+    + `  0x0010: Name: LIBC Flags: none Version: 10\n`
+    + `  0x0020: Name: LIBC_N Flags: none Version: 11\n`;
+  const changedOutput = mismatchFirstOrdinaryRow ? output.replace('     1: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND q_api',
+    '     1: 0000000000000001     0 FUNC    GLOBAL DEFAULT  UND q_api') : output;
+  return { bytes: bytes.subarray(0, total), output: changedOutput, candidateIndex: 280, mismatchIndex: mismatchFirstOrdinaryRow ? 1 : null,
+    dynsymOffset: dynAt, versymOffset: verAt, sectionHeaderOffset: newSh };
 }
 
 function groupedVersionNeeds(wide) {
@@ -513,7 +589,7 @@ test('R3: complete GNU dynsym grammar and ordinal/version/hidden/source associat
       output.replace('0 NOTYPE WEAK DEFAULT UND optional', '0 NOTYPE WEAK HIDDEN UND optional'),
       output.slice(0, output.indexOf('Version needs section')).replace('a (LIBC) b (LIBC_N)', '1 (*global*) 1 (*global*)')]) {
       assert.throws(() => crossCheckReadelf(elf, broken), error => {
-        assert.match(error.message, /exports differ/); assert.equal(error.gnuVersionLabelEvidence.status, 'rejected'); return true;
+        assert.match(error.message, /exports differ/); assert.ok(error.gnuVersionLabelEvidence, error.stack); assert.equal(error.gnuVersionLabelEvidence.status, 'rejected'); return true;
       });
       assert.equal(JSON.stringify(elf), before);
     }
@@ -560,6 +636,244 @@ test('R1: unused VERDEF flags and parent grouping require complete independent r
       assert.equal(JSON.stringify(elf), before);
     }
   }
+});
+
+test('actual GNU table format diagnostic binds candidate 280 separately from the first ordinary row mismatch', () => {
+  const valid = highOrdinalVersionLabelFixture(), parsed = parseElf(valid.bytes), before = JSON.stringify(parsed);
+  assert.equal(parsed.dynamicSymbolCount, 282);
+  assert.equal(parsed.rawDynamicSymbols[280].name, 'DOCDET_1.0');
+  assert.equal(parsed.rawDynamicSymbols[280].versionIndex, 2);
+  assert.equal(parsed.rawDynamicSymbols[280].sectionIndex, 0xfff1);
+  let labels;
+  assert.equal(crossCheckReadelf(parsed, valid.output, { onVersionLabels: value => { labels = value; } }), true);
+  assert.deepEqual(labels.map(item => item.dynsymIndex), [280]);
+  assert.equal(JSON.stringify(parsed), before);
+
+  const broken = highOrdinalVersionLabelFixture({ mismatchFirstOrdinaryRow: true }), brokenElf = parseElf(broken.bytes), brokenBefore = JSON.stringify(brokenElf);
+  assert.throws(() => crossCheckReadelf(brokenElf, broken.output), error => {
+    const evidence = error.gnuVersionLabelEvidence, mismatch = evidence.firstDynsymMismatch;
+    assert.equal(error.message, 'Binary ELF and corrected readelf exports differ');
+    assert.deepEqual(evidence.candidateIndices, [280]);
+    assert.equal(mismatch.index, 1); assert.deepEqual(mismatch.differingFields, ['value']);
+    assert.equal(mismatch.raw.value, '0'); assert.equal(mismatch.gnu.value, '1');
+    assert.match(mismatch.gnu.line, /^\s*1:/); assert.equal(mismatch.versym.index, 1);
+    assert.equal(error.readelfComparison.binaryOnlyCount, 1); assert.equal(error.readelfComparison.readelfOnlyCount, 1);
+    const weak = error.readelfComparison.rowsWithoutFrozenInventoryEntrySamples.find(item => item.index === 52);
+    assert.match(weak.line.text, /pthread_once@LIBC \(10\)/);
+    const identity = { role: 'donorSystem', path: '/system/lib64/libdoc_photo.so', bytes: broken.bytes.length,
+      sha256: createHash('sha256').update(broken.bytes).digest('hex') };
+    const projection = createGnuVersionLabelDiagnosticProjection({ identity, bytes: broken.bytes, elf: brokenElf, output: broken.output,
+      gnuEvidence: evidence, comparison: error.readelfComparison,
+      target: { path: identity.path, sha256: identity.sha256 } });
+    assert.equal(projection.kind, 'rejected-gnu-version-label-diagnostic-projection');
+    assert.equal(projection.accepted, false); assert.equal(projection.affectsComparisonOrInventory, false);
+    assert.equal(projection.firstDynsymMismatch.index, 1); assert.deepEqual(projection.candidateIndices, [280]);
+    assert.equal(projection.gnuEvidenceCompleteness.completeWithinCaptureBounds, true);
+    assert.deepEqual(projection.gnuEvidenceCompleteness.omittedRows,
+      { dynsymRows: 0, versymRows: 0, verdefRows: 0, verneedRows: 0, tableLinks: 0, versionHeaders: 0 });
+    assert.ok(projection.rawTables.dynsym.offset > 0); assert.ok(projection.rawTables.versym.offset > 0);
+    assert.ok(projection.rawTables.verdef.offset > 0); assert.ok(projection.rawTables.verneed.offset > 0);
+    const candidate = projection.rawDynamicRows.find(row => row.index === 280);
+    assert.equal(candidate.candidate, true); assert.equal(candidate.raw.versionIndex, 2);
+    assert.equal(candidate.raw.nameOffset, brokenElf.versionDefinitions.find(item => item.index === 2).nameOffset);
+    assert.match(candidate.gnuDynsymRow.line, /ABS DOCDET_1\.0$/);
+    assert.match(candidate.gnuVersymRow.line, /^\s*118:/);
+    assert.equal(candidate.entry.fileOffset, projection.rawTables.dynsym.offset + 280 * 24);
+    assert.equal(candidate.rawVersym.entry.fileOffset, projection.rawTables.versym.offset + 280 * 2);
+    const first = projection.rawDynamicRows.find(row => row.index === 1);
+    assert.equal(first.firstMismatch, true); assert.notEqual(first.raw.value, mismatch.gnu.value);
+    assert.match(first.gnuDynsymRow.line, /^\s*1:/);
+    assert.equal(first.gnuDynsymRow.sha256, createHash('sha256').update(first.gnuDynsymRow.line).digest('hex'));
+    assert.deepEqual(projection.gnuRows.tableLinks.map(item => item.section), ['.gnu.version', '.gnu.version_d', '.gnu.version_r']);
+    assert.equal(projection.gnuRows.headers.length, 3);
+    for (const row of [...projection.gnuRows.headers, ...projection.gnuRows.verdef, ...projection.gnuRows.verneed,
+      ...projection.gnuRows.tableLinks]) {
+      assert.equal(row.bytes, Buffer.byteLength(row.line));
+      assert.equal(row.sha256, createHash('sha256').update(row.line).digest('hex'));
+    }
+    assert.equal(projection.gnuRows.verdef.length, 2);
+    assert.equal(projection.gnuRows.verneed.length, 3);
+    assert.ok(projection.gnuRows.verdef.some(row => /Index: 2 Cnt: 1 Name: DOCDET_1\.0/.test(row.line)));
+    assert.ok(projection.gnuRows.verneed.some(row => /File: libdl\.so Cnt: 2/.test(row.line)));
+    assert.equal(first.entry.fileOffset, projection.rawTables.dynsym.offset + 24);
+    assert.equal(first.rawVersym.entry.fileOffset, projection.rawTables.versym.offset + 2);
+    assert.ok(projection.rawVersionDefinitions.some(item => item.index === 2 && item.rawRecord.hex.length > 0));
+    assert.ok(projection.rawVersionNeeds[0].rawRecord.hex.length > 0);
+    assert.equal(projection.strings.find(item => item.text === 'DOCDET_1.0').nameOffset, candidate.raw.nameOffset);
+    const projectedWeak = projection.rawDynamicRows.find(row => row.index === 52);
+    assert.equal(projectedWeak.uncataloguedGnuRow, true); assert.equal(projectedWeak.raw.bindingCode, 2);
+    assert.match(projectedWeak.gnuDynsymRow.line, /pthread_once@LIBC \(10\)/);
+    assert.equal(Buffer.byteLength(JSON.stringify(projection)) <= projection.limits.maxProjectionBytes, true);
+    assert.equal(createGnuVersionLabelDiagnosticProjection({ identity: { ...identity, path: '/system/lib64/other.so' },
+      bytes: broken.bytes, elf: brokenElf, output: broken.output, gnuEvidence: evidence, comparison: error.readelfComparison,
+      target: { path: identity.path, sha256: identity.sha256 } }), null);
+    assert.equal(JSON.stringify(brokenElf), brokenBefore);
+    return true;
+  });
+});
+
+test('rejection-only GNU projection reports missing selected versym rows without replacing the strict failure', () => {
+  const fixtureRow = highOrdinalVersionLabelFixture({ mismatchFirstOrdinaryRow: true });
+  const missingVersym = fixtureRow.output.replace(/^  000:.*\n/m, '');
+  assert.notEqual(missingVersym, fixtureRow.output);
+  const parsed = parseElf(fixtureRow.bytes);
+  assert.throws(() => crossCheckReadelf(parsed, missingVersym), error => {
+    assert.equal(error.message, 'Binary ELF and corrected readelf exports differ');
+    assert.match(error.gnuVersionLabelEvidence.reason, /GNU versym rows duplicate, skip or have invalid indices/);
+    const identity = { role: 'donorSystem', path: '/system/lib64/libdoc_photo.so', bytes: fixtureRow.bytes.length,
+      sha256: createHash('sha256').update(fixtureRow.bytes).digest('hex') };
+    const projection = createGnuVersionLabelDiagnosticProjection({ identity, bytes: fixtureRow.bytes, elf: parsed,
+      output: missingVersym, gnuEvidence: error.gnuVersionLabelEvidence, comparison: error.readelfComparison,
+      target: { path: identity.path, sha256: identity.sha256 } });
+    assert.equal(projection.accepted, false); assert.equal(projection.affectsComparisonOrInventory, false);
+    assert.equal(projection.firstDynsymMismatch, null);
+    assert.ok(projection.gnuRows.versym.filter(item => item.row.missing).length >= 4);
+    assert.ok(projection.gnuEvidenceCompleteness.missingRows.versymRows >= 4);
+    assert.equal(projection.gnuEvidenceCompleteness.completeWithinCaptureBounds, false);
+    assert.equal(projection.gnuEvidenceCompleteness.lineDigestsAndLengthsComplete, true);
+    assert.equal(JSON.stringify(projection).includes('lineEvidence(null)'), false);
+    return true;
+  });
+});
+
+test('rejection-only GNU projection hashes full selected lines before byte-bounded previews', () => {
+  const fixtureRow = highOrdinalVersionLabelFixture({ mismatchFirstOrdinaryRow: true });
+  const padded = fixtureRow.output.split('\n').map(line => {
+    if (/^Symbol table '\.dynsym' contains /.test(line) || /^Version (?:symbols|definition|needs) section /.test(line)
+      || /\bLink:/.test(line) || /^\s*1:/.test(line) || /^\s*000:/.test(line)
+      || /\b(?:Rev:|Parent \d+:)/.test(line) || /\b(?:File:|Name:|Version:|Flags:)/.test(line)) return line + ' '.repeat(700);
+    return line;
+  }).join('\n');
+  const parsed = parseElf(fixtureRow.bytes);
+  assert.throws(() => crossCheckReadelf(parsed, padded), error => {
+    assert.equal(error.message, 'Binary ELF and corrected readelf exports differ');
+    const identity = { role: 'donorSystem', path: '/system/lib64/libdoc_photo.so', bytes: fixtureRow.bytes.length,
+      sha256: createHash('sha256').update(fixtureRow.bytes).digest('hex') };
+    const projection = createGnuVersionLabelDiagnosticProjection({ identity, bytes: fixtureRow.bytes, elf: parsed,
+      output: padded, gnuEvidence: error.gnuVersionLabelEvidence, comparison: error.readelfComparison,
+      target: { path: identity.path, sha256: identity.sha256 } });
+    const expected = padded.split('\n');
+    const verify = (evidence, fullLine) => {
+      assert.equal(evidence.bytes, Buffer.byteLength(fullLine));
+      assert.equal(evidence.sha256, createHash('sha256').update(fullLine).digest('hex'));
+      assert.equal(evidence.truncated, true); assert.equal(evidence.byteCapApplied, true);
+      assert.ok(Buffer.byteLength(evidence.line) <= 512); assert.equal(evidence.previewBytes, Buffer.byteLength(evidence.line));
+    };
+    verify(projection.dynsymHeader, expected.find(line => /^Symbol table '\.dynsym' contains /.test(line)));
+    verify(projection.gnuRows.headers.find(row => /Version symbols section/.test(row.line)),
+      expected.find(line => /^Version symbols section /.test(line)));
+    verify(projection.gnuRows.tableLinks[0], expected.find(line => /\bLink:/.test(line)));
+    verify(projection.gnuRows.versym.find(row => row.index === 0).row, expected.find(line => /^\s*000:/.test(line)));
+    verify(projection.gnuRows.verdef[0], expected.find(line => /\bRev:/.test(line)));
+    verify(projection.gnuRows.verneed[0], expected.find(line => /\bFile:/.test(line)));
+    verify(projection.firstDynsymMismatch.gnu, expected.find(line => /^\s*1:/.test(line)));
+    for (const row of [...projection.gnuRows.headers, ...projection.gnuRows.tableLinks,
+      ...projection.gnuRows.verdef, ...projection.gnuRows.verneed]) {
+      verify(row, expected.find(line => line.startsWith(row.line)));
+    }
+    for (const row of projection.gnuRows.failureLines) {
+      verify(row.dynsym, expected.find(line => line.startsWith(row.dynsym.line)));
+      verify(row.versym, expected.find(line => line.startsWith(row.versym.line)));
+    }
+    assert.ok(projection.gnuEvidenceCompleteness.linePreviewTruncatedCount >= 8);
+    assert.ok(projection.gnuEvidenceCompleteness.lineByteCapAppliedCount >= 8);
+    assert.equal(projection.gnuEvidenceCompleteness.allSelectedLinePreviewsComplete, false);
+    assert.equal(projection.gnuEvidenceCompleteness.lineDigestsAndLengthsComplete, true);
+    assert.equal(projection.accepted, false); assert.equal(projection.affectsComparisonOrInventory, false);
+    return true;
+  });
+});
+
+test('rejection-only GNU projection marks selected-row capture overflow as incomplete', () => {
+  const fixtureRow = highOrdinalVersionLabelFixture();
+  const marker = 'Version needs section';
+  const at = fixtureRow.output.indexOf(marker);
+  const excess = Array.from({ length: 40 }, (_, index) => `  0x${(0x40 + index * 8).toString(16)}: Parent 1: overflow_${index}`).join('\n');
+  const output = `${fixtureRow.output.slice(0, at)}${excess}\n${fixtureRow.output.slice(at)}`;
+  const parsed = parseElf(fixtureRow.bytes);
+  assert.throws(() => crossCheckReadelf(parsed, output), error => {
+    assert.equal(error.gnuVersionLabelEvidence.status, 'rejected');
+    const identity = { role: 'donorSystem', path: '/system/lib64/libdoc_photo.so', bytes: fixtureRow.bytes.length,
+      sha256: createHash('sha256').update(fixtureRow.bytes).digest('hex') };
+    const projection = createGnuVersionLabelDiagnosticProjection({ identity, bytes: fixtureRow.bytes, elf: parsed, output,
+      gnuEvidence: error.gnuVersionLabelEvidence, comparison: error.readelfComparison,
+      target: { path: identity.path, sha256: identity.sha256 } });
+    assert.equal(projection.accepted, false);
+    assert.equal(projection.gnuEvidenceCompleteness.completeWithinCaptureBounds, false);
+    assert.equal(projection.gnuEvidenceCompleteness.omittedRows.verdefRows, 10);
+    assert.equal(Buffer.byteLength(JSON.stringify(projection)) <= projection.limits.maxProjectionBytes, true);
+    return true;
+  });
+});
+
+test('rejection-only GNU projection counts missing headers, links and grouped auxiliary rows independently', () => {
+  const identityFor = bytes => ({ role: 'donorSystem', path: '/system/lib64/libdoc_photo.so', bytes: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex') });
+  for (const wide of [false, true]) {
+    const source = versionLabelFixture(wide), parsed = parseElf(source.bytes), baseOutput = versionLabelReadelfText(wide);
+    const cases = [
+      { name: 'VERDEF header and records', output: baseOutput.replace(/Version definition section[\s\S]*?Version needs section/, 'Version needs section'),
+        missing: { versionHeaders: 1, verdefRows: 2, verneedRows: 0, tableLinks: 1 } },
+      { name: 'VERNEED header and records', output: baseOutput.slice(0, baseOutput.indexOf('Version needs section')),
+        missing: { versionHeaders: 1, verdefRows: 0, verneedRows: 3, tableLinks: 1 } },
+      { name: 'VERDEF link', output: baseOutput.replace('Addr: 0x00000380  Offset: 0x00000380  Link: 1 (.dynstr)\n', ''),
+        missing: { versionHeaders: 0, verdefRows: 0, verneedRows: 0, tableLinks: 1 } },
+      { name: 'grouped VERNEED auxiliary row', output: groupedVersionNeeds(wide).output.replace(
+        '  0x0030: Name: LIBC_N Flags: WEAK Version: 11\n', ''),
+        missing: { versionHeaders: 0, verdefRows: 0, verneedRows: 1, tableLinks: 0 }, grouped: true },
+    ];
+    for (const current of cases) {
+      const currentElf = current.grouped ? parseElf(groupedVersionNeeds(wide).bytes) : parsed;
+      assert.throws(() => crossCheckReadelf(currentElf, current.output), error => {
+        const identity = identityFor(current.grouped ? groupedVersionNeeds(wide).bytes : source.bytes);
+        const projection = createGnuVersionLabelDiagnosticProjection({ identity,
+          bytes: current.grouped ? groupedVersionNeeds(wide).bytes : source.bytes, elf: currentElf, output: current.output,
+          gnuEvidence: error.gnuVersionLabelEvidence, comparison: error.readelfComparison,
+          target: { path: identity.path, sha256: identity.sha256 } });
+        assert.equal(error.message, 'Binary ELF and corrected readelf exports differ', current.name);
+        assert.equal(projection.accepted, false); assert.equal(projection.affectsComparisonOrInventory, false);
+        for (const [key, value] of Object.entries(current.missing)) assert.equal(projection.gnuEvidenceCompleteness.missingRows[key], value, current.name);
+        assert.equal(projection.gnuEvidenceCompleteness.completeWithinCaptureBounds, false, current.name);
+        assert.equal(projection.gnuEvidenceCompleteness.omittedRows.versionHeaders, 0, current.name);
+        return true;
+      });
+    }
+  }
+});
+
+test('rejection-only GNU projection reports candidate and string evidence caps without weakening strict equality', () => {
+  const fixtureRow = highOrdinalVersionLabelFixture({ mismatchFirstOrdinaryRow: true }), parsed = parseElf(fixtureRow.bytes);
+  assert.throws(() => crossCheckReadelf(parsed, fixtureRow.output), error => {
+    const identity = { role: 'donorSystem', path: '/system/lib64/libdoc_photo.so', bytes: fixtureRow.bytes.length,
+      sha256: createHash('sha256').update(fixtureRow.bytes).digest('hex') };
+    const manyCandidates = Array.from({ length: 20 }, (_, index) => index);
+    const cappedCandidates = createGnuVersionLabelDiagnosticProjection({ identity, bytes: fixtureRow.bytes, elf: parsed,
+      output: fixtureRow.output, gnuEvidence: { ...error.gnuVersionLabelEvidence, candidateIndices: manyCandidates, candidateCount: manyCandidates.length },
+      comparison: error.readelfComparison, target: { path: identity.path, sha256: identity.sha256 } });
+    assert.deepEqual(cappedCandidates.candidateIndices, manyCandidates.slice(0, 8));
+    assert.equal(cappedCandidates.gnuEvidenceCompleteness.candidateIndicesOmitted, 12);
+    assert.equal(cappedCandidates.gnuEvidenceCompleteness.completeWithinCaptureBounds, false);
+
+    const spacedCandidates = [20, 40, 60, 80, 100, 120, 140, 160];
+    const cappedOrdinals = createGnuVersionLabelDiagnosticProjection({ identity, bytes: fixtureRow.bytes, elf: parsed,
+      output: fixtureRow.output, gnuEvidence: { ...error.gnuVersionLabelEvidence, candidateIndices: spacedCandidates,
+        candidateCount: spacedCandidates.length }, comparison: error.readelfComparison,
+      target: { path: identity.path, sha256: identity.sha256 } });
+    assert.equal(cappedOrdinals.gnuEvidenceCompleteness.selectedOrdinalsOmitted > 0, true);
+    assert.equal(cappedOrdinals.gnuEvidenceCompleteness.completeWithinCaptureBounds, false);
+
+    const inflated = { ...parsed, versionDefinitions: [...parsed.versionDefinitions,
+      ...Array.from({ length: 40 }, (_, index) => ({ index: 100 + index, name: `SYNTHETIC_${index}`,
+        flags: 0, parents: [], nameOffset: index + 1, stringTableSection: parsed.dynamicStringTableSection }))] };
+    const cappedStrings = createGnuVersionLabelDiagnosticProjection({ identity, bytes: fixtureRow.bytes, elf: inflated,
+      output: fixtureRow.output, gnuEvidence: error.gnuVersionLabelEvidence, comparison: error.readelfComparison,
+      target: { path: identity.path, sha256: identity.sha256 } });
+    assert.equal(cappedStrings.strings.length, cappedStrings.limits.maxStrings);
+    assert.ok(cappedStrings.gnuEvidenceCompleteness.stringsOmitted > 0);
+    assert.equal(cappedStrings.gnuEvidenceCompleteness.completeWithinCaptureBounds, false);
+    assert.equal(cappedStrings.accepted, false); assert.equal(cappedStrings.affectsComparisonOrInventory, false);
+    return true;
+  });
 });
 
 test('self-named ABS labels cannot borrow missing GNU version tables, row ordinals, counts or links from binary metadata', () => {
@@ -652,6 +966,7 @@ test('a decoded version label cannot waive another import/export mismatch or int
   const item = parseElf(versionLabelFixture(true).bytes), output = versionLabelReadelfText(true);
   assert.throws(() => crossCheckReadelf(item, output.replace('dl_api@LIBC', 'dl_api@WRONG')), error => {
     assert.match(error.message, /exports differ/);
+    assert.ok(error.gnuVersionLabelEvidence, error.stack);
     assert.match(error.gnuVersionLabelEvidence.reason, /VERNEED dynsym row 4 suffix\/index\/source association differs/); return true;
   });
   assert.throws(() => crossCheckReadelf(item, output.replace('DEFAULT 7 resolver', 'DEFAULT 7 different_export')), /exports differ/);
@@ -712,6 +1027,28 @@ test('synthetic export mismatch keeps strict rejection and records both exact se
       return true;
     });
   }
+});
+
+test('exact symbol-version comparison preserves duplicate row multiplicity and symbol identity', () => {
+  const parsed = parseElf(fixture(false).bytes), output = readelfFixtureText(false);
+  const duplicateBinary = { ...parsed, exports: [...parsed.exports, { ...parsed.exports[0] }] };
+  assert.throws(() => crossCheckReadelf(duplicateBinary, output), error => {
+    assert.equal(error.readelfComparison.binaryRows, parsed.exports.length + 1);
+    assert.equal(error.readelfComparison.readelfRows, parsed.exports.length);
+    assert.equal(error.readelfComparison.binaryUniqueKeys, parsed.exports.length);
+    assert.equal(error.readelfComparison.binaryOnlyCount, 1);
+    assert.equal(error.readelfComparison.readelfOnlyCount, 0);
+    assert.equal(error.readelfComparison.binaryOnlySamples[0].name.text, parsed.exports[0].name);
+    return true;
+  });
+  const duplicateGnu = `${output} 6: 00000000 4 OBJECT GLOBAL DEFAULT 7 converter@@VINTF_Q\n`;
+  assert.throws(() => crossCheckReadelf(parsed, duplicateGnu), error => {
+    assert.equal(error.readelfComparison.binaryOnlyCount, 0);
+    assert.equal(error.readelfComparison.readelfOnlyCount, 1);
+    assert.equal(error.readelfComparison.readelfOnlySamples[0].name.text, parsed.exports.find(item => item.name === 'converter').name);
+    assert.equal(error.readelfComparison.equality.includes('multisets'), true);
+    return true;
+  });
 });
 
 test('mismatch previews cannot hide differing long names or versions or produce unbounded failure reports', () => {

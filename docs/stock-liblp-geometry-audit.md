@@ -219,6 +219,16 @@ operation lists, transfer lists, assumed reserves or `lpmake` defaults.
 
 ## Declared resource ceilings
 
+Run `48263349776` passed the complete hosted JavaScript suite, then reached the
+45-minute whole-transfer deadline. It received 3,448,242,176 bytes and committed
+3,439,329,280 of the required 4,886,405,744 bytes across 207 requests, with zero
+retries. The archive was not authenticated and no native reader ran. The next
+source candidate allows 90 minutes for the whole transfer inside the unchanged
+150-minute job ceiling. Range size, per-request/header/idle limits, retry counts,
+complete archive checksums and all geometry gates remain enforced. The observed
+rate implies about 64 minutes for the payload alone; a longer finite budget is
+not evidence that a later download or geometry audit will succeed.
+
 | Resource | Maximum |
 | --- | ---: |
 | Compressed input | Exactly 4,886,405,744 bytes |

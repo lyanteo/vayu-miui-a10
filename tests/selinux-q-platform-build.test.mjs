@@ -10,7 +10,7 @@ import { parseElf, elfHash, compareExports, inspectDependencyClosure } from '../
 import { LOCAL_TEMP, Output, Integrity, noSymlinks, confinedOutput, readBounded, parseDepfile, sha256, sealOutput, verifySealedOutput } from '../compat/selinux-q-platform-build/io.mjs';
 import { runReservedCommand } from '../compat/selinux-q-platform-build/io.mjs';
 import { runCompiler, compileVariant, syntaxProbes } from '../scripts/selinux-q-platform-build.mjs';
-import { verifyTree, gitHash, safeMember, aliasTarget, Gitiles, frozenBackport } from '../compat/selinux-q-platform-build/sources.mjs';
+import { verifyTree, gitHash, safeMember, aliasTarget, Gitiles, frozenBackport, boundedFetch, downloadBackportInputs } from '../compat/selinux-q-platform-build/sources.mjs';
 
 // These are synthetic test fixtures. The production Android-only preparation
 // root remains LOCAL_TEMP; Linux fixtures use their host's temporary directory.
@@ -434,6 +434,42 @@ test('approved frozen JS import closure verifies every hash before evaluating co
     const approved = await frozenBackport(process.cwd(), pins, new Integrity()); assert.equal(typeof approved.patchSource, 'function');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('backport source fetch retries 429 within fixed attempts and refuses oversized or failed responses', async () => {
+  let calls = 0; const delays = [];
+  const bytes = await boundedFetch('https://fixture.invalid/pinned', 8, {
+    fetchImpl: async (_url, options) => {
+      assert.equal(options.redirect, 'error'); assert.ok(options.signal);
+      return ++calls === 1 ? new Response('busy', {status:429,headers:{'retry-after':'90'}}) : new Response('exact');
+    }, wait: async delay => delays.push(delay),
+  });
+  assert.equal(bytes.toString(), 'exact'); assert.equal(calls, 2); assert.deepEqual(delays, [15000]);
+  calls = 0;
+  await assert.rejects(boundedFetch('https://fixture.invalid/pinned', 8, {
+    fetchImpl: async () => { calls++; return new Response('busy', {status:429}); }, wait: async () => {},
+  }), /HTTP 429/); assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(boundedFetch('https://fixture.invalid/pinned', 8, {
+    fetchImpl: async () => { calls++; return new Response('absent', {status:404}); }, wait: async () => assert.fail('no permanent-status retry'),
+  }), /HTTP 404/); assert.equal(calls, 1);
+  await assert.rejects(boundedFetch('https://fixture.invalid/pinned', 8, {fetchImpl:async()=>new Response('123456789')}), /Oversized/);
+});
+
+test('sequential backport collection preserves exact pins and stops on corrupt base64 or checksum before acceptance', async () => temporary(async root => {
+  const bytes = Buffer.from('small invented source\n');
+  const pins = Array.from({length:18}, (_, i) => ({id:`fixture-${i}`,repository:'https://android.googlesource.com/platform/test',revision:'a'.repeat(40),member:'source.c',sha256:sha256(bytes)}));
+  const target = path.join(root, 'good'); fs.mkdirSync(target); let active = 0, maximum = 0, calls = 0;
+  const directory = await downloadBackportInputs(new Output(target), pins, async () => {
+    active++; maximum = Math.max(maximum, active); await Promise.resolve(); active--; calls++; return Buffer.from(bytes.toString('base64'));
+  });
+  assert.equal(maximum, 1); assert.equal(calls, 18);
+  for (const pin of pins) assert.deepEqual(fs.readFileSync(path.join(directory,pin.id+'.txt')), bytes);
+  for (const [name, response, expected] of [['base64','not@base64',/base64/],['digest',Buffer.from('changed').toString('base64'),/checksum/]]) {
+    const out=path.join(root,name);fs.mkdirSync(out);let attempts=0;
+    await assert.rejects(downloadBackportInputs(new Output(out),pins,async()=>{attempts++;return Buffer.from(response);}),expected);
+    assert.equal(attempts,1);assert.equal(fs.existsSync(path.join(out,'work/backport-inputs/fixture-0.txt')),false);
+  }
+}));
 
 test('raw ELF parses both real layouts with provider-qualified imports, default versions and symbol kinds', () => {
   for (const wide of [false, true]) {

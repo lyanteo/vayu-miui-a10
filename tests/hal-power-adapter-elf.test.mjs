@@ -98,6 +98,20 @@ test('GNU independent evidence rejects altered kind, binding, size, needed provi
   assert.throws(() => parsePowerBinary(source.bytes.subarray(0, source.shoff + 10)), /bounds/);
 });
 
+test('rejected GNU symbol evidence keeps bounded independent fields without accepting or mutating its binary', () => {
+  const source = syntheticPowerElf({soname:'fixture.so',definitions:[{name:'state',type:'OBJECT',size:8}]});
+  const binary = parsePowerBinary(source.bytes), before = JSON.stringify(binary);
+  const changed = source.text.replace('8 OBJECT GLOBAL', '4 OBJECT GLOBAL');
+  assert.notEqual(changed, source.text);
+  assert.throws(() => crossCheckPowerGnu(binary, changed), error => {
+    const row = error.powerElfMismatch;
+    assert.deepEqual(row.differingFields,['size']);assert.equal(row.binary.size,8);assert.equal(row.gnu.size,4);
+    assert.equal(row.accepted,false);assert.equal(row.rawMetadataUnchanged,true);assert.equal(row.symbolName.preview,'state');
+    assert.ok(Buffer.byteLength(JSON.stringify(row))<2048);return true;
+  });
+  assert.equal(JSON.stringify(binary), before);
+});
+
 test('reserved indices, hidden versions, default exports and base index-one definitions remain distinct', () => {
   const unversioned = evidence('power.so', { needed: ['required.so'], requests: [{ name: 'call', type: 'FUNC' }] });
   const baseProvider = evidence('required.so', { base: true, definitions: [{ name: 'call', type: 'FUNC' }] });

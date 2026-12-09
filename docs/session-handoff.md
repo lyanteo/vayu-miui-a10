@@ -3080,3 +3080,160 @@ integrator harus membuat satu snapshot final baru sebelum publication.
   `docs/integration-history-20261209.json`. Plan tetap di bawah 128 KiB. Semua
   gate readiness/boot false, consumer parser pin null, neverallow 5350/16/8
   belum terselesaikan; tidak ada operasi HP.
+
+### Hasil terbaru dan batas kuota
+
+- Pekerjaan pending parent lama sempat berlanjut setelah registry pindah. Sesi
+  lama kini di-interrupt eksplisit; hasilnya dipulihkan tanpa dispatch ulang.
+  Snapshot **Z7ITMB**, 330 records utuh, suite **987/978/0/9 skip**, log SHA-256
+  `0f37e84ddcf7a1b65f1d037239a41f49161af8f6855dd7e3b24cc4fca182b479`,
+  terbit sebagai `04ddb6905dfd730f035c6c37d29add1558858f77`.
+- Empat run selesai failure substantif: Power `48263335313` (ARM32 GNU/raw row17,
+  ARM64 compiler dependency alias, type/size closure unresolved); stock
+  `48263349776` (45 menit whole budget, 3.44/4.89 GB, arsip belum authenticated);
+  routing `48263360866` (JSON node cap sebelum kandidat/fixture); SELinux
+  `48263371928` (source helper HTTP429, native belum mulai). Laporan kecil aktual
+  sudah dibaca; lihat assembly plan. Jangan ulang run tanpa koreksi/review/suite.
+- Tiga worker successor juga mengalami ECONNRESET. Hasil nyata dipreservasi di
+  `vayu-da60-interrupted-preserved-15d4d02c/preservation.json`, 97 file,
+  2.955.276 byte, SHA-256
+  `c20950921ba0af9b1839f9f57eabc5aff42ecd0fb833db78266001dd669b0176`.
+  Audio candidate `vayu-audio-review-da60-xhg_xtu2` kehilangan dua adapter tests
+  terbaru; jangan menimpakan source itu ke kandidat asli. Consumer
+  `vayu-consumer-da60b7-20261209-ELYkVl` masih perlu assertion missing-header
+  accounting dan regression; init `init-followup-exclusive-da60-rvfwm0m3` punya
+  19/19 awal tetapi preflight keliru menandai importedFromAuthenticatedCopy=true
+  sebelum import, dan belum memberi handoff final. Semua tetap unselected.
+- Parent memulai perbaikan langsung dalam
+  `vayu-core-followup-da617-Ya6PFK`, baseline 04ddb690, delapan source/test file
+  serta empat dokumen lane. Core focused suite berjalan pada shell
+  `sh_25a2b508c001FmzBLb4KXCNFO1`; jangan duplikat/poll. Snapshot berikut wajib
+  suite penuh tepat, tidak memasukkan audio/consumer/init draft.
+- Instruksi penghematan terbaru: pengguna melaporkan 100 GB dalam dua hari.
+  Jangan tambah subagent atau run GitHub untuk saat ini; lanjutkan hanya kerja
+  lokal yang berguna, checkpoint dan output singkat. Tidak ada pengukuran asal
+  100 GB HP. Keempat watcher selesai; tidak ada retry baru yang dikirim parent.
+  Larangan operasi HP dan seluruh gate false tetap berlaku.
+
+- Kandidat offline tepat berikut sudah dibuat sebagai `vayu-reviewed-batch-3RScc0`
+  (18 file terpilih/330 records) di atas 04ddb690, tanpa query/publikasi/dispatch
+  jaringan baru. Focused core **155/153 pass/0 fail/2 skip**. Suite penuh lokal
+  berjalan pada `sh_25a2e1a9e0016JGgbLUYxrEJuj`, menyimpan log lokal dan hanya
+  mengeluarkan ringkasan JSON. Tunggu notifikasi, jangan poll atau duplikat.
+  `.selected-suite.json` nantinya menjadi bukti snapshot tersebut saja; metadata
+  checkpoint live sesudah snapshot terpisah. Review independen masih pending.
+
+- Pengguna lalu memperjelas: **banyak subagent tetap dibutuhkan, tetapi kuota
+  harus irit**. Ini menggantikan pause subagent di catatan sebelumnya. Gunakan
+  scope sempit, konteks minimum, handoff maksimal beberapa baris dan lokasi bukti;
+  jangan baca riwayat/log panjang lagi. Source besar serta bukti native tetap di
+  runner, setiap retry tetap memerlukan perubahan/review/suite tepat.
+
+- Empat worker dengan scope/konteks hemat kini aktif: core review
+  `ses_da5d0c7b8ffe5BtxYOs0HVoBcO`, audio `ses_da5d0c7a4ffe8ClxGzO6wa6kGP`,
+  consumer `ses_da5d0c6a2ffeG20ok4Gag8sFX5`, init `ses_da5d0c681ffev6Qj8RJTabHqGl`.
+  Masing-masing hanya salinan baru, focused suite, handoff <=8 baris; parent
+  menangani integrasi/suite penuh/publikasi. Registry ringkas luar source:
+  `vayu-economical-workers-da617.json`. Jangan baca riwayat atau membuat successor
+  sebelum notifikasi terminal dan preservasi output. Plan bandwidthPreference
+  pada snapshot 3RScc0 masih checkpoint pause lama; latest user/AGENTS di atas
+  menggantikannya dan perlu diselaraskan sebelum publikasi berikut.
+
+- Suite offline snapshot **3RScc0** kini selesai: **991 total / 982 pass / 0 fail /
+  9 skip**, 330 records unchanged, log SHA-256
+  `1fb4f6103c758e607dd48aa8203769a9d486875179d148399f2d06bf43800d49`.
+  Belum dipublish/didispatch. Jangan ulang suite tersebut; metadata/pref baru atau
+  source baru memerlukan snapshot final terpilih berikut sesudah review.
+
+- Consumer successor `vayu-consumer-correction-20261209-1XvTdv/candidate` selesai
+  dalam salinan baru. Tiga file exact memiliki SHA-256: script
+  `dcb612e566af62467f5c68855536e0feda10355bf533035f366e5d0a64012c73`, test
+  `918ca54cf2e8ddb6cfc560fc5b95109fc2bb43091ad8daf35b3b295eed3c9642`, docs
+  `31c0e1e2ae0def3a02ea64b9bf334f6580d822d4eff5e39770b07abd9acfcac5`.
+  Focused **51/50 pass/0 fail/1 skip**, manifest
+  `e57dbca739daa2e2a8ac631e72cf98e608baa57ffd2cfd24aec2a63cdc1fa552`.
+  Strict GNU equality remains unchanged; actual row-1/ABS-280/`pthread_once`
+  cause, hosted audit, publication and all readiness gates remain unresolved.
+
+## Kelanjutan integrator ses_da4ead960ffe7EEJQz7eS4DwiE
+
+- Continuity registry memilih sesi ini. Parent/worker lama tidak di-resume;
+  file kandidat dan review terminal dipakai langsung, tanpa riwayat/log berulang.
+  Larangan seluruh operasi partisi/boot/init/driver/data/SELinux HP tetap berlaku.
+- Query GitHub read-only 13:55 UTC: HEAD `04ddb6905dfd730f035c6c37d29add1558858f77`,
+  nol in_progress/queued/waiting/pending/requested. Empat run terbaru telah
+  selesai failure sesuai laporan lama; tidak ada retry atau download ROM.
+  Bukti lokal `vayu-github-status-da4e.json` di temporary OpenCode.
+- Snapshot audio+init `oO0M0H` dijalankan sekali, shell `sh_25b16ea8b001edCUsYAFrSLlg8`
+  sudah terminal: **1012/1003 pass/0 fail/9 skip**, 338 record tetap cocok;
+  log SHA-256 `fc5d46b2d3eaefc88bdb1a2b085023dc6ecbbfe7f15751d0620a9127371d7833`.
+  Manifest/suite berada di temporary `vayu-reviewed-batch-oO0M0H{.json,.selected-suite.json}`.
+- Review audio `vayu-audio-review-da6a/review.json`: source pass-with-limitations,
+  focused 6/6. Review init `init4-review-v3LnA2/review.json`: source
+  PASS_WITH_READINESS_BLOCKERS, focused 19/19. Plan hanya validasi field terpilih
+  dan hash sebelum/sesudah; tidak ada klaim autentikasi seluruh plan atau import
+  helper sebelum terjadi. Semua collector masih source-only/unexecuted di hosted.
+- Core review `vayu-core-followup-review-dqB3Mi/verdict.json` pass dengan blocker
+  lane lama; snapshot `3RScc0` 991/982/0/9 tidak perlu diulang. Consumer correction
+  `vayu-consumer-correction-20261209-1XvTdv/candidate` mendapat review
+  `vayu-consumer-correction-review-20261209-1/review.json`, 51/50/0/1.
+  Satu reviewer tambahan memeriksa eligibility source saja dengan handoff singkat;
+  tidak ada full suite worker, network, publikasi, dispatch atau operasi HP.
+- Integrasi final sudah dipreservasi dan diuji pada combined snapshot `vkYZ4T`:
+  **1023/1014 pass/0 fail/9 skip**, 338 record tetap cocok; log SHA-256
+  `d26367bc868b5fbe736b9675a0f8b07dbf96e716f62a9271139677756b707512`.
+  Review byte awal mencocokkan 29 selected dan 309 baseline record; report
+  `vayu-final-byte-review-da4e.json`. Review kontrak akhir masih berjalan. Catatan
+  hasil ini berada di live metadata; snapshot metadata akhir memerlukan satu
+  suite tepat, receipt disimpan di luar source agar tidak mengubah byte diuji.
+  Helper `vayu-integrate-reviewed-da4e.mjs`; jangan publish/dispatch otomatis.
+  Consumer review tidak mengizinkan pin Q0/ashmem, acceptance ELF atau readiness.
+  Gate false; 5350/16/8 berlaku. ZIP lama tetap diagnostik/non-installable.
+
+- Eligibility reviewer `ses_da4e788fcffePLzrSc7QcehKel` selesai: source integration
+  tiga file consumer disetujui; hosted/readiness/publication/dispatch tidak.
+  `vayu-final-consumer-eligibility-da4e.json` SHA-256
+  `f6e16282b351b9ec336d7d9db6d8868787328f69b33c680f516eab91bc09a625`.
+  Q0 masih mem-pin consumer hash lama dan closure helper ashmem belum lengkap;
+  jangan menjalankan importer atau mengganti pin tanpa review terpisah.
+- Integrasi 23 source/test/workflow/dokumen lane sudah diterapkan lokal, bersama
+  enam metadata file menjadi 29 selected paths. File live lama dipreservasi di
+  `vayu-before-integration-da4e-EHboIi/preservation.json`. Plan 126.414 byte dan
+  gate tetap false. Selection `vayu-integrated-selection-da4e.json` menyimpan
+  hash exact, review evidence serta baseline; snapshot final/suite belum dimulai
+   pada checkpoint ini. Tidak ada publikasi, dispatch, image atau operasi HP.
+
+## Kelanjutan integrator ses_da4ca9cd0ffelXH71KAJr5Uukg
+
+- Continuity registry telah memindahkan kendali dari `ses_da4ead960ffe7EEJQz7eS4DwiE`.
+  Parent lama tidak di-resume. Larangan operasi partisi, boot/init/driver,
+  dekripsi data dan perubahan SELinux HP tetap berlaku.
+- Status GitHub 14:34 UTC: HEAD `04ddb6905dfd730f035c6c37d29add1558858f77`,
+  nol in_progress/queued/waiting/pending/requested. Empat run terakhir tetap
+  failure; pemeriksaan tree 14:39 UTC juga mencocokkan 330 blob baseline dengan
+  remote. Tidak ada retry atau unduhan ROM/image.
+- Preservasi sebelum koreksi: temporary
+  `vayu-before-final-da4ca-NBAWHt/preservation.json`, 56 berkas tersimpan dan
+  seluruh 359 berkas live dicatat. Seleksi tetap 29 path/338 record;
+  draft di luar seleksi tidak ditimpa.
+- Suite `k0QDgC` sudah terminal **1023/1014/0/9**, tetapi belum menjelaskan
+  perbedaan Q0 live versus baseline. Hash log
+  `36f5fdf69c38a1f873feb3ef66e6d613e7c00d3c87e7eaf64372df7b51de6c34`.
+  Jangan mengulang atau memakai suite ini sebagai sertifikasi metadata final.
+- Pemeriksaan byte menemukan M1 benar dalam scope frozen: pin file baseline
+  SHA `6eef5fbe…` mem-pin consumer `305f253d…`. File live di luar seleksi SHA
+  `8345e04f…` mem-pin `3b444bdc…`, dengan `305f253d…` sebagai konteks historis.
+  Jangan menyamakan keduanya atau memasukkan draft pin live ke snapshot. Asumsi
+  awal successor menghentikan persiapan `8xsbGe` sebelum manifest/suite; direktori
+  parsial dan laporan koreksi v1 dipertahankan sebagai riwayat gagal, bukan bukti.
+  Koreksi konteks final disimpan pada `vayu-q0-context-correction-da4ca.json`.
+  Consumer baru `dcb612e5…` berbeda dari kedua pin, sehingga Q0 tetap diblokir;
+  ashmem tetap memiliki pin consumer null dan closure helper belum lengkap.
+- Pointer snapshot final: `vayu-final-snapshot-da4ca.json`; bukti suite dan byte
+  akhir: `vayu-final-review-da4ca.json`, keduanya di temporary OpenCode. Baca
+  receipt serta hash manifest/log sebelum keputusan lanjutan. Receipt berada
+  di luar source agar hasil suite tidak mengubah byte yang diuji.
+- Source approval tetap hanya integrasi source. Publikasi/dispatch tidak otomatis;
+  gunakan keputusan integrasi sesudah review dan cek ulang HEAD/Actions. Tidak
+  ada gate readiness dibuka; row1/ABS280/pthread_once dan coverage consumer tetap
+  unresolved, neverallow 5350/16/8 tetap gagal, ZIP lama non-installable.

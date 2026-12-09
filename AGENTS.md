@@ -34,6 +34,14 @@ each unfinished worker's live files before assigning one exclusive successor.
 
 ## Workflow
 
+- Latest bandwidth preference (9 December 2026): many subagents are allowed,
+  with economical traffic. Assign narrow independent tasks and minimal context;
+  require short handoffs with file paths/hashes, saving full evidence locally or
+  on GitHub. Avoid repeated history/context reads and printing long logs. Use one
+  exact integration suite and dispatch only changed, reviewed, passing source.
+  Download only necessary small reports. The user reported 100 GB in two days;
+  the source of that phone usage is unmeasured and runner ROM traffic is separate.
+
 - Selected sources are fixed in `roms.json`: raphael Android 10
   `V12.0.6.0.QFKMIXM` and vayu Android 11 `V12.0.6.0.RJUMIXM`.
 - Preserve checksum verification, existing ROM caches, file metadata, and the

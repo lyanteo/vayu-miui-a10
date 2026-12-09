@@ -255,6 +255,18 @@ test('bounded JSON rejects huge strings, depth, accessors and proxies without in
   assert.throws(() => boundedJsonBytes(deep, 65536), /depth/); assert.equal(hooks, 0);
 });
 
+test('large plain ELF-shaped catalogs retain every field within their evidence byte budget', () => {
+  const row = { name: 'fixture_symbol', version: null, size: 0, index: 1, binding: 'GLOBAL',
+    type: 'FUNC', visibility: 'DEFAULT', source: 'fixture', hidden: false, undefined: true };
+  const rows = Array.from({ length: 50000 }, () => ({ ...row }));
+  const budget = new OutputBudget(), maximum = 12 * 1024 * 1024;
+  const bytes = boundedEvidenceBytes(rows, budget, maximum);
+  assert.ok(bytes.length < maximum); assert.equal(budget.rawBytes, bytes.length);
+  const restored = JSON.parse(bytes);
+  assert.equal(restored.length, rows.length); assert.deepEqual(restored[0], row); assert.deepEqual(restored.at(-1), row);
+  assert.throws(() => boundedEvidenceBytes(rows, new OutputBudget(), 1024), /bounded bytes|bounded nodes/);
+});
+
 test('oversized production reports fail bounded rendering and use only capped blocked fallback bytes', () => temporary(work => {
   const budget = new OutputBudget({ finalFileBytes: 4096 }), output = new OwnedOutputRoot(work, { budget });
   const report = { ...passing(), large: 'x'.repeat(20000) }, sizes = [];

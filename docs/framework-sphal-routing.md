@@ -1,5 +1,16 @@
 # Framework SP-HAL routing candidate: evidence first
 
+Run `48263360866` passed the corrected hosted suite and read the selected image
+inputs, but detailed closure/catalog serialization exceeded the one-million
+field/value visit ceiling. Input integrity, read-only filesystem checks and
+cleanup passed; zero candidate config files and zero synthetic fixture results
+were accepted. The follow-up keeps the existing byte/depth/output limits and
+sets a finite traversal ceiling proportional to the byte budget, capped at
+16,777,216 visits. A local invented catalog control exercises more than one
+million visits and checks that every row survives; oversized bytes and foreign
+accessors/proxies remain rejected. Actual routing and provider results still
+require a future reviewed hosted run.
+
 Status: **prepared source and hosted workflow; actual root selection and candidate
 compatibility remain blocked**. This work has not been dispatched. It changes no
 image, original config, ROM cache, live property, SELinux state or device file.

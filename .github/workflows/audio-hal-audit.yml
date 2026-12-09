@@ -1,0 +1,72 @@
+name: Inspect fixed vendor audio surface without service execution
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: audio-hal-audit-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate exact hosted boundary and fixed cache keys
+        id: keys
+        run: node scripts/audio-hal-audit.mjs cache-keys
+      - name: Run focused audio tests and save log
+        run: |
+          set -o pipefail
+          node --test --test-reporter=tap tests/audio-hal-audit.test.mjs 2>&1 | tee "$RUNNER_TEMP/audio-hal-focused-tests.log"
+          grep -E '^# (tests|pass|fail|skipped|duration_ms) ' "$RUNNER_TEMP/audio-hal-focused-tests.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-audio-hal-focused-tests
+          path: ${{ runner.temp }}/audio-hal-focused-tests.log
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Restore unchanged donor vendor
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.donor_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ runner.os }}-miui-vendor-v1-${{ steps.keys.outputs.donor_md5 }}-${{ steps.keys.outputs.extractor }}
+          fail-on-cache-miss: true
+      - name: Restore unchanged vayu vendor
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/vendor/${{ steps.keys.outputs.base_md5 }}/${{ steps.keys.outputs.extractor }}
+          key: ${{ runner.os }}-miui-vendor-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.extractor }}
+          fail-on-cache-miss: true
+      - name: Install read-only filesystem and ELF tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends e2fsprogs binutils
+      - name: Collect bounded audio configuration and native dependency evidence
+        id: audit
+        run: node scripts/audio-hal-audit.mjs
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.audit.outputs.pair_verified == 'true'
+        with:
+          name: vayu-a10-audio-hal-audit-reports
+          path: |
+            ${{ runner.temp }}/audio-hal-audit-${{ github.run_id }}/audio-hal-audit.json
+            ${{ runner.temp }}/audio-hal-audit-${{ github.run_id }}/summary.md
+            ${{ runner.temp }}/audio-hal-audit-${{ github.run_id }}/completion.json
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.audit.outputs.pair_verified == 'true'
+        with:
+          name: vayu-a10-audio-hal-audit-evidence
+          path: ${{ runner.temp }}/audio-hal-audit-${{ github.run_id }}/evidence/
+          retention-days: 7
+          if-no-files-found: warn
+          compression-level: 6

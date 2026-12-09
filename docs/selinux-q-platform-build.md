@@ -1,5 +1,15 @@
 # Complete Android Q libselinux source lane
 
+Run `48263371928` passed the corrected hosted fixture stage but stopped before
+native compilation when the frozen backport helper received HTTP 429 for
+`q-property-service`. Its fourteen recorded inputs remained unchanged. The
+follow-up obtains the same eighteen frozen source files sequentially through
+the bounded Gitiles reader, including its three-attempt 429/502/503/504 handling.
+Canonical base64, per-file bounds and the original SHA-256 pins are required
+before the unchanged helper reads those local files. All three helper-module
+hashes authenticate before either module is imported. This source correction
+does not establish a build, init probe, policy load or boot result.
+
 This lane is prepared for source review. It has not been published or dispatched,
 and no new native build or Android execution result is claimed. The current
 integrator must select an exact frozen snapshot after fresh independent review.

@@ -1142,3 +1142,119 @@ permukaan vendor terpilih; framework donor, closure, routing dan hardware belum
 tervalidasi. Catatan hash dan status historis dipertahankan dalam
 [`integration-history-20261209.json`](integration-history-20261209.json).
 Neverallow **5350/16/8**, gate paket/flash/boot dan larangan operasi HP tetap berlaku.
+
+## Hasil setelah koreksi fixture dan penghematan kuota
+
+Snapshot tepat **Z7ITMB** lulus **987 tes / 978 pass / 0 fail / 9 skip**;
+330 record source tetap cocok, log SHA-256
+`0f37e84ddcf7a1b65f1d037239a41f49161af8f6855dd7e3b24cc4fca182b479`.
+Publikasi `04ddb6905dfd730f035c6c37d29add1558858f77` dan empat dispatch sudah
+dipulihkan dari pekerjaan pending sesi lama; tidak ada dispatch duplikat.
+
+| Run selesai | Hasil aktual dan batas |
+| --- | --- |
+| [Power 48263335313](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48263335313) | Source pin dan kontrol C++ host lolos. ARM32 menolak perbedaan field simbol GNU/raw row 17; ARM64 menolak alias dependensi compiler. Closure masih mempunyai kewajiban kind/size yang belum terbukti. Compile/link final dan layanan belum lolos. Input tercatat utuh. |
+| [Stock 48263349776](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48263349776) | Suite hosted 987/927 pass/0 fail/60 skip. Whole-transfer deadline 45 menit tercapai: 207 request, nol retry, 3.448.242.176 byte diterima dan 3.439.329.280 committed dari 4.886.405.744 wajib. Arsip belum terautentikasi, native reader tidak berjalan, geometri unknown. |
+| [Routing 48263360866](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48263360866) | Input/five fsck/cleanup lolos, tetapi serialisasi closure/inventory melebihi batas node. Nol kandidat config dan nol hasil fixture diterima; audit incomplete. |
+| [SELinux Q 48263371928](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48263371928) | Fixture corrected lolos; source `q-property-service` terkena HTTP 429 pada helper lama. Empat belas input identik. Build native dan header probe belum dimulai. |
+
+Kandidat lokal berikut menyiapkan diagnostik Power yang mempertahankan penolakan,
+batas traversal routing yang sebanding dengan byte budget, pengambilan 18 source
+SELinux secara berurutan dengan pin tetap, dan whole-transfer budget stock 90
+menit dalam job 150 menit. Kandidat belum dipublish atau didispatch. Audio,
+consumer dan init yang terputus disimpan lagi: 97 berkas/2.955.276 byte, SHA-256
+manifest `c20950921ba0af9b1839f9f57eabc5aff42ecd0fb833db78266001dd669b0176`.
+
+Pengguna melaporkan kuota HP 100 GB dalam dua hari. Tambahan subagent dan run
+GitHub dihentikan untuk saat ini; kelanjutan dibatasi kerja lokal, checkpoint dan
+output ringkas. Penyebab penggunaan HP belum diukur. Tidak ada gate readiness,
+hasil SELinux historis atau batas operasi HP yang berubah.
+
+## Integrasi source offline setelah `04ddb690`, 9 Desember 2026
+
+Pemeriksaan read-only 13:55 UTC mengonfirmasi HEAD GitHub
+`04ddb6905dfd730f035c6c37d29add1558858f77` dan nol run aktif, antre, menunggu
+atau diminta. Empat run di HEAD itu sudah selesai; hasil dan batas pada tabel
+sebelumnya tetap berlaku. Tidak ada retry atau pengunduhan ROM dari sesi ini.
+Preferensi terbaru pengguna mengizinkan banyak subagent dengan tugas sempit,
+handoff singkat dan bukti tersimpan; ini menggantikan pause subagent di atas.
+
+Kandidat source-only berikut telah mendapat review dan pengujian lokal:
+
+| Kandidat | Bukti lokal | Batas |
+| --- | --- | --- |
+| Koreksi core Power/stock/routing/SELinux | Snapshot `3RScc0`: 991 tes, 982 pass, 0 fail, 9 skip; 330 record tetap cocok; review delta independen pass-with-existing-lane-blockers | Strict ELF/closure tetap wajib. Mismatch Power, autentikasi arsip stock, kandidat routing dan hasil native build SELinux belum terbukti. |
+| Collector permukaan vendor audio | 6/6 focused tests; review pass-with-limitations | Donor framework, closure provider/transitif, parsing/schema XML, konfigurasi efektif, service, routing, SELinux, driver dan hardware belum diuji; collector belum dijalankan pada ROM di runner. |
+| Follow-up bukti init | 19/19 focused tests; review PASS_WITH_READINESS_BLOCKERS | Plan mendapat validasi field terpilih dan SHA sebelum/sesudah, bukan autentikasi seluruh plan. Tujuh helper wajib cocok sebelum import. Hosted collection dan keempat proof first-stage/dispatch/dataflow/kernel-policy masih belum terbukti. |
+| Diagnostik VINTF consumer GNU | 51 tes, 50 pass, 0 fail, 1 skip; review pass-with-blockers | Multiset GNU strict tetap wajib. Projection hanya mencatat ELF tertolak; penyebab row-1 aktual, penerimaan row 280, `pthread_once`, audit hosted dan consumer coverage penuh belum dibuktikan. |
+
+Suite integrasi audio+init pada snapshot `oO0M0H` lulus **1.012 tes / 1.003 pass /
+0 fail / 9 skip**; 338 record tetap cocok dengan manifest, log SHA-256
+`fc5d46b2d3eaefc88bdb1a2b085023dc6ecbbfe7f15751d0620a9127371d7833`.
+Suite core `3RScc0` memiliki log SHA-256
+`1fb4f6103c758e607dd48aa8203769a9d486875179d148399f2d06bf43800d49`. Snapshot
+gabungan core/audio/init/consumer `vkYZ4T` lulus **1.023 tes / 1.014 pass / 0 fail /
+9 skip**, 338 record tidak berubah; log SHA-256
+`d26367bc868b5fbe736b9675a0f8b07dbf96e716f62a9271139677756b707512`.
+Review byte lokal mencocokkan 29 file terpilih dengan live source/review serta
+309 file lain dengan baseline; SHA-256 laporannya
+`a9a35e045730e3ffea3e322cef7588f7b817f4175ab859c43e1d2d2de042e531`. Snapshot
+ini belum dipublikasikan atau didispatch. Kelulusan tes tidak menggantikan
+hosted audit Power, geometri stock, routing, SELinux, audio, init atau ELF consumer.
+
+Perubahan hanya source/test/workflow/dokumentasi dan metadata plan. Komponen
+tersebut belum dipasang ke image ROM; tidak ada ROM besar di HP atau operasi
+perangkat. `readyToPackage`, `readyToFlash`, dan `deviceBootTested` tetap `false`;
+5350 neverallow dan 16 kegagalan pada delapan allow SELinux tetap berlaku.
+
+Review eligibility consumer tambahan menyetujui integrasi tiga file persis hanya
+untuk source. Dua dependensi execution tetap menolak revisi ini: file live Q0
+mem-pin consumer `3b444bdc7a1550211858302013a3e6efd98750e197376ec2732693c662e5b980`, sedangkan baseline terpilih masih mem-pin `305f253d…`; keduanya berbeda dari consumer baru. Closure helper ashmem belum lengkap dengan pin
+consumer tetap null. Jangan menjalankan kedua importer itu atau memperbarui pin
+hanya agar menerima source baru. Keduanya memerlukan seleksi dependency dan review
+terpisah; review ini tidak memberi approval hosted, publikasi atau readiness.
+
+Sembilan skip pada suite lokal mencakup tool AOSP/GNU hosted serta fixture
+source/report opsional yang tidak disediakan. Tes synthetic/source yang lulus
+tidak mengesahkan kontrol native atau GNU aktual yang dilewati tersebut.
+
+Review akhir workflow audio menetapkan reporter Node TAP secara eksplisit dan
+menyesuaikan ekstraksi hitungan ke footer `# tests/pass/fail/skipped`. Ini
+menghilangkan ketergantungan format reporter lokal ketika output dipipakan di
+Ubuntu; tidak mengubah collector atau hasil bukti ROM.
+
+Pemeriksaan parent lama membaca file Q0 live dengan pin eksekusi
+`3b444bdc7a1550211858302013a3e6efd98750e197376ec2732693c662e5b980` dan referensi
+historis `305f253d…`. Pemeriksaan successor menemukan file live ini di luar seleksi:
+baseline GitHub dan snapshot `k0QDgC` masih mem-pin eksekusi `305f253d…` tanpa
+`consumerSelection`. Kedua konteks wajib dicatat terpisah; tidak ada pin yang
+diubah atau dipilih ulang untuk menerima consumer baru.
+
+## Finalisasi metadata oleh sesi kelanjutan, 9 Desember 2026
+
+Pemeriksaan GitHub 14:34 UTC kembali mengonfirmasi HEAD `04ddb690` dan nol
+run aktif/antre/menunggu; pemeriksaan tree 14:39 UTC mencocokkan seluruh 330 blob
+baseline dengan remote. Empat hasil hosted pada tabel sebelumnya tetap berlaku.
+Sebelum perubahan metadata, 56 berkas lokal disimpan dengan hash dalam
+`vayu-before-final-da4ca-NBAWHt/preservation.json` di temporary OpenCode;
+berkas draft di luar seleksi tetap dipertahankan.
+
+Snapshot `k0QDgC` lulus **1.023 tes / 1.014 pass / 0 fail / 9 skip**, tetapi
+belum menjelaskan perbedaan file Q0 live dan baseline terpilih. Log SHA-256
+`36f5fdf69c38a1f873feb3ef66e6d613e7c00d3c87e7eaf64372df7b51de6c34`
+hanya berlaku untuk snapshot tersebut. Temuan M1 pada review kontrak lama benar
+untuk byte frozen yang diperiksa: file pin SHA-256 `6eef5fbe…` mem-pin `305f253d…`.
+File live SHA-256 `8345e04f…` mem-pin `3b444bdc…`, dengan `305f253d…` sebagai
+konteks historis terpisah. File live ini tidak dipilih atau ditimpa. Asumsi
+kesamaan keduanya menghentikan persiapan `8xsbGe` sebelum manifest/suite;
+direktori parsial tersebut bukan snapshot final. Koreksi metadata mencatat kedua
+konteks dan tetap melarang eksekusi Q0 serta ashmem.
+
+Snapshot final menggabungkan 29 path terpilih dan 338 record. Manifest, log suite
+tepat dan review byte akhir disimpan di luar source; rujukan hasil final adalah
+`vayu-final-review-da4ca.json` di temporary OpenCode. Keberadaan hasil sukses
+harus dibuktikan dari receipt itu beserta hash manifest/log, bukan disimpulkan
+dari suite historis atau sembilan skip. Publikasi dan dispatch tetap memerlukan
+keputusan integrasi terpisah sesudah review serta pemeriksaan status GitHub.
+Seluruh gate paket/flash/boot tetap false dan hasil neverallow **5350/16/8**
+belum terselesaikan.

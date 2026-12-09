@@ -346,5 +346,515 @@
       16,
       8
     ]
-  }
+  },
+  "followups": [
+    {
+      "session": "ses_da61783a4ffeH9EZ7IPNP3o6k5",
+      "previousPlan": {
+        "bytes": 127349,
+        "sha256": "50eedaa40da1ceaf2cda931c9c502e5923c8d678e7005288157617675eb031a9"
+      },
+      "previous": {
+        "latestSelectedIntegrationSnapshot": {
+          "status": "published-hosted-fixture-prerequisites-blocked",
+          "snapshot": "vayu-reviewed-batch-m1XArJ",
+          "publishedCommit": "f37442bbcc9a2f4fcce0660e404e3327aaeb99b3",
+          "baselinePublishedCommit": "9eb0afcf8a0721d3fb17b106e008b6bac0626793",
+          "selectedFiles": 16,
+          "remoteSourceRecords": 329,
+          "tests": 987,
+          "pass": 978,
+          "fail": 0,
+          "skipped": 9,
+          "logSha256": "a91b17255b36735434841bea69762e07f0c5ccd7052de7d5c6a58bab1367c0bc",
+          "published": true,
+          "dispatched": true,
+          "hostedRuns": [
+            {
+              "workflow": "hal-power-adapter.yml",
+              "run": "48259830204",
+              "status": "blocked-selinux-test-fixture-root-before-native-or-image-audit"
+            },
+            {
+              "workflow": "stock-liblp-geometry-audit.yml",
+              "run": "48259840062",
+              "status": "blocked-selinux-test-fixture-root-before-native-or-image-audit"
+            },
+            {
+              "workflow": "framework-sphal-routing.yml",
+              "run": "48259849179",
+              "status": "blocked-selinux-test-fixture-root-before-native-or-image-audit"
+            },
+            {
+              "workflow": "selinux-q-platform-build.yml",
+              "run": "48259859960",
+              "status": "blocked-selinux-test-fixture-root-before-native-or-image-audit"
+            }
+          ],
+          "historyFile": "docs/integration-history-20261209.json",
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        },
+        "latestParentPreparedSnapshot": {
+          "status": "fixture-portability-correction-selected-suite-pending",
+          "baselinePublishedCommit": "f37442bbcc9a2f4fcce0660e404e3327aaeb99b3",
+          "integratorSession": "ses_da61783a4ffeH9EZ7IPNP3o6k5",
+          "sourceSuitePending": true,
+          "published": false,
+          "dispatched": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        },
+        "latestHostedStatusCheck": {
+          "remoteHead": "9eb0afcf8a0721d3fb17b106e008b6bac0626793",
+          "checkedAt": "2026-12-09T06:20:32.225Z",
+          "latestRunsChecked": 100,
+          "activeActions": 0,
+          "queuedActions": 0,
+          "waitingActions": 0,
+          "pendingActions": 0,
+          "requestedActions": 0
+        },
+        "powerAttempt": {
+          "run": "48259830204",
+          "commit": "f37442bbcc9a2f4fcce0660e404e3327aaeb99b3",
+          "status": "blocked-selinux-test-fixture-root-before-native-or-image-audit",
+          "jobId": "148150629651",
+          "jobLogBytes": 494336,
+          "jobLogSha256": "ffbfe186ca85824d2dc5fc691017bc31ba11a6e478c4130a9f7c0b918656c695",
+          "sharedFixtureFailures": 22,
+          "buildExecuted": false,
+          "reportArtifactAvailable": true,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false,
+          "reportSha256": "df859f95d07b967dac43dd7c4e6c9d6f93cb766998d52d0314a13492520364bf"
+        },
+        "stockAttempt": {
+          "run": "48259840062",
+          "commit": "f37442bbcc9a2f4fcce0660e404e3327aaeb99b3",
+          "status": "blocked-selinux-test-fixture-root-before-native-or-image-audit",
+          "jobId": "148150661313",
+          "jobLogBytes": 476116,
+          "jobLogSha256": "6d9be4b5aee6b6eb57cee9fa1473b7520330e40191be924c36eeb059e3abf270",
+          "sharedFixtureFailures": 22,
+          "buildExecuted": false,
+          "reportArtifactAvailable": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        },
+        "routingAttempt": {
+          "run": "48259849179",
+          "commit": "f37442bbcc9a2f4fcce0660e404e3327aaeb99b3",
+          "status": "blocked-selinux-test-fixture-root-before-native-or-image-audit",
+          "jobId": "148150693159",
+          "jobLogBytes": 495497,
+          "jobLogSha256": "31336d8c9e6a6b30fe11694fc2535288d15e28398fbe4832746803fa5f5c5bb6",
+          "sharedFixtureFailures": 22,
+          "buildExecuted": false,
+          "reportArtifactAvailable": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        },
+        "selinuxAttempt": {
+          "run": "48259859960",
+          "commit": "f37442bbcc9a2f4fcce0660e404e3327aaeb99b3",
+          "status": "blocked-selinux-test-fixture-root-before-native-or-image-audit",
+          "jobId": "148150727056",
+          "jobLogBytes": 552428,
+          "jobLogSha256": "5b1dafbd446eae2400f9dfd7a621dc2eaaafcb0848d52e44f36a6a6b1189c7b4",
+          "sharedFixtureFailures": 22,
+          "buildExecuted": false,
+          "reportArtifactAvailable": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        }
+      },
+      "completedRuns": [
+        {
+          "lane": "power",
+          "run": "48263335313",
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48263335313/hal-power-adapter.json",
+          "bytes": 620009,
+          "sha256": "59e784221a8847fc0cd993f90bae5bfd8b574b61bce9da9277e6ab2b88c9f140",
+          "status": "blocked-diagnostic-checks"
+        },
+        {
+          "lane": "stock",
+          "run": "48263349776",
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48263349776/stock-liblp-geometry-audit.json",
+          "bytes": 12136,
+          "sha256": "eca85edcf6ca1f23da2251326ff247f10bb1e015c61988d2f34602e32b48f107",
+          "status": "blocked-stock-geometry-audit"
+        },
+        {
+          "lane": "routing",
+          "run": "48263360866",
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48263360866/framework-sphal-routing.json",
+          "bytes": 147057,
+          "sha256": "25d5b9e57bde7c84bd8cf05ab8d83b99b451322f3633ae9f71cb21a868b29404",
+          "status": "blocked-audit-incomplete"
+        },
+        {
+          "lane": "selinux",
+          "run": "48263371928",
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48263371928/selinux-q-platform-build.json",
+          "bytes": 2873,
+          "sha256": "7a9cfe90f8990451ad75dfc8ccb7609125b6129fb18c1aed938e7a3aace6754d",
+          "status": "blocked"
+        }
+      ],
+      "bandwidthPreference": {
+        "source": "user-current-message",
+        "newSubagents": false,
+        "newGithubRuns": false,
+        "largePhoneDownloads": false,
+        "briefToolOutputs": true,
+        "networkUsageMeasured": false
+      }
+    },
+    {
+      "session": "ses_da4ead960ffe7EEJQz7eS4DwiE",
+      "kind": "local-source-integration-checkpoint",
+      "previousPlan": {
+        "path": "/data/data/com.termux/files/home/vayu-miui-a10-actions/port-plan.json",
+        "bytes": 127618,
+        "sha256": "27497bbaa6aac62426ec32e6d30ca4f052d1a51841281804a599160aacc0aeda"
+      },
+      "previous": {
+        "bandwidthPreference": {
+          "reportedPhoneUse": "100 GB in two days",
+          "newSubagents": false,
+          "newGithubRuns": false,
+          "scope": "continue-local-work-and-brief-checkpoints",
+          "phoneUsageSourceMeasured": false
+        },
+        "latestParentPreparedSnapshot": {
+          "status": "offline-core-followup-source-candidate-full-suite-pending",
+          "baselinePublishedCommit": "04ddb6905dfd730f035c6c37d29add1558858f77",
+          "integratorSession": "ses_da61783a4ffeH9EZ7IPNP3o6k5",
+          "sourceSuitePending": true,
+          "independentReviewPending": true,
+          "published": false,
+          "dispatched": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        },
+        "latestHostedStatusCheck": {
+          "remoteHead": "04ddb6905dfd730f035c6c37d29add1558858f77",
+          "checkedAt": "2026-12-09T08:42:43.212Z",
+          "knownFourRunsCompleted": true,
+          "completionEvidence": "downloaded-actual-reports",
+          "newStatusQueryAfterBandwidthPreference": false
+        },
+        "audioHalAudit": {
+          "status": "initial-collector-local-only-successor-transport-interrupted-unselected",
+          "ownerSession": "ses_da61783a4ffeH9EZ7IPNP3o6k5",
+          "sourceApproved": false,
+          "published": false,
+          "dispatched": false,
+          "runtimeTested": false,
+          "hardwareTested": false,
+          "installedInRom": false,
+          "readyToPackage": false,
+          "deviceBootTested": false
+        },
+        "initFollowup": {
+          "status": "three-source-defects-rejected-correction-assigned",
+          "workflow": "init-handoff-proof-followup.yml",
+          "freezeSha256": "13f0de4cd89b4fd85439fc3e0db8da84b0369f8d73674141e16c1aa015cc98ff",
+          "sourceFiles": 4,
+          "focusedTestsPassed": 8,
+          "independentReviewerSession": "ses_da8c04b98ffev5fP5DS7uIY1Kj",
+          "sourceApproved": false,
+          "published": false,
+          "hostedCollectionExecuted": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false,
+          "independentReviewSha256": "fcf415dc9d79e6bb1c30190fc63ac2490c8030e65d36514c6f28a109d50eb794",
+          "reviewBlockers": [
+            "complete pre-import dependency identities",
+            "output failure retains collection-success JSON",
+            "extractor failure lacks cancellation and deadline"
+          ],
+          "correctionOwnerSession": "ses_da8dc252fffeE9b7PkDdF9cm0c"
+        },
+        "consumer": {
+          "status": "row1-freeze-limited-source-reviewed-projection-completeness-blockers-successor-correcting",
+          "currentFreeze": {
+            "directory": "/data/data/com.termux/files/usr/tmp/opencode/vayu-consumer-row1-final-freeze-y2pfpH",
+            "manifestSha256": "6206bf56df8a7c0e29a31be353e9f3ee3b31dd9dcc3d82c5af0b3bad38dcd1fc",
+            "dependencyManifestSha256": "6caf0baa989f87a57882b4e64381c5dad3fe0c32430a9781e6a6e65f4eebc12f",
+            "files": [
+              {
+                "path": "scripts/vintf-consumer-closure.mjs",
+                "sha256": "b5d09746f5b7a115bc04163ea12fb8cb0ed70bf905a7b77af3bc42e9b8238d8b"
+              },
+              {
+                "path": "tests/vintf-consumer-closure.test.mjs",
+                "sha256": "374694a8f2bb8d01fc25b18ab9286662fd96974b4c094effbd0f8aca2964c240"
+              },
+              {
+                "path": "docs/vintf-consumer-closure.md",
+                "sha256": "06314cc85a6a3eebee04d1372c7db80fa17009556e13c74dd73607d01dbd5fbd"
+              }
+            ],
+            "focusedTests": {
+              "total": 47,
+              "passed": 46,
+              "failed": 0,
+              "skipped": 1,
+              "skipReason": "hosted-only GNU readelf fixture unavailable in Termux"
+            },
+            "workspaceTests": {
+              "total": 1078,
+              "passed": 1016,
+              "failed": 0,
+              "skipped": 62
+            },
+            "patchReplayByteExact": true,
+            "actualRejectedElfAccepted": false,
+            "actualRow1CauseProven": false,
+            "readyToPackage": false,
+            "readyToFlash": false,
+            "deviceBootTested": false,
+            "published": false,
+            "dispatched": false
+          },
+          "independentReview": {
+            "status": "in-progress",
+            "session": "ses_da8a59fe9ffeFDumjY7P6lyejj",
+            "manifestSha256": "6206bf56df8a7c0e29a31be353e9f3ee3b31dd9dcc3d82c5af0b3bad38dcd1fc",
+            "readOnly": true
+          },
+          "row1IndependentReview": {
+            "session": "ses_da890c7b2ffe80RAA5YWLjPl5e",
+            "recordSha256": "82914bd66e04426ad21f195ab319d857887b845f543e6d1a6b6037b6a57752e6",
+            "verdict": "LIMITED_SOURCE_APPROVAL_WITH_BLOCKERS",
+            "freezeManifestSha256": "6206bf56df8a7c0e29a31be353e9f3ee3b31dd9dcc3d82c5af0b3bad38dcd1fc",
+            "dependencyManifestSha256": "6caf0baa989f87a57882b4e64381c5dad3fe0c32430a9781e6a6e65f4eebc12f",
+            "focused": {
+              "tests": 47,
+              "pass": 46,
+              "fail": 0,
+              "skipped": 1
+            },
+            "blockers": [
+              "preserve original GNU row/header byte length/hash/truncation metadata before clipping",
+              "unified projection-completeness must account ordinal, string, line, and serialized-size caps"
+            ],
+            "row1ActualCauseProven": false,
+            "candidate280ExplainsRow1": false,
+            "pthreadOnceLibcUnresolved": true,
+            "actualFullInventoryPassed": false,
+            "successorSession": "ses_da882351efferqtlDO72LGPao5",
+            "preservedCurrentLive": {
+              "directory": "/data/data/com.termux/files/usr/tmp/opencode/vayu-consumer-review-blocker-preserve-da8a-GAlWML",
+              "files": 3,
+              "manifestSha256": "ebbc7186cb60889aba8ef99a2090dce580f3a07986372960ace0e0ec14f7f040"
+            },
+            "sourceApprovedForCompleteness": false,
+            "publicationApproved": false,
+            "dispatchApproved": false,
+            "readyToPackage": false,
+            "readyToFlash": false,
+            "deviceBootTested": false
+          },
+          "latestRow1Successor": {
+            "session": "ses_da882351efferqtlDO72LGPao5",
+            "status": "assigned-exclusive-correction",
+            "preservation": "/data/data/com.termux/files/usr/tmp/opencode/vayu-consumer-review-blocker-preserve-da8a-GAlWML",
+            "preservationManifestSha256": "ebbc7186cb60889aba8ef99a2090dce580f3a07986372960ace0e0ec14f7f040",
+            "independentReviewSha256": "82914bd66e04426ad21f195ab319d857887b845f543e6d1a6b6037b6a57752e",
+            "r1r2Fixed": false,
+            "actualRow1CauseProven": false
+          }
+        }
+      },
+      "preservation": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-before-integration-da4e-EHboIi/preservation.json",
+        "bytes": 4636,
+        "sha256": "b46338f58d34371604b345191b4e899f638f0279fed7c5b943be8abee39ca402"
+      },
+      "previousSuites": [
+        {
+          "manifest": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-3RScc0.json",
+          "tests": 991,
+          "pass": 982,
+          "fail": 0,
+          "skipped": 9,
+          "log": {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-3RScc0.selected-suite.tap",
+            "bytes": 112305,
+            "sha256": "1fb4f6103c758e607dd48aa8203769a9d486875179d148399f2d06bf43800d49"
+          }
+        },
+        {
+          "manifest": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-oO0M0H.json",
+          "tests": 1012,
+          "pass": 1003,
+          "fail": 0,
+          "skipped": 9,
+          "log": {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-oO0M0H.selected-suite.tap",
+            "bytes": 114484,
+            "sha256": "fc5d46b2d3eaefc88bdb1a2b085023dc6ecbbfe7f15751d0620a9127371d7833"
+          }
+        }
+      ],
+      "eligibility": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-final-consumer-eligibility-da4e.json",
+        "bytes": 3598,
+        "sha256": "f6e16282b351b9ec336d7d9db6d8868787328f69b33c680f516eab91bc09a625"
+      },
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    },
+    {
+      "session": "ses_da4ca9cd0ffelXH71KAJr5Uukg",
+      "kind": "final-q0-provenance-correction-before-exact-suite",
+      "prior": {
+        "plan": {
+          "path": "/data/data/com.termux/files/home/vayu-miui-a10-actions/port-plan.json",
+          "bytes": 127947,
+          "sha256": "160ea585a5e2a196fe7ab3adf735d2c240f3ac710c7505dd43235013d538a834"
+        },
+        "latestParentPreparedSnapshot": {
+          "status": "combined-source-suite-passed-unpublished-undispatched",
+          "baselinePublishedCommit": "04ddb6905dfd730f035c6c37d29add1558858f77",
+          "integratorSession": "ses_da4ead960ffe7EEJQz7eS4DwiE",
+          "snapshot": "vayu-reviewed-batch-vkYZ4T",
+          "selectedFiles": 29,
+          "sourceRecords": 338,
+          "tests": 1023,
+          "pass": 1014,
+          "fail": 0,
+          "skipped": 9,
+          "logSha256": "d26367bc868b5fbe736b9675a0f8b07dbf96e716f62a9271139677756b707512",
+          "allRecordsUnchanged": true,
+          "sourceSuitePending": false,
+          "independentReviewPending": false,
+          "finalMetadataSourceSnapshotRequired": true,
+          "finalSuiteReceiptStoredOutsideSource": true,
+          "published": false,
+          "dispatched": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false,
+          "finalContractReviewSha256": "c8698362d11c67bb284da8769d5757ea70cdcc6e4f67caa7b45f3705e47ecb53"
+        },
+        "selectedQ0PinSha256": "305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d",
+        "dependentImporterBlockers": [
+          {
+            "scope": "hosted Q0 importer",
+            "finding": "compat/vintf-q-platform-build/source-pins.json still pins scripts/vintf-consumer-closure.mjs to 305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d; Q0 verifies exact module hashes before import.",
+            "action": "Do not run Q0 with this changed consumer until its selected module hash/closure is explicitly reviewed and pins/tests are updated."
+          },
+          {
+            "scope": "ashmem helper execution",
+            "finding": "compat/ashmem-implementation-audit/pins.json still has an empty helper closure and consumer hash null; this candidate alone does not approve the transitive helper manifest.",
+            "action": "Keep ashmem native helper evaluation blocked pending a complete reviewed import-closure manifest."
+          }
+        ]
+      },
+      "preservation": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-before-final-da4ca-NBAWHt/preservation.json",
+        "bytes": 74217,
+        "sha256": "4b0424d2936a31a205fd2e5c01345dc90108ba8bc4ed0d42878b5b4102fdd6f0"
+      },
+      "correction": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-q0-metadata-correction-da4ca.json",
+        "bytes": 1393,
+        "sha256": "c6d0de61ea0b1be517ff602e66a8f3ab6082ad698459870540f6e54fe05bff1d"
+      },
+      "previousSuite": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-k0QDgC.selected-suite.json",
+        "bytes": 7488,
+        "sha256": "8b85e4113561967a0d3c6c02481053795f189f43e22bd0bd9dce3cbea3ec4c9d"
+      },
+      "finalSuiteReceipt": "vayu-final-review-da4ca.json",
+      "publicationApproved": false,
+      "dispatchApproved": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    },
+    {
+      "session": "ses_da4ca9cd0ffelXH71KAJr5Uukg",
+      "kind": "final-q0-selected-versus-live-provenance-before-exact-suite",
+      "prior": {
+        "plan": {
+          "path": "/data/data/com.termux/files/home/vayu-miui-a10-actions/port-plan.json",
+          "bytes": 128000,
+          "sha256": "5c5ac4b7c39d2fcdf3a011a945bc900b701f83791fe7efc263b9260606eab705"
+        },
+        "latestParentPreparedSnapshot": {
+          "status": "final-metadata-corrected-exact-suite-receipt-outside-source",
+          "baselinePublishedCommit": "04ddb6905dfd730f035c6c37d29add1558858f77",
+          "integratorSession": "ses_da4ca9cd0ffelXH71KAJr5Uukg",
+          "snapshot": "vayu-reviewed-batch-8xsbGe",
+          "selectedFiles": 29,
+          "sourceRecords": 338,
+          "priorTestedSnapshot": "vayu-reviewed-batch-k0QDgC",
+          "priorTests": 1023,
+          "priorPass": 1014,
+          "priorFail": 0,
+          "priorSkipped": 9,
+          "priorLogSha256": "36f5fdf69c38a1f873feb3ef66e6d613e7c00d3c87e7eaf64372df7b51de6c34",
+          "finalSuiteReceipt": "vayu-final-review-da4ca.json",
+          "suiteResultMustBeReadFromReceipt": true,
+          "q0MetadataCorrectionSha256": "c6d0de61ea0b1be517ff602e66a8f3ab6082ad698459870540f6e54fe05bff1d",
+          "publicationApproved": false,
+          "dispatchApproved": false,
+          "published": false,
+          "dispatched": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        },
+        "selectedQ0PinSha256": "3b444bdc7a1550211858302013a3e6efd98750e197376ec2732693c662e5b980",
+        "dependentImporterBlockers": [
+          {
+            "scope": "hosted Q0 importer",
+            "finding": "compat/vintf-q-platform-build/source-pins.json still pins scripts/vintf-consumer-closure.mjs to 3b444bdc7a1550211858302013a3e6efd98750e197376ec2732693c662e5b980; Q0 verifies exact module hashes before import.",
+            "action": "Do not run Q0 with this changed consumer until its selected module hash/closure is explicitly reviewed and pins/tests are updated."
+          },
+          {
+            "scope": "ashmem helper execution",
+            "finding": "compat/ashmem-implementation-audit/pins.json still has an empty helper closure and consumer hash null; this candidate alone does not approve the transitive helper manifest.",
+            "action": "Keep ashmem native helper evaluation blocked pending a complete reviewed import-closure manifest."
+          }
+        ]
+      },
+      "preservation": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-before-final-da4ca-NBAWHt/preservation.json",
+        "bytes": 74217,
+        "sha256": "4b0424d2936a31a205fd2e5c01345dc90108ba8bc4ed0d42878b5b4102fdd6f0"
+      },
+      "correction": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-q0-context-correction-da4ca.json",
+        "bytes": 2282,
+        "sha256": "992ff6f14226c7abae51d90f49107b9da517a19e06b6740d9eeb7ecb0ed06648"
+      },
+      "previousSuite": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-k0QDgC.selected-suite.json",
+        "bytes": 7488,
+        "sha256": "8b85e4113561967a0d3c6c02481053795f189f43e22bd0bd9dce3cbea3ec4c9d"
+      },
+      "finalSuiteReceipt": "vayu-final-review-da4ca.json",
+      "publicationApproved": false,
+      "dispatchApproved": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    }
+  ]
 }
