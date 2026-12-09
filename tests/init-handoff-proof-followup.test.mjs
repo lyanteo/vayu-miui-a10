@@ -240,8 +240,11 @@ test('final plan checks retain before/after hashes and flag any within-run drift
 
 test('CLI collection refuses outside GitHub Actions before any ROM or ELF subprocess', () => {
   const child = spawnSync(process.execPath, ['scripts/init-handoff-proof-followup.mjs', 'collect'],
-    { cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 10000 });
-  assert.notEqual(child.status, 0);
+    { cwd: new URL('..', import.meta.url), env: { ...process.env, GITHUB_ACTIONS: 'false' },
+      encoding: 'utf8', timeout: 10000 });
+  assert.equal(child.error, undefined);
+  assert.equal(child.status, 1);
+  assert.equal(child.stdout, '');
   assert.match(child.stderr, /Exact manual GitHub-hosted repository runner required/);
 });
 

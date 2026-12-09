@@ -1258,3 +1258,36 @@ dari suite historis atau sembilan skip. Publikasi dan dispatch tetap memerlukan
 keputusan integrasi terpisah sesudah review serta pemeriksaan status GitHub.
 Seluruh gate paket/flash/boot tetap false dan hasil neverallow **5350/16/8**
 belum terselesaikan.
+
+## Hasil commit `0155ac3` dan koreksi environment tes
+
+Snapshot final `d4QTbw` dipublikasikan sebagai
+`0155ac322efb47b00b7ee5d9f6996a8b547ec209`: 29 path terpilih, 338 record cocok,
+**1.023 tes / 1.014 pass / 0 fail / 9 skip**. Log suite SHA-256
+`8f493c6b908464fc3d8226b1ec0d6d5804e782152b872a5c960161f1f62cc2f3`.
+Instruksi pengguna **“auto jangan tanya terus”** mengizinkan kelanjutan otomatis
+sesudah review, suite tepat dan pemeriksaan HEAD/Actions. Ini menggantikan hold
+publikasi/run dalam checkpoint lama; batas operasi HP tetap berlaku.
+
+| Run unik, semuanya selesai failure | Hasil aktual dan batas |
+| --- | --- |
+| [Consumer 48334159287](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48334159287) | Suite prasyarat 1.023/962 pass/1 fail/60 skip; gagal tes negatif CLI sebelum restore/audit ROM. Tidak ada artifact laporan consumer. Log job `148410450059` SHA-256 `c20efa1b2fdd98aa95f850abd312b42d7e8b78c5ace93be42e27cb3d8223b538`. |
+| [Routing 48334181802](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48334181802) | Suite prasyarat 1.023/962 pass/1 fail/60 skip; gagal pada tes yang sama sebelum input scan. Tidak ada artifact laporan routing. Log job `148410530915` SHA-256 `ccd1620f4cbf10f82ac0e0f1241e25c2be2c490c312c69b400c0c16fa3c044bf`. |
+| [SELinux Q 48334170005](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48334170005) | Fokus hosted 50/48 pass/0 fail/2 skip. Source terpin dan lima perbandingan fungsi disiapkan; validasi cache berhenti dengan `Unsafe/duplicate cache provider entry`. Seluruh 435 input identik; native build, dua ABI dan ABI checks tetap false. Suite akhir 1.023/963 pass/1 fail/59 skip terkena tes negatif CLI yang sama. Report SHA-256 `d0f0caaf9869c1c9b33d2765172c0ea0f66e4bd931aa928e48cf466a3dfc4dbb`; log job `148410491748` SHA-256 `e2ca813878b3476749260cbe20f399ff398573a28d96ad5f37bc2261eee13fdb`. |
+
+Tes negatif mewarisi environment GitHub yang sah, melewati guard, lalu mendapat
+ENOENT laporan init sebelumnya. Koreksi hanya menetapkan
+`GITHUB_ACTIONS: 'false'` pada environment subprocess tes, mewajibkan spawn tanpa
+error, status 1 dan stdout kosong. Collector, workflow, tujuh helper/pin dan
+guard produksi identik. Review independen menyetujui koreksi; fokus **19/19**
+lulus memakai `TMPDIR` OpenCode. Percobaan fokus sebelumnya **19/14 pass/5 fail**
+tetap disimpan: lima kegagalan `mkdtemp EACCES` berasal dari temporary induk
+Termux yang tidak writable.
+
+Pemeriksaan 15:22 UTC mengonfirmasi HEAD `0155ac3`, ketiga run selesai dan nol
+run aktif/antre/menunggu. Snapshot berikut hanya memilih koreksi tes dan metadata,
+dengan satu suite penuh tepat sebelum publikasi. Retry consumer/routing dipilih;
+retry SELinux memerlukan koreksi manifest cache terpisah. Entri aktual yang
+ditolak belum teridentifikasi, sehingga penyebab spesifik belum diklaim.
+Q0/ashmem tetap diblokir, neverallow **5350/16/8** belum terselesaikan dan seluruh
+gate paket/flash/boot tetap false. Tidak ada ROM/image besar diunduh atau operasi HP.
