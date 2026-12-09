@@ -155,7 +155,7 @@ async function checkout(directory, pin, selected, ledger) {
   }
   return { directory, pin, blobs };
 }
-async function consume(filename, trees, ndk, ledger) {
+export async function consume(filename, trees, ndk, ledger) {
   const absolute = fs.realpathSync(filename);
   if (absolute !== filename) {
     const error = new Error('Compiler dependency alias rejected');
@@ -172,6 +172,12 @@ async function consume(filename, trees, ndk, ledger) {
   }
   if (!contained(project, absolute) && !contained(ndk, absolute)) throw new Error(`Unpinned compiler dependency: ${absolute}`);
   return ledger.capture(absolute);
+}
+export function powerCompileArguments(target, includes, { ndk, ...profile } = {}) {
+  if (!path.isAbsolute(ndk ?? '') || path.resolve(ndk) !== ndk) throw new Error('Power compile requires a canonical absolute NDK root');
+  // Generate canonical include paths instead of accepting bin/../sysroot depfile aliases.
+  return [...compileArguments(target, includes, profile),
+    `--sysroot=${path.join(ndk, 'toolchains/llvm/prebuilt/linux-x86_64/sysroot')}`];
 }
 function compile(compiler, args, reports, label, commands) {
   commands.push({ executable: compiler, args });
@@ -242,7 +248,7 @@ async function atomicsControl({ compiler, tools, ndk, target, includes, director
     const pair = { api, profiles: [], passed: false }; result.results.push(pair);
     for (const profile of ['toolchain-default', 'armv8-baseline']) {
       const label = `arm64-atomic-${api}-${profile}`, object = path.join(directory, `${label}.o`), ir = `${object}.ll`, depfile = `${object}.d`;
-      const flags = compileArguments(target, [includes[0]], { api, atomics: profile }).filter(flag => flag !== '-g');
+      const flags = powerCompileArguments(target, [includes[0]], { ndk, api, atomics: profile }).filter(flag => flag !== '-g');
       const control = { profile, path: path.join(directory, `${label}.so`), linked: false }; pair.profiles.push(control);
       control.attempts = [
         ['compile', [...flags, '-MD', '-MF', depfile, '-c', source, '-o', object]],
@@ -357,7 +363,7 @@ export async function crossBuild({ reports, work, ledger }) {
       try {
         const directory = path.join(work, target.arch); fs.mkdirSync(directory);
         const includes = [path.join(cxx.directory, 'include'), ...collectIncludeRoots(path.join(snapshot.directory, target.arch, 'include'))];
-        const flags = compileArguments(target, includes, { api: 30, atomics: target.arch === 'arm64' ? 'armv8-baseline' : 'toolchain-default' });
+        const flags = powerCompileArguments(target, includes, { ndk, api: 30, atomics: target.arch === 'arm64' ? 'armv8-baseline' : 'toolchain-default' });
         for (const [member, sha] of Object.entries(generatedFiles)) await ledger.capture(path.join(snapshot.directory, target.arch, member), sha);
         const candidates = selectRuntimeCandidates(runtime.files, donor.files, target);
         const providers = new Map();
@@ -391,7 +397,7 @@ export async function crossBuild({ reports, work, ledger }) {
         const units = ['core.cpp', 'android.cpp', 'service.cpp'].map(name => ({ name, filename: path.join(project, 'compat/hal-power-adapter', name), generated: false }));
         units.push({ name: 'IPower.cpp', filename: path.join(snapshot.directory, target.arch, aidlGeneratedRoot, 'android/hardware/power/IPower.cpp'), generated: true });
         for (const unit of units.filter(item => ['android.cpp', 'IPower.cpp'].includes(item.name))) {
-          const attempt = compile(compiler, [...compileArguments(target, includes), '-c', unit.filename, '-o', path.join(directory, `api29-${unit.name}.o`)], reports, `${target.arch}-api29-${unit.name}`, result.commands);
+          const attempt = compile(compiler, [...powerCompileArguments(target, includes, { ndk }), '-c', unit.filename, '-o', path.join(directory, `api29-${unit.name}.o`)], reports, `${target.arch}-api29-${unit.name}`, result.commands);
           item.api29Controls.push({ ...attempt, ...evaluateApi29Control(fs.readFileSync(path.join(reports, attempt.diagnostic), 'utf8'), attempt) });
         }
         item.api29RejectionControlsPassed = item.api29Controls.length === 2 && item.api29Controls.every(item => item.passed);

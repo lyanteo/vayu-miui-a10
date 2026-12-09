@@ -112,6 +112,39 @@ test('rejected GNU symbol evidence keeps bounded independent fields without acce
   assert.equal(JSON.stringify(binary), before);
 });
 
+test('ARM32 GNU OS-specific type 10 retains the complete IFUNC row and every independent equality check', () => {
+  const source = syntheticPowerElf({ arch: 'arm', soname: 'libc.so', definitions: [
+    { name: 'strcat', type: 'IFUNC', value: 0xa4515, size: 32, version: 'LIBC' },
+  ] });
+  const text = source.text.replace('IFUNC GLOBAL', '<OS specific>: 10 GLOBAL');
+  assert.notEqual(text, source.text);
+  const before = Buffer.from(source.bytes), result = powerElfEvidence(source.bytes, text);
+  assert.equal(validPowerEvidence(result), true);
+  const row = result.versionedExports[0];
+  assert.deepEqual([row.name, row.type, row.binding, row.visibility, row.value, row.size, row.version],
+    ['strcat', 'IFUNC', 'GLOBAL', 'DEFAULT', 'a4515', 32, 'LIBC']);
+  for (const mutate of [
+    value => value.replace('<OS specific>: 10', '<OS specific>: 11'),
+    value => value.replace('<OS specific>: 10', '<OS specific>: 010'),
+    value => value.replace('<OS specific>: 10', '<OS specific>: 10 extra'),
+    value => value.replace('000a4515 32', '000a4514 32'),
+    value => value.replace('32 <OS specific>', '31 <OS specific>'),
+    value => value.replace('10 GLOBAL DEFAULT', '10 WEAK DEFAULT'),
+    value => value.replace('10 GLOBAL DEFAULT', '10 GLOBAL HIDDEN'),
+    value => value.replace('DEFAULT 4 strcat', 'DEFAULT 5 strcat'),
+    value => value.replace('strcat@@LIBC', 'strcat@@OTHER'),
+  ]) {
+    const changed = mutate(text);
+    assert.notEqual(changed, text);
+    assert.throws(() => powerElfEvidence(source.bytes, changed), /Power strict ELF evidence rejected/);
+  }
+  const wrongKind = syntheticPowerElf({ arch: 'arm', soname: 'libc.so', definitions: [{ name: 'strcat', type: 'FUNC' }] });
+  assert.throws(() => powerElfEvidence(wrongKind.bytes, wrongKind.text.replace('FUNC GLOBAL', '<OS specific>: 10 GLOBAL')), /Power strict ELF evidence rejected/);
+  const otherAbi = syntheticPowerElf({ soname: 'libc.so', definitions: [{ name: 'strcat', type: 'IFUNC' }] });
+  assert.throws(() => powerElfEvidence(otherAbi.bytes, otherAbi.text.replace('IFUNC GLOBAL', '<OS specific>: 10 GLOBAL')), /Power strict ELF evidence rejected/);
+  assert.deepEqual(source.bytes, before);
+});
+
 test('reserved indices, hidden versions, default exports and base index-one definitions remain distinct', () => {
   const unversioned = evidence('power.so', { needed: ['required.so'], requests: [{ name: 'call', type: 'FUNC' }] });
   const baseProvider = evidence('required.so', { base: true, definitions: [{ name: 'call', type: 'FUNC' }] });

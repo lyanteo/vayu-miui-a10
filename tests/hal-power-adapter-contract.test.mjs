@@ -4,11 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
-import { assertHosted, assertWork, cacheMember, InputLedger, strictClosure, bothAbiPassed, compactAuditEvidence, project, precedent } from '../scripts/hal-power-adapter-cross-build.mjs';
+import { assertHosted, assertWork, cacheMember, InputLedger, strictClosure, bothAbiPassed, compactAuditEvidence, project, precedent,
+  powerCompileArguments, consume } from '../scripts/hal-power-adapter-cross-build.mjs';
 import { pins, sourceFiles, generatedFiles, verifySourcePins } from '../scripts/hal-power-adapter-sources.mjs';
 import { blockedReport, closedGates, writeReports, runDiagnostic } from '../scripts/hal-power-adapter-runner.mjs';
 import { confirmedPair } from '../scripts/hal-power-adapter-output.mjs';
-import { reviewedHelpers, verifyReviewedHelpers } from '../scripts/hal-power-adapter-reviewed-helpers.mjs';
+import { reviewedHelpers, verifyReviewedHelpers, compileArguments, targets, ndkRevision } from '../scripts/hal-power-adapter-reviewed-helpers.mjs';
 
 const read = member => fs.readFileSync(path.join(project, member), 'utf8');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -147,6 +148,48 @@ test('input ledger rehash detects content change, missing source and alias even 
     const other = path.join(directory, 'other.txt'); fs.writeFileSync(other, 'original'); fs.symlinkSync(other, filename);
     await assert.rejects(new InputLedger().capture(filename), /unaliased regular/);
     assert.equal((await ledger.rehash()).passed, false);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('Power compile arguments supply one explicit canonical sysroot without changing reviewed ABI/API/atomics flags', () => {
+  const ndk = `/runner/sdk/ndk/${ndkRevision}`, includes = ['/runner/q-libcxx/include'];
+  for (const target of targets) for (const api of [29, 30]) {
+    for (const atomics of target.arch === 'arm64' ? ['toolchain-default', 'armv8-baseline'] : ['toolchain-default']) {
+      const args = powerCompileArguments(target, includes, { ndk, api, atomics });
+      assert.deepEqual(args.filter(value => value.startsWith('--sysroot=')),
+        [`--sysroot=${ndk}/toolchains/llvm/prebuilt/linux-x86_64/sysroot`]);
+      assert.deepEqual(args.filter(value => !value.startsWith('--sysroot=')), compileArguments(target, includes, { api, atomics }));
+    }
+  }
+  for (const invalid of [undefined, 'relative', `${ndk}/../${ndkRevision}`, `${ndk}/`]) {
+    assert.throws(() => powerCompileArguments(targets[0], includes, { ndk: invalid }), /canonical absolute NDK/);
+  }
+});
+
+test('canonical sysroot dependencies are ledger-bound while dotted and symlink paths still reject before capture', async () => {
+  const directory = smallDirectory();
+  try {
+    const ndk = path.join(directory, 'ndk', ndkRevision);
+    const args = powerCompileArguments(targets[1], [], { ndk });
+    const sysroot = args.find(value => value.startsWith('--sysroot=')).slice('--sysroot='.length);
+    const filename = path.join(sysroot, 'usr/include/features.h');
+    fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.writeFileSync(filename, 'synthetic text dependency only');
+    const bin = path.join(path.dirname(sysroot), 'bin'); fs.mkdirSync(bin);
+    const ledger = new InputLedger(), accepted = await consume(filename, [], ndk, ledger);
+    assert.equal(accepted.sha256, sha('synthetic text dependency only'));
+    const alias = path.join(path.dirname(filename), 'alias.h'); fs.symlinkSync(filename, alias);
+    for (const requested of [`${bin}/../sysroot/usr/include/features.h`, alias]) {
+      await assert.rejects(consume(requested, [], ndk, ledger), error => {
+        assert.match(error.message, /Compiler dependency alias rejected/);
+        assert.equal(error.compilerDependencyAlias.requested, requested);
+        assert.equal(error.compilerDependencyAlias.canonical, filename);
+        assert.equal(error.compilerDependencyAlias.accepted, false);
+        return true;
+      });
+    }
+    assert.equal(ledger.files.size, 1); assert.equal((await ledger.rehash()).passed, true);
+    fs.writeFileSync(filename, 'changed text');
+    await assert.rejects(consume(filename, [], ndk, ledger), /Input changed during use/);
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

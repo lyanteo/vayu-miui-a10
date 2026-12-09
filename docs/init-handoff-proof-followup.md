@@ -1,8 +1,10 @@
 # Init handoff proof follow-up
 
-Status: **prepared, not dispatched**. This separate follow-up owns only the
-four new paths with the `init-handoff-proof-followup` prefix. It does not alter
-the previous init analyzer, report, assembly plan, handoff, or readiness flags.
+Status: **hosted static evidence collected; global proof obligations blocked**.
+Run `48338263677` completed on commit `8a7d35d9da20498fde8a077eef9a5dc8367388b5`.
+This separate follow-up owns only the four paths with the
+`init-handoff-proof-followup` prefix. The previous analyzer and report remain
+historical evidence; readiness flags remain false.
 
 ## Bounded target
 
@@ -129,5 +131,38 @@ without claiming plan authentication. The exported source-check functions read
 only small files for those fixtures; `collect` remains behind the exact hosted
 runner guard. The Actions workflow runs that suite, then
 `node --test tests/*.test.mjs`, before downloading the previous report or
-restoring ROM caches. No hosted collection result or run ID is claimed by this
-prepared change.
+restoring ROM caches.
+
+## Hosted observations, 9 December 2026
+
+The small report from [run 48338263677](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48338263677)
+is 664,880 bytes, SHA-256
+`49d3829b8ef871a11fb99e22a60676d470e278cb8df5db0e5fb736dd361ea344`.
+Collection reported no errors. Seven helpers were authenticated before import,
+the private copies and selected inputs remained unchanged, extraction finished
+within its bounds, both original ZIP hashes matched, and cleanup passed. Plan
+provenance remains selected-field validation and before/after hashes only.
+
+All six requested donor windows were collected: 2,398 raw words, including 394
+words unsupported by the decoder. Of 132 direct transfer targets, 60 matched
+raw PLT/GOT/RELA records and 72 did not match a PLT entry. Those 72 targets do
+not establish a missing provider. The alternate slot `0xb5248` relocates to
+`0x24214`, whose one-word thunk branches to the `_ZdlPv` PLT at `0xb10d0`;
+this observes bytes and relocation identity, without proving destructor effects.
+
+The setup contains a local CMP/CSET/call candidate. Reachability, status lifetime
+across earlier calls, argv/envp preservation, actual dispatch, cmdline provenance,
+policy loading and kernel acceptance remain unresolved. No init, syscall, kernel,
+device operation or boot was executed. Historical SELinux neverallow 5350/16/8
+and every package/flash/boot gate remain unresolved or false.
+
+An independent local check decoded ten raw words at `0x72750..0x72778` and the
+branch target `0x72788`. With unconstrained block inputs `R=[sp+32]` and `S=W20`,
+the branch bypasses the call when `(S==1)==(R==1)`. On local fallthrough, the
+argument at BL `0x72774` is `W0=(R==1)`, targeting PLT `0xb2410`. Both zero and
+one remain possible. The derivation reconstructs bytes from the pinned report,
+without independently rereading ELF or executing its instructions. It assumes
+normal execution of that local block only; earlier reader/destructor effects,
+actual reachability and cmdline provenance remain unknown. The reproduction
+record SHA-256 is
+`24bf71f31420409957ac6b741aa166ffdfe35e874d8488eeda978382731f0272`.

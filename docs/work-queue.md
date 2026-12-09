@@ -3,11 +3,11 @@
 Checkpoint 9 Desember 2026, integrator aktif mengikuti continuity registry.
 
 Preferensi kuota terbaru: banyak subagent diizinkan dengan tugas/konteks sempit
-dan handoff singkat; log penuh disimpan, riwayat tidak dibaca ulang. Perbaikan
-berikut sudah melalui integrasi `0155ac3`; hasil run 04ddb690 sudah selesai dan
-dibaca. Power `48263335313` tertahan GNU/raw row17 serta compiler alias; stock
-`48263349776` tertahan whole-transfer 45 menit pada 3.44/4.89 GB; routing
-`48263360866` tertahan JSON node cap; SELinux `48263371928` tertahan HTTP429.
+dan handoff singkat; log penuh disimpan, riwayat tidak dibaca ulang. Baseline
+terpublikasi terbaru `743d520` mencakup koreksi cache SELinux yang reviewed.
+Run SELinux `48343005482` berhenti HTTP503 sebelum native/cache; geometri stock
+`48338244431` masih memakai satu watcher lama. Lima hasil consumer/routing/
+Power/audio/init pada `8a7d35d` sudah dibaca dengan batas masing-masing.
 Snapshot berikut harus lulus suite penuh tepat; instruksi pengguna terbaru
 “auto jangan tanya terus” mengizinkan publikasi dan audit berguna sesudah review.
 Worker yang terputus tidak dianggap masih bekerja atau sudah menyelesaikan
@@ -17,15 +17,15 @@ GitHub Actions. Gate paket, flash, boot dan pengujian perangkat tetap false.
 
 | Lane | Status terverifikasi | Langkah berikutnya dan dependensi |
 | --- | --- | --- |
-| Power | Run 48263335313 lolos source/host controls lalu menolak GNU/raw row17 serta compiler dependency alias | Koreksi diagnostik reviewed; pilih snapshot gabungan setelah suite, pertahankan strict ELF dan kind/size closure |
-| Geometri stock | Run 48263349776 berhenti whole-transfer deadline 45 menit, 3.44/4.89 GB; arsip belum authenticated | Koreksi whole-transfer 90 menit reviewed; native geometry tetap unknown sampai arsip lengkap terautentikasi |
-| Routing framework | Run 48334181802 gagal tes negatif CLI sebelum audit; 1023/962/1/60, tanpa report | Koreksi environment tes reviewed 19/19; suite tepat lalu retry sekali |
+| Power | Run 48338235315 menolak tokenisasi IFUNC GNU ARM32 dan path dependency ARM64 `bin/../sysroot`; input utuh | Koreksi lima file/fokus 51/51 disetujui review independen dan diintegrasikan lokal; snapshot tepat/retry belum. 47 provider gap/26 stock gap overlap masih terbuka |
+| Geometri stock | Run 48338244431 berjalan dengan whole-transfer budget 90 menit dan satu watcher lama | Tunggu laporan kecil watcher yang sama; autentikasi arsip dan native geometry belum terbukti |
+| Routing framework | Run 48338226349 incomplete pada batas byte string JSON, nol kandidat/fixture diterima | Worker eksklusif menyiapkan koreksi bounded; review dan suite snapshot tepat sebelum retry |
 | Vibrator | Run 48152312836 menolak GNU aux; replay V5 kini 37/37, 28 file cocok, dua kegagalan reviewer adalah izin fixture | Selesaikan review delta dan snapshot; kumpulkan field ELF aktual sebelum memperbaiki parser |
-| Consumer GNU/ELF | Run 48334159287 gagal tes negatif CLI sebelum audit; 1023/962/1/60, tanpa report | Koreksi environment tes reviewed 19/19; suite tepat lalu retry sekali; row1/ABS280/pthread_once dan coverage tetap unresolved |
-| Init follow-up | Hasil statis 48127701380 belum membuktikan handoff/dataflow; koreksi provenance reviewed, 19/19 | Plan hanya validasi field/hash-before-after; helper closure wajib cocok sebelum import; hosted follow-up masih belum berjalan |
+| Consumer GNU/ELF | Run 48338214811 membaca 1.299 tabel ARM/tujuh Hexagon excluded lalu menolak GNU/raw libdoc_photo.so | Worker eksklusif meninjau bukti aktual; row1/ABS280/pthread_once dan coverage tetap unresolved |
+| Init follow-up | Run 48338263677 melengkapi enam window donor, 2.398 raw words/394 unknown dan 60/132 binding PLT/GOT | Analisis lokal bersyarat boleh diturunkan dari raw words; reachability/no-clobber/dispatch/enforcement dan proof boot tetap false |
 | Fstab native | Run 48129382363 hanya source-function mocks; reseal successor 14/14 tersedia | Review kedua parser path/marker output dan pilih satu set source; build parser asli di runner |
 | DT/first-stage | Run 48108421719 membaca lima DTB dan 20 DTBO; pemilihan Xiaomi belum terbukti | Ikat pemilihan DT/overlay/fstab dan ekuivalensi binary ke hasil init/fstab; pertahankan gap /apex |
-| SELinux Q build | Run 48334170005 menyiapkan source; cache manifest ditolak, 435 input utuh, native false | Identifikasi validasi entri yang ditolak; koreksi eksklusif terpisah, tanpa retry hanya karena fixture tes diperbaiki |
+| SELinux Q build | Run 48343005482 berhenti Gitiles BoringSSL HTTP503 sebelum native/cache; 14 input utuh | Koreksi source reuse/resilience disiapkan terpisah; cache HIDL belum tercapai, failed entry lama unknown, native/policy false |
 | SELinux layanan/domain | Strict stock lolos; kandidat masih 5350/16/8 | Identifikasi implementasi/startup/protokol vps, perf, UCE, ashmem dan install_recovery sebelum migrasi domain |
 | Ashmem | Freeze VvAVV1 memiliki source review terbatas; pin consumer null dan kontrol native 0/47 | Setelah consumer approved, segel transitive closure dan pin; selesaikan R1–R7/C1/C2 sebelum native |
 | VINTF Q provider | Q0 membangun 22 unit/ABI dan 33 kontrol; exact export masih gagal 24/11 nama dan 627 baris tambahan/ABI | Selesaikan consumer coverage dan provenance ABI/compiler MIUI; pertahankan API static Q, layout dan semantik |
@@ -35,7 +35,7 @@ GitHub Actions. Gate paket, flash, boot dan pengujian perangkat tetap false.
 | Lights | Run 48061397603 lolos compile/link/provider statis kedua ABI | Registrasi HIDL/AIDL, IPC, perilaku framework serta namespace/SELinux menunggu runtime terintegrasi |
 | Binder | Guest common 5.10 lolos 16 transaksi/ABI; driver stock vayu belum diuji | Siapkan integrasi framework/service-manager/HAL di runner; guest tidak menggantikan bukti vayu |
 | Grafis/media | Bridge dan filesystem copy terverifikasi; codec/hardware belum dijalankan | Audit closure pada layout final, lalu uji perilaku setelah namespace/framework/HAL terintegrasi |
-| Audio | Collector vendor reviewed, 6/6 focused; suite gabungan audio+init 1012/1003/0/9 | Collector hosted belum dijalankan; framework, closure, XML/schema, routing, service/driver/hardware tetap belum diuji |
+| Audio | Run 48338253327 mengumpulkan dua permukaan vendor, nol error/omission, 11 input utuh | Collector framework donor sedang disiapkan terpisah; closure/XML/routing/service/driver/hardware belum terbukti |
 | HAL lain | Kamera, radio, sensor, GNSS, Bluetooth, NFC dan keamanan belum terbukti berfungsi | Consumer/provider/VINTF coverage harus memetakan setiap service; manifest/ELF bukan bukti hardware |
 | Plaintext data | Flag enkripsi dihapus dari kandidat boot/vendor; data aktif tidak disentuh | Buktikan jalur vold/fs_mgr dan mount kandidat; userdata terenkripsi sekarang tidak didukung sebagai plaintext |
 | Permissive | Cmdline kandidat terpasang; DEVELOP=y/BOOTPARAM=n belum membuktikan init menerapkan permissive | Lengkapi callback/dataflow dan penerimaan kernel/policy dari source/binary; 5350/16/8 tetap gagal |

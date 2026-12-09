@@ -1344,6 +1344,248 @@
       "readyToPackage": false,
       "readyToFlash": false,
       "deviceBootTested": false
+    },
+    {
+      "session": "ses_da47c228bffe7hlBk17Mh8M0Jy",
+      "kind": "selinux-publication-and-hosted-init-interpretation",
+      "previousPlanRecord": {
+        "path": "port-plan.json",
+        "bytes": 128859,
+        "sha256": "8d83c891f4f89a98474bd11b5cfed82880a3a6dab3bdc40e5f3544dfdef6055b"
+      },
+      "previous": {
+        "latestSelectedIntegrationSnapshot": {
+          "snapshot": "vayu-reviewed-batch-9nGQfn",
+          "publishedCommit": "8a7d35d9da20498fde8a077eef9a5dc8367388b5",
+          "selectedFiles": 6,
+          "sourceRecords": 338,
+          "tests": 1023,
+          "pass": 1014,
+          "fail": 0,
+          "skipped": 9,
+          "logSha256": "f7acd36ad12bc517314b2903da13880dc93cd2075c0e2505a3f5cf359c996129",
+          "allRecordsUnchanged": true,
+          "published": true,
+          "dispatched": true,
+          "hostedRunLedger": "docs/integration-history-20261209.json",
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        },
+        "latestHostedStatusCheck": {
+          "remoteHead": "0155ac322efb47b00b7ee5d9f6996a8b547ec209",
+          "checkedAt": "2026-12-09T15:22:39.598Z",
+          "activeRunCount": 0,
+          "queuedRunCount": 0,
+          "waitingRunCount": 0,
+          "selectedThreeRunsCompleted": true,
+          "completionEvidence": "small-reports-and-job-logs"
+        },
+        "latestParentPreparedSnapshot": {
+          "status": "selinux-cache-schema-correction-reviewed-awaiting-exact-suite",
+          "baselinePublishedCommit": "8a7d35d9da20498fde8a077eef9a5dc8367388b5",
+          "integratorSession": "ses_da49b306fffeWDAxz32C8v6yKb",
+          "sourceReviewSha256": "47fa75845565e9b3de213f81e81a940ec664e9070833e0566b72a6e2801c71dd",
+          "exactSuiteReceipt": "vayu-selinux-exact-review-da49b.json",
+          "publicationApproved": true,
+          "dispatchApproved": true,
+          "selectedRetryWorkflows": [
+            "selinux-q-platform-build.yml"
+          ],
+          "published": false,
+          "dispatched": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false
+        },
+        "initFollowup": {
+          "status": "source-reviewed-corrected-plan-claims-local-suite-passed-hosted-unexecuted",
+          "workflow": "init-handoff-proof-followup.yml",
+          "sourceFiles": 4,
+          "focusedTestsPassed": 19,
+          "sourceApproved": true,
+          "scriptSha256": "2da3ef2aac279efe5d804f276a63b77ff401c018ac84362cd5fa7b42ae8c38f9",
+          "independentReviewSha256": "d69a205bf88234b7609e02256a223328ec4614744de809cdd5fa5d43639f32c3",
+          "planProvenance": "selected-field-validation-and-before-after-sha256-only",
+          "fullPlanAuthenticated": false,
+          "helperClosureFiles": 7,
+          "helperExpectedHashesRequiredBeforeImport": true,
+          "preflightClaimsHelperImported": false,
+          "published": false,
+          "hostedCollectionExecuted": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false,
+          "combinedLocalSuite": {
+            "tests": 1023,
+            "pass": 1014,
+            "fail": 0,
+            "skipped": 9
+          }
+        },
+        "audioStatus": "source-reviewed-local-suite-passed-hosted-vendor-collection-unexecuted",
+        "selinuxPublishedCommit": "0155ac322efb47b00b7ee5d9f6996a8b547ec209"
+      },
+      "publication": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-lQIen7.published.json",
+        "bytes": 662,
+        "sha256": "aa80d8a244ce8a126057ff06baf52890f93dea17ec4132e877c888ae5d51f3b2"
+      },
+      "exactSuite": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-lQIen7.selected-suite.json",
+        "bytes": 2693,
+        "sha256": "23cc17fd8c03c512d9d038318c576e3c442b789eb28dec31724cc8678fcdf5c0"
+      },
+      "exactReview": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-selinux-exact-review-da49b.json",
+        "bytes": 1524,
+        "sha256": "87fda812acd168c6dd9153db88f39c76f7b8a541de7fe856f1ba6fba3e11068b"
+      },
+      "dispatch": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-lQIen7.dispatch.json",
+        "bytes": 277,
+        "sha256": "da69d06387decd22da6413efc64fee0ea0430e7126111f58cf6df56bc6f04f86"
+      },
+      "runLedger": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-selinux-hosted-run-da49b.json",
+        "bytes": 800,
+        "sha256": "f65692d6120a6d781c0c7db4ac96d86eead7cecfcca0ea21a5ab8db56e8b6af0"
+      },
+      "initInterpretation": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-init-hosted-review-da49b.json",
+        "bytes": 5694,
+        "sha256": "e019569b19d65783497b91df55e7b995d843f0898954ef8dfaf54079981ac119"
+      },
+      "stockRunStillOwnedByPreviousWatcher": "48338244431",
+      "phoneOperations": false,
+      "largePhoneDownloads": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    },
+    {
+      "session": "ses_da47c228bffe7hlBk17Mh8M0Jy",
+      "kind": "selinux-http503-blocked-power-reviewed-init-local-predicate",
+      "before": {
+        "plan": {
+          "path": "/data/data/com.termux/files/home/vayu-miui-a10-actions/port-plan.json",
+          "bytes": 129392,
+          "sha256": "6c5150a1c381dab6ab5ff78a09bada8db1ec193b3e86afb098544e517d5f0519"
+        },
+        "selinux": {
+          "status": "cache-validator-producer-hidl-name-correction-reviewed-hosted-cause-still-unproved",
+          "workflow": "selinux-q-platform-build.yml",
+          "historyFile": "docs/continuity-history-20261209.json",
+          "sourceFiles": 8,
+          "qLibselinuxSourceUnits": 44,
+          "sourceHeaderFilesPinned": 375,
+          "treeObjectsPinned": 50,
+          "correctedFreezeSha256": "df5ceb0eefd4799ebe54c1e19d7a7733e23a7bc3d23f607aff61647a7da8ca63",
+          "correctedIndependentReviewSha256": "e1324b41a551d1df23f404f34519a9a5ca487611775fdcde0585258c0c6391e6",
+          "correctedSourceApproved": true,
+          "focused": {
+            "tests": 48,
+            "pass": 48,
+            "fail": 0,
+            "skipped": 0
+          },
+          "previousSelectedSnapshot": "bsExXz",
+          "previousSelectedSuite": {
+            "tests": 985,
+            "pass": 974,
+            "fail": 0,
+            "skipped": 11
+          },
+          "published": true,
+          "dispatched": true,
+          "nativeBuildExecuted": false,
+          "policyLoadValidated": false,
+          "readyToPackage": false,
+          "readyToFlash": false,
+          "deviceBootTested": false,
+          "publishedCommit": "743d52039cb9e012aead059037945261a96172fe",
+          "latestAttempt": {
+            "run": "48334170005",
+            "commit": "0155ac322efb47b00b7ee5d9f6996a8b547ec209",
+            "status": "blocked-cache-provider-manifest-before-native-build",
+            "reportSha256": "d0f0caaf9869c1c9b33d2765172c0ea0f66e4bd931aa928e48cf466a3dfc4dbb",
+            "reportBytes": 11083,
+            "error": "Unsafe/duplicate cache provider entry",
+            "inputIntegrityChecked": 435,
+            "inputIntegrityUnchanged": true,
+            "nativeBuildExecuted": false,
+            "libraryBuiltBothAbis": false,
+            "dynamicAbiChecksPassedBothAbis": false,
+            "failedEntryIdentified": false
+          },
+          "fixtureCorrection": {
+            "sha256": "f532f50f7c32f720751e11ee8691b289763764b8e4f33ba70ccc7bdbdaa04fec",
+            "syntheticLinuxFocused": {
+              "tests": 48,
+              "pass": 46,
+              "fail": 0,
+              "skipped": 2
+            },
+            "actualUbuntuExecution": true,
+            "hostedFixtureStagePassed": true
+          },
+          "cacheManifestCorrection": {
+            "scriptSha256": "a71151d031425d256e4142c75d07ac318164af70cc69486bb121b9b1cfd31e56",
+            "testsSha256": "d5a54e5e58b9fea8c0bcef6384db7f34425f9340cb8c98ed4cfdeb637d81d006",
+            "independentReviewSha256": "47fa75845565e9b3de213f81e81a940ec664e9070833e0566b72a6e2801c71dd",
+            "focusedTests": 8,
+            "focusedPass": 8,
+            "focusedFail": 0,
+            "producerShapedHidlNamesAccepted": true,
+            "rejectionDiagnosticsBounded": true,
+            "actualRejectedEntryIdentified": false,
+            "providerPinsChanged": false,
+            "nativeBuildExecuted": false
+          },
+          "pendingAttempt": {
+            "run": "48343005482",
+            "commit": "743d52039cb9e012aead059037945261a96172fe",
+            "result": "awaiting-small-report",
+            "nativeBuildProven": false,
+            "policyLoadValidated": false
+          }
+        },
+        "power": null,
+        "initRawObservations": {
+          "reviewSha256": "e019569b19d65783497b91df55e7b995d843f0898954ef8dfaf54079981ac119",
+          "requestedDonorWindowsComplete": 6,
+          "rawDonorWords": 2398,
+          "unknownDecodedWords": 394,
+          "directTransferTargets": 132,
+          "matchedPltGotBindings": 60,
+          "unmatchedToPlt": 72,
+          "unmatchedTargetsImplyProviderDeficit": false,
+          "rawBytesRecheckedOnRunner": true,
+          "initExecuted": false,
+          "globalProofObligationsProven": false
+        }
+      },
+      "selinuxReport": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48343005482/selinux-q-platform-build.json",
+        "bytes": 2979,
+        "sha256": "fbb72df217be19ba2f8bea4b74350636f92633449d98a59e90665c6e608c9262"
+      },
+      "powerReview": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-power-hosted-fix-review-da47c.json",
+        "bytes": 13014,
+        "sha256": "0ec1998a51bfd7d74c64c17b946c0cd229286ec1fdf9f50e9a5c7f0c4928b0a2"
+      },
+      "initPredicate": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-init-local-predicate-da47c/result.json",
+        "bytes": 17320,
+        "sha256": "24bf71f31420409957ac6b741aa166ffdfe35e874d8488eeda978382731f0272"
+      },
+      "noDuplicateDispatch": true,
+      "phoneOperations": false,
+      "largePhoneDownloads": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
     }
   ]
 }

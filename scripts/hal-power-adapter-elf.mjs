@@ -314,15 +314,19 @@ export function crossCheckPowerGnu(binary, text) {
       current = { count: Number(header[2]), rows: [] }; tables.set(header[1], current); continue;
     }
     if (/^Version |^Dynamic section |^No version information/.test(line)) current = null;
-    const match = current && line.match(/^\s*(\d+):\s+([0-9a-f]+)\s+(0x[0-9a-f]+|[0-9]+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)(?:\s+(.*?))?\s*$/i);
+    const match = current && line.match(/^\s*(\d+):\s+([0-9a-f]+)\s+(0x[0-9a-f]+|[0-9]+)\s+(<OS specific>:\s+\d+|\S+)\s+(\S+)\s+(\S+)\s+(\S+)(?:\s+(.*?))?\s*$/i);
     if (!match) {
       if (current && /^\s*\d+:/.test(line)) fail('unsupported GNU symbol row');
       continue;
     }
     if (Number(match[1]) !== current.rows.length) fail('GNU symbol row duplication/omission');
     const size = Number(BigInt(match[3])); if (!Number.isSafeInteger(size)) fail('GNU symbol size exceeds integer bound');
+    // GNU 2.42 prints ARM32 st_type 10 as one spaced numeric type field.
+    // Decode only that exact observed spelling/ABI; raw IFUNC equality remains required.
+    const type = match[4] === 'GNU_IFUNC' || binary.abi === 'ELF32-machine40' && /^<OS specific>:\s+10$/.test(match[4])
+      ? 'IFUNC' : match[4];
     current.rows.push({ index: Number(match[1]), value: BigInt(`0x${match[2]}`).toString(16), size,
-      type: match[4] === 'GNU_IFUNC' ? 'IFUNC' : match[4], binding: match[5] === 'GNU_UNIQUE' ? 'UNIQUE' : match[5],
+      type, binding: match[5] === 'GNU_UNIQUE' ? 'UNIQUE' : match[5],
       visibility: match[6], section: match[7], rawName: match[8] ?? '' });
   }
   const table = tables.get(binary.table);

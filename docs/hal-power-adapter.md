@@ -1,5 +1,25 @@
 # Power HIDL 1.0–1.3 to AIDL V1 diagnostic source
 
+Run `48338235315` at `8a7d35d9da20498fde8a077eef9a5dc8367388b5` retained bounded
+input evidence (report SHA-256 `02a21dfb6ce2f6ad9d3b7ecee055c87c214237e233b03019d93a9fc436c61503`).
+For donor ARM32 `libc.so`, GNU 2.42 printed `strcat` type as `<OS specific>: 10`;
+the whitespace-token parser shifted those columns even though raw ELF independently
+identified `IFUNC`, with the other displayed fields equal. This is an evidence-format
+correction, not a relaxed comparison: the parser recognizes only that exact ARM32
+type spelling and still requires exact value, size, kind, binding, visibility,
+section, versions and names. The parser correction has focused synthetic controls;
+it has not yet been rerun on the hosted binary.
+
+The ARM64 compiler dependency was `/ndk/.../bin/../sysroot/usr/include/features.h`,
+whose canonical path was `/ndk/.../sysroot/usr/include/features.h`. The request and
+canonical path-string hashes differed; they are not file-content hashes. Power
+compile commands now name the canonical NDK sysroot explicitly, while dependency
+consumption still rejects any `realpath` alias and verifies/captures the canonical
+file in the input ledger. The exact hosted source correction also remains unrerun.
+Report integrity passed for 685 recorded inputs; actual Android units, final link,
+stock service audit, runtime/guest tests, ROM gates and device tests did not pass.
+Readiness remains false; historical neverallow conflicts remain 5,350/16/8.
+
 Run `48263335313` passed pinned source verification and C++ core host controls.
 It stopped on a GNU/raw symbol-field mismatch at ARM32 row 17 and a rejected
 compiler dependency alias on ARM64; final provider/type/size obligations remain

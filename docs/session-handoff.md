@@ -3331,3 +3331,49 @@ integrator harus membuat satu snapshot final baru sebelum publication.
   Jangan memasukkan source mereka ke snapshot SELinux yang sedang difinalisasi.
   Audio/init reviewer menyimpan ringkasan hasil aktual tersendiri; tidak ada
   proof global atau readiness dinaikkan dari status workflow success.
+
+## Kelanjutan integrator ses_da47c228bffe7hlBk17Mh8M0Jy
+
+- Registry memilih sesi ini; parent lama hanya dibaca. Status GitHub 15:56 UTC:
+  HEAD `8a7d35d`, satu run stock `48338244431` aktif, status lain nol. Watcher
+  lama `sh_25b73c984001axUQ7kaKQ86OIL` tetap pemilik tunggal; jangan duplikasi.
+- Receipt final SELinux `vayu-selinux-exact-review-da49b.json` memverifikasi
+  suite **1026/1017/0/9**, 338 record serta review source/metadata. Helper
+  eksternal dipreservasi lalu assertion integrator disesuaikan ke registry baru.
+  Snapshot `lQIen7` terbit pada `743d52039cb9e012aead059037945261a96172fe`;
+  publish/dispatch journal tersimpan di samping manifest. Hanya SELinux dikirim
+  sekali menjadi `48343005482`, ledger `vayu-selinux-hosted-run-da49b.json`.
+  Watcher tunggal baru `sh_25b870496001nnt3UWnEMuLnbd`; laporan native menunggu.
+- Worker consumer/routing/audio lama menerima pemberitahuan integrator baru
+  dengan `resume:false`; task tetap pada workcopy terpisah. Handoff Power
+  `vayu-power-hosted-fix-da49b/handoff.json` selesai lima file/fokus51/51;
+  review independen `ses_da4793e7effedrLF4SSYTH11X0` menyimpan hasil ke
+  `vayu-power-hosted-fix-review-da47c.json`. Koreksi belum diintegrasikan.
+- Interpretasi init `vayu-init-hosted-review-da49b.json` menerima bukti raw
+  saja: enam window donor lengkap,2398words/394unknown,132target/60PLT/72nonPLT.
+  Seluruh global proof false. Task lemma lokal `ses_da47865b7ffexQkbZYvlQBSias`
+  hanya memeriksa predicate argument/guard dari raw words yang sudah ada;
+  tidak menambah asumsi no-clobber, reachability atau cmdline provenance.
+- Preservasi sebelum metadata baru `vayu-before-da47c-ATTnko/preservation.json`:
+  34 file disimpan,359live dicatat. Pointer `vayu-active-da47c.json` mengikat
+  baseline `lQIen7`, watcher dan bukti. Metadata init/audio/publikasi diperbarui
+  lokal sebelum satu snapshot terpilih berikut; belum ada suite baru atau retry
+  consumer/routing/Power. Q0/ashmem blocked,5350/16/8 unresolved, seluruh gate
+  false. Tidak ada operasi HP atau unduhan ROM/image besar.
+
+- Watcher SELinux `sh_25b870496001nnt3UWnEMuLnbd` sudah terminal: run
+  `48343005482` gagal source-fetch BoringSSL HTTP503, sebelum cache/native;
+  report2979byte SHA `fbb72df217be19ba2f8bea4b74350636f92633449d98a59e90665c6e608c9262`,
+  14 input utuh. Jangan ulang workflow sama. Worker source reuse/resilience
+  `ses_da474fcbbffes742JtT5Iuj4A1` memakai baseline lQIen7, target handoff
+  `vayu-selinux-source-fix-da47c/handoff.json`; pin/provider/source tak berubah.
+- Review Power terminal pass tanpa finding: `vayu-power-hosted-fix-review-da47c.json`,
+  lima file/hash cocok, fokus producer51/51 dan kontrol reviewer3/3. Kelima file
+  diintegrasikan lokal, belum suite snapshot/publikasi/retry. Gap kind/size/provider
+  tetap terbuka. Task read-only `ses_da475fabbffedR4DJ7AgMHGm1S` memetakan 47/26
+  gap overlapping ke kewajiban bukti, tanpa mengubah matcher.
+- Init lemma terminal `vayu-init-local-predicate-da47c/result.json` SHA
+  `24bf71f31420409957ac6b741aa166ffdfe35e874d8488eeda978382731f0272` menerima
+  predicate lokal saja. Reproduction `check.mjs` SHA
+  `97faaca17ae5d7bdb799d2169ef7286f78a906f4d1c4f1b20b64536e45fb11b2`;
+  R/S unconstrained dan seluruh proof global false. Tidak perlu collection baru.

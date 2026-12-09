@@ -1340,3 +1340,56 @@ ukuran/hash, serta menambahkan diagnostik entri yang bounded dan escaped. Entri
 aktual yang ditolak run `48334170005` tetap belum diketahui. Source correction
 ini menunggu suite snapshot baru dan satu retry SELinux terpisah; bukan bukti
 native build, policy load atau penyelesaian neverallow **5350/16/8**.
+
+## Kelanjutan snapshot SELinux dan bukti init
+
+Snapshot tepat `lQIen7` lulus **1.026 tes / 1.017 pass / 0 fail / 9 skip**,
+seluruh 338 record tetap cocok. Review source dan metadata independen menyetujui
+byte yang sama. Snapshot dipublikasikan sebagai
+`743d52039cb9e012aead059037945261a96172fe`; sesudah pemeriksaan HEAD/run, hanya
+SELinux didispatch sekali menjadi
+[48343005482](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48343005482).
+Satu watcher mengambil laporan kecil. Geometri stock `48338244431` tetap
+berjalan dengan watcher lama; tidak ada dispatch atau watcher duplikat.
+
+Interpretasi statis independen init `48338263677` menerima enam window donor
+lengkap: **2.398 kata mentah, 394 belum terdekode**, 132 target transfer langsung,
+60 kecocokan PLT/GOT/RELA dan 72 target yang tidak cocok ke PLT. Kelompok 72 ini
+bukan bukti provider hilang. Slot `0xb5248` terikat relocation ke `0x24214`,
+thunk satu kata menuju PLT `_ZdlPv`; efek destructor dan status lifetime belum
+terbukti. Tujuh helper/copy dan kedua ZIP utuh, cleanup lolos. Plan tetap hanya
+validasi field terpilih/hash sebelum-sesudah. Tidak ada init/kernel/syscall
+dijalankan dan seluruh proof global tetap false. Rincian ada pada
+[follow-up init](init-handoff-proof-followup.md).
+
+Handoff Power menautkan kegagalan ARM32 ke tokenisasi label GNU
+`<OS specific>: 10` pada IFUNC `strcat`, dan ARM64 ke path compiler dependency
+`bin/../sysroot`. Koreksi lima file lulus fokus 51/51 dan menunggu review
+independen serta satu suite snapshot gabungan sebelum retry. Kewajiban
+kind/size/provider yang terpisah tetap terbuka. Consumer/routing/audio memakai
+tugas terpisah. Seluruh gate paket/flash/boot tetap false, neverallow
+**5350/16/8** belum selesai; tidak ada operasi partisi HP atau unduhan ROM besar.
+
+SELinux `48343005482` kini selesai **failure sebelum native build**: Gitiles
+BoringSSL root pada revisi tetap `7cb5584227c12b41ba11407b98bf896cdbd3d833`
+mengembalikan HTTP503 setelah reader retry terbatas yang sudah ada. Report
+2.979 byte SHA-256
+`fbb72df217be19ba2f8bea4b74350636f92633449d98a59e90665c6e608c9262` telah
+dibaca; 14 input tercatat tetap identik. Tahap validasi cache belum tercapai,
+jadi ini belum membuktikan koreksi HIDL lolos pada input aktual. Worker baru
+menyiapkan pemakaian ulang evidence source pinned di runner; tidak ada retry
+workflow tanpa perubahan reviewed dan suite snapshot baru.
+
+Review Power menyetujui tepat lima file tanpa temuan; tiga kontrol independen
+lulus dan fokus producer51/51/hash cocok. Byte sudah diintegrasikan lokal,
+menunggu suite snapshot. Report ARM64 juga menyimpan 47 gap provider dan 26 gap
+stock binding yang overlap; tipe/ukuran request belum terbukti, bukan ukuran
+aktual dinyatakan salah. Koreksi tokenisasi/sysroot tidak menyelesaikan gap itu.
+Pemetaan read-only memisahkan **16 OBJECT dengan ukuran request nol dan tiga
+weak NOTYPE unik**, tanpa TLS. Seluruh 26 gap stock termasuk dalam 47 gap
+provider. Rekaman kebutuhan bukti berikutnya tersimpan pada temporary OpenCode
+`vayu-power-remaining-obligations-da47c.json`, SHA-256
+`d554d7cf7fa4c1eae68137f8d1572f8dd9441f432fb40496c367e7c6a1d4095e`.
+Lemma init lokal mengikat bypass `(S==1)==(R==1)` dan argumen bersyarat
+`W0=(R==1)` dari sepuluh raw words, dengan R/S tetap unconstrained. Nilai nol,
+reachability, lifetime dan enforcement global belum terbukti; tidak ada gate naik.
