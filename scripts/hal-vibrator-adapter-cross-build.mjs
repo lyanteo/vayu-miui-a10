@@ -34,8 +34,18 @@ export function gnuVersionHash(name) {
 
 // Independent, vibrator-local ELF/GNU reader. Readelf remains evidence for the
 // unchanged Lights checks; it cannot supply or override this binary metadata.
-export function parseElfMetadata(bytes, { table = 'dynamic' } = {}) {
-  const reject = message => fail(`Vibrator ELF metadata: ${message}`);
+export function parseElfMetadata(bytes, { table = 'dynamic', sourceRole, sourcePath, inputPath,
+  providerName, sourceRomVersion, abi } = {}) {
+  const sourceContext = {
+    ...(typeof sourceRole === 'string' ? { role: sourceRole.slice(0, 96) } : {}),
+    ...(typeof sourcePath === 'string' ? { path: sourcePath.slice(0, 384) } : {}),
+    ...(typeof inputPath === 'string' ? { inputPath: inputPath.slice(0, 384) } : {}),
+    ...(typeof providerName === 'string' ? { provider: providerName.slice(0, 128) } : {}),
+    ...(typeof sourceRomVersion === 'string' ? { romVersion: sourceRomVersion.slice(0, 64) } : {}),
+    ...(typeof abi === 'string' ? { abi: abi.slice(0, 48) } : {}),
+  };
+  const contextText = Object.keys(sourceContext).length ? ` ${JSON.stringify(sourceContext)}` : '';
+  const reject = (message, evidence) => fail(`Vibrator ELF metadata${contextText}: ${message}${evidence ? `; ${JSON.stringify(evidence).slice(0, 1536)}` : ''}`);
   if (!Buffer.isBuffer(bytes) || bytes.length < 52 || bytes.subarray(0, 4).toString('hex') !== '7f454c46'
       || ![1, 2].includes(bytes[4]) || bytes[5] !== 1 || bytes[6] !== 1) reject('unsupported or truncated ELF identity');
   const wide = bytes[4] === 2, headerSize = wide ? 64 : 52, sectionSize = wide ? 64 : 40;
@@ -131,7 +141,31 @@ export function parseElfMetadata(bytes, { table = 'dynamic' } = {}) {
       const auxSeen = new Set(), auxiliaries = []; let firstName;
       for (let index = 0; index < auxCount; ++index) {
         const auxSize = need ? 16 : 8;
-        if (auxSeen.has(aux) || aux < relative + recordSize || aux > recordEnd - auxSize) reject('GNU version auxiliary escaped its associated record');
+        if (auxSeen.has(aux) || aux < relative + recordSize || aux > recordEnd - auxSize) {
+          const inSection = Number.isInteger(aux) && aux >= 0 && aux <= section.size - auxSize;
+          let rawAuxiliary = null;
+          if (inSection) {
+            const rawAt = section.offset + aux;
+            rawAuxiliary = need
+              ? { hash: u32(rawAt), flags: u16(rawAt + 4), other: u16(rawAt + 6), nameOffset: u32(rawAt + 8), next: u32(rawAt + 12) }
+              : { nameOffset: u32(rawAt), next: u32(rawAt + 4) };
+          }
+          const rawRecord = need
+            ? { revision: u16(at), auxiliaryCount: auxCount, providerStringOffset: u32(at + 4),
+              auxiliaryOffset: auxOffset, nextRecordDelta: next }
+            : { revision: u16(at), flags: u16(at + 2), versionIndex: u16(at + 4), auxiliaryCount: auxCount,
+              hash: u32(at + 8), auxiliaryOffset: auxOffset, nextRecordDelta: next };
+          reject('GNU version auxiliary escaped its associated record', {
+            diagnosticCode: 'GNU_VERSION_AUXILIARY_OUTSIDE_RECORD',
+            versionSection: { role: need ? 'VERNEED' : 'VERDEF', name: section.name, index: section.index, type: section.type,
+              fileOffset: section.offset, size: section.size, link: section.link, declaredRecords: section.info },
+            record: { sectionRelativeOffset: relative, fileOffset: section.offset + relative, fixedSize: recordSize,
+              auxiliaryOffsetField: auxOffset, auxiliaryCount: auxCount, nextRecordDelta: next, rawFields: rawRecord,
+              computedRecordEnd: recordEnd, availableRecordBytes: recordEnd - relative },
+            auxiliary: { ordinal: index, sectionRelativeOffset: aux, fileOffset: section.offset + aux,
+              fixedSize: auxSize, availableSectionBytes: inSection ? section.size - aux : 0, rawFields: rawAuxiliary },
+          });
+        }
         auxSeen.add(aux); const address = section.offset + aux;
         const name = string(strings, u32(address + (need ? 8 : 0)));
         const auxNext = u32(address + (need ? 12 : 4));
@@ -414,7 +448,8 @@ function inspected(filename, target, tools, name, source, sourceRole, sourceRomV
   const bytes = fs.readFileSync(filename);
   inspectElfIdentity(bytes, target, 3);
   const parsed = parsePlatformSymbols(execute(path.join(tools, 'llvm-readelf'), ['--wide', '--dynamic', '--dyn-syms', filename], { encoding: 'utf8' }));
-  const metadata = parseElfMetadata(bytes);
+  const metadata = parseElfMetadata(bytes, { sourceRole: sourceRole ?? 'selected-ELF', sourcePath: source ?? filename,
+    inputPath: filename, providerName: name, sourceRomVersion, abi: `ELF${target.class === 1 ? '32' : '64'}-machine${target.machine}` });
   if (JSON.stringify(parsed.needed) !== JSON.stringify(metadata.needed) || parsed.soname !== metadata.soname)
     fail('Readelf/binary dynamic provider metadata disagrees');
   if (name && name !== 'ld-android.so' && parsed.soname !== name) fail(`Provider SONAME differs: ${name}`);
@@ -450,7 +485,8 @@ function staticEvidence({ tools, directory, extraction, target, inputs, executab
     const text = symbols(input.filename);
     inspectElfIdentity(fs.readFileSync(input.filename), target, 1);
     return { ...input, member: input.filename, abi: target.abi, definitions: parseDefinedSymbols(text), imports: parsePlatformSymbols(text).allVersionedImports,
-      binaryMetadata: parseElfMetadata(fs.readFileSync(input.filename), { table: 'static' }) };
+      binaryMetadata: parseElfMetadata(fs.readFileSync(input.filename), { table: 'static', sourceRole: input.role,
+        sourcePath: input.member ?? input.filename, inputPath: input.filename, abi: target.abi }) };
   });
   const records = parseArchiveExtractions(fs.readFileSync(extraction, 'utf8'));
   const builtins = inputs.find(input => input.role === 'builtins');
@@ -468,11 +504,13 @@ function staticEvidence({ tools, directory, extraction, target, inputs, executab
       fail('Extracted member does not define its actual LLD trigger');
     inputsEvidence.push({ role: 'extracted-builtins', member: `${builtins.filename}(${member})`, sha256: digest(bytes), archiveSha256: builtins.sha256,
       verified: builtins.verified, abi: target.abi, definitions, imports: parsePlatformSymbols(text).allVersionedImports, references,
-      binaryMetadata: parseElfMetadata(bytes, { table: 'static' }) });
+      binaryMetadata: parseElfMetadata(bytes, { table: 'static', sourceRole: 'extracted-builtins',
+        sourcePath: `${builtins.filename}(${member})`, inputPath: output, abi: target.abi }) });
   }
   return { allInputsVerified: inputs.every(input => input.verified), inputs: inputsEvidence,
     extractionSha256: hashFile(extraction), finalDefinitions: parseDefinedSymbols(symbols(executable)),
-    finalBinaryMetadata: parseElfMetadata(fs.readFileSync(executable), { table: 'static' }) };
+    finalBinaryMetadata: parseElfMetadata(fs.readFileSync(executable), { table: 'static', sourceRole: 'final-static-ELF',
+      sourcePath: executable, inputPath: executable, abi: target.abi }) };
 }
 
 export function verifyStaticExplanations(rawAudit, resolution, inputs, finalMetadata, objectMetadata, finalDynamicMetadata) {
@@ -634,7 +672,8 @@ export async function crossBuild({ evidence }) {
         compiled.abi = inspectElfIdentity(fs.readFileSync(object), target, 1);
         compiled.sha256 = hashFile(object);
         compiled.symbols = parsePlatformSymbols(execute(path.join(tools, 'llvm-readelf'), ['--wide', '--symbols', object], { encoding: 'utf8' }));
-        compiled.binaryMetadata = parseElfMetadata(fs.readFileSync(object), { table: 'static' });
+        compiled.binaryMetadata = parseElfMetadata(fs.readFileSync(object), { table: 'static',
+          sourceRole: unit.generated ? 'generated-object' : 'adapter-object', sourcePath: object, inputPath: object, abi: target.abi });
         if ([...compiled.symbols.imports, ...compiled.symbols.exports].some(name => name.includes('__ndk1'))) fail('Vibrator object used NDK libc++ ABI');
         if (target.arch === 'arm64' && compiled.symbols.allVersionedImports.some(imported => outline(imported.name))) fail('Vibrator baseline retained an outlined atomic helper');
         if (['IVibrator.cpp', 'IVibratorCallback.cpp'].includes(unit.name) && !compiled.symbols.imports.includes('AIBinder_markVintfStability'))

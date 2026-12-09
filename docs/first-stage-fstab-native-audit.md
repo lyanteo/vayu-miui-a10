@@ -1,0 +1,76 @@
+# Native pinned AOSP fstab parser audit
+
+When dispatched, this lane compiles and runs one unchanged AOSP Android 11
+`fs_mgr` fstab parser path against bounded synthetic text held in memory on
+GitHub Actions. It does not consume ROM archives, partition images, or native
+inventories, and no native result exists until a hosted run completes.
+
+## Fixed source identity
+
+The source pin file records AOSP `platform/system/core` revision
+`6072de17cd812daf238092695f26a552d3122f8c`, root tree
+`a8c5c6b5144cb27cd55cb602c231840dd3d1905e`, complete tree ancestry for every
+source, full file lengths/SHA-256/Git blob IDs, and exact parser-range hashes.
+The hosted runner authenticates the commit, all pinned tree listings and source
+bytes before compiling. It keeps the downloaded original source bytes, selected
+parser ranges, compiler logs, fixture bytes, ELF metadata and native observations
+in a separate GitHub Actions evidence artifact.
+
+The commit-to-root-tree association is taken from commit JSON returned by the
+fixed Gitiles HTTPS endpoint; the raw Git commit object is not downloaded and
+rehashed locally. Pinned tree listings and source bytes are independently
+reconstructed and checked against their fixed IDs and hashes.
+
+The native executable contains the unchanged `ParseMountFlags`,
+`ParseFsMgrFlags` and `ReadFstabFile` source ranges from
+`fs_mgr/fs_mgr_fstab.cpp`, plus unchanged pinned `android-base/strings.cpp` and
+the genuine `fstab.h`, `strings.h` and `parseint.h` headers. The only supplied
+parser dependency is a deliberate slot-update stub: it accepts ordinary rows
+and rejects any fixture requesting slot selection. A bounded `sysconf` stub
+throws if percentage-zram parsing tries to inspect host memory.
+
+The harness calls `ReadFstabFile(stream, false, ...)` only. This is one parser
+path (`proc_mounts=false`); no second variant such as `proc_mounts=true` or a
+`NO_SKIP_MOUNT` build is compiled or exercised.
+
+Fixtures cover ordering, comments, mount flags and filesystem options, logical
+and first-stage flags, AVB fields, encryption/metadata fields, malformed input,
+slot-selection boundary rejection, comment-only input with no rows and the
+blocked percentage-zram host query. The harness serializes a selected
+`FstabEntry` projection: block device, mount point, filesystem type, mount
+flags, filesystem options, logical partition name, key location, metadata key
+directory, metadata encryption, encryption options, vbmeta partition, AVB keys,
+length, reserved size, zram size, and the `wait`, `check`, `first_stage_mount`,
+`logical`, `avb`, `formattable`, `crypt`, `force_crypt`, `force_fde_or_fbe`,
+`file_encryption`, `slot_select`, `slot_select_other`, `quota`, `late_mount` and
+`no_fail` flag booleans. Fixture equality is exact only for this emitted JSON
+projection, return status, stderr and input/output metadata; it is not equality
+of every member of the complete `FstabEntry` structure. A valid bounded
+synthetic fstab row reaches the seccomp control, where an ordinary `openat`
+attempt dies with `SIGSYS`; ELF imports are also checked for direct filesystem,
+device, mount, init and policy operations.
+
+## Evidence limits
+
+These results establish behavior of the single pinned AOSP parser path and
+support library for the listed synthetic inputs and serialized projection only.
+Historical run 48129382363 was a separate source-function replay with mocked
+filesystem/property/directory I/O; it is not evidence of actual Xiaomi DT/fstab
+selection or mount behavior. Neither run establishes Xiaomi's proprietary
+binary equivalence, selected fstab, DT/default-file selection, overlays,
+mount/device behavior, encryption compatibility, init execution, SELinux
+acceptance or boot.
+No phone operation or partition write occurs. Historical SELinux neverallow
+results remain **5,350 checks, 16 failures and eight conflicting allows**; this
+lane has no `-N` path and does not change that result. `readyToPackage`,
+`readyToFlash` and device-test status remain false.
+
+The workflow is manually runnable only in the fixed GitHub repository and
+hosted x86_64 workspace. Its JavaScript tests validate input authentication,
+runner guards, nested include staging, the seccomp control wiring, JSON boolean
+serialization and native-result verification; they do not execute native code.
+The native result exists only after a hosted Actions run completes and its report
+is reviewed. Report summary append and report/evidence upload require both a
+successful audit step and the final readback-verified pair marker. If that gate
+is absent, the workflow withholds the uncertain pair and publishes only a
+bounded standalone failure notice.

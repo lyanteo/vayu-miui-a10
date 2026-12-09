@@ -233,6 +233,16 @@ an identical duplicate string table cannot hide a conflicting association.
 Each version auxiliary must stay inside its declaring record. The evidence
 retains section indices, links, declared counts and individual record/auxiliary
 offsets, so identical names cannot replace the raw association.
+The actual selected-provider audit on run 48152312836 stopped at this boundary
+before compilation or provider conclusions. When the parser finds an auxiliary
+outside its declared record, its bounded error now includes the selected source
+role/path, GNU version section identity, record and auxiliary file/section
+offsets, declared counts, next-record delta and any safely readable raw
+record/auxiliary fields, provider name, ROM version and ABI. It distinguishes
+the selected logical path from the runner's input path. The strict rejection
+remains in place; this diagnostic does not establish whether that actual table
+is malformed or the parser's boundary interpretation needs correction. Actual
+ELF bytes remain on GitHub for a reviewed follow-up run.
 NOTYPE, IFUNC, absent positive data bounds and ambiguous competing definitions
 remain unresolved blockers.
 

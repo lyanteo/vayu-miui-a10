@@ -1,0 +1,103 @@
+name: Offline native pinned AOSP first-stage fstab parser audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: first-stage-fstab-native-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  parser-audit:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Verify exact GitHub hosted repository and canonical workspace before checkout
+        id: hostguard
+        shell: bash
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          test "$GITHUB_REPOSITORY" = lyanteo/vayu-miui-a10
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          test "$GITHUB_WORKSPACE" = /home/runner/work/vayu-miui-a10/vayu-miui-a10
+          test "$(pwd -P)" = "$GITHUB_WORKSPACE"
+          test "$RUNNER_TEMP" = /home/runner/work/_temp
+          for audit_guard_path in "$GITHUB_WORKSPACE" "$RUNNER_TEMP"; do
+            while [ -n "$audit_guard_path" ]; do
+              test -d "$audit_guard_path"
+              test ! -L "$audit_guard_path"
+              audit_guard_path="${audit_guard_path%/*}"
+            done
+          done
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check fixed ROM identity and closed offline gates
+        id: preflight
+        run: node scripts/first-stage-fstab-native-audit.mjs preflight
+      - name: Required JavaScript suite; native parser execution is separate
+        id: tests
+        run: node --test tests/*.test.mjs
+      - name: Install the pinned host compiler family and ELF inspection tools
+        id: tools
+        if: steps.preflight.outcome == 'success' && steps.tests.outcome == 'success'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-13 libc6-dev binutils
+      - name: Execute authenticated AOSP parser projection against synthetic memory fixtures
+        id: audit
+        if: always() && steps.hostguard.outcome == 'success' && steps.checkout.outcome == 'success'
+        env:
+          FIRST_STAGE_FSTAB_NATIVE_AUDIT_TESTS: ${{ steps.tests.outcome }}
+          FIRST_STAGE_FSTAB_NATIVE_AUDIT_TOOLS: ${{ steps.tools.outcome }}
+        run: node scripts/first-stage-fstab-native-audit.mjs
+      - name: Add bounded report summary to the Actions run
+        if: always() && steps.checkout.outcome == 'success' && steps.audit.outcome == 'success' && steps.audit.outputs.pair_verified == 'true'
+        shell: bash
+        run: |
+          if [ -f first-stage-fstab-native-audit-reports/summary.md ]; then
+            cat first-stage-fstab-native-audit-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload small review reports
+        if: always() && steps.checkout.outcome == 'success' && steps.audit.outcome == 'success' && steps.audit.outputs.pair_verified == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-first-stage-fstab-native-audit-reports
+          path: |
+            first-stage-fstab-native-audit-reports/first-stage-fstab-native-audit.json
+            first-stage-fstab-native-audit-reports/summary.md
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain pinned source bytes and native logs on the hosted runner artifact
+        if: always() && steps.checkout.outcome == 'success' && steps.audit.outcome == 'success' && steps.audit.outputs.pair_verified == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-first-stage-fstab-native-audit-evidence
+          path: first-stage-fstab-native-audit-evidence/*
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Create bounded notice when no successful verified report pair is available
+        if: always() && steps.checkout.outcome == 'success' && (steps.audit.outcome != 'success' || steps.audit.outputs.pair_verified != 'true')
+        shell: bash
+        run: |
+          cat > first-stage-fstab-native-audit-error.txt <<'EOF'
+          The audit did not complete with a successful, readback-verified report pair. Report and evidence artifacts were withheld.
+          EOF
+      - name: Upload bounded failure notice only
+        if: always() && steps.checkout.outcome == 'success' && (steps.audit.outcome != 'success' || steps.audit.outputs.pair_verified != 'true')
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-first-stage-fstab-native-audit-error
+          path: first-stage-fstab-native-audit-error.txt
+          if-no-files-found: error
+          retention-days: 7

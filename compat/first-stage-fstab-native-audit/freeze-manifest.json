@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "selfHash": false,
+  "scope": "Exact seven-file first-stage fstab lane; shared ROM/readiness metadata staged read-only for focused test context.",
+  "files": [
+    {
+      "path": "compat/first-stage-fstab-native-audit/backend.h",
+      "sha256": "5ada8c1991fb2f636469e13250ae955bab6d594ac934cbc7b2bd4608300f4774"
+    },
+    {
+      "path": "compat/first-stage-fstab-native-audit/harness.cpp",
+      "sha256": "aa093335ce7d1b6e8cb89f156d8c82627fa1b1d71e865e73d0921ffbfac6d5ec"
+    },
+    {
+      "path": "compat/first-stage-fstab-native-audit/pins.json",
+      "sha256": "f3747608f8e3ab2774e2fe605cdf31241b57aca07156fbca449f8feeeab31c59"
+    },
+    {
+      "path": "docs/first-stage-fstab-native-audit.md",
+      "sha256": "6d659dee342a9a78efc9be0f4be63a99b4f0de06438caf37c3b0fe91fdc096d9"
+    },
+    {
+      "path": ".github/workflows/first-stage-fstab-native-audit.yml",
+      "sha256": "dc7401b6d4edf19095eb48fe58b604f912c9513f6d4534dc96a3aa445ce8bd11"
+    },
+    {
+      "path": "scripts/first-stage-fstab-native-audit.mjs",
+      "sha256": "5dc47873bbc3be03b44f6e90aeb6aeacfc4f5ed3a9ba33c1807f83a650117076"
+    },
+    {
+      "path": "tests/first-stage-fstab-native-audit.test.mjs",
+      "sha256": "46b306feb89f75ca000bdd50f77f8a8aab2b9ec6aa9a4cb2650e9657025fbf12"
+    }
+  ],
+  "verification": {
+    "focusedSuite": {
+      "command": "node --test tests/first-stage-fstab-native-audit.test.mjs",
+      "workingDirectory": "files/",
+      "tests": 14,
+      "passed": 14,
+      "failed": 0,
+      "skipped": 0,
+      "status": "passed; reproduced in this isolated snapshot",
+      "log": "../evidence/focused-suite.log"
+    },
+    "repositorySuite": "not run; no full-suite totals asserted",
+    "hostedNative": "not-run; no workflow dispatch requested"
+  },
+  "readiness": {
+    "readyToPackage": false,
+    "readyToFlash": false,
+    "deviceBootTested": false
+  },
+  "historicalNeverallow": {
+    "checks": 5350,
+    "failures": 16,
+    "conflictingAllows": 8,
+    "bypassUsed": false
+  }
+}

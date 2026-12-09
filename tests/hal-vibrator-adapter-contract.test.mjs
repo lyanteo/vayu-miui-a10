@@ -580,6 +580,47 @@ test('GNU version auxiliaries belong to their declaring record and retain raw se
   }
 });
 
+test('actual GNU record-boundary failures carry bounded provider, section, record and auxiliary field diagnostics', () => {
+  for (const wide of [false, true]) for (const role of ['needs', 'definitions']) {
+    const fixture = binaryElf({ wide,
+      requests: role === 'needs' ? [{ name: 'f', version: 'V1', versionProvider: 'required.so' }] : [],
+      definitions: role === 'definitions' ? [{ name: 'f', version: 'V1' }] : [] });
+    const section = role === 'needs' ? fixture.needSection : fixture.definitionSection;
+    const recordSize = role === 'needs' ? 16 : 20;
+    const sectionBase = fixture.sections[section].offset;
+    const nextField = role === 'needs' ? 12 : 16;
+    const fileOffset = role === 'needs' ? 16 : 20;
+    const bytes = Buffer.from(fixture.bytes);
+    // Keep the section and linked string/symbol tables well-formed while the
+    // declared next-record boundary cuts through its first auxiliary entry.
+    bytes.writeUInt32LE(24, sectionBase + nextField);
+    let failure;
+    try {
+      parseElfMetadata(bytes, { sourceRole: 'base-vendor', sourcePath: '/vendor/lib64/libfixture.so',
+        inputPath: '/runner/evidence/libfixture.so', providerName: 'libfixture.so', sourceRomVersion: 'V12-test', abi: wide ? 'ELF64-machine183' : 'ELF32-machine40' });
+    } catch (error) { failure = error; }
+    assert.ok(failure, `${wide}/${role}: malformed auxiliary must remain blocking`);
+    assert.match(failure.message, /GNU version auxiliary escaped its associated record/);
+    assert.match(failure.message, /"role":"base-vendor"/);
+    assert.match(failure.message, /\/vendor\/lib64\/libfixture\.so/);
+    assert.match(failure.message, /\/runner\/evidence\/libfixture\.so/);
+    assert.match(failure.message, /"provider":"libfixture\.so"/);
+    assert.match(failure.message, /"romVersion":"V12-test"/);
+    assert.match(failure.message, new RegExp(`"abi":"${wide ? 'ELF64-machine183' : 'ELF32-machine40'}"`));
+    assert.match(failure.message, new RegExp(`"role":"${role === 'needs' ? 'VERNEED' : 'VERDEF'}"`));
+    assert.match(failure.message, new RegExp(`"fileOffset":${sectionBase}`));
+    assert.match(failure.message, /"sectionRelativeOffset":0/);
+    assert.match(failure.message, new RegExp(`"fixedSize":${recordSize}`));
+    assert.match(failure.message, /"auxiliaryOffsetField":(?:16|20)/);
+    assert.match(failure.message, new RegExp(`"sectionRelativeOffset":${fileOffset}`));
+    assert.match(failure.message, /"nextRecordDelta":24/);
+    assert.match(failure.message, /"diagnosticCode":"GNU_VERSION_AUXILIARY_OUTSIDE_RECORD"/);
+    assert.match(failure.message, /"providerStringOffset"|"versionIndex"/);
+    assert.match(failure.message, /"rawFields"/);
+    assert.ok(failure.message.length < 2048, `diagnostic is bounded (${failure.message.length} bytes)`);
+  }
+});
+
 test('the complete helper import graph is pinned before evaluation, including an isolated modified stream-ota marker', () => {
   assert.equal(helperImportClosureEvidence.files.length, 6);
   assert.ok(helperImportClosureEvidence.edges.some(edge => edge.requester === 'scripts/native-audit.mjs' && edge.dependency === 'scripts/stream-ota.mjs'));

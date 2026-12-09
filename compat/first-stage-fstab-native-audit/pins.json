@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "repository": "lyanteo/vayu-miui-a10",
+  "source": {
+    "id": "core",
+    "url": "https://android.googlesource.com/platform/system/core",
+    "commit": "6072de17cd812daf238092695f26a552d3122f8c",
+    "rootTree": "a8c5c6b5144cb27cd55cb602c231840dd3d1905e",
+    "trees": [
+      { "path": "", "id": "a8c5c6b5144cb27cd55cb602c231840dd3d1905e" },
+      { "path": "base", "id": "f647c2306e843acdf705db93e6cdda153ecafd32" },
+      { "path": "base/include", "id": "5f7a48b2f902accb9bc770fbeca415ec24d14e07" },
+      { "path": "base/include/android-base", "id": "a728ac3de76484c9653d174b6d85cf4a5502ffa2" },
+      { "path": "fs_mgr", "id": "4cb87612ffc3c8d6d4269aeed326cb2684dce956" },
+      { "path": "fs_mgr/include_fstab", "id": "00cdf4cc3019519702405b0b5abac53ab6c2b3d2" },
+      { "path": "fs_mgr/include_fstab/fstab", "id": "3fb916cb42f53ab3c9f20b825236df832558bd2f" }
+    ]
+  },
+  "files": [
+    {
+      "id": "fstab-parser",
+      "path": "fs_mgr/fs_mgr_fstab.cpp",
+      "bytes": 31673,
+      "sha256": "b9f125c286641c8e3bb029f1857e200f4761cb395181cf9842c934735d2d3748",
+      "gitBlob": "8a2207870fc5e2fbb1a20ec32a07378d6e9e04b1",
+      "ranges": [
+        { "id": "parser-helpers", "firstLine": 52, "lastLine": 296, "bytes": 9935, "sha256": "25bfdff30563bc4e7c60b3243e011477ac196c960cbb727620b9dc2cbff9c707" },
+        { "id": "read-fstab-file", "firstLine": 425, "lastLine": 509, "bytes": 2264, "sha256": "cf1ddf22df448c2131b786f04c038d50b9920b0e862389790ebc0ac1aed40950" }
+      ]
+    },
+    {
+      "id": "strings-library",
+      "path": "base/strings.cpp",
+      "bytes": 3970,
+      "sha256": "b3d60f990bd11741f0c9e4651e99122331b64f9d38adc9c66415857c007e2c39",
+      "gitBlob": "40b2bf2705af991ecaf8468ed1808091c2983e16"
+    },
+    {
+      "id": "fstab-header",
+      "path": "fs_mgr/include_fstab/fstab/fstab.h",
+      "bytes": 4057,
+      "sha256": "6afb8b99f59b588b7e0a189a955b7f0d9ceedbeadd5f5c08ad35e94bef97e9f6",
+      "gitBlob": "7cf4f8997190dca1f0b6ca7395fab334dfd7d1e0"
+    },
+    {
+      "id": "strings-header",
+      "path": "base/include/android-base/strings.h",
+      "bytes": 3401,
+      "sha256": "f6a44856aabdfb7934ef318f2289eed4162cc409ed196921c1f1ad31d1b664f9",
+      "gitBlob": "14d534a3b302ba0bc1e54344279c676c812d0b14"
+    },
+    {
+      "id": "parseint-header",
+      "path": "base/include/android-base/parseint.h",
+      "bytes": 4001,
+      "sha256": "b6a36222e79416e514f160ee2c45387bd88b2b9310feeef3d1ab08132f571f6b",
+      "gitBlob": "be8b97b788eed9f93e2be4346278f3cafcac3711"
+    }
+  ]
+}

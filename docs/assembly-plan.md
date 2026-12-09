@@ -1393,3 +1393,40 @@ provider. Rekaman kebutuhan bukti berikutnya tersimpan pada temporary OpenCode
 Lemma init lokal mengikat bypass `(S==1)==(R==1)` dan argumen bersyarat
 `W0=(R==1)` dari sepuluh raw words, dengan R/S tetap unconstrained. Nilai nol,
 reachability, lifetime dan enforcement global belum terbukti; tidak ada gate naik.
+
+## Publikasi Power dan seleksi source berikut, 9 Desember 2026
+
+Snapshot Power `eG8VrE` lulus **1.029 tes / 1.020 pass / 0 fail / 9 skip**;
+338 record dan sebelas path terpilih tetap cocok. Review source serta metadata
+menyetujui byte persis itu. Publikasi terverifikasi adalah
+`56a8405fa2300749eb606575b26f544d8ec1ab60`, dengan log suite SHA-256
+`624053b991ac4f35096f4bd5adf51b6d7ef9914224abb78c176bedba9170ffae`.
+Retry unik [Power 48346943044](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48346943044)
+masih menunggu hasil watcher yang sama; keberhasilan hosted belum diklaim.
+Geometri stock `48338244431` tetap memakai watcher lama, tanpa dispatch ulang.
+
+Review source baru menyetujui tepat **delapan file fstab** dari frozen
+`R7mKp3`: tujuh source beserta embedded manifest yang tidak diubah. Scope
+hanya satu proyeksi parser AOSP, jalur `proc_mounts=false`, enam fixture memori
+sintetis dan satu kontrol openat ditolak. Build/native belum terbukti; dua varian,
+kesetaraan Xiaomi, pemilihan fstab/DT, mount serta boot tetap belum tervalidasi.
+Digest review SHA-256
+`60ef9aa22327b06d335dd1f9bdaa7c0f33faf3c3413109d898022f5278037725`.
+
+Review vibrator V5 menyetujui tepat **tiga file diagnostik**: script cross-build,
+tes kontrak dan dokumen. Bukti replay tersimpan 37/37 hanya untuk 28 input yang
+diautentikasi; bukan suite integrasi baru atau bukti provider native lolos.
+Kondisi penolakan GNU tetap ketat. Run gagal lama `48152312836` tetap gagal;
+laporan aktual SHA-256 `70e8d37646f082515214eda0f531afc4b42b9a69ed1fcd43c9638c0d4304419b`.
+Penyebab record auxiliary belum diputuskan sebelum reparse hosted yang baru.
+Seleksi gabungan ini menunggu satu suite penuh tepat dan review metadata;
+hasil source review tidak dihitung sebagai hasil native.
+
+Reuse source SELinux versi pertama tetap **request changes R1/R2**: ancestor
+symlink harus ditolak sebelum cache miss, dan restore artifact memerlukan batas
+compressed/expanded/entry/per-file serta validasi source run. Koreksi masih
+terpisah dan belum dipilih. HTTP503 `48343005482` tidak menguji koreksi HIDL.
+Riwayat lama yang dipindahkan dari plan dipertahankan utuh pada
+[history integrasi](integration-history-20261209.json), agar plan tetap di bawah
+128 KiB. Q0/ashmem tetap blocked, neverallow **5350/16/8** belum selesai, seluruh
+gate paket/flash/boot false. Tidak ada operasi partisi HP atau unduhan ROM besar.
