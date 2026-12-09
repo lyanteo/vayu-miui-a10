@@ -1,0 +1,210 @@
+{
+  "schema": 1,
+  "kind": "verbatim-historical-orchestration-fields-before-da6a-integration",
+  "sourcePlan": {
+    "bytes": 130130,
+    "sha256": "8fa2bb4014a47689a37058f7a26b9c5661cec43299f5734036e9c0ec376ce3c6"
+  },
+  "warning": "Historical fields retain their original wording, counts and source-review status. Current status is in port-plan.json; recorded malformed prior review digest is corrected there.",
+  "fields": {
+    "selinuxSystemExtBackport.wholeLibraryDraft": {
+      "status": "b123-corrected-limited-source-approved-selected-suite-passed-publication-pending",
+      "previousOwnerSession": "ses_daac2d29cffeHibahhAtmDOZH7",
+      "successorSession": "ses_da8be88f6ffehUYb1pizWhEzKJ",
+      "preservedDraftManifestSha256": "0fee7c71fa6436cac8928db75973be258281109daf207f5adf000c4a07bfc566",
+      "qLibselinuxSourceUnits": 44,
+      "correctedFreezeSha256": "df5ceb0eefd4799ebe54c1e19d7a7733e23a7bc3d23f607aff61647a7da8ca63",
+      "sourceFiles": 8,
+      "sourceHeaderFilesPinned": 375,
+      "treeObjectsPinned": 50,
+      "focusedTestsPassedWithinWorkspace": 33,
+      "independentReviewerSession": "ses_da9221beaffeVsTzwDUPZ79c4J",
+      "sourceApproved": false,
+      "published": false,
+      "nativeBuildExecuted": false,
+      "terminalPreviousOwnerSession": "ses_da953dbd5ffeIjx9Od1FOoopHS",
+      "preservedLiveDraftManifestSha256": "f86af0d8a83d44aea67dbcf8722caf7f72006aa36bd51051f7940c5deb1e7033",
+      "latestLiveDraftTested": false,
+      "latestLiveDraftFrozen": false,
+      "reviewBlockers": [],
+      "correctedSourceFiles": 8,
+      "correctedFocusedTests": 48,
+      "correctedFocusedPassed": 48,
+      "correctedFullWorkspace": {
+        "tests": 1076,
+        "pass": 1019,
+        "fail": 0,
+        "skipped": 57,
+        "runOnce": true
+      },
+      "correctedIntegrityRecords": 858,
+      "correctedSourceHeaders": 375,
+      "correctedTrees": 50,
+      "correctedCUnits": 44,
+      "correctedPatchesReplayed": 3,
+      "correctedProtectedFiles": 581,
+      "correctedIndependentReviewerSession": "ses_da8aecb53ffecm5wKJrQiLquUL",
+      "correctedSourceApproved": true,
+      "correctedNativeExecuted": false,
+      "correctedIndependentReview": {
+        "session": "ses_da8aecb53ffecm5wKJrQiLquUL",
+        "verdict": "LIMITED_SOURCE_APPROVAL",
+        "reviewRecordSha256": "e1324b41a551d1df23f404f34519a9a5ca487611775fdcde0585258c0c6391e6",
+        "readableVerdictSha256": "d6cb4b14f6942286331de9d5673649491a6763cfb752e6d3d7d0636bc67b9697",
+        "focusedSuite": {
+          "tests": 48,
+          "pass": 48,
+          "fail": 0,
+          "skipped": 0
+        },
+        "verified": {
+          "ownedFiles": 8,
+          "freezeFiles": 540,
+          "inputRecords": 858,
+          "sourceHeaders": 375,
+          "trees": 50,
+          "cUnits": 44,
+          "patchReplays": 3,
+          "protectedFiles": 581,
+          "protectedChanged": 0
+        },
+        "sourceApproved": true,
+        "integrationApproved": false,
+        "publicationApproved": false,
+        "dispatchApproved": false,
+        "nativeBuildExecuted": false,
+        "realElfRead": false,
+        "romImageRead": false,
+        "initHeaderProbesExecuted": false,
+        "policyLoadValidated": false,
+        "bootProven": false,
+        "hardwareProven": false,
+        "ownerFullSuite": {
+          "tests": 1076,
+          "pass": 1019,
+          "fail": 0,
+          "skipped": 57,
+          "independentlyReplayed": false
+        },
+        "historicalNeverallow": {
+          "stock": 5350,
+          "failedChecks": 16,
+          "conflictingAllows": 8,
+          "unresolved": true
+        },
+        "allReadinessGatesFalse": true
+      },
+      "correctedIntegrationApproved": false,
+      "correctedPublicationApproved": false,
+      "correctedDispatchApproved": false,
+      "correctedSelectedSnapshot": {
+        "manifest": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-XdQnnQ.json",
+        "snapshot": "XdQnnQ",
+        "baselineHead": "9eb0afcf8a0721d3fb17b106e008b6bac0626793",
+        "selectedOwnedFiles": 8,
+        "selectedFilesIncludingMetadata": 12,
+        "sourceRecords": 327,
+        "tests": 985,
+        "pass": 974,
+        "fail": 0,
+        "skipped": 11,
+        "logSha256": "26b019d4862ac15ee2f193f59aed83f063ff0a59d0382c5009df3e7b9ead108f",
+        "suitePassed": true,
+        "allRecordsUnchanged": true,
+        "published": false,
+        "dispatched": false,
+        "readyToPackage": false,
+        "readyToFlash": false,
+        "deviceBootTested": false
+      }
+    },
+    "halPowerAdapter.deltaReview": {
+      "freeze": "DkfENV",
+      "manifestSha256": "18e0fd7e151d2924c4de015a3074cb39ed3b814c9852b85e4caae821fefd749a",
+      "sealSha256": "35b5cf14c801860b986b6b098f4c3eb9a558f7911d450c97b38ad15a56ab4b32",
+      "reviewRecordSha256": "c7ff8efc9d2e69dda8b0d151debc108da1998ae4b3b0c38456afb39633a127d",
+      "verdict": "blocked",
+      "focusedTests": {
+        "tests": 11,
+        "pass": 11,
+        "fail": 0,
+        "skipped": 0
+      },
+      "blocker": "readLeaf closes descriptor before captureOwnedLeaf opens retained descriptor, leaving post-rename and old-pair adoption windows for same-byte inode reuse",
+      "sourceApproved": false,
+      "successorSession": "ses_da891886cffeXF4O1223RE1c2r",
+      "preservedLiveFiles": {
+        "count": 22,
+        "directory": "/data/data/com.termux/files/usr/tmp/opencode/vayu-power-dkfenv-terminal-preserve-da8a-q7qz2C",
+        "manifestSha256": "597be08e85c4835df83fdedf0339c4e633f0928f9d869268fca6f4960880ba69"
+      },
+      "nativeBuildExecuted": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    },
+    "firstStageFstabReplay.nativeParserFollowup": {
+      "status": "seven-file-review-limited-source-with-blockers-exclusive-successor-correcting",
+      "workflow": "first-stage-fstab-native-audit.yml",
+      "ownerSession": "ses_da8dc251cffeGugnzgefXROnwG",
+      "nativeAuditDispatched": false,
+      "actualXiaomiSelectionProven": false,
+      "bootValidated": false,
+      "freezeManifestSha256": "40b12c83dfe258f1abb3257c7542f63f6dbc5b3a9491e6e1f8aa13b1a5b2b3c3",
+      "preservationDirectory": "/data/data/com.termux/files/usr/tmp/opencode/first-stage-fstab-native-review-preserve-U4Y12K",
+      "preservationManifestSha256": "a93325775ac411e155d720b317a4463dfd2f3c18c14e7d7a20c582765c1b05b3",
+      "independentReviewSession": "ses_da8a1cdb3ffePsUAZTv2lE5bFt",
+      "focusedTests": {
+        "total": 9,
+        "passed": 9,
+        "failed": 0,
+        "skipped": 0
+      },
+      "workspaceTests": {
+        "total": 1080,
+        "passed": 1018,
+        "failed": 0,
+        "skipped": 62
+      },
+      "sourceApproved": false,
+      "hostedNativeDispatched": false,
+      "reviewRecordSha256": "b2bc6055d94ce06e2b5af676ace4e6fd06d0a413fdc982683a3a6845a66ee758",
+      "reviewVerdict": "LIMITED_SOURCE_APPROVAL_WITH_BLOCKERS",
+      "reviewBlockers": [
+        "single parser path only; second variant untested or claims must be narrowed",
+        "workflow ignores final-pair verification marker and can upload/append uncertain files",
+        "serialized observation covers selected FstabEntry fields only, not whole struct"
+      ],
+      "liveFilesDifferFromReviewedFreeze": true,
+      "livePreservationDirectory": "/data/data/com.termux/files/usr/tmp/opencode/vayu-fstab-review-blocker-preserve-da8a-Z9sPYd",
+      "livePreservationManifestSha256": "236745fbb02cd7e7986eb544745706acaef8899618635ba37abb826751347dea",
+      "successorSession": "ses_da882351bffeIGne7KBGr6h7nS",
+      "latestSuccessor": {
+        "session": "ses_da882351bffeIGne7KBGr6h7nS",
+        "status": "assigned-exclusive-correction",
+        "livePreservation": "/data/data/com.termux/files/usr/tmp/opencode/vayu-fstab-review-blocker-preserve-da8a-Z9sPYd",
+        "preservationManifestSha256": "236745fbb02cd7e7986eb544745706acaef8899618635ba37abb826751347dea",
+        "reviewSha256": "b2bc6055d94ce06e2b5af676ace4e6fd06d0a413fdc982683a3a6845a66ee758"
+      }
+    },
+    "latestParentPreparedSnapshot": {
+      "status": "source-reviewed-suite-passed-final-metadata-snapshot-required",
+      "baselinePublishedCommit": "9eb0afcf8a0721d3fb17b106e008b6bac0626793",
+      "snapshot": "vayu-reviewed-batch-bsExXz",
+      "selectedFiles": 12,
+      "sourceRecords": 327,
+      "tests": 985,
+      "pass": 974,
+      "fail": 0,
+      "skipped": 11,
+      "logSha256": "c9ccf9310175eee6838e70ef900e0ec8de7cf889c46e555ba71fa68ffdb0a223",
+      "allRecordsUnchanged": true,
+      "published": false,
+      "dispatched": false,
+      "finalMetadataSnapshotRequired": true,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    }
+  }
+}

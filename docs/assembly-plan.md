@@ -929,17 +929,80 @@ freeze baru, review, dan snapshot terpilih lulus. Review Power
 source-only, bukan bukti native ABI/ROM/boot. Gate paket/flash/boot tetap false;
 arsip OTA stock belum terautentikasi dan geometri perangkat belum diketahui.
 
-Kelanjutan integrator `ses_da8c33f64ffeC8n2tRiCgeOTi6` memeriksa GitHub lagi:
-HEAD tetap `ce19ce30942bad25c918b252b87fd0c9860ded06`, tidak ada run aktif atau
-antre. Tidak ada retry Power/stock/consumer. Follow-up init empat file sudah
-frozen dan masuk review independen, dengan 8/8 tes fokus; belum ada hasil hosted.
-Koreksi vibrator V4 dan routing framework yang selesai juga sedang direview.
-Draft terakhir SELinux/ashmem disimpan sebelum diteruskan ke satu successor per
-prefix. Review berikut menerima vibrator V4 dan routing framework Nb0IYM hanya
-pada tingkat source; parent menyiapkan suite snapshot tepat sebelum publikasi.
-Follow-up init ditahan tiga defect dependency/output/deadline dan dikembalikan ke
-builder yang sama. Tidak ada hasil native/ROM baru atau dispatch baru. Rincian
-hash serta ownership tercatat di [handoff](session-handoff.md).
+Snapshot gabungan vibrator V4 dan framework routing Nb0IYM `HL1xr5` lulus **937
+tes, 930 pass, nol fail, tujuh skip**; 319 source records tetap cocok. Snapshot
+31 file diterbitkan pada `9eb0afcf8a0721d3fb17b106e008b6bac0626793`. Dua workflow
+didispatch sekali pada commit yang sama. Vibrator `48152312836` gagal sebelum
+compile Android akibat strict GNU version auxiliary parser; laporan menyatakan
+host core controls lulus, tetapi tidak ada ELF/provider/ABI audit tervalidasi.
+Framework `48152313032` gagal di suite source pada Power test 247/401 sebelum
+report atau image scan; ini bukan hasil routing. Kedua log/report kecil dicatat
+di [handoff](session-handoff.md). Tidak ada retry.
+
+Delta koreksi Power `DkfENV` lulus focused 11/11, tetapi fresh review memblokirnya
+pada close/reopen gap akuisisi descriptor retained. Run Power lama `48144083142`
+dan stock geometry `48144010574` tetap gagal prasyarat; native compile/archive
+tidak berjalan. Init follow-up ditahan tiga temuan source dan dikembalikan ke
+builder sama. SELinux B1–B3 koreksi sudah
+frozen delapan file dan kini mendapat **limited source approval**: review independen
+memeriksa 858 input record, 375 source/header, 50 tree, 44 C unit, tiga patch,
+581 protected file, serta focused 48/48. Approval hanya untuk source; NDK/native
+build, init/header probes, ROM policy load, boot dan perangkat belum diuji.
+Fstab parser native lane mendapat limited source approval dengan blockers:
+freeze hanya menguji satu parser path, workflow tidak mengonsumsi final-pair
+verification marker sebelum append/upload, dan kesetaraan fixture mencakup
+projection field saja. Source lama/preservation tetap utuh; successor eksklusif
+memperbaiki ketiga hal. SELinux B1–B3 mendapat limited source approval dan
+snapshot tepat `XdQnnQ` pada baseline `9eb0afc` lulus **985 tes, 974 pass, 0
+fail, 11 skip** (327 source records utuh; log SHA-256
+`26b019d4862ac15ee2f193f59aed83f063ff0a59d0382c5009df3e7b9ead108f`). Snapshot
+belum dipublikasikan atau didispatch; NDK build dan init/header probes belum
+dijalankan. Semua bukti ini tetap offline; gate paket/flash/boot false,
+neverallow **5350/16/8** belum terselesaikan.
+
+Review Power `DkfENV` diblokir temuan pin-akuisisi inode: `readLeaf` menutup FD
+sebelum FD retained dibuka, baik sesudah rename maupun saat memakai pasangan
+lama yang telah dikonfirmasi. Successor eksklusif menerima 22 file live yang
+disimpan persis di `vayu-power-dkfenv-terminal-preserve-da8a-q7qz2C`; ia harus
+menutup kedua jendela secara berkelanjutan sebelum review/snapshot baru. Run
+Power dan stock lama tidak diulang.
+
+Review consumer row-1 (`y2pfpH`) memberi limited source approval hanya untuk
+integritas/replay dan strict rejection; completeness projection diblokir karena
+metadata panjang/hash/truncation baris GNU dihitung setelah clipping dan cap
+ordinal/string tidak disatukan ke status incomplete. Report `48129366223` tetap
+tidak membuktikan sebab row 1; kandidat 280 terpisah dan `pthread_once@LIBC`
+masih unresolved. Successor memperbaiki accounting/cap diagnostics pada file
+consumer saja. Tidak ada scan ELF baru.
+
+Review fstab native `U4Y12K` memberi limited approval hanya untuk satu parser
+path dan fixture fields yang diproyeksikan; source freeze mendapat blockers pada
+variant coverage, pemakaian marker final-pair oleh workflow, serta klaim
+kesetaraan seluruh struct. Empat dari tujuh current live files berbeda dari
+freeze saat diserahkan, dan disimpan sebelum successor mengambil alih. Historical
+run `48129382363` tetap mocked source-function replay, bukan parser native,
+Xiaomi selection, mount, atau boot.
+
+Snapshot lokal tepat `bsExXz` memakai baseline `9eb0afc`, B1–B3 eight-file
+freeze, dan metadata integrator; seluruh 327 source records cocok. Full suite
+lulus **985 tes, 974 pass, 0 fail, 11 skip**, log SHA-256
+`c9ccf9310175eee6838e70ef900e0ec8de7cf889c46e555ba71fa68ffdb0a223`. Snapshot
+belum dipublikasikan/didispatch; tes ulang untuk snapshot metadata final masih
+dibutuhkan. Build NDK/native Q belum dijalankan.
+
+Koreksi ashmem R2/C1/H1 berikutnya frozen pada bundle 12 file `VvAVV1`
+(manifest SHA-256 `c0d4d3b2a7fc9d3c41841c5c9cd42700b09f6280db0c6c0b8a70acc0e2337436`).
+R2 menolak penghapusan/penggantian nama output final yang telah terlihat dan
+mempertahankan entri asing; C1 membatasi ukuran setelah serialisasi serta
+mencoba report, evidence, dan stderr secara terpisah; H1 mencatat seluruh closure
+sebelum import dan rehash pada jalur sukses maupun gagal. Owner melaporkan fokus
+74/74, satu full workspace 1.061 lulus/17 skip/0 gagal, replay dua patch yang
+identik, serta 52 file historis tanpa perubahan. Review independen memberi
+source-only approval (record SHA-256
+`cbec7f69f9c3cd8e1ef87d2dfb42597dfed80cfb8dbdb07af1d65c314ddb95a7`), tetapi
+mencatat bahwa cleanup yang menolak work-entry bernama tidak dapat sukses bila
+jalur itu dicapai. Pin consumer tetap null, helper closure blocked/kosong, dan
+kontrol native 0/47 dijalankan; belum ada publikasi atau dispatch.
 
 ## Batas hasil saat ini
 
@@ -951,3 +1014,96 @@ lolos hanya di guest common 5.10; driver stock vayu dan interoperabilitas
 framework/HAL belum terbukti. Tes userspace native lama juga tetap terbatas pada
 harness terisolasi. Boot, kamera, audio, jaringan, sensor serta mount data tanpa
 enkripsi belum diuji. Tidak ada partisi HP diflash atau ditulis dalam pekerjaan ini.
+
+## Kelanjutan fstab native parser, 9 Desember 2026
+
+Source freeze fstab-native tujuh berkas mendapat persetujuan independen terbatas
+untuk integrasi parent saja (freeze SHA-256
+`6845ba92df0e62fa165b710ac9c8001ef70ce08f5677fa07e1bc8a64480f7f4c`; review
+`b37a3fb6c21a8ed7a73daca44bf22852a96b5937f91057f7ea2eafeb93be99f9`). Tujuh
+berkas tersebut diintegrasikan secara lokal dan `freeze-manifest.json` diselaraskan;
+belum dipublish atau didispatch. Uji fokus awal menemukan assertion test yang
+mengabaikan koma serialisasi pada field JSON setelah field pertama. Assertion test
+saja diperbaiki pada delta terpisah; implementasi parser, harness, dan workflow
+tetap identik dengan freeze. Sesudah koreksi, uji fokus lulus **12/12** dan suite
+JavaScript workspace lulus **1.097 tes (1.035 pass, 0 fail, 62 skip)**. Review
+independen `ses_da8609f96ffeCaL28wE297SQYk` menyetujui delta test/manifest
+untuk scope sempit saja; source freeze tetap terpisah. Hasil lokal ini bukan
+build atau eksekusi native, pemilihan Xiaomi, mount, atau bukti boot. Run
+`48129382363` tetap hanya replay source dengan I/O mock. Seluruh gate tetap false;
+neverallow SELinux **5350/16/8** belum terselesaikan.
+
+## Review lanjutan consumer/framework/init, 9 Desember 2026
+
+Review read-only atas correction freeze
+`vayu-consumer-row1-correction-freeze-boQGVv` (manifest SHA-256
+`60e9e4edcf27456aec24a3814e532943d5035411cd5207d82d45f4b6ee2a7f2a`)
+menolak integrasi: projection dapat tetap menandai audit lengkap saat baris
+VERDEF/VERNEED atau header versi yang diharapkan hilang. Reviewer juga mencatat
+mode file manifest `0444` tidak cocok dengan mode aktual `0400`. Freeze ini
+merupakan revisi lane diagnostik VINTF consumer yang sama dengan `cS4Nt4`, bukan
+perubahan framework/runtime terpisah; jangan gabungkan atau pilih file tanpa
+seleksi byte-level dan review baru. Uji fokus yang dilaporkan adalah 49 lulus,
+1 skip hosted-only, 0 gagal; penyebab aktual row-1 dan keluaran GNU `readelf`
+nyata tetap belum dibuktikan. Tidak ada perubahan file worker, publikasi,
+dispatch, native build, atau validasi ROM/device. Gate tetap false.
+
+Review terpisah atas freeze consumer `vayu-consumer-row1-sealed-freeze-cS4Nt4`
+memberi partial pass source saja, bukan integrasi: pengujian yang dijalankan
+reviewer adalah **49 total / 48 pass / 0 fail / 1 skip**, bukan klaim manifest
+50/49/1. Enam salinan replay di direktori freeze tidak tercantum dalam manifest,
+meski byte-nya identik dengan tiga output yang tercatat. Patch replay, dependency
+closure, dan invariants source diperiksa; actual row-1 cause serta ELF nyata
+tetap belum terbukti. Perlu reseal/file-set lengkap dan rekonsiliasi angka test
+sebelum seleksi integrasi.
+
+Review source atas fstab successor F2q8Lm bersifat kondisional: tujuh file dan
+preservation chain cocok, serta fokus 14/14 dapat direproduksi dengan metadata
+shared read-only yang diperlukan. Manifest freeze successor masih memuat angka
+lama **9** dan **1.080/1.018/62**, bertentangan dengan handoff 14/14; perlu
+koreksi metadata dan review ulang. Payload tujuh file saja tidak mandiri untuk
+tes tersebut. Ini tidak mengubah freeze fstab yang telah diintegrasikan lokal,
+dan tidak menyetujui native/Xiaomi/mount/boot.
+
+Review read-only atas freeze init follow-up
+`init-handoff-proof-followup-da8a-newfreeze` juga memberi **HOLD**. Empat file,
+closure helper, pin ROM, preservation, replay zero-fuzz, serta inventaris 379
+entri cocok; bukti yang dicatat adalah fokus **16/16** dan suite snapshot
+**1.099 total / 1.037 pass / 0 fail / 62 skip**. Blocker: `port-plan.json`
+ditandai authenticated setelah validasi field terpilih saja, tanpa digest plan
+yang diharapkan; sementara docs/report mengklaim autentikasi sebelum helper
+import. Owner perlu mem-pin identitas plan, atau mempersempit klaim tersebut,
+sebelum review source dapat menyetujui freeze. Init/policy/boot/device proofs
+tetap tidak terbukti dan tidak disetujui.
+
+Review Power descriptor-continuity freeze juga **belum memberi full freeze
+approval**. Hash dan mode 36 entri seal cocok, dan perubahan dua file tampak
+menutup celah descriptor yang ditinjau. Namun replay terisolasi dari tree freeze
+menghasilkan **46/47**: ledger test awal gagal pada `sourceInputsUnchanged`,
+meski log tersimpan melaporkan 47/47 dan hash-nya cocok. Selain itu, hash review
+Power sebelumnya yang dicatat dalam freeze tidak sama dengan hash file review
+aktual. Perlu rekonsiliasi replay/ledger dan review-record hash;
+tidak ada native/hosted/ROM/HAL atau readiness approval.
+
+## Pemulihan integrator, 9 Desember 2026
+
+Pemeriksaan GitHub 06:20 UTC memberi HEAD `9eb0afc…` yang sama, 100 run terbaru
+selesai, dan nol run aktif/antre/menunggu pada query status terpisah. Preservasi
+896 berkas/15.598.755 byte cocok seluruh hash. Power supplement memulihkan input
+`roms.json` yang hilang pada replay terisolasi; kontrol 46/47 kini dijelaskan oleh
+ENOENT sebelum fixture dan replay dengan input pinned menghasilkan 47/47.
+Review source/bytes terbaru masih berjalan; belum ada publikasi atau dispatch.
+
+Fstab reseal 14/14, source correction init yang belum disegel, consumer correction
+yang belum selesai, serta delta diagnostik vibrator V5 tetap ditinjau terpisah.
+Delapan file SELinux B1–B3 sudah cocok dengan limited source approval terdahulu,
+tetapi belum ada build NDK atau policy load baru. [Antrean kerja](work-queue.md)
+mengikat langkah selanjutnya ke dependensi nyata. Semua gate paket/flash/boot
+tetap false dan neverallow 5350/16/8 belum terselesaikan.
+
+Reviewer Power yang terputus oleh rate limit sudah menyimpan replay independen
+47/47 dan delapan kontrol descriptor tanpa FD tertinggal. Satu builder yang tidak
+digunakan hilang dari seal supplement, sehingga integrator hanya menerima seleksi
+source/dependensi persis yang lengkap. Snapshot Power+SELinux menjalani suite
+penuh baru sebelum publikasi; source/runtime/boot tetap dibedakan. Review fstab
+mereproduksi 14/14 untuk satu parser/proyeksi; belum ada bukti native baru.

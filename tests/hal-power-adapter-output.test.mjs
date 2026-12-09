@@ -11,6 +11,29 @@ const temporary = () => fs.mkdtempSync(path.join(tmpdir(), 'hal-power-adapter-ou
 const writeFd = (_filename, text, options) => fs.writeFileSync(options.fd, text);
 const orders = [reportNames, [...reportNames].reverse()];
 const retained = directory => reportNames.filter(member => fs.existsSync(path.join(directory, member))).map(member => ({ member, text: fs.readFileSync(path.join(directory, member), 'utf8') }));
+const replaceAfterLstat = (filename, targetCall = 2) => {
+  const original = fs.lstatSync;
+  let calls = 0, replacement, prior, armed = true;
+  fs.lstatSync = function (candidate, ...args) {
+    const stat = Reflect.apply(original, this, [candidate, ...args]);
+    if (armed && candidate === filename && ++calls === targetCall) {
+      prior = { dev: stat.dev, ino: stat.ino };
+      const bytes = fs.readFileSync(filename);
+      fs.unlinkSync(filename);
+      fs.writeFileSync(filename, bytes);
+      const changed = Reflect.apply(original, this, [filename]);
+      replacement = { dev: changed.dev, ino: changed.ino };
+      armed = false;
+    }
+    return stat;
+  };
+  return {
+    restore: () => { fs.lstatSync = original; },
+    get replaced() { return !armed; },
+    get prior() { return prior; },
+    get replacement() { return replacement; },
+  };
+};
 const assertNoTrustedSuccess = (directory, result) => {
   assert.equal(result.passed, false);
   if (result.complete) {
@@ -109,21 +132,60 @@ test('complete pair is revalidated after later initial AND retry writers without
   for (const order of orders) for (const retry of [false, true]) for (const alteration of ['missing', 'corrupt', 'new-ordinary', 'identical-new-inode']) {
     const directory = temporary();
     try {
-      const earlier = path.join(directory, order[0]); let laterWrites = 0, altered = false;
+      const earlier = path.join(directory, order[0]); let laterWrites = 0, altered = false, priorIdentity, replacementIdentity;
       const result = writeReports(clean(), directory, { order, write: (filename, text, options) => {
         writeFd(filename, text, options);
         if (!filename.endsWith(order[1])) return;
         ++laterWrites;
         if (retry && laterWrites === 1) throw new Error('force blocked retry');
         if (!altered && fs.existsSync(earlier)) {
-          altered = true; const prior = fs.readFileSync(earlier);
+          altered = true; const prior = fs.readFileSync(earlier), stat = fs.lstatSync(earlier);
+          priorIdentity = { dev: stat.dev, ino: stat.ino };
           if (alteration !== 'corrupt') fs.unlinkSync(earlier);
           if (alteration === 'corrupt' || alteration === 'new-ordinary') fs.writeFileSync(earlier, 'corrupt bytes');
-          if (alteration === 'identical-new-inode') fs.writeFileSync(earlier, prior);
+          if (alteration === 'identical-new-inode') {
+            fs.writeFileSync(earlier, prior); const replacement = fs.lstatSync(earlier);
+            replacementIdentity = { dev: replacement.dev, ino: replacement.ino };
+          }
         }
       } });
-      assert.equal(altered, true); assertNoTrustedSuccess(directory, result);
+      assert.equal(altered, true);
+      if (alteration === 'identical-new-inode') assert.notDeepEqual(replacementIdentity, priorIdentity, 'the pinned old inode must not be reused for identical replacement bytes');
+      assertNoTrustedSuccess(directory, result);
       assert.ok(result.failures.length > 0); assert.equal(result.blocked, true);
+    } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+  }
+});
+
+test('confirmed prior output descriptors stay pinned across initial-pair adoption', () => {
+  for (const member of reportNames) {
+    const directory = temporary(), filename = path.join(directory, member);
+    try {
+      assert.equal(writeReports(clean(), directory).passed, true);
+      const race = replaceAfterLstat(filename);
+      let result;
+      try { result = writeReports(clean(), directory, { order: [member, reportNames.find(name => name !== member)] }); }
+      finally { race.restore(); }
+      assert.equal(race.replaced, true);
+      assert.notDeepEqual(race.replacement, race.prior, 'the descriptor validated by the confirmed-pair read must stay open through adoption');
+      assert.equal(result.passed, false);
+      assert.equal(confirmedPair(directory).passed, false);
+    } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+  }
+});
+
+test('staging descriptor remains pinned through rename, final path validation and output ownership', () => {
+  for (const member of reportNames) {
+    const directory = temporary(), filename = path.join(directory, member);
+    try {
+      const race = replaceAfterLstat(filename);
+      let result;
+      try { result = writeReports(clean(), directory, { order: [member, reportNames.find(name => name !== member)] }); }
+      finally { race.restore(); }
+      assert.equal(race.replaced, true);
+      assert.notDeepEqual(race.replacement, race.prior, 'the descriptor opened for staging must remain open through final ownership');
+      assert.equal(result.passed, false);
+      assert.equal(confirmedPair(directory).passed, false);
     } finally { fs.rmSync(directory, { recursive: true, force: true }); }
   }
 });

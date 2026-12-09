@@ -1,0 +1,171 @@
+# Complete Android Q libselinux source lane
+
+This lane is prepared for source review. It has not been published or dispatched,
+and no new native build or Android execution result is claimed. The current
+integrator must select an exact frozen snapshot after fresh independent review.
+All ROM, policy, consumer, packaging, flashing and device gates remain false.
+
+The earlier [system_ext backport](selinux-system-ext-backport.md) run
+48061377975 passed isolated source controls. Its 35,662-byte report has SHA-256
+`5922c66f7411133c110e3b9315aa6b444fee3cce4c86420264368a5d86552df8`.
+The policy basis remains run 48029499436, report SHA-256
+`6d6788e37bf5165245ee6b707f96e8492b0cdae9054651b0fa888ca7a9c6a938`.
+Historical 5,350 neverallow statements, 16 failed checks and eight conflicting
+allows remain unresolved. The inherited Q runtime `secilc -N` is not executed
+or treated as strict validation.
+
+## Build scope
+
+The exact pinned Q `libselinux/Android.bp` selects **44 C translation units**
+for its platform shared library. Nine common helpers alone do not establish a
+library build. The source parser expands the default and library Android
+branches, checks every source and flag, and excludes the host and vendor source
+alternatives. Every selected C source is compiled separately for original and
+patched variants on ARM32 and ARM64: 176 compile attempts and four links.
+No source is replaced with a stub or omitted to obtain a successful link.
+
+`pins.json` binds five exact upstream revisions and root trees. Each fetched
+subtree is reconstructed as a Git tree object and checked against its parent;
+each blob is checked against that tree. Reviewed SHA-256 anchors additionally
+bind Android.bp, the export map, patch inputs and provider headers. The three
+frozen backport JavaScript modules are hash-checked before dynamic import;
+their exact patched hashes and Q/R function comparisons remain enforced.
+The lane imports no shared native-audit or consumer parser.
+
+Actual upstream header symlinks are resolved only within their pinned provider
+tree, with cycle/depth checks. Their exact link blobs and complete target chain
+are retained; the compiler receives the verified target bytes as a regular file.
+Filesystem symlinks are never created. An optional bounded source-text cache is
+read-only and receives the same tree/blob validation before reuse.
+
+The native recipe uses NDK `27.2.12479018`, API 29, actual Q provider headers and
+the pinned C flags. This is an explicit compiler recipe rather than a complete
+Soong platform build. Modern NDK declarations, compiler diagnostics, missing
+platform-generated headers, MIUI source differences, compiler runtime changes
+or strict ABI obligations can still block it. A build failure remains visible.
+The NDK compiler, linker, wrapper, builtins and consumed header hashes are
+recorded. No generated platform headers or replacement function bodies are used.
+
+Each successful compile uses `-MD`, including system headers. The report records
+the exact source and every consumed header, its length and SHA-256, and its
+verified Q tree or NDK provenance. Unregistered Q headers, unexpected external
+includes, missing depfiles and omitted translation units block completion.
+The eight original/patched init and property-service checks are syntax/header
+probes on complete actual source files. Their first missing-header/compiler
+diagnostics remain evidence of incomplete dependencies; they do not establish a
+full init build, link, consumer relink, policy load or boot.
+
+## Strict donor provider lane
+
+The selected Q libselinux and its five non-bionic providers come from the
+existing `.vintf-input` cache. The actual Q libc, libm and libdl come from
+`.compat-input/donor/lib{,64}`; the corresponding donor linker provides the
+`ld-android.so` obligations. Both exact cache paths, donor MD5/version, manifest
+entries, file lengths, SHA-256 values, ELF ABI and SONAME are checked before use.
+The workflow restores both existing caches and fails on a miss. It has no ROM
+download, extraction or mount fallback.
+
+The bionic hashes are supported by the bounded namespace report from run
+48046733908 (576,118 bytes; SHA-256
+`a3a1a080eb49ac06e5021ce294eb5c4af860c27eda003dcb1b180c1dbc314359`).
+Its `priorHarnessSha256` fields identify the existing bootstrap cache.
+**ARM64 cached bootstrap libm differs from the mounted ROM APEX libm.** This
+diagnostic provider choice does not establish the ROM's effective namespace.
+
+Links use absolute, verified donor DSO filenames, `-nostdlib`, `-nostartfiles`
+and `-nodefaultlibs`, plus an explicitly identified NDK static builtins archive.
+No `-l` or `-L` lookup can fall through to an NDK stub DSO. The complete linker
+trace must match the eight intended donor DSOs. Link maps and command logs are
+retained. Platform CRT integration is not claimed by this recipe.
+
+The owned raw ELF inspector checks little-endian class/machine, ARM ABI flags,
+loader/section mappings, dynamic tables, symbol/version tables and actual SysV
+or GNU symbol-hash lookup evidence. It retains strong and weak bindings,
+visibility, default aliases, exact version-provider names and symbol kinds.
+Each complete VERSYM, VERDEF and VERNEED range must have a unique readable,
+file-backed PT_LOAD mapping with matching virtual-to-file offsets. Address
+arithmetic respects the ELF32 address width and safe ELF64 integers. Unmapped
+pointers, missing tail bytes, BSS-only tails, overlaps and aliases are rejected.
+OBJECT and TLS obligations require a nonzero, equal applicable size; ambiguous
+NOTYPE and IFUNC resolver obligations remain blocked. Hidden/internal undefined
+requests cannot be discharged by an external library. Exported function code lengths may differ.
+Unversioned exports cannot satisfy version-qualified imports.
+
+The closure recursively inspects every reachable provider and its imports,
+including bionic and linker edges, separately for each ABI. Every weak import
+is still required. Missing edges, wrong ABIs, duplicate provider choices,
+ambiguous symbols, unsupported symbol or loader scope, wrong kinds and
+unproved data sizes remain blockers. This deliberately conservative static
+model does not prove Android linker behavior or runtime semantics. Original
+and patched exports/DT_NEEDED are checked against each other and the actual
+pinned donor; an audit failure cannot be converted into a compatibility pass.
+
+## Boundaries and evidence
+
+Native work and real ELF inputs are guarded to the selected GitHub-hosted Linux
+x64 workspace in `lyanteo/vayu-miui-a10`, with the workspace also required as
+the current directory. Only NDK compiler entry points run. Produced Android
+ELFs, the donor linker and init are never executed. Compiler process groups
+are killed after exit, timeout or output exhaustion. Each command has a
+120-second deadline and a combined 2 MiB console limit; the workflow disables
+core dumps and limits individual native output files.
+
+Outputs require a fresh directory inside the approved temporary root. Every
+existing path component is checked for symlinks; inputs and outputs reject
+multiple hardlinks, special files and traversal. Source downloads have a
+16 MiB aggregate ceiling, 4 MiB blob ceiling and bounded tree traversal.
+Gitiles 429/502/503/504 responses receive at most two bounded retries. Remote
+unavailability remains a recorded blocker. Output ceilings are 512 MiB,
+6,000 entries and 64 MiB per file. Exhaustion is sticky. Evidence is retained
+on failure; no input cache or original draft is cleaned up or changed.
+
+Owned output inode identities and bytes are checked before replacement;
+unexpected same-byte inode substitutes and modified/foreign reports are refused
+and preserved. Every compiler object, depfile, linked library, map and probe
+depfile is exclusively reserved before subprocess invocation; pre-existing
+destinations are refused. Output flags must match those reservations exactly.
+The reserved device/inode/type/single-link identities are rechecked after close,
+then the resulting bounded bytes are retained for later integrity checks. A
+compiler that replaces a reserved inode is blocked; actual NDK behavior is
+unexecuted and must be checked on Actions.
+
+The writer binds every directory from the filesystem root through its output
+tree and checks their device, positive inode and type before effects and commit.
+Directory link counts must be positive safe integers but may change as children
+or siblings are created; a count of one is also valid on some filesystems. They
+are not stable identities. Ordinary files still require exactly one link.
+Enumeration rejects unreserved output directories, while directory or parent
+substitution invalidates the writer even if the output root inode is unchanged.
+
+Input integrity is rechecked after success and failure, including owned source,
+the frozen module closure, roms.json, selected cache manifests/providers,
+source/header inputs and toolchain evidence. A final output manifest binds
+every file, and `completion.json` binds that manifest and the report/summary
+facts. A missing or invalid completion seal invalidates completion claims,
+even when an earlier partial report exists. The owned `verifySealedOutput`
+helper checks the complete output tree and the report pair. Bounded report
+artifacts contain conclusions and identities; complete source, symbols,
+depfiles, maps, binaries and command evidence stay on the runner/artifacts.
+
+Local source-only preparation is available on Android under the approved
+temporary root with `--prepare-only`; it cannot open runtime/provider inputs
+or invoke a compiler. Pure JavaScript tests use synthetic ELF Buffers that
+are never saved or executed, filesystem fixtures, exact small upstream source
+evidence and the prior bounded reports. Local source preparation or a green
+Node suite is not a native build result.
+
+The local source review exercised all 44 original C source files, 375 pinned
+source/header files, the actual libcutils header alias and five exact Q/R
+function comparisons. Focused JavaScript controls also verify the four small
+policy/backport/namespace/VINTF reports; they retain their original checksums.
+The final freeze carries the full test logs, source manifests and all earlier
+blocked attempts. An interim preparation correctly reported input drift when
+owned source files changed during its download; it is not a successful final
+snapshot. The final selected evidence must have unchanged input integrity.
+
+Remaining separate work includes a full Q init/platform build, static and
+dynamic consumer coverage/relinks, exact MIUI equivalence, real ROM namespace
+and runtime ABI behavior, policy integration and strict neverallow resolution,
+Binder/VINTF/AVB requirements, packaging and all device/boot validation. No
+phone partition, driver, init, updater, live data or live SELinux action is
+authorized by this lane.

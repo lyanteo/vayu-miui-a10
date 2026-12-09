@@ -1,0 +1,178 @@
+name: Build Android Q libselinux platform source
+
+on:
+  workflow_dispatch:
+    inputs:
+      audit_run:
+        description: Completed policy/service audit containing bounded donor consumer evidence
+        type: string
+        required: true
+        default: '48029499436'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: selinux-q-platform-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Enforce the selected GitHub-hosted Linux x64 workspace
+        run: node --input-type=module -e 'import {requireHosted} from "./scripts/selinux-q-platform-build.mjs"; requireHosted();'
+
+      - name: Install or reuse exact NDK 27.2.12479018
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME-${ANDROID_SDK_ROOT-/usr/local/lib/android/sdk}}"
+          ndk_dir="$sdk_root/ndk/27.2.12479018"
+          if [[ "$sdk_root" != /* || ! -d "$sdk_root" ]]; then
+            printf '%s\n' '::error::An absolute existing Android SDK root is required.' >&2
+            exit 1
+          fi
+          if [[ -f "$ndk_dir/source.properties" && -x "$ndk_dir/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang" && -x "$ndk_dir/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi29-clang" ]] && grep -Eq '^Pkg\.Revision[[:space:]]*=[[:space:]]*27\.2\.12479018[[:space:]]*$' "$ndk_dir/source.properties"; then
+            exit 0
+          fi
+          sdk_manager=''
+          for candidate in "$sdk_root/cmdline-tools/latest/bin/sdkmanager" "$sdk_root"/cmdline-tools/*/bin/sdkmanager "$sdk_root/tools/bin/sdkmanager"; do
+            if [[ -x "$candidate" && -f "$candidate" ]]; then sdk_manager="$candidate"; break; fi
+          done
+          if [[ -z "$sdk_manager" ]]; then
+            printf '%s\n' '::error::Exact NDK is absent and no SDK Manager exists under the selected SDK root.' >&2
+            exit 1
+          fi
+          "$sdk_manager" "--sdk_root=$sdk_root" --install 'ndk;27.2.12479018'
+          grep -Eq '^Pkg\.Revision[[:space:]]*=[[:space:]]*27\.2\.12479018[[:space:]]*$' "$ndk_dir/source.properties"
+
+      - name: Identify the fixed donor cache key
+        id: keys
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { pins, requireHosted, sha256 } from './scripts/selinux-q-platform-build.mjs';
+          requireHosted();
+          const bytes = fs.readFileSync('roms.json');
+          if (sha256(bytes) !== pins.romsSha256) throw new Error('roms.json drift');
+          const roms = JSON.parse(bytes);
+          for (const role of ['donor', 'base']) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${role}_md5=${roms.find(r => r.role === role).md5}\n`);
+          NODE
+
+      - name: Restore the exact donor bootstrap bionic cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .compat-input/
+          key: ${{ runner.os }}-miui-runtime-v1-${{ steps.keys.outputs.base_md5 }}-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-runtime-inputs.mjs') }}
+          fail-on-cache-miss: true
+
+      - name: Restore the checksum-verified donor Q dependency cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .vintf-input/
+          key: ${{ runner.os }}-miui-vintf-v1-${{ steps.keys.outputs.donor_md5 }}-${{ hashFiles('scripts/prepare-vintf-inputs.mjs') }}
+          fail-on-cache-miss: true
+
+      - name: Download the bounded policy audit report
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-policy-service-reports
+          path: ${{ runner.temp }}/selinux-q-platform-audit-${{ github.run_id }}
+          run-id: ${{ inputs.audit_run }}
+          github-token: ${{ github.token }}
+
+      - name: Locate the audit report and verify its fixed checksum
+        shell: bash
+        env:
+          AUDIT_DIR: ${{ runner.temp }}/selinux-q-platform-audit-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          report="$(find "$AUDIT_DIR" -type f -name policy-service-audit.json -print -quit)"
+          test -n "$report"
+          REPORT="$report" node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { createHash } from 'node:crypto';
+          const bytes = fs.readFileSync(process.env.REPORT);
+          const sha = createHash('sha256').update(bytes).digest('hex');
+          if (bytes.length !== 706404 || sha !== '6d6788e37bf5165245ee6b707f96e8492b0cdae9054651b0fa888ca7a9c6a938') throw new Error(`Audit checksum drift: ${bytes.length} ${sha}`);
+          NODE
+          printf 'SELINUX_Q_PLATFORM_AUDIT=%s\n' "$report" >> "$GITHUB_ENV"
+
+      - name: Run focused Q platform build tests
+        run: node --test tests/selinux-q-platform-build.test.mjs
+
+      - name: Build all original and patched Q libselinux sources for both ABIs
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          ulimit -f 131072
+          out="$RUNNER_TEMP/selinux-q-platform-build-$GITHUB_RUN_ID"
+          node scripts/selinux-q-platform-build.mjs --out "$out" --vintf-root "$GITHUB_WORKSPACE/.vintf-input" --runtime-root "$GITHUB_WORKSPACE/.compat-input" --audit-report "$SELINUX_Q_PLATFORM_AUDIT"
+
+      - name: Test the complete suite with the actual pinned small source evidence
+        if: always()
+        env:
+          SELINUX_Q_PLATFORM_SOURCE_FIXTURE: ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}
+        run: node --test tests/*.test.mjs
+
+      - name: Publish bounded build conclusions
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          summary="$RUNNER_TEMP/selinux-q-platform-build-$GITHUB_RUN_ID/summary.md"
+          if [[ -f "$summary" ]]; then cat "$summary" >> "$GITHUB_STEP_SUMMARY"; else printf '%s\n' 'No Q libselinux build summary was produced; all integration and ROM gates remain false.' >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload bounded report and source identities
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-selinux-q-platform-build-reports
+          path: |
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/selinux-q-platform-build.json
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/source-manifest.json
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/input-integrity.json
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/completion.json
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/output-manifest.json
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/summary.md
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/error.txt
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9
+
+      - name: Upload full pinned source, native output and raw ELF evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-selinux-q-platform-build-evidence
+          path: |
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/work/sources/
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/work/variants/
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/work/frozen-inputs/
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/tree-evidence/
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/alias-evidence/
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/binaries/
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/objects/
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/depfiles/
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/probe-depfiles/
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/probe-evidence/
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/maps/
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/compile-evidence/
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/elf-evidence/
+            ${{ runner.temp }}/selinux-q-platform-build-${{ github.run_id }}/logs/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9

@@ -1,0 +1,140 @@
+{
+  "schema": 2,
+  "target": "libselinux",
+  "api": 29,
+  "ndkRevision": "27.2.12479018",
+  "romsSha256": "499ad8e367f2a6f099c7e0dbc2dce1c8fa7b95e5045c652e95d7dc338ad3c863",
+  "frozenModules": {
+    "scripts/selinux-system-ext-backport.mjs": "00a88a2d19006ad1f6bc847496a990dbdeac67f227ea202022c52c53279fc240",
+    "compat/selinux-system-ext-backport/pins.mjs": "4582ce9d345afc77a4be8c474583d6c147f7445ebe00cea401287e1c54f2d9de",
+    "compat/selinux-system-ext-backport/patches.mjs": "ef45a518e99da5cedf3651795e25e02980c112b68e1828c8a917e5c378d4f1f1"
+  },
+  "priorBackportReport": {
+    "run": "48061377975",
+    "bytes": 35662,
+    "sha256": "5922c66f7411133c110e3b9315aa6b444fee3cce4c86420264368a5d86552df8"
+  },
+  "vintfProvidersReport": {
+    "run": "48029521627",
+    "bytes": 223445,
+    "sha256": "bf68bdf8d066d8301735746f33357ef5d04c6e3b0f03d937b59eb9d0446bb2f1",
+    "field": "donorDependencies"
+  },
+  "runtimeCache": {
+    "source": { "md5": "07255317488e52a0962470a8e2622475", "version": "V12.0.6.0.QFKMIXM" },
+    "evidence": { "run": "48046733908", "bytes": 576118, "sha256": "a3a1a080eb49ac06e5021ce294eb5c4af860c27eda003dcb1b180c1dbc314359", "field": "donorRuntimeIdentities[].priorHarnessSha256" },
+    "scope": "diagnostic bootstrap bionic; ARM64 libm differs from mounted ROM APEX; no ROM namespace claim",
+    "ELF32-machine40": {
+      "libc.so": { "path": "donor/lib/libc.so", "source": "/system/lib/bootstrap/libc.so", "sha256": "0b060a0860004daaf90b3dd475c8340c4cba746c8a4c6ad738c38a7da690cef6" },
+      "libm.so": { "path": "donor/lib/libm.so", "source": "/system/lib/bootstrap/libm.so", "sha256": "108665d9297508d1bdb4b5850a7a748391f7aac58cc09a2cea594a2c216e2e19" },
+      "libdl.so": { "path": "donor/lib/libdl.so", "source": "/system/lib/bootstrap/libdl.so", "sha256": "ce2a191c190e858f6f8f3b5e05ae46d5ac9bac4d96af6febad3cee4507adcde8" },
+      "ld-android.so": { "path": "donor/bin/linker", "source": "/system/apex/com.android.runtime.release/bin/linker", "sha256": "d28c73a62362878d5695b4b4c70106ba303a4711f43e88f65eaff50b8b586e6b" }
+    },
+    "ELF64-machine183": {
+      "libc.so": { "path": "donor/lib64/libc.so", "source": "/system/lib64/bootstrap/libc.so", "sha256": "8d7537eb652bbf5ec5e40b9016afe3651633fe497413f996291937340797df33" },
+      "libm.so": { "path": "donor/lib64/libm.so", "source": "/system/lib64/bootstrap/libm.so", "sha256": "6dda124742852e008b4fae9e0a3991d140ba1fd018c2f70fe57bf3774ac4a71b" },
+      "libdl.so": { "path": "donor/lib64/libdl.so", "source": "/system/lib64/bootstrap/libdl.so", "sha256": "930b1ce691555f088854c8c0615582434b30c234100ab6e09892b89035614206" },
+      "ld-android.so": { "path": "donor/bin/linker64", "source": "/system/apex/com.android.runtime.release/bin/linker64", "sha256": "99d09bd04bd2badc99e4bc4664684468be4af8a4080391663c6c3eaeaaac263d" }
+    }
+  },
+  "sourceAudit": {
+    "run": "48029499436",
+    "reportBytes": 706404,
+    "reportSha256": "6d6788e37bf5165245ee6b707f96e8492b0cdae9054651b0fa888ca7a9c6a938",
+    "vintfReportRun": "48029521627"
+  },
+  "providers": {
+    "selinuxQ": {
+      "repository": "platform/external/selinux",
+      "revision": "c4d3d93c335fbcd34b589b008ee27e5a2a590a43",
+      "tree": "2ecfaa19bf4dc146728098ded1660548910f9344",
+      "androidBp": "libselinux/Android.bp",
+      "androidBpSha256": "74fecd2ae43978cbb5544d97e0edd8325ab3624ec3a63760d4ec45d391a77c22",
+      "exportedMap": "libselinux/exported.map",
+      "exportedMapSha256": "8c9f87f27a8aeeb1063e55c65cdf576a8ba3550319c91f75f31210d5472c343e",
+      "anchors": {
+        "libselinux/src/android/android_platform.c": "bda1186c9ae85c00b062ac995eeda5c9addbe11d04d6f4a099da43d6eee6288f",
+        "libselinux/src/android/android.c": "223e4d4f5b0b485f349451d8a9f7230fced3ee7550dc60716e4b00e7617b4943",
+        "libselinux/src/android/android_common.h": "2650cacc953898db5c918056fd10e277758d04cd0dd2aa1a388ac96499c05288",
+        "libselinux/include/selinux/selinux.h": "48f018f6aaca4ba8450d16f5614328bc841e1597a49ca9ec676bac99ffe51b07"
+      }
+    },
+    "coreQ": {
+      "repository": "platform/system/core",
+      "revision": "1dea9a052b7f214c10a77d5ed6ffd3602722a817",
+      "tree": "504524b0281e0969c5fc30cf190aa13e344f073a",
+      "anchors": {
+        "libcutils/include/private/android_filesystem_config.h": "b0ecde3c67288702ab93c6e460d3dc939205b188dff2b7ed1c304b71cd5486ec",
+        "libpackagelistparser/include/packagelistparser/packagelistparser.h": "de520f19256b00e26c9c9ddac47b3aacc67351cb0a3a5b60002a2e744160dfae"
+      }
+    },
+    "loggingQ": {
+      "repository": "platform/system/logging",
+      "revision": "2216e059fb7d2b8a4e2c801cf3d15b27a9954b94",
+      "tree": "9aa4419e776069cc6318f076a0f7c4e4c666c610",
+      "anchors": {
+        "liblog/include/log/log.h": "ffbe55e0c534eba1dc871899a015ba67580540f8d591dac4f019e7ce85e74346",
+        "liblog/include/android/log.h": "fc8fc078fd946a8f20bb677e62dbdd32258963bb5b828b78436f973935998555"
+      }
+    },
+    "boringsslQ": {
+      "repository": "platform/external/boringssl",
+      "revision": "7cb5584227c12b41ba11407b98bf896cdbd3d833",
+      "tree": "626e5760d024ba621183d506e78f0dcda4792302",
+      "anchors": {
+        "src/include/openssl/sha.h": "99aa6940c8923b7c2a1c524eaee36c548cc8d2b505c54334454418a4511e476b"
+      }
+    },
+    "pcreQ": {
+      "repository": "platform/external/pcre",
+      "revision": "7bfc4bd443fcfdef4b74adfecd29b060e217af28",
+      "tree": "e73719ac6eb3178b7cde375373cbf600f2c20aea",
+      "anchors": {
+        "include/pcre2.h": "21cff8b0e1de1ef208e77f2aa8aa35fc2aaa2b10e3df1224286435810b705fc8",
+        "include_internal/config.h": "fb0916518505da41384aab9b8b7c7eb702cda4e8dfc3dcc7ad15f7153cb28cae",
+        "dist2/src/pcre2.h.generic": "7a4f7f92a50cd66b24fa4c093494343c62b6690c66403e2236a1881e6cc18791"
+      }
+    }
+  },
+  "androidBpSources": [
+    "src/booleans.c", "src/callbacks.c", "src/freecon.c", "src/label_backends_android.c",
+    "src/label.c", "src/label_support.c", "src/matchpathcon.c", "src/setrans_client.c", "src/sha1.c",
+    "src/android/android.c", "src/avc.c", "src/avc_internal.c", "src/avc_sidtab.c",
+    "src/canonicalize_context.c", "src/checkAccess.c", "src/check_context.c", "src/compute_av.c",
+    "src/compute_create.c", "src/compute_member.c", "src/context.c", "src/deny_unknown.c",
+    "src/disable.c", "src/enabled.c", "src/fgetfilecon.c", "src/fsetfilecon.c", "src/getenforce.c",
+    "src/getfilecon.c", "src/get_initial_context.c", "src/getpeercon.c", "src/init.c", "src/lgetfilecon.c",
+    "src/load_policy.c", "src/lsetfilecon.c", "src/mapping.c", "src/policyvers.c", "src/procattr.c",
+    "src/reject_unknown.c", "src/sestatus.c", "src/setenforce.c", "src/setfilecon.c", "src/stringrep.c",
+    "src/label_file.c", "src/regex.c", "src/android/android_platform.c"
+  ],
+  "commonCflags": [
+    "-DNO_PERSISTENTLY_STORED_PATTERNS", "-DDISABLE_SETRANS", "-DDISABLE_BOOL", "-D_GNU_SOURCE",
+    "-DNO_MEDIA_BACKEND", "-DNO_X_BACKEND", "-DNO_DB_BACKEND", "-Wall", "-Werror",
+    "-Wno-error=missing-noreturn", "-Wno-error=unused-function", "-Wno-error=unused-variable",
+    "-DUSE_PCRE2", "-DAUDITD_LOG_TAG=1003"
+  ],
+  "donorProviders": {
+    "ELF32-machine40": {
+      "libselinux.so": { "bytes": 77168, "sha256": "84477045d9dad6acc84c6e6af5784b431d454e6162c95432e7ddf34b4db3c170", "needed": ["libcrypto.so", "liblog.so", "libpcre2.so", "libpackagelistparser.so", "libc++.so", "libc.so", "libm.so", "libdl.so"] },
+      "liblog.so": { "bytes": 72304, "sha256": "7e722ce781529ba41521d644cfb61a01126a20cc46e5306f6c3d7cc6e00c30a2", "needed": ["libc++.so", "libc.so", "libm.so", "libdl.so"] },
+      "libc++.so": { "bytes": 593280, "sha256": "6b101fe55c0cc0f18bca07824afebb9da905e4f192044a8470285fdb06b524f3", "needed": ["libc.so", "libm.so", "libdl.so"] },
+      "libcrypto.so": { "bytes": 916072, "sha256": "4a9fe03e12fc277d3f52c8ce61d02924d1be0594e041581881fc7549b243372d", "needed": ["libc.so", "libm.so", "libdl.so"] },
+      "libpcre2.so": { "bytes": 270984, "sha256": "2a8aa9d9dea9bc62affe00a54c694288844be637bb6a4b638c884dc516ae3392", "needed": ["libc++.so", "libc.so", "libm.so", "libdl.so"] },
+      "libpackagelistparser.so": { "bytes": 15180, "sha256": "9c226f3deab0bb11e23cb89db3fa4bf96aefdebdbaaf48eaf51146eb505cf126", "needed": ["liblog.so", "libc++.so", "libc.so", "libm.so", "libdl.so"] }
+    },
+    "ELF64-machine183": {
+      "libselinux.so": { "bytes": 105272, "sha256": "3039d54389e53c4e4f02ab20e6c5f4fabfa6a93829eb1b6ab6ed8bf6694c302c", "needed": ["libcrypto.so", "liblog.so", "libpcre2.so", "libpackagelistparser.so", "libc++.so", "libc.so", "libm.so", "libdl.so"] },
+      "liblog.so": { "bytes": 96384, "sha256": "64a6e57c74f7d95b3a81fcc14e3615a2a09a04e7a712df83343ac4702c2c0787", "needed": ["libc++.so", "libc.so", "libm.so", "libdl.so"] },
+      "libc++.so": { "bytes": 854304, "sha256": "2fa35a11734a5a66a83be4d2295a0bd3c1d18e3ac566e2515ec98389489f779c", "needed": ["libc.so", "libm.so", "libdl.so"] },
+      "libcrypto.so": { "bytes": 1318120, "sha256": "590abcf7ba84ee6295c8d3dd9ca097ad7df7fec438046a3eb5e38651517a57d9", "needed": ["libc.so", "libm.so", "libdl.so"] },
+      "libpcre2.so": { "bytes": 319976, "sha256": "66e8c7cb42ee00c96e6650e087e175af34ccbd15f959fa17c43d4f1e7c9c7d3d", "needed": ["libc++.so", "libc.so", "libm.so", "libdl.so"] },
+      "libpackagelistparser.so": { "bytes": 15488, "sha256": "5d503552fa357d6b0890d255bcee0591b00c76edf3cbd072aaf1288a2e7773bb", "needed": ["liblog.so", "libc++.so", "libc.so", "libm.so", "libdl.so"] }
+    }
+  },
+  "knownStaticConsumers": [
+    { "path": "/system/bin/init", "abi": "ELF64-machine183", "sha256": "9b3598d47639fdbb37277036450a0be9f715ae0071863c1a32714adc6751a069" },
+    { "path": "/system/bin/installd", "abi": "ELF64-machine183", "sha256": "20e6c50d3ac460f239f5227988a7c7954388511781839aebb6f18227df09cffc" },
+    { "path": "/system/bin/vold", "abi": "ELF64-machine183", "sha256": "1f873bd7adb48d676576200f3d25b7c084d5288d7d06579e08568b37207da238" }
+  ]
+}

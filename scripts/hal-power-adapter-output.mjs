@@ -29,24 +29,38 @@ function existingLeaf(directory, member, root) {
     return { filename, stat, ...identity(stat) };
   } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
 }
-function readLeaf(directory, member, root) {
+function readDescriptor(fd, size) {
+  const bytes = Buffer.alloc(size);
+  let offset = 0;
+  while (offset < size) {
+    const count = fs.readSync(fd, bytes, offset, size - offset, offset);
+    if (count === 0) throw new Error('Power output descriptor ended before its captured size');
+    offset += count;
+  }
+  return bytes;
+}
+function readLeaf(directory, member, root, { retainDescriptor = false } = {}) {
   const leaf = existingLeaf(directory, member, root);
   if (!leaf || leaf.stat.size > leafLimit(member)) throw new Error(`Missing or oversized Power output: ${member}`);
   const fd = fs.openSync(leaf.filename, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  let retained = false;
   try {
     const stat = fs.fstatSync(fd);
     if (!ordinary(stat) || !sameIdentity(stat, leaf) || stat.size > leafLimit(member)) throw new Error(`Power output changed during read: ${member}`);
     const bytes = fs.readFileSync(fd);
     const after = existingLeaf(directory, member, root);
     if (!after || !sameIdentity(after, leaf) || bytes.length !== stat.size) throw new Error(`Power output identity changed after read: ${member}`);
-    return { member, bytes, sha256: hash(bytes), size: bytes.length, ...identity(stat) };
-  } finally { fs.closeSync(fd); }
+    const item = { member, bytes, sha256: hash(bytes), size: bytes.length, ...identity(stat) };
+    if (retainDescriptor) { retained = true; return { item, fd }; }
+    return item;
+  } finally { if (!retained) fs.closeSync(fd); }
 }
-
 // Confirmation is separate from the two payloads. Existing files alone never
 // authorize ensureReports to retain a pair. Every byte is independently read
 // through O_NOFOLLOW and matched to the last complete transaction receipt.
-export function confirmedPair(directory, { validate = () => true } = {}) {
+// Finalizer callers may retain the same descriptors that performed those reads.
+export function confirmedPair(directory, { validate = () => true, retainOutputDescriptors = false } = {}) {
+  const outputDescriptors = [];
   try {
     const root = rootIdentity(directory);
     const receipt = JSON.parse(readLeaf(directory, confirmationName, root).bytes);
@@ -54,7 +68,12 @@ export function confirmedPair(directory, { validate = () => true } = {}) {
         || typeof receipt.blocked !== 'boolean' || typeof receipt.status !== 'string') throw new Error('Power output confirmation is incomplete');
     const failure = existingLeaf(directory, failureName, root) ? readLeaf(directory, failureName, root).sha256 : null;
     if ((receipt.failureDiagnosticSha256 ?? null) !== failure) throw new Error('Power output has an unacknowledged failed finalization');
-    const outputs = reportNames.map(member => readLeaf(directory, member, root));
+    const outputs = reportNames.map(member => {
+      const result = readLeaf(directory, member, root, { retainDescriptor: retainOutputDescriptors });
+      if (!retainOutputDescriptors) return result;
+      outputDescriptors.push(result.fd);
+      return result.item;
+    });
     for (const item of outputs) {
       const recorded = receipt.outputs?.[item.member];
       if (recorded?.sha256 !== item.sha256 || recorded?.bytes !== item.size || !sameIdentity(recorded, item)) throw new Error('Power output confirmation does not match retained bytes');
@@ -62,8 +81,11 @@ export function confirmedPair(directory, { validate = () => true } = {}) {
     const json = JSON.parse(outputs[0].bytes);
     if (json.status !== receipt.status || (json.status === 'blocked-diagnostic-checks') !== receipt.blocked
         || !validate(json, outputs[1].bytes.toString('utf8'))) throw new Error('Power confirmed payload status or gates disagree');
-    return { passed: true, receipt, outputs, root };
-  } catch (error) { return { passed: false, reason: diagnostic(error) }; }
+    return { passed: true, receipt, outputs, ...(retainOutputDescriptors ? { outputDescriptors } : {}), root };
+  } catch (error) {
+    for (const fd of outputDescriptors) { try { fs.closeSync(fd); } catch {} }
+    return { passed: false, reason: diagnostic(error) };
+  }
 }
 
 // All injection points operate on owned small text staging files. Production
@@ -75,13 +97,22 @@ export function finalizeReportPair(report, directory, { render, close,
   if (typeof render !== 'function' || typeof close !== 'function' || !Number.isInteger(rounds) || rounds < 1 || rounds > 3
       || order.length !== 2 || new Set(order).size !== 2 || order.some(member => !reportNames.includes(member))) throw new Error('Invalid bounded Power output finalizer configuration');
   const root = rootIdentity(directory), invocation = randomBytes(12).toString('hex');
-  const owned = new Map(), stages = new Map(), attempts = Object.fromEntries([...reportNames, confirmationName, failureName].map(member => [member, 0]));
+  const owned = new Map(), ownedDescriptors = new Map(), stages = new Map(), attempts = Object.fromEntries([...reportNames, confirmationName, failureName].map(member => [member, 0]));
+  const closeOwnedDescriptors = () => {
+    for (const fd of ownedDescriptors.values()) { try { fs.closeSync(fd); } catch {} }
+    ownedDescriptors.clear();
+  };
   const failures = [], removalFailures = [], confirmations = Object.fromEntries(reportNames.map(member => [member, false]));
   let blocked = report.status === 'blocked-diagnostic-checks', outputFailure = false, generation = 0;
-  const old = confirmedPair(directory);
+  const old = confirmedPair(directory, { retainOutputDescriptors: true });
   if (old.passed) {
-    for (const item of old.outputs) owned.set(item.member, item);
-    const receipt = readLeaf(directory, confirmationName, root); owned.set(confirmationName, receipt);
+    try {
+      for (let index = 0; index < old.outputs.length; ++index) {
+        const item = old.outputs[index], fd = old.outputDescriptors[index];
+        owned.set(item.member, item); ownedDescriptors.set(item.member, fd);
+      }
+      const receipt = readLeaf(directory, confirmationName, root); owned.set(confirmationName, receipt);
+    } catch (error) { closeOwnedDescriptors(); throw error; }
   }
   const fail = (member, error, operation = 'write') => {
     outputFailure = true; blocked = true; ++generation;
@@ -120,7 +151,7 @@ export function finalizeReportPair(report, directory, { render, close,
     try {
       // A failing injected write may have created bytes before throwing. Record
       // its unique staging identity in finally, too, for bounded cleanup.
-      const flag = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW;
+      const flag = fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW;
       descriptor = fs.openSync(stageFile, flag, 0o600);
       const opened = fs.fstatSync(descriptor);
       if (!ordinary(opened)) throw new Error('Power exclusive staging descriptor is not ordinary');
@@ -128,15 +159,30 @@ export function finalizeReportPair(report, directory, { render, close,
       write(stageFile, text, { fd: descriptor, flag, mode: 0o600 });
       const afterWrite = fs.fstatSync(descriptor);
       if (!ordinary(afterWrite) || !sameIdentity(afterWrite, stageIdentity) || afterWrite.size !== bytes.length) throw new Error('Power staging descriptor changed during write');
-      const stage = readLeaf(directory, stageName, root);
-      if (!sameIdentity(stage, stageIdentity) || stage.size !== bytes.length || stage.sha256 !== hash(bytes)) throw new Error('Power staging bytes or captured identity differ from the requested payload');
-      fs.closeSync(descriptor); descriptor = undefined;
+      const stagedBytes = readDescriptor(descriptor, afterWrite.size);
+      const stagePath = existingLeaf(directory, stageName, root), afterStageRead = fs.fstatSync(descriptor);
+      if (!ordinary(afterStageRead) || !sameIdentity(afterStageRead, stageIdentity) || afterStageRead.size !== bytes.length
+          || !stagePath || !sameIdentity(stagePath, stageIdentity) || stagedBytes.length !== bytes.length || hash(stagedBytes) !== hash(bytes)) throw new Error('Power staging bytes or captured identity differ from the requested payload');
       destination(); checkRoot(directory, root);
       fs.renameSync(stageFile, path.join(directory, member));
-      stages.delete(stageName); owned.set(member, stage);
-      const final = readLeaf(directory, member, root);
-      if (!sameIdentity(final, stageIdentity) || final.sha256 !== hash(bytes)) throw new Error('Power final bytes or identity differ after replacement');
+      stages.delete(stageName);
+      const finalPath = existingLeaf(directory, member, root), finalStat = fs.fstatSync(descriptor);
+      if (!ordinary(finalStat) || !sameIdentity(finalStat, stageIdentity) || finalStat.size !== bytes.length) throw new Error('Power final descriptor changed size or identity after replacement');
+      const finalBytes = readDescriptor(descriptor, finalStat.size);
+      const afterFinalRead = fs.fstatSync(descriptor), afterFinalPath = existingLeaf(directory, member, root);
+      if (!ordinary(finalStat) || !sameIdentity(finalStat, stageIdentity) || !ordinary(afterFinalRead)
+          || !sameIdentity(afterFinalRead, stageIdentity) || afterFinalRead.size !== bytes.length
+          || !finalPath || !sameIdentity(finalPath, stageIdentity) || !afterFinalPath || !sameIdentity(afterFinalPath, stageIdentity)
+          || finalBytes.length !== bytes.length || hash(finalBytes) !== hash(bytes)) throw new Error('Power final bytes or identity differ after replacement');
+      const final = { member, bytes: finalBytes, sha256: hash(finalBytes), size: finalBytes.length, ...identity(afterFinalRead) };
       owned.set(member, final);
+      if (reportNames.includes(member)) {
+        const previous = ownedDescriptors.get(member);
+        ownedDescriptors.set(member, descriptor); descriptor = undefined;
+        if (previous !== undefined) { try { fs.closeSync(previous); } catch {} }
+        return final;
+      }
+      fs.closeSync(descriptor); descriptor = undefined;
       return final;
     } finally {
       if (descriptor !== undefined) fs.closeSync(descriptor);
@@ -176,7 +222,9 @@ export function finalizeReportPair(report, directory, { render, close,
       pair = payloads();
       const outputs = Object.fromEntries(reportNames.map(member => {
         const final = readLeaf(directory, member, root);
-        if (!sameIdentity(final, owned.get(member)) || final.sha256 !== hash(pair[member])
+        const pinned = ownedDescriptors.get(member);
+        if (pinned === undefined || !ordinary(fs.fstatSync(pinned)) || !sameIdentity(final, fs.fstatSync(pinned))
+            || !sameIdentity(final, owned.get(member)) || final.sha256 !== hash(pair[member])
             || final.size !== Buffer.byteLength(pair[member])) throw new Error('Power pair bytes or captured identity changed before confirmation');
         return [member, { bytes: final.size, sha256: final.sha256, ...identity(final) }];
       }));
@@ -187,6 +235,7 @@ export function finalizeReportPair(report, directory, { render, close,
       if (!confirmation.passed) throw new Error(confirmation.reason);
       checkRoot(directory, root);
       if (!sameIdentity(confirmation.root, root)) throw new Error('Power complete-pair root identity differs');
+      closeOwnedDescriptors();
       return { passed: !outputFailure && !report.omittedOversizedDiagnostic, blocked, confirmed: { ...confirmations },
         complete: true, attempts, failures, removalFailures };
     } catch (error) { fail(confirmationName, error); }
@@ -211,6 +260,7 @@ export function finalizeReportPair(report, directory, { render, close,
     try { atomicWrite(failureName, JSON.stringify(evidence, null, 2) + '\n'); diagnosticSaved = true; break; }
     catch (error) { failures.push({ member: failureName, operation: 'write-failure-diagnostic', reason: diagnostic(error) }); }
   }
+  closeOwnedDescriptors();
   return { passed: false, blocked: true, complete: false, confirmed: confirmations, attempts,
     failures, removalFailures, diagnosticSaved, evidence };
 }
