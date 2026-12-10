@@ -1,5 +1,39 @@
 # Rancangan paket MIUI Android 10 untuk vayu
 
+Run [SELinux 48609271085](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48609271085) pada
+source `db8d4ab05b393230fbdeae73fd7c840baed4c10a` telah selesai. **Kompilasi dan link libselinux selesai
+untuk ARM32 dan ARM64, masing-masing varian original dan patched: 44 unit/varian,
+176/176 unit, empat library.** Seluruh trace link memakai donor yang dipilih;
+SONAME, DT_NEEDED dan export cocok dengan donor, serta pasangan original/patched
+cocok pada kedua ABI. Koreksi include PCRE dan macro Android melewati blocker lama.
+
+Workflow tetap **failure** dengan status `complete-q-libselinux-lane-blocked`.
+Pemeriksaan provider/transitif mencatat **15 kewajiban ARM64 dan 59 ARM32 per
+varian**; kontrol donor sendiri 16/57. Ini kewajiban bukti tipe/ukuran data,
+IFUNC/binding dan ELF yang belum selesai, bukan hitungan kegagalan runtime atau
+simbol hilang. Proyeksi kecil dibatasi 32 gap; rincian alasan ARM32 belum lengkap.
+Delapan probe syntax init gagal pada `fs_avb/fs_avb.h` dan generated header
+`system/core/init/subcontext.pb.h`; full init belum dibangun.
+
+Seluruh **1.254 input tercatat utuh**, 176 object nonempty dan 176 depfile tercatat.
+Report 119.462 byte SHA-256 `a840c4bedec6dc62d3d80c6e9f1863b7f86076d42ad104dc442064c62d4a86df`;
+completion record mengikat manifest SHA-256 `743ab2afe87e46bc036618c5853473ea62ad1de8aca1b707fac89d89878fc763`.
+Ikatan report/summary dan identitas empat library telah dicocokkan dengan manifest;
+seluruh pohon output tidak diunduh atau diverifikasi ulang lokal. Artifact evidence
+[16434597392](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48609271085/artifacts/16434597392)
+menyimpan library dan bukti lengkap di GitHub. Unduhan HP hanya ZIP laporan kecil
+145.938 byte; image/ROM dan arsip evidence penuh tidak diunduh.
+
+Snapshot tepat `aJvYI3`: **1.134 tes / 1.124 pass / 0 fail / 10 skip**,
+Python **14/14**, 349 record cocok. Source identik dengan suite tersebut; pencatatan
+hasil ini hanya metadata, tanpa suite atau dispatch ulang. GitHub 2026-12-10T17:56:58.204Z
+mencatat nol run aktif/antre. Fstab48537844553 tidak diulang dan sebab spesifiknya
+tetap belum terverifikasi. Policy load, neverallow **5350/16/8**, VINTF/HAL dan
+boot belum selesai; seluruh gate paket/flash/device boot tetap false. Tidak ada
+ELF Android, init atau policy dijalankan, dan tidak ada operasi pada HP.
+
+## Catatan historis sebelum hasil run 48609271085
+
 Run [SELinux 48581520071](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48581520071)
 pada source `5e820592bfc4e150a936ec83f268060e43283956` selesai **failure**.
 Suite snapshot tepat sebelumnya **1.132 tes / 1.122 pass / 0 fail / 10 skip**,

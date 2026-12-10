@@ -1,5 +1,22 @@
 # Antrean integrasi dan bukti
 
+Checkpoint 48609271085: **kompilasi/link libselinux selesai pada empat varian,176/176 unit**;
+provider/transitif15/59 per varian dan delapan probe init masih blocked.1254 input
+utuh. Source `db8d4ab05b393230fbdeae73fd7c840baed4c10a` tidak perlu didispatch ulang.
+
+| Lane aktif | Hasil terverifikasi | Langkah berikut |
+| --- | --- | --- |
+| SELinux libselinux | Empat library terbentuk; SONAME/DT_NEEDED/export dan trace donor cocok | Selesaikan kewajiban provider kind/size/IFUNC/binding dari evidence actual; jangan melemahkan pemeriksa |
+| Init header/syntax | 0/8 probe; fs_avb/fs_avb.h dan generated subcontext.pb.h hilang | Sediakan closure include dan generator/header asli pinned; full init belum dibangun |
+| Policy | Load belum tervalidasi, neverallow5350/16/8 unresolved | Adaptasi implementasi/domain dan integrasi loader tetap wajib |
+| Fstab | 48537844553 gagal; hanya notice kecil | Sebab spesifik/native parser belum terverifikasi; tidak diulang |
+
+Suite tepat1134/1124/0/10 dan Python14/14; metadata hasil tidak mengubah source
+atau memerlukan suite/dispatch ulang. Gate paket/flash/boot tetap false. Image besar
+di GitHub; tidak ada operasi HP. Lane lain mempertahankan blocker historis berikut.
+
+## Riwayat antrean sebelum run 48609271085
+
 Checkpoint hasil SELinux48581520071: 42 object/41nonempty ARM64 original,
 1096 input utuh, tanpa library lengkap. PCRE relative include dan macro Android
 adalah dua blocker source berikut. NDK path/staging pertama sudah terlewati.
