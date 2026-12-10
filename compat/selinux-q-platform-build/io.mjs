@@ -295,6 +295,132 @@ export async function runReservedCommand(output, members, invoke) {
   return result;
 }
 
+// Compiler drivers may create and rename their own output files. Give each
+// invocation an empty private directory, then copy validated bytes through the
+// descriptors of our unchanged final reservations. Never adopt a new final inode.
+export async function runStagedCommand(output, members, invoke) {
+  if (!members.length) return runReservedCommand(output, members, invoke);
+  const reservations = output.reserveMany(members), parent = path.dirname(output.root);
+  const ancestors = new Map();
+  for (let current = parent; ; current = path.dirname(current)) {
+    ancestors.set(current, statIdentity(fs.lstatSync(current), 'directory', current));
+    if (current === path.dirname(current)) break;
+  }
+  let directory, directoryFd, directoryIdentity, result, invocationError;
+  const opened = [], finals = new Map();
+  const checkDirectory = () => {
+    output.assertDirectories();
+    for (const [filename, expected] of ancestors) {
+      if (!sameDirectory(statIdentity(fs.lstatSync(filename), 'directory', filename), expected)) throw new Error('Compiler staging ancestor was substituted');
+    }
+    const named = fs.lstatSync(directory), pinned = fs.fstatSync(directoryFd);
+    if (!sameDirectory(statIdentity(named, 'directory', directory), directoryIdentity)
+        || !sameDirectory(statIdentity(pinned, 'directory', directory), directoryIdentity)
+        || (named.mode & 0o777) !== 0o700 || named.uid !== process.getuid()) throw new Error('Compiler staging directory identity/owner/mode changed');
+  };
+  const identity = stat => [stat.dev, stat.ino, stat.nlink, stat.mode, stat.uid, stat.gid, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
+  const verifySource = item => {
+    checkDirectory();
+    const named = fs.lstatSync(item.path), pinned = fs.fstatSync(item.fd);
+    statIdentity(named, 'file', item.path); statIdentity(pinned, 'file', item.path);
+    if (identity(named) !== item.identity || identity(pinned) !== item.identity) throw new Error('Compiler staging source changed after descriptor binding');
+  };
+  const verifyFinal = item => {
+    checkDirectory();
+    const named = fs.lstatSync(item.reservation.path), pinned = fs.fstatSync(item.fd);
+    statIdentity(named, 'file', item.reservation.path); statIdentity(pinned, 'file', item.reservation.path);
+    if (identity(named) !== item.identity || identity(pinned) !== item.identity) throw new Error('Final compiler reservation changed during staged copy');
+  };
+  try {
+    noSymlinks(parent, { directory: true });
+    directory = fs.mkdtempSync(path.join(parent, 'selinux-q-compiler-')); fs.chmodSync(directory, 0o700);
+    directoryFd = fs.openSync(directory, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+    directoryIdentity = statIdentity(fs.fstatSync(directoryFd), 'directory', directory); checkDirectory();
+    const targets = reservations.map((reservation, index) => ({ finalPath: reservation.path,
+      path: path.join(directory, `${index}-${path.basename(reservation.path)}`) }));
+    if (fs.readdirSync(directory).length) throw new Error('Compiler staging must start empty');
+    // Retain each final inode before the child starts, including failed commands.
+    // An unlinked reservation cannot be recycled while this descriptor is open.
+    for (const reservation of reservations) {
+      checkDirectory();
+      const fd = fs.openSync(reservation.path, fs.constants.O_RDWR | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      const item = { reservation, fd }; opened.push(item);
+      const pinned = fs.fstatSync(fd); statIdentity(pinned, 'file', reservation.path);
+      if (pinned.dev !== reservation.dev || pinned.ino !== reservation.ino || pinned.size !== 0) throw new Error('Final compiler reservation changed before child invocation');
+      item.identity = identity(pinned); item.mode = pinned.mode; item.uid = pinned.uid; item.gid = pinned.gid;
+      verifyFinal(item); finals.set(reservation.path, item);
+    }
+    try { result = await invoke(targets); } catch (error) { invocationError = error; }
+    checkDirectory();
+    for (const reservation of reservations) {
+      const current = statIdentity(fs.lstatSync(reservation.path), 'file', reservation.path);
+      if (current.dev !== reservation.dev || current.ino !== reservation.ino || current.size !== 0) {
+        throw new Error(`Compiler output ownership changed before staged commit: ${reservation.path}`);
+      }
+    }
+    for (const item of finals.values()) verifyFinal(item);
+    const currentOutput = output.scan();
+    const expected = new Set(targets.map(target => path.basename(target.path))), names = fs.readdirSync(directory);
+    if (names.length > targets.length || names.some(name => !expected.has(name))) throw new Error('Unexpected compiler staging entry');
+    let total = 0;
+    const complete = result?.status === 0 && !result.signal && !result.error && !invocationError;
+    for (const target of targets) {
+      if (!names.includes(path.basename(target.path))) {
+        if (complete) throw new Error('Successful compiler omitted a staged output');
+        continue; // Failed commands may produce no file; the final reservation stays empty.
+      }
+      checkDirectory();
+      const before = fs.lstatSync(target.path); statIdentity(before, 'file', target.path);
+      if (before.uid !== process.getuid() || before.dev !== directoryIdentity.dev || before.size > output.limits.fileBytes
+          || (total += before.size) > output.limits.bytes) throw new Error('Compiler staging owner/device/byte limit differs');
+      const fd = fs.openSync(target.path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      const item = { ...target, fd, identity: identity(before) }; opened.push(item); verifySource(item);
+      const bytes = Buffer.alloc(before.size); let read = 0;
+      while (read < bytes.length) { const count = fs.readSync(fd, bytes, read, bytes.length - read, read); if (!count) throw new Error('Short compiler staging read'); read += count; }
+      if (fs.readSync(fd, Buffer.alloc(1), 0, 1, read) !== 0) throw new Error('Compiler staging grew during read');
+      verifySource(item); item.bytes = bytes; item.sha256 = sha256(bytes);
+    }
+    if (currentOutput.bytes + total > output.limits.bytes) throw new Error('Compiler staging exceeds remaining output byte limit');
+    for (const item of finals.values()) verifyFinal(item);
+    const transfers = [];
+    for (const item of opened.filter(item => item.path)) {
+      verifySource(item);
+      const target = finals.get(item.finalPath), reservation = target.reservation;
+      verifyFinal(target);
+      fs.writeFileSync(target.fd, item.bytes); fs.fsyncSync(target.fd); verifySource(item);
+      const written = fs.fstatSync(target.fd); statIdentity(written, 'file', reservation.path);
+      if (written.dev !== reservation.dev || written.ino !== reservation.ino || written.size !== item.bytes.length
+          || written.mode !== target.mode || written.uid !== target.uid || written.gid !== target.gid) throw new Error('Final compiler reservation metadata changed during staged copy');
+      target.identity = identity(written); verifyFinal(target);
+      const readback = Buffer.alloc(item.bytes.length); let read = 0;
+      while (read < readback.length) { const count = fs.readSync(target.fd, readback, read, readback.length - read, read); if (!count) throw new Error('Short final compiler reservation readback'); read += count; }
+      verifyFinal(target);
+      if (sha256(readback) !== item.sha256) throw new Error('Final compiler reservation copy/readback differs');
+      transfers.push({ destination: reservation.member, bytes: item.bytes.length, sha256: item.sha256,
+        stagedDescriptorVerified: true, finalReservationInodePreserved: true });
+    }
+    output.finishReservations(reservations);
+    for (const item of opened.filter(item => item.path)) {
+      if (output.owned.get(item.finalPath)?.sha256 !== item.sha256) throw new Error('Committed compiler bytes differ from staged measurement');
+    }
+    for (const item of finals.values()) verifyFinal(item);
+    for (const item of opened.filter(item => item.path)) { verifySource(item); fs.unlinkSync(item.path); }
+    checkDirectory(); if (fs.readdirSync(directory).length) throw new Error('Compiler staging changed during cleanup');
+    fs.rmdirSync(directory); directory = undefined;
+    if (invocationError) throw invocationError;
+    return { ...result, outputStaging: { privateDirectory: true, files: transfers, absentOutputs: reservations.length - transfers.length,
+      cleaned: true, finalReservationInodesPreserved: true, finalReservationDescriptorsRetained: true } };
+  } catch (error) {
+    if (error !== invocationError) output.failed = true;
+    error.commandResult = result;
+    if (invocationError && error !== invocationError) error.invocationError = invocationError;
+    throw error;
+  } finally {
+    for (const item of opened) fs.closeSync(item.fd);
+    if (directoryFd !== undefined) fs.closeSync(directoryFd);
+  }
+}
+
 export function parseDepfile(text, target) {
   if (Buffer.byteLength(text) > 2 * 1024 * 1024 || /\0|\r/.test(text)) throw new Error('Invalid/oversized depfile');
   const flat = text.replace(/\\\n/g, ''); const colon = flat.indexOf(':');

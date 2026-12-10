@@ -7,8 +7,10 @@ import { fileURLToPath } from 'node:url';
 import {
   CLOSED_GATES,
   HISTORICAL_NEVERALLOW_BASELINE,
+  authenticate,
   createIncludeDirectories,
   digest,
+  fetchBounded,
   FAILURE_DIAGNOSTIC_MAX_BYTES,
   formatFailureDiagnostic,
   gitBlobId,
@@ -26,6 +28,232 @@ import {
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = { GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'lyanteo/vayu-miui-a10', RUNNER_ENVIRONMENT: 'github-hosted', RUNNER_OS: 'Linux', RUNNER_ARCH: 'X64', GITHUB_WORKSPACE: '/home/runner/work/vayu-miui-a10/vayu-miui-a10', RUNNER_TEMP: '/home/runner/work/_temp', GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1', GITHUB_SHA: 'a'.repeat(40) };
+
+const sourceUrl = 'https://android.googlesource.com/platform/system/core/+/fixed?format=TEXT';
+const noRetryPause = async () => assert.fail('permanent source failure must not pause');
+
+test('pinned source retries the transient HTTP allowlist at most three times with exact bytes and fixed backoff', async () => {
+  const expected = Buffer.from([0, 255, 13, 10, 128]);
+  for (const status of [429, 500, 502, 503, 504]) {
+    let calls = 0, cancelled = 0; const pauses = [], signals = new Set();
+    const result = await fetchBounded(sourceUrl, expected.length, { fetchImpl: async (requested, options) => {
+      assert.equal(requested, sourceUrl); assert.equal(options.redirect, 'error'); assert.ok(options.signal instanceof AbortSignal);
+      signals.add(options.signal); calls++;
+      if (calls === 3) return new Response(expected);
+      return new Response(new ReadableStream({ cancel() { cancelled++; } }), { status });
+    }, pause: async ms => { pauses.push(ms); assert.equal(cancelled, pauses.length); } });
+    assert.deepEqual(result, expected); assert.equal(calls, 3); assert.equal(signals.size, 3);
+    assert.equal(cancelled, 2); assert.deepEqual(pauses, [1000, 2000]);
+  }
+});
+
+test('permanent HTTP statuses, redirects and missing bodies stay permanent even if cancellation fails transiently', async () => {
+  for (const status of [204, 300, 301, 302, 307, 308, 400, 401, 403, 404, 408, 410, 501, 505]) {
+    let calls = 0, cancelled = 0;
+    await assert.rejects(fetchBounded(sourceUrl, 32, { fetchImpl: async () => {
+      calls++;
+      return new Response(status === 204 ? null : new ReadableStream({ cancel() {
+        cancelled++; throw new DOMException('cleanup timeout', 'TimeoutError');
+      } }), { status });
+    }, pause: noRetryPause }), new RegExp(`Pinned source request failed: ${status}$`));
+    assert.equal(calls, 1); assert.equal(cancelled, status === 204 ? 0 : 1);
+  }
+});
+
+test('an unsettled error-body cancellation cannot stall a transient HTTP retry', async () => {
+  let calls = 0, cancelled = 0; const pauses = [];
+  const result = await fetchBounded(sourceUrl, 32, { fetchImpl: async () => {
+    calls++;
+    return calls === 1 ? new Response(new ReadableStream({ cancel() {
+      cancelled++; return new Promise(() => {});
+    } }), { status: 503 }) : new Response('fresh source');
+  }, pause: async ms => pauses.push(ms) });
+  assert.equal(result.toString(), 'fresh source'); assert.equal(calls, 2); assert.equal(cancelled, 1);
+  assert.deepEqual(pauses, [1000]);
+});
+
+test('transport retries cover explicit transient codes and timeout names without matching error text', async () => {
+  const errors = [new DOMException('request timeout', 'TimeoutError'), new DOMException('request aborted', 'AbortError'),
+    ...['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT',
+      'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].map(code => Object.assign(new Error('transport failure'), { code })),
+    new TypeError('fetch failed', { cause: Object.assign(new Error('socket closed'), { code: 'ECONNRESET' }) })];
+  for (const error of errors) {
+    let calls = 0; const pauses = [];
+    const result = await fetchBounded(sourceUrl, 32, { fetchImpl: async () => {
+      if (++calls === 1) throw error;
+      return new Response('fresh source');
+    }, pause: async ms => pauses.push(ms) });
+    assert.equal(result.toString(), 'fresh source'); assert.equal(calls, 2); assert.deepEqual(pauses, [1000]);
+  }
+});
+
+test('permanent TLS, DNS, redirect, protocol and unclassified errors are never retried', async () => {
+  const errors = [new TypeError('fetch failed'), new Error('TimeoutError ECONNRESET in text only'),
+    new TypeError('fetch failed', { cause: new Error('unexpected redirect') }),
+    ...['ERR_TLS_CERT_ALTNAME_INVALID', 'CERT_HAS_EXPIRED', 'ENOTFOUND', 'ECONNREFUSED',
+      'UND_ERR_RES_CONTENT_LENGTH_MISMATCH', 'UND_ERR_INVALID_ARG'].map(code =>
+      new TypeError('fetch failed', { cause: Object.assign(new Error('permanent transport failure'), { code }) }))];
+  for (const error of errors) {
+    let calls = 0;
+    await assert.rejects(fetchBounded(sourceUrl, 32, { fetchImpl: async () => { calls++; throw error; },
+      pause: noRetryPause }), observed => observed === error);
+    assert.equal(calls, 1);
+  }
+});
+
+test('transient stream failures discard partial bytes before fetching a fresh response', async () => {
+  const expected = Buffer.from([255, 0, 10, 13]);
+  for (const code of ['ECONNRESET', 'UND_ERR_SOCKET', 'UND_ERR_BODY_TIMEOUT']) {
+    let calls = 0, pulls = 0; const pauses = [];
+    const result = await fetchBounded(sourceUrl, 32, { fetchImpl: async () => {
+      if (++calls > 1) return new Response(expected);
+      return new Response(new ReadableStream({ pull(controller) {
+        if (++pulls === 1) controller.enqueue(Buffer.from('discard partial'));
+        else controller.error(new TypeError('stream failed', { cause: Object.assign(new Error('socket'), { code }) }));
+      } }));
+    }, pause: async ms => pauses.push(ms) });
+    assert.deepEqual(result, expected); assert.equal(calls, 2); assert.equal(pulls, 2); assert.deepEqual(pauses, [1000]);
+  }
+});
+
+test('stream protocol and size failures never retry and cancellation cannot replace the size error', async () => {
+  const protocolError = new TypeError('bad content length', { cause: { code: 'UND_ERR_RES_CONTENT_LENGTH_MISMATCH' } });
+  let calls = 0;
+  await assert.rejects(fetchBounded(sourceUrl, 32, { fetchImpl: async () => {
+    calls++; return new Response(new ReadableStream({ start(controller) { controller.error(protocolError); } }));
+  }, pause: noRetryPause }), observed => observed === protocolError);
+  assert.equal(calls, 1);
+  for (const chunks of [[Buffer.from('four')], [Buffer.from('ab'), Buffer.from('cd')]]) {
+    let sizeCalls = 0, cancelled = 0, index = 0;
+    await assert.rejects(fetchBounded(sourceUrl, 3, { fetchImpl: async () => {
+      sizeCalls++; return new Response(new ReadableStream({
+        pull(controller) { if (index < chunks.length) controller.enqueue(chunks[index++]); },
+        cancel() { cancelled++; throw new DOMException('cleanup timed out', 'TimeoutError'); },
+      }));
+    }, pause: noRetryPause }), /Source response budget exhausted/);
+    assert.equal(sizeCalls, 1); assert.equal(cancelled, 1);
+  }
+  assert.deepEqual(await fetchBounded(sourceUrl, 3, { fetchImpl: async () => new Response(Buffer.from([0, 255, 10])),
+    pause: noRetryPause }), Buffer.from([0, 255, 10]));
+});
+
+test('unsettled stream cancellation cannot hold a permanent size or deadline failure open', async () => {
+  for (const kind of ['size', 'deadline']) {
+    let calls = 0, cancelled = 0, clock = 0;
+    await assert.rejects(fetchBounded(sourceUrl, kind === 'size' ? 3 : 32, { now: () => clock, fetchImpl: async () => {
+      calls++;
+      return new Response(new ReadableStream({
+        pull(controller) { controller.enqueue(Buffer.from('four')); if (kind === 'deadline') clock = 65000; },
+        cancel() { cancelled++; return new Promise(() => {}); },
+      }));
+    }, pause: noRetryPause }), kind === 'size' ? /Source response budget exhausted/ : /Pinned source request deadline exhausted/);
+    assert.equal(calls, 1); assert.equal(cancelled, 1);
+  }
+});
+
+test('the per-attempt signal aborts both pending fetch and body reads with a fresh timeout for each retry', async t => {
+  let clock = 0, calls = 0; const timers = [], durations = [], pauses = [];
+  t.mock.method(AbortSignal, 'timeout', milliseconds => {
+    const controller = new AbortController(); timers.push(controller); durations.push(milliseconds); return controller.signal;
+  });
+  const result = await fetchBounded(sourceUrl, 32, { now: () => clock, fetchImpl: async (_url, { signal }) => {
+    calls++; const timer = timers.at(-1);
+    assert.equal(timer.signal, signal);
+    const timeout = () => { clock += 20000; timer.abort(new DOMException('request timed out', 'TimeoutError')); };
+    if (calls === 1) return new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true }); queueMicrotask(timeout);
+    });
+    if (calls === 2) {
+      let sent = false;
+      return new Response(new ReadableStream({
+        start(controller) { signal.addEventListener('abort', () => controller.error(signal.reason), { once: true }); },
+        pull(controller) { if (!sent) { sent = true; controller.enqueue(Buffer.from('discard partial')); } else timeout(); },
+      }));
+    }
+    return new Response('fresh source');
+  }, pause: async ms => { pauses.push(ms); clock += ms; } });
+  assert.equal(result.toString(), 'fresh source'); assert.equal(calls, 3); assert.equal(clock, 43000);
+  assert.deepEqual(durations, [20000, 20000, 20000]); assert.deepEqual(pauses, [1000, 2000]);
+  assert.deepEqual(timers.map(timer => timer.signal.aborted), [true, true, false]);
+});
+
+test('the 65-second deadline rejects late headers, chunks and stream completion without another request', async () => {
+  for (const stage of ['headers', 'chunk', 'end']) {
+    let clock = 0, calls = 0, cancelled = 0;
+    await assert.rejects(fetchBounded(sourceUrl, 32, { now: () => clock, fetchImpl: async () => {
+      calls++; if (stage === 'headers') clock = 65000;
+      return { ok: true, body: { async *values({ preventCancel }) {
+        assert.equal(preventCancel, true);
+        yield Buffer.from('first');
+        clock = 65000;
+        if (stage === 'chunk') yield Buffer.from('late');
+      }, async cancel() { cancelled++; } } };
+    }, pause: noRetryPause }), /Pinned source request deadline exhausted/);
+    assert.equal(calls, 1); assert.equal(cancelled, 1);
+  }
+});
+
+test('retry deadlines include backoff and scheduler overrun without starting a late request', async () => {
+  for (const overrunDuringPause of [false, true]) {
+    let clock = 0, calls = 0; const pauses = [];
+    await assert.rejects(fetchBounded(sourceUrl, 32, { now: () => clock, fetchImpl: async () => {
+      calls++; if (!overrunDuringPause) clock = 64000;
+      return new Response('unavailable', { status: 503 });
+    }, pause: async ms => { pauses.push(ms); clock = 65000; } }), /Pinned source request deadline exhausted/);
+    assert.equal(calls, 1); assert.deepEqual(pauses, overrunDuringPause ? [1000] : []);
+  }
+});
+
+test('remaining deadline clips the attempt timeout and fractional monotonic milliseconds stay valid', async t => {
+  let clock = 0, calls = 0; const durations = [], pauses = [];
+  t.mock.method(AbortSignal, 'timeout', milliseconds => { durations.push(milliseconds); return new AbortController().signal; });
+  const result = await fetchBounded(sourceUrl, 32, { now: () => clock, fetchImpl: async () => {
+    calls++;
+    if (calls < 3) { clock += 20000; return new Response('unavailable', { status: 503 }); }
+    return new Response('within deadline');
+  }, pause: async ms => { pauses.push(ms); clock = pauses.length === 1 ? clock + ms : 64999.5; } });
+  assert.equal(result.toString(), 'within deadline'); assert.equal(calls, 3);
+  assert.deepEqual(durations, [20000, 20000, 1]); assert.deepEqual(pauses, [1000, 2000]);
+});
+
+test('the third transient failure is final for HTTP, request timeouts and body socket failures', async () => {
+  for (const kind of ['http', 'timeout', 'stream']) {
+    let calls = 0; const pauses = [], errors = [];
+    await assert.rejects(fetchBounded(sourceUrl, 32, { fetchImpl: async () => {
+      calls++; assert.ok(calls <= 3);
+      if (kind === 'http') return new Response('unavailable', { status: 503 });
+      const error = kind === 'timeout' ? new DOMException(`timeout ${calls}`, 'TimeoutError')
+        : Object.assign(new Error(`socket ${calls}`), { code: 'UND_ERR_SOCKET' });
+      errors.push(error);
+      if (kind === 'timeout') throw error;
+      return new Response(new ReadableStream({ start(controller) { controller.error(error); } }));
+    }, pause: async ms => pauses.push(ms) }), error => kind === 'http'
+      ? error.message === 'Pinned source request failed: 503' : error === errors[2]);
+    assert.equal(calls, 3); assert.deepEqual(pauses, [1000, 2000]);
+  }
+});
+
+test('source endpoint and byte-budget guards reject before fetching or pausing', async () => {
+  const options = { fetchImpl: async () => assert.fail('invalid source must not be fetched'), pause: noRetryPause };
+  for (const endpoint of ['https://other.example/source', 'http://android.googlesource.com/source',
+    'https://android.googlesource.com.other.example/source', 'https://user@android.googlesource.com/source',
+    'https://user:secret@android.googlesource.com/source']) await assert.rejects(fetchBounded(endpoint, 32, options), /endpoint/);
+  for (const maximum of [0, -1, 1.5, NaN, Infinity, 2 * 1024 ** 2 + 1]) {
+    await assert.rejects(fetchBounded(sourceUrl, maximum, options), /budget/);
+  }
+});
+
+test('successful transport bytes still require exact length, SHA-256 and Git blob identity without refetching', async () => {
+  const bytes = Buffer.from('pinned synthetic source\n'), pin = { bytes: bytes.length, sha256: digest(bytes), gitBlob: gitBlobId(bytes) };
+  authenticate(bytes, pin, 'synthetic');
+  for (const [field, value, message] of [['bytes', bytes.length + 1, /length\/SHA-256 mismatch/],
+    ['sha256', '0'.repeat(64), /length\/SHA-256 mismatch/], ['gitBlob', '0'.repeat(40), /Git blob mismatch/]]) {
+    let calls = 0;
+    await assert.rejects(fetchBounded(sourceUrl, 32, { fetchImpl: async () => { calls++; return new Response(bytes); },
+      pause: noRetryPause }).then(result => authenticate(result, { ...pin, [field]: value }, 'synthetic')), message);
+    assert.equal(calls, 1);
+  }
+});
 
 test('native parser audit refuses local, phone, foreign and noncanonical runner contexts', () => {
   requireHosted(env, 'linux', 'x64', env.GITHUB_WORKSPACE);

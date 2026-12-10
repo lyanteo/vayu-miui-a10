@@ -1,18 +1,12 @@
 # Serah terima aktif
 
-Integrator `ses_da21aa3d4ffetb392eGyy4Dy9s` dipilih melalui continuity registry
-sesudah sesi da24 gagal upstream. Source teruji/published `887b36010a65e5fd8d9f31732cd2e6f2c6726d89`.
-Seluruh 348 file worker SELinux yang terputus dipreservasi sebelum penerus eksklusif.
+Integrator `ses_da0b530f6ffetwQcH2Wh8cE3mv` melanjutkan `ses_da21aa3d4ffetb392eGyy4Dy9s` melalui continuity registry. Baseline publikasi `ff109eb0adce725ee586c590766b4cbd6df4ebe4`; source suite sebelumnya 1111/1101/0/10 dan Python14/14 tersimpan terpisah. Kelulusan tersebut bukan suite source staging baru.
 
 - Jangan flash, format, erase, reboot, menulis partisi, membuka driver, menjalankan init ROM, atau mengubah data/SELinux HP. ROM/image besar tetap di GitHub Actions.
-- Snapshot baseline EPxtl0: 349 record, suite1100/1090/0/10 dan Python14/14; hash diverifikasi tanpa tes ulang. Publikasi/dispatch sekali telah dicatat.
-- Fstab48463416593: gagal compile pada deklarasi `ReadFileToString`. Koreksi empat header asli didispatch48505296367; gagal source HTTP503 sebelum build. Parser dan sandbox tetap, belum ada native result.
-- Power48465143271 dan Vibrator48465150379 sudah selesai gagal setelah dispatch paralel. Report kecil dibaca; rincian pada assembly plan dan ledger. Jangan ulang source yang sama.
-- SELinux48505305767: diagnostik kini menyimpan compiler exit0/no-stderr pada booleans.c ARM64, lalu inode mismatch;889 input utuh, nol unit diterima, final report unsealed. Provider gap16/57 serta neverallow5350/16/8 unresolved. Jangan mengubah inode guard tanpa desain staging yang diverifikasi.
-- VINTF: static API XML-vector Q dan dua const HalManifest method masih diperlukan. Jangan alias method R atau mengubah pin Q0/ashmem tanpa review dependency khusus. Hasil Q0 terbaru dalam plan adalah48120970319:33/33 injected controls/ABI lolos, exact export tetap blocked.
-- Pointer aktif `/data/data/com.termux/files/usr/tmp/opencode/vayu-active-next-da21.json`; source suite FfJQwj1111/1101/0/10 dan Python14/14 sudah selesai. Lima metadata hasil berikutnya terpisah dari source suite, tanpa tes runtime baru. Receipt publikasi metadata dan snapshot lengkap ditunjuk `vayu-final-record-da21.published.json`; gunakan ini untuk baseline selanjutnya.
-- Semua lima run pada sesi ini sudah selesai:48463416593,48465143271,48465150379,48505296367,48505305767. Tidak ada run yang perlu diulang tanpa perubahan reviewed. Source/pin/review yang lama tetap disimpan; worker terputus tidak diresume otomatis.
-- Semua gate readyToPackage/readyToFlash/deviceBootTested false. Tidak ada klaim boot atau hardware dari inventory, build ELF, fixture atau filesystem check.
-
-Riwayat da24 dan semua run lama tetap dalam snapshot/history GitHub. Putus upstream
-tidak berarti pekerjaan selesai; lanjutkan proses tunggal dari file yang tersimpan.
+- Pemeriksaan GitHub 10 Desember 09:33 UTC: HEAD baseline cocok; 12 run terbaru selesai. Sebelum publikasi/dispatch harus memeriksa status aktif/antre secara tersendiri.
+- Perubahan staging SELinux dari sesi lama dipreservasi lengkap: 349 file pada `vayu-compiler-output-takeover-da0b/preservation.json`. Seluruh 347 file proyek live yang tersedia juga dipreservasi pada `vayu-live-preservation-da0b/preservation.json`. Draft Q0, workflow dan helper di luar seleksi tidak ditimpa.
+- Workcopy aktif `/data/data/com.termux/files/usr/tmp/opencode/vayu-compiler-output-work-da21`; pointer `vayu-active-da0b.json`, helper integrasi `vayu-integrate-da0b.mjs`. Source SELinux hanya mengubah destination staging, pemeriksaan descriptor/path/copy dan test/doc; source pins, build flags dan audit provider tetap.
+- Fstab `48505296367` gagal HTTP503 sebelum build. Revisi menambah retry terbatas tanpa mengganti pin, parser, harness atau flags. Run baru harus memakai source berubah, reviewed dan suite snapshot tepat.
+- SELinux `48505305767` menyimpan child exit0/no-stderr lalu output-inode guard fatal;889 input utuh, nol unit diterima. Revisi staging belum memiliki hasil native baru; donor gap16/57 dan neverallow5350/16/8 tetap unresolved.
+- Power `48465143271` dan Vibrator `48465150379` sudah selesai gagal. Jangan ulang source yang sama. VINTF perlu static XML-vector API Q dan const HalManifest methods; pin Q0/ashmem tetap blocked.
+- Seluruh readyToPackage/readyToFlash/deviceBootTested false. Inventory, build ELF, fixture dan filesystem check tidak membuktikan boot atau hardware.

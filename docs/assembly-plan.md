@@ -1,5 +1,20 @@
 # Rancangan paket MIUI Android 10 untuk vayu
 
+Kelanjutan source 10 Desember 2026 dari publikasi `ff109eb0` mempertahankan seluruh
+hasil hosted di bawah. Kandidat staging SELinux memisahkan output compiler dari
+file final eksklusif: descriptor final tetap terbuka selama compiler bekerja,
+hasil staging dibaca melalui descriptor, diperiksa ukuran/hash/identitasnya,
+lalu disalin dan dibaca ulang tanpa mengganti inode final. Pin, compiler flags,
+source patches dan aturan provider tetap. Fstab menambah retry terbatas untuk
+HTTP sementara dengan autentikasi source semula tetap wajib.
+
+Tes fokus warisan 108/102/4/2 belum lulus: dua fixture memakai temporary induk
+Termux yang tidak writable, manifest fstab stale, dan fixture compiler menulis
+target depfile staging alih-alih target `-MT` final. Perubahan lanjut memakai
+temporary OpenCode yang disetujui dan koreksi fixture/manifest. Snapshot suite
+tepat serta review source harus selesai sebelum satu dispatch baru. Belum ada
+hasil native untuk revisi ini; seluruh gate ROM/perangkat tetap false.
+
 Hasil terakhir pada source `887b36010a65e5fd8d9f31732cd2e6f2c6726d89`:
 snapshot 349 file/15 perubahan lulus **1.111 tes: 1.101 pass, nol fail,
 sepuluh skip**, serta Python14/14. Kedua koreksi didispatch sekali dan selesai:

@@ -4,9 +4,9 @@ Checkpoint aktif 10 Desember 2026; integrator mengikuti continuity registry. Sta
 
 | Lane | Hasil terbaru | Langkah berikut |
 | --- | --- | --- |
-| Fstab | Header asli ditambahkan;48505296367 berhenti source HTTP503 sebelum build | Tahan error HTTP sementara dengan pengambilan pinned yang tetap terautentikasi; hasil native header belum ada |
+| Fstab | Header asli ditambahkan;48505296367 berhenti source HTTP503 sebelum build | Retry source pinned terbatas disiapkan; review/suite tepat dan hasil native header masih diperlukan |
 | VINTF | 48439966900 audit statis5983 ELF/25tree; strong gap1/3 dan type-size2/4 | Pertahankan real Q API dan telaah getInstances/getTransport; full ABI/coverage belum terbukti |
-| SELinux | 48505305767 menyimpan child exit0/no-stderr lalu output-inode guard fatal;889 input utuh, nol unit diterima | Desain staging output compiler privat dan validasi descriptor/path sebelum commit; jangan abaikan guard. Kedua ABI/provider serta5350/16/8 unresolved |
+| SELinux | 48505305767 menyimpan child exit0/no-stderr lalu output-inode guard fatal;889 input utuh, nol unit diterima | Staging privat dan descriptor final retained disiapkan; suite/review/hasil hosted baru diperlukan. Kedua ABI/provider serta5350/16/8 unresolved |
 | Routing | 48437860535 empat candidate texts/nol fixture; provider unresolved | Tentukan kewajiban provider dan kontrol negatif dari bukti aktual, tanpa asumsi liblog gap unik |
 
 Power48465143271 dan Vibrator48465150379 sudah didispatch paralel sekali pada f8aeb592.

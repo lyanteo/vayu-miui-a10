@@ -1,21 +1,39 @@
 # Complete Android Q libselinux source lane
 
-Latest hosted attempt `48439976531` on `413ab4eaf329f9139013449fe365f61721c94de3`
-reached the first ARM64 original `src/booleans.c` compilation, then failed the
-reserved `booleans.c.o` device/inode ownership check. The compiler exit status,
-signal and diagnostic cause were not retained. This does not prove that Clang
-replaced the file or identify any compiler flag/source correction. No translation
-unit or library completed validation. Donor closure was already blocked by 16
-ARM64 and 57 ARM32 gaps.
+Latest hosted attempt `48505305767` on `887b36010a65e5fd8d9f31732cd2e6f2c6726d89`
+retained the first ARM64 original `src/booleans.c` compiler result: exit 0,
+no signal/error and empty stdout/stderr, followed by rejection of a changed
+output inode. No translation unit or library completed validation. All 889
+recorded inputs remained unchanged; the report was blocked and unsealed.
+Its SHA-256 is `bd69ef82e44baf2474c07214c865fef13391ff502118b00e743bacedd8c6c991`.
+Donor closure remains blocked by 16 ARM64 and 57 ARM32 gaps. The exact mechanism
+that changed the output inode has not been demonstrated.
 
-The uploaded report retained a stale source-preparation status alongside
+The next source revision gives each compiler invocation an empty private staging
+directory with mode 0700. Object, depfile, DSO and link-map destination arguments
+point there; `-MT` still identifies the reserved final object. The report records
+both requested and actual arguments. Final output names are reserved exclusively,
+and their descriptors remain open throughout compilation and copying. Compiler
+create-and-rename writes therefore require no final inode adoption.
+
+Before copying, the reader checks directory ancestry, file type, single-link
+ownership, complete output names and remaining byte budgets. Each staged file is
+bound to a descriptor, measured and hashed, then copied through the original final
+descriptor with readback and repeated pathname/descriptor identity checks. Source
+substitution, aliases, extra files, missing successful outputs or changed final
+reservations fail closed. A failed compiler may retain bounded partial output;
+its exit/signal/error still prevents build success. Cleanup removes only validated
+staged entries; a rejected staging tree is preserved. This revision has no new
+hosted compiler, provider, policy-load or boot result yet.
+
+Earlier attempt `48439976531` uploaded a stale source-preparation status alongside
 `nativeBuildExecuted=true`; it was a checkpoint, not a final build verdict.
 `output.failed` suppressed final input-integrity, error, summary and completion
 files. Its report SHA-256 is
 `0d801a393a76babfd1aca19a81c7b8952736670d7e49f6e15a093dcf792f6d1b`.
 The local failure analysis is `vayu-selinux-failure-da24.json`. The diagnostic
-correction below has only synthetic JavaScript regression coverage; no new
-native build or provider result is established. Historical neverallow 5350/16/8
+correction was exercised by `48505305767`; it retained the failure rather than
+validating a native output. Historical neverallow 5350/16/8
 and all ROM, policy-load, package, flash and device gates remain unresolved.
 
 Earlier hosted attempt `48343005482` on `743d52039cb9e012aead059037945261a96172fe`

@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const owned = 'compat/first-stage-fstab-native-audit';
@@ -287,7 +288,7 @@ export function verifyTree(source, files, commit, trees) {
     if (!row || row.type !== 'blob' || row.mode !== 33188 || row.id !== file.gitBlob) throw new Error(`Pinned source blob differs: ${file.id}`);
   }
 }
-function authenticate(bytes, pin, label) {
+export function authenticate(bytes, pin, label) {
   if (bytes.length !== pin.bytes || digest(bytes) !== pin.sha256) throw new Error(`${label}: length/SHA-256 mismatch`);
   if (gitBlobId(bytes) !== pin.gitBlob) throw new Error(`${label}: Git blob mismatch`);
 }
@@ -305,12 +306,46 @@ function projectionText(sources, pins) {
   return 'using android::base::ParseByteCount;\nusing android::base::ParseInt;\nusing android::base::Split;\nusing android::base::StartsWith;\n'
     + bodies.join('') + '\n';
 }
-async function fetchBounded(url, maximum) {
-  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20000) });
-  if (!response.ok || !response.body) throw new Error(`Pinned source request failed: ${response.status}`);
-  const chunks = []; let length = 0;
-  for await (const chunk of response.body) { length += chunk.length; if (length > maximum) throw new Error('Source response budget exhausted'); chunks.push(chunk); }
-  return Buffer.concat(chunks, length);
+export async function fetchBounded(url, maximum, { fetchImpl = fetch, pause = delay, now = () => performance.now() } = {}) {
+  const endpoint = new URL(url);
+  if (endpoint.protocol !== 'https:' || endpoint.hostname !== 'android.googlesource.com' || endpoint.username || endpoint.password
+      || !Number.isSafeInteger(maximum) || maximum <= 0 || maximum > 2 * MiB) throw new Error('Pinned source endpoint/budget required');
+  const deadline = now() + 65000, retryStatus = new Set([429, 500, 502, 503, 504]);
+  const transientCodes = new Set(['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'UND_ERR_SOCKET',
+    'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT']);
+  const checkDeadline = () => { if (now() >= deadline) throw new Error('Pinned source request deadline exhausted'); };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const remaining = deadline - now();
+    if (remaining <= 0) throw new Error('Pinned source request deadline exhausted');
+    const signal = AbortSignal.timeout(Math.min(20000, Math.ceil(remaining)));
+    let response;
+    try {
+      response = await fetchImpl(url, { redirect: 'error', signal });
+      if (!response.ok || !response.body) {
+        const error = new Error(`Pinned source request failed: ${response.status}`);
+        error.retryableSourceRequest = retryStatus.has(response.status); throw error;
+      }
+      checkDeadline(); signal.throwIfAborted();
+      const chunks = []; let length = 0;
+      // Release the reader on failure; the catch below cancels without awaiting transport cleanup.
+      for await (const chunk of response.body.values({ preventCancel: true })) {
+        length += chunk.length;
+        if (length > maximum) throw new Error('Source response budget exhausted');
+        checkDeadline(); signal.throwIfAborted(); chunks.push(chunk);
+      }
+      checkDeadline(); signal.throwIfAborted();
+      return Buffer.concat(chunks, length);
+    } catch (error) {
+      // Cleanup cannot replace a permanent status/size error or extend the request deadline.
+      try { response?.body?.cancel().catch(() => {}); } catch { /* best-effort cancellation */ }
+      const retry = error?.retryableSourceRequest ?? (['TimeoutError', 'AbortError'].includes(error?.name)
+        || transientCodes.has(error?.cause?.code ?? error?.code));
+      if (retry !== true || attempt === 2) throw error;
+    }
+    const backoff = 1000 * (attempt + 1);
+    if (now() + backoff >= deadline) throw new Error('Pinned source request deadline exhausted');
+    await pause(backoff);
+  }
 }
 function host(command, args, cwd, input) {
   const native = path.dirname(command) === cwd && /^fstab-parser-[a-z0-9-]+$/.test(path.basename(command));

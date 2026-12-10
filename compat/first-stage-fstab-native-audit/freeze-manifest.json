@@ -20,8 +20,8 @@
     },
     {
       "path": "docs/first-stage-fstab-native-audit.md",
-      "sha256": "b2415a50a92c746bafd48588fec511ce496d480de9c2072f2daa0b9aa8529b20",
-      "bytes": 7742
+      "sha256": "8b1ddb16f7cd06ac7c5ea1b7e180a4487c178ec15347780aec9098fefd88f4b9",
+      "bytes": 9425
     },
     {
       "path": ".github/workflows/first-stage-fstab-native-audit.yml",
@@ -30,28 +30,28 @@
     },
     {
       "path": "scripts/first-stage-fstab-native-audit.mjs",
-      "sha256": "89b6c11a95d1b9d5b8dc956c9e1f3b39ac7ba01dfbf326dd10d894de2dbf645b",
-      "bytes": 48934
+      "sha256": "41a246db61a18ae1e63250f3cdb00e9b7cdbb16c5a2d299bff5b88cbf4d313ea",
+      "bytes": 51065
     },
     {
       "path": "tests/first-stage-fstab-native-audit.test.mjs",
-      "sha256": "7a46ef36acc7e1b94e65ccee14d43beaf8fa0ac78ae274d2719f36894c7dfcb3",
-      "bytes": 25777
+      "sha256": "11e6e70adc4b9e8430329c62026f47e84f2defbb2ccaa3fe84eb1f9cdc7eef90",
+      "bytes": 39465
     }
   ],
   "verification": {
     "focusedSuite": {
-      "command": "node --test tests/first-stage-fstab-native-audit.test.mjs",
+      "command": "TMPDIR=/data/data/com.termux/files/usr/tmp/opencode node --test tests/first-stage-fstab-native-audit.test.mjs",
       "workingDirectory": ".",
-      "tests": 23,
-      "passed": 23,
+      "tests": 38,
+      "passed": 38,
       "failed": 0,
       "skipped": 0,
-      "status": "passed; focused synthetic reporter diagnostic controls on refreshed seven-file source set",
-      "log": "external-validation-receipt"
+      "status": "passed; focused synthetic transport, stream, timeout, deadline, authentication and existing parser/reporter controls",
+      "log": "external vayu-fstab-source-da0b.focused.log; exact hashes and receipt in vayu-fstab-source-da0b.handoff.json"
     },
-    "repositorySuite": "not run; no full-suite totals asserted",
-    "hostedNative": "not-run; no workflow dispatch requested"
+    "repositorySuite": "not run by this worker; integrator owns the exact full integration suite",
+    "hostedNative": "not run for retry candidate; latest run 48505296367 failed pinned AOSP HTTP 503 before compilation"
   },
   "readiness": {
     "readyToPackage": false,

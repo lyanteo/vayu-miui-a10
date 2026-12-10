@@ -30,6 +30,24 @@ fixed Gitiles HTTPS endpoint; the raw Git commit object is not downloaded and
 rehashed locally. Pinned tree listings and source bytes are independently
 reconstructed and checked against their fixed IDs and hashes.
 
+Each pinned HTTPS request allows at most three attempts under one 65-second
+monotonic deadline, including fixed 1-second and 2-second backoffs. Each attempt
+has an abort signal capped at 20 seconds or the remaining request time, covering
+both headers and body reads. Deadline checks also reject late headers, chunks
+and stream completion. A retried response starts with an empty byte buffer;
+partial bytes from a failed stream are discarded.
+
+Retries are limited to HTTP 429/500/502/503/504, explicit timeout/abort errors and
+the transient transport codes `ECONNRESET`, `ETIMEDOUT`, `EAI_AGAIN`,
+`UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` and
+`UND_ERR_BODY_TIMEOUT`. Error-body cancellation is best effort and cannot replace
+the original error or stall a retry. Other HTTP errors, redirects, permanent TLS
+or DNS failures, unclassified errors, response-size violations and source
+length/hash/blob mismatches fail without retry. Authentication remains mandatory
+after transport and outside the retry boundary. Synthetic JavaScript tests use
+injected fetch/clock/pause functions and controlled abort signals; they perform
+no network requests and do not establish hosted availability or native behavior.
+
 The native executable contains the unchanged `ParseMountFlags`,
 `ParseFsMgrFlags` and `ReadFstabFile` source ranges from
 `fs_mgr/fs_mgr_fstab.cpp`, plus unchanged pinned `android-base/strings.cpp` and
@@ -119,3 +137,10 @@ Parser ranges, compiler flags, sandbox, fixtures and native acceptance checks
 are unchanged. No substitute file I/O function is added. Compilation and parser
 execution still require a new hosted result; no Xiaomi DT/fstab or boot result
 is established by the header correction.
+
+Run [48505296367](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48505296367)
+failed while fetching pinned AOSP source with HTTP 503, before compilation. The
+bounded retry correction and its synthetic tests do not change the source pins,
+parser ranges, compiler flags or harness sandbox. The header correction and
+native parser execution remain unvalidated by that run; a reviewed changed
+snapshot and a future hosted result are still required.

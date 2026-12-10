@@ -5954,5 +5954,34 @@
     "metadataOnlyUpdate": true,
     "executableSourceChangedAfterSuite": false,
     "readinessAllFalse": true
+  },
+  "compilerStagingContinuation": {
+    "integrator": "ses_da0b530f6ffetwQcH2Wh8cE3mv",
+    "predecessor": "ses_da21aa3d4ffetb392eGyy4Dy9s",
+    "baselineCommit": "ff109eb0adce725ee586c590766b4cbd6df4ebe4",
+    "inheritedFocused": {
+      "tests": 108,
+      "pass": 102,
+      "fail": 4,
+      "skipped": 2,
+      "failures": [
+        "two-inaccessible-parent-temporary-fixtures",
+        "stale-fstab-manifest",
+        "synthetic-depfile-target-differs-after-staging"
+      ]
+    },
+    "changes": [
+      "private-compiler-staging-with-retained-final-descriptors",
+      "synthetic-compiler-respects-final-MT-target",
+      "bounded-transient-source-retries"
+    ],
+    "exactIntegrationSuiteCompleted": false,
+    "sourceReviewCompleted": false,
+    "dispatched": false,
+    "readyToPackage": false,
+    "readyToFlash": false,
+    "deviceBootTested": false,
+    "phoneOperations": false,
+    "largePhoneDownloads": false
   }
 }

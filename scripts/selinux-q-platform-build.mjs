@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { ELF_LIMIT, parseElf, compareExports, inspectDependencyClosure } from '../compat/selinux-q-platform-build/elf.mjs';
-import { LOCAL_TEMP, Output, DiagnosticOutput, Integrity, confinedOutput, noSymlinks, inside, readBounded, parseDepfile, sha256, jsonBytes, sealOutput, runReservedCommand } from '../compat/selinux-q-platform-build/io.mjs';
+import { LOCAL_TEMP, Output, DiagnosticOutput, Integrity, confinedOutput, noSymlinks, inside, readBounded, parseDepfile, sha256, jsonBytes, sealOutput, runStagedCommand } from '../compat/selinux-q-platform-build/io.mjs';
 import { frozenBackport, prepareSources, validateAndroidBp as validateBp } from '../compat/selinux-q-platform-build/sources.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -121,9 +121,11 @@ export async function runCompiler(compiler, args, output, logMember, destination
       || new Set(written).size !== written.length || written.length !== destinations.length
       || written.some(filename => !destinations.includes(filename))) throw new Error('Compiler-written destinations must exactly match exclusive reservations');
   args = ['--no-default-config', ...args];
+  let commandArgs = args;
   const describe = (result, validated) => {
     const headers = [...new Set([...(result?.text ?? '').matchAll(/fatal error: ['<]([^'\n>]+)['>] file not found/g)].map(m => m[1]))];
-    return { executable: compiler, args, exit: result?.status ?? null, signal: result?.signal ?? null,
+    return { executable: compiler, args: commandArgs, requestedArgs: args, outputStaging: result?.outputStaging ?? null,
+      exit: result?.status ?? null, signal: result?.signal ?? null,
       error: result?.error ?? (result ? null : 'CHILD_RESULT_UNOBSERVED'), processGroupCleaned: result?.processGroupCleaned ?? false,
       timedOut: result?.timedOut ?? false, outputOwnershipValidated: validated,
       passed: validated && result?.status === 0 && !result.signal && !result.error,
@@ -132,10 +134,17 @@ export async function runCompiler(compiler, args, output, logMember, destination
   };
   let result;
   try {
-    result = await runReservedCommand(output, destinations, () => new Promise(resolve => {
+    result = await runStagedCommand(output, destinations, targets => {
+      const staged = new Map(targets.map(target => [target.finalPath, target.path]));
+      commandArgs = [...args];
+      for (let i = 0; i < commandArgs.length; i++) {
+        if (commandArgs[i] === '-o' || commandArgs[i] === '-MF') commandArgs[++i] = staged.get(commandArgs[i]);
+        else if (commandArgs[i].startsWith('-Wl,-Map=')) commandArgs[i] = `-Wl,-Map=${staged.get(commandArgs[i].slice('-Wl,-Map='.length))}`;
+      }
+      return new Promise(resolve => {
       const chunks = []; let size = 0, error = null, cleanupError = null, timedOut = false, cleanupDone = false;
       const streams = { stdout: { chunks: [], bytes: 0, retained: 0 }, stderr: { chunks: [], bytes: 0, retained: 0 } };
-      const child = (spawnImpl ?? spawn)(compiler, args, { cwd: project, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+      const child = (spawnImpl ?? spawn)(compiler, commandArgs, { cwd: project, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
         env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:LD_|CCC_|CLANG_)/.test(name)
           && !['CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'OBJC_INCLUDE_PATH', 'LIBRARY_PATH', 'COMPILER_PATH', 'GCC_EXEC_PREFIX'].includes(name))) });
       function terminateGroup() {
@@ -162,7 +171,8 @@ export async function runCompiler(compiler, args, output, logMember, destination
         result = { status, signal, error: cleanupError ?? error, timedOut, processGroupCleaned: !cleanupError, text: Buffer.concat(chunks).toString('utf8'), ...evidence };
         resolve(result);
       });
-    }));
+      });
+    });
     output.scan();
     output.write(logMember, result.text);
     return describe(result, true);

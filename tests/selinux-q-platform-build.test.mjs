@@ -8,7 +8,7 @@ import { ABIS, VARIANTS, SELECTED_REPOSITORY, pins, requireHosted, parseOptions,
   validateAndroidBp, validateCacheManifest, explicitLinkArgs, consumedHeaders } from '../scripts/selinux-q-platform-build.mjs';
 import { parseElf, elfHash, compareExports, inspectDependencyClosure } from '../compat/selinux-q-platform-build/elf.mjs';
 import { LOCAL_TEMP, Output, DiagnosticOutput, Integrity, noSymlinks, confinedOutput, readBounded, parseDepfile, sha256, sealOutput, verifySealedOutput } from '../compat/selinux-q-platform-build/io.mjs';
-import { runReservedCommand } from '../compat/selinux-q-platform-build/io.mjs';
+import { runReservedCommand, runStagedCommand } from '../compat/selinux-q-platform-build/io.mjs';
 import { runCompiler, compileVariant, syntaxProbes, checkpointNativeBuild, finalizeBuildReport } from '../scripts/selinux-q-platform-build.mjs';
 import { verifyTree, gitHash, safeMember, aliasTarget, Gitiles, frozenBackport, boundedFetch, downloadBackportInputs, sourceCachePaths, MAX_FILE_BYTES } from '../compat/selinux-q-platform-build/sources.mjs';
 
@@ -196,10 +196,12 @@ test('compiler reservations cover object, depfile, link, map and probe destinati
     for (const flag of ['-o', '-MF']) { const i = args.indexOf(flag); if (i >= 0) paths.push(args[i + 1]); }
     for (const arg of args) if (arg.startsWith('-Wl,-Map=')) paths.push(arg.slice('-Wl,-Map='.length));
     for (const filename of paths) {
-      const stat = fs.lstatSync(filename), reservation = output.reservations.get(filename);
-      assert.equal(stat.size, 0); assert.equal(stat.nlink, 1); assert.ok(stat.ino > 0);
-      assert.equal(stat.ino, reservation.ino); assert.equal(stat.dev, reservation.dev);
-      fs.writeFileSync(filename, `inert output ${path.basename(filename)}`);
+      assert.equal(fs.existsSync(filename), false); assert.equal(path.dirname(path.dirname(filename)), path.dirname(output.root));
+      assert.equal(fs.statSync(path.dirname(filename)).mode & 0o777, 0o700);
+      const reservation = [...output.reservations.values()].find(row => path.basename(filename).endsWith(`-${path.basename(row.path)}`));
+      assert.ok(reservation); const stat = fs.lstatSync(reservation.path);
+      assert.equal(stat.size, 0); assert.equal(stat.nlink, 1); assert.equal(stat.ino, reservation.ino);
+      fs.writeFileSync(filename, `inert output ${path.basename(reservation.path)}`);
     }
     const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
     queueMicrotask(() => { child.emit('exit', 0, null); child.emit('close', 0, null); }); return child;
@@ -281,7 +283,9 @@ test('production compileVariant reaches its real link reservation boundary after
     const spy = (compiler, args) => {
       if (!args.includes('-c')) { linkCalls++; throw new Error('foreign link destination must prevent the subprocess'); }
       calls++; const object = args[args.indexOf('-o') + 1], depfile = args[args.indexOf('-MF') + 1], source = args[args.indexOf('-c') + 1];
-      fs.writeFileSync(object, 'inert object bytes'); fs.writeFileSync(depfile, `${object}: ${source} ${ndkHeader}\n`);
+      const dependencyTarget = args[args.indexOf('-MT') + 1];
+      assert.notEqual(object, dependencyTarget); assert.ok(dependencyTarget.startsWith(out + path.sep));
+      fs.writeFileSync(object, 'inert object bytes'); fs.writeFileSync(depfile, `${dependencyTarget}: ${source} ${ndkHeader}\n`);
       const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
       queueMicrotask(() => child.emit('close', 0, null)); return child;
     };
@@ -342,8 +346,10 @@ test('substituted or linked compiler outputs are rejected after close with forei
 
 test('failed inert compiler attempts retain reserved partial artifacts and diagnostics under the same ownership', async () => temporary(async root => {
   const output = new Output(root), object = output.filename('object'), depfile = output.filename('object.d'); const identities = [];
-  const spy = () => {
-    for (const filename of [object, depfile]) { identities.push(fs.lstatSync(filename).ino); fs.writeFileSync(filename, `partial ${path.basename(filename)}`); }
+  const spy = (compiler, args) => {
+    for (const [filename, flag] of [[object, '-o'], [depfile, '-MF']]) {
+      identities.push(fs.lstatSync(filename).ino); fs.writeFileSync(args[args.indexOf(flag) + 1], `partial ${path.basename(filename)}`);
+    }
     const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
     queueMicrotask(() => { child.stderr.emit('data', Buffer.from('inert failure diagnostic\n')); child.emit('close', 1, null); }); return child;
   };
@@ -351,6 +357,103 @@ test('failed inert compiler attempts retain reserved partial artifacts and diagn
   assert.equal(result.passed, false); assert.equal(result.exit, 1); assert.equal(output.reservations.size, 0);
   for (const [index, filename] of [object, depfile].entries()) { assert.equal(fs.lstatSync(filename).ino, identities[index]); assert.equal(output.owned.get(filename).sha256, sha256(fs.readFileSync(filename))); }
   assert.equal(fs.readFileSync(output.filename('failed.txt'), 'utf8'), 'inert failure diagnostic\n'); assert.doesNotThrow(() => output.scan());
+}));
+
+test('private compiler rename writes commit exact bytes through unchanged final reservation inodes', async () => temporary(async root => {
+  const output = new Output(root), object = output.filename('object.o'), depfile = output.filename('object.d');
+  const ids = new Map(), held = []; let stagedDirectory;
+  const result = await runStagedCommand(output, [object, depfile], targets => {
+    stagedDirectory = path.dirname(targets[0].path);
+    assert.notEqual(stagedDirectory, root); assert.equal(path.dirname(stagedDirectory), path.dirname(root));
+    for (const target of targets) {
+      ids.set(target.finalPath, fs.lstatSync(target.finalPath).ino);
+      const matching = fs.readdirSync('/proc/self/fd').map(Number).filter(fd => {
+        try { const stat = fs.fstatSync(fd); return stat.ino === ids.get(target.finalPath) && stat.dev === fs.statSync(target.finalPath).dev; }
+        catch (error) { if (error.code === 'EBADF') return false; throw error; }
+      });
+      assert.equal(matching.length, 1, 'final reservation descriptor remains open while the compiler runs'); held.push(matching[0]);
+      assert.equal(fs.existsSync(target.path), false);
+      // Model a compiler's create-temporary-and-rename write, not an output inode exception.
+      const temporary = target.path + '.tmp'; fs.writeFileSync(temporary, `measured:${path.basename(target.finalPath)}`);
+      fs.renameSync(temporary, target.path);
+    }
+    return { status: 0, signal: null, error: null };
+  });
+  assert.equal(result.outputStaging.finalReservationInodesPreserved, true); assert.equal(result.outputStaging.cleaned, true);
+  assert.equal(result.outputStaging.finalReservationDescriptorsRetained, true);
+  for (const fd of held) assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
+  assert.equal(fs.existsSync(stagedDirectory), false);
+  for (const filename of [object, depfile]) {
+    assert.equal(fs.lstatSync(filename).ino, ids.get(filename)); assert.equal(fs.lstatSync(filename).nlink, 1);
+    assert.equal(fs.readFileSync(filename, 'utf8'), `measured:${path.basename(filename)}`);
+    assert.equal(output.owned.get(filename).reserved, false);
+  }
+  assert.equal(output.reservations.size, 0); assert.doesNotThrow(() => output.scan());
+}));
+
+test('compiler staging preserves final depfile targets and records actual versus requested output arguments', async () => temporary(async root => {
+  const output = new Output(root), object = output.filename('result.o'), depfile = output.filename('result.d');
+  const requested = ['-MD', '-MF', depfile, '-MT', object, '-c', '/verified/source.c', '-o', object];
+  let directory;
+  const spy = (compiler, args) => {
+    const objectPath = args[args.indexOf('-o') + 1], depfilePath = args[args.indexOf('-MF') + 1];
+    directory = path.dirname(objectPath); assert.equal(path.dirname(depfilePath), directory);
+    assert.equal(args[args.indexOf('-MT') + 1], object);
+    fs.writeFileSync(objectPath, 'measured object'); fs.writeFileSync(depfilePath, `${object}: /verified/source.c /verified/header.h\n`);
+    const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+    queueMicrotask(() => child.emit('close', 0, null)); return child;
+  };
+  const result = await runCompiler(`/${ABIS[0].triple}-clang`, requested, output, 'logs/compile.txt', [object, depfile], spy);
+  assert.equal(result.passed, true); assert.deepEqual(requested, ['-MD', '-MF', depfile, '-MT', object, '-c', '/verified/source.c', '-o', object]);
+  assert.deepEqual(result.requestedArgs, ['--no-default-config', ...requested]);
+  assert.notEqual(result.args[result.args.indexOf('-o') + 1], object);
+  assert.deepEqual(parseDepfile(fs.readFileSync(depfile, 'utf8'), object), ['/verified/source.c', '/verified/header.h']);
+  assert.equal(fs.existsSync(directory), false); assert.equal(result.outputOwnershipValidated, true);
+}));
+
+test('staged compiler rejects aliased, unexpected or oversized sources before writing any final bytes', async () => {
+  for (const kind of ['symlink', 'hardlink', 'extra-file', 'oversized', 'missing-success', 'remaining-budget']) await temporary(async root => {
+    const out = path.join(root, 'output'); fs.mkdirSync(out);
+    const output = new Output(out, { bytes: 1024, files: 100, fileBytes: 64 }), first = output.filename('first.o'), second = output.filename('second.d');
+    if (kind === 'remaining-budget') for (let i = 0; i < 15; i++) output.write(`existing-${i}`, Buffer.alloc(64));
+    let stage;
+    await assert.rejects(runStagedCommand(output, [first, second], targets => {
+      stage = path.dirname(targets[0].path); fs.writeFileSync(targets[0].path, 'valid first output');
+      const bad = targets[1].path;
+      if (kind === 'symlink') fs.symlinkSync(targets[0].path, bad);
+      else if (kind === 'hardlink') fs.linkSync(targets[0].path, bad);
+      else if (kind === 'oversized') fs.writeFileSync(bad, Buffer.alloc(65));
+      else if (kind === 'remaining-budget') fs.writeFileSync(bad, Buffer.alloc(60));
+      else if (kind === 'extra-file') { fs.writeFileSync(bad, 'valid'); fs.writeFileSync(path.join(stage, 'unexpected'), 'FOREIGN'); }
+      return { status: 0, signal: null, error: null };
+    }), /Symlink|one link|Unexpected|byte limit|omitted/);
+    assert.equal(fs.readFileSync(first).length, 0); assert.equal(fs.readFileSync(second).length, 0);
+    assert.equal(output.failed, true); assert.equal(fs.existsSync(stage), true);
+    // Each staged directory was created by this test and is removed by its owner.
+    fs.rmSync(stage, { recursive: true });
+  });
+});
+
+test('failed staged compiler retains bounded partial bytes without inventing successful output', async () => temporary(async root => {
+  const output = new Output(root), first = output.filename('first.o'), second = output.filename('second.d');
+  const result = await runStagedCommand(output, [first, second], targets => {
+    fs.writeFileSync(targets[0].path, 'partial'); return { status: 1, signal: null, error: null };
+  });
+  assert.equal(result.status, 1); assert.equal(result.outputStaging.absentOutputs, 1);
+  assert.equal(fs.readFileSync(first, 'utf8'), 'partial'); assert.equal(fs.readFileSync(second).length, 0);
+  assert.doesNotThrow(() => output.scan());
+}));
+
+test('final output inode substitution remains fatal when compiler uses a private staging directory', async () => temporary(async root => {
+  const out = path.join(root, 'output'); fs.mkdirSync(out); const output = new Output(out), filename = output.filename('object.o');
+  let stage, foreign;
+  await assert.rejects(runStagedCommand(output, [filename], targets => {
+    stage = path.dirname(targets[0].path); fs.writeFileSync(targets[0].path, 'valid compiled bytes');
+    fs.renameSync(filename, path.join(root, 'held-reservation')); fs.writeFileSync(filename, 'FOREIGN'); foreign = fs.lstatSync(filename).ino;
+    return { status: 0, signal: null, error: null };
+  }), /ownership changed/);
+  assert.equal(fs.lstatSync(filename).ino, foreign); assert.equal(fs.readFileSync(filename, 'utf8'), 'FOREIGN');
+  assert.equal(output.failed, true); fs.rmSync(stage, { recursive: true });
 }));
 
 test('diagnostic checkpoint persists native progress with every validation and readiness gate false', () => temporary(root => {
