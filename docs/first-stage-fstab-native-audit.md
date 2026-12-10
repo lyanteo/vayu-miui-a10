@@ -84,22 +84,26 @@ successful audit step and the final readback-verified pair marker. If that gate
 is absent, the workflow withholds the uncertain pair and publishes only a
 bounded standalone failure notice.
 
-On failure, the script also writes one JSON diagnostic line to stderr, capped at
-4,096 actual serialized UTF-8 bytes including its newline. Only an already
-readback-verified final report pair can supply its error strings and recorded
-stage facts (`nativeHarnessBuilt`, `nativeHarnessExecuted`, `parserExecuted`,
-and control count). At most four error strings are included, each capped at 768
-serialized UTF-8 bytes; omitted errors and text truncation are explicit. JSON
-escaping also covers terminal controls, Unicode line separators and directional
-controls. This is a failure-only diagnostic: it establishes no audit success or
-readiness. Successful audits emit no such diagnostic. Missing or unverified
-pairs, including guard and persistence failures, emit one fixed bounded notice
-without their uncertain paths or error details. The nonzero failure status,
-closed gates and failed-report/evidence withholding policy remain in force.
+On failure, the script writes one JSON diagnostic line to stderr, capped at
+4,096 serialized UTF-8 bytes including its newline. Only an already
+readback-verified final report pair supplies error strings and stage facts
+(`nativeHarnessBuilt`, `nativeHarnessExecuted`, `parserExecuted`, and control
+count). At most four errors are included. A failed native compile/link may also
+include its exit code, signal/spawn error code, and up to four normalized compiler
+diagnostic lines (900 serialized bytes total); absolute runner paths are reduced
+to basenames and terminal controls are escaped. With compiler details present,
+the ordinary error strings have a smaller per-item cap so the whole record stays
+within budget. These failure-only facts establish no parser execution, audit
+success or readiness. Successful audits emit no such diagnostic. Missing or
+unverified pairs, including guard and persistence failures, emit one fixed
+bounded notice without their uncertain paths or error details. The nonzero
+failure status, closed gates and failed-report/evidence withholding policy remain
+in force.
 
-This diagnostic source revision has no hosted/native result. The previous
-14/14 JavaScript proof applies only to the previous seven source hashes; its
-manifest and focused log are preserved as history. The refreshed manifest binds
-the current seven files and records their focused JavaScript verification
-separately. These tests use synthetic reporter data and do not establish the
-cause of run 48349146300.
+Hosted run [48437866555](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48437866555)
+passed source tests and compiler-tool setup but failed the pinned parser compile/link
+with exit 1 before producing a native executable. The readback-verified failure
+record confirms all three native execution facts false; the actual compiler text
+was not retained in its small failure artifact or job log. No C++ or flag change
+is justified by that run. The new bounded diagnostic is source-only until a
+reviewed snapshot and future hosted run verify it.

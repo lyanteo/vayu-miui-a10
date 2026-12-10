@@ -17,7 +17,7 @@
     },
     {
       "path": "docs/first-stage-fstab-native-audit.md",
-      "sha256": "7862d0b670de24bcbf4ce619bf72f993634bdd6bc2aeaa5f8871ff9ae09356b7"
+      "sha256": "f61e868dfcf8f9c09de145d3ff9bd1efe707d2da6b0876b93a9deb0df76ce632"
     },
     {
       "path": ".github/workflows/first-stage-fstab-native-audit.yml",
@@ -25,23 +25,23 @@
     },
     {
       "path": "scripts/first-stage-fstab-native-audit.mjs",
-      "sha256": "f7a70126c469eef96b793c53abfd15107f69752e8f6d80ef61cdecae4cd3c569"
+      "sha256": "b8f2c04a8b6b0804c4077757682ef1e2cc327276f4d6f0c4a6e9ab3bbf54d058"
     },
     {
       "path": "tests/first-stage-fstab-native-audit.test.mjs",
-      "sha256": "b75cb135203965a4d6c2b06d1688d78878485ae799e9faf465031500598ff7f2"
+      "sha256": "6d4db903311b5b45953dcb4c425db21f52c63f125725bae55e20d4324c42b841"
     }
   ],
   "verification": {
     "focusedSuite": {
       "command": "node --test tests/first-stage-fstab-native-audit.test.mjs",
-      "workingDirectory": "files/",
-      "tests": 20,
-      "passed": 20,
+      "workingDirectory": ".",
+      "tests": 23,
+      "passed": 23,
       "failed": 0,
       "skipped": 0,
       "status": "passed; focused synthetic reporter diagnostic controls on refreshed seven-file source set",
-      "log": "../evidence/focused-suite.log"
+      "log": "external-validation-receipt"
     },
     "repositorySuite": "not run; no full-suite totals asserted",
     "hostedNative": "not-run; no workflow dispatch requested"

@@ -43,11 +43,19 @@ export function formatFailureDiagnostic(report, pairVerified = false) {
     || !Array.isArray(report.errors) || report.errors.some(error => typeof error !== 'string')
     || !Array.isArray(report.controls) || stageKeys.some(key => typeof report[key] !== 'boolean')
     || Object.keys(CLOSED_GATES).some(key => report[key] !== false)) return withheldFailureDiagnostic;
+  const build = report.nativeBuildFailureDiagnostic;
+  if (build !== undefined && (!build || (!Number.isInteger(build.exitCode) && build.exitCode !== null)
+    || (build.signal !== null && (typeof build.signal !== 'string' || !/^SIG[A-Z0-9]{1,12}$/.test(build.signal)))
+    || (build.spawnErrorCode !== null && (typeof build.spawnErrorCode !== 'string' || !/^[A-Z0-9_]{1,40}$/.test(build.spawnErrorCode)))
+    || !Array.isArray(build.lines) || build.lines.length > 4 || build.lines.some(line => typeof line !== 'string')
+    || Buffer.byteLength(diagnosticJson(build.lines), 'utf8') > 900 || typeof build.truncated !== 'boolean'
+    || (build.exitCode === 0 && build.signal === null && build.spawnErrorCode === null))) return withheldFailureDiagnostic;
   let errorTextTruncated = false;
+  const errorBudget = build ? 480 : 768;
   const errors = report.errors.slice(0, 4).map(error => {
     let text = '';
     for (const character of error) {
-      if (Buffer.byteLength(diagnosticJson(text + character), 'utf8') > 768) { errorTextTruncated = true; break; }
+      if (Buffer.byteLength(diagnosticJson(text + character), 'utf8') > errorBudget) { errorTextTruncated = true; break; }
       text += character;
     }
     return text;
@@ -56,8 +64,42 @@ export function formatFailureDiagnostic(report, pairVerified = false) {
   const line = diagnosticJson({ schema: 1, event: 'first-stage-fstab-native-audit-failure', failureOnly: true,
     auditSucceeded: false, finalPairReadbackVerified: true, readinessEstablished: false,
     stageFacts: { ...Object.fromEntries(stageKeys.map(key => [key, report[key]])), controlsRecorded: report.controls.length },
+    ...(build ? { nativeBuildFailureDiagnostic: { exitCode: build.exitCode, signal: build.signal,
+      spawnErrorCode: build.spawnErrorCode, lines: build.lines, truncated: build.truncated } } : {}),
     errors, errorsOmitted: report.errors.length - errors.length, errorTextTruncated }) + '\n';
   return Buffer.byteLength(line, 'utf8') <= FAILURE_DIAGNOSTIC_MAX_BYTES ? line : withheldFailureDiagnostic;
+}
+
+export function summarizeNativeBuildFailure(result) {
+  if (!result || (result.status === 0 && !result.signal && !result.error)) return undefined;
+  const raw = typeof result.stderr === 'string' && result.stderr.trim() ? result.stderr : result.stdout ?? '';
+  const clean = raw
+    .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, '')
+    .replace(/(?:[A-Za-z]:)?\/(?:[^\s:()]+\/)*[^\s:()]+/g, value => path.basename(value))
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, ' ');
+  const lines = clean.split(/\r?\n/).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const compilerErrors = lines.filter(line => /(?:error:|fatal error:|undefined reference|collect2:|(^|\s)ld:|cannot find|multiple definition)/i.test(line));
+  const candidates = compilerErrors.length ? compilerErrors : lines;
+  const kept = []; let truncated = candidates.length > 4;
+  for (const value of candidates.slice(0, 4)) {
+    let text = '';
+    for (const character of value) {
+      if (Buffer.byteLength(diagnosticJson([...kept, text + character]), 'utf8') > 900) { truncated = true; break; }
+      text += character;
+    }
+    if (text) kept.push(text);
+    if (kept.length === 4 || Buffer.byteLength(diagnosticJson(kept), 'utf8') >= 900) {
+      truncated ||= candidates.length > kept.length;
+      break;
+    }
+  }
+  return {
+    exitCode: Number.isInteger(result.status) ? result.status : null,
+    signal: typeof result.signal === 'string' && /^SIG[A-Z0-9]{1,12}$/.test(result.signal) ? result.signal : null,
+    spawnErrorCode: typeof result.error?.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(result.error.code) ? result.error.code : null,
+    lines: kept,
+    truncated,
+  };
 }
 
 export function requireHosted(env = process.env, platform = process.platform, arch = process.arch,
@@ -529,6 +571,7 @@ export async function main() {
     const build = host(tools.compiler, compilerArgs, work);
     saveEvidence('native-build.json', Buffer.from(JSON.stringify({ command: tools.compiler, args: compilerArgs, status: build.status,
       signal: build.signal, error: build.error?.message, stdout: build.stdout, stderr: build.stderr }, null, 2) + '\n'));
+    report.nativeBuildFailureDiagnostic = summarizeNativeBuildFailure(build);
     requireExit(build, 'pinned parser compile/link');
     report.nativeHarnessBuilt = true;
     const initialElf = ordinaryBytes(executable, 16 * MiB), elf = initialElf.bytes;

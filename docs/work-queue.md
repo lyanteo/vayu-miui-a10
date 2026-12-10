@@ -1,5 +1,20 @@
 # Antrean integrasi dan bukti
 
+Checkpoint aktif 10 Desember 2026; integrator mengikuti continuity registry. Status historis di bawah digantikan hasil [ledger terbaru](integration-results-20261210.json) dan assembly plan.
+
+| Lane | Hasil terbaru | Langkah berikut |
+| --- | --- | --- |
+| Fstab | 48437866555 compile/link exit1 sebelum harness, cause belum diketahui | Diagnostik compiler empat file reviewed, fokus23/23; satu suite tepat dan satu run hosted |
+| VINTF | 48439966900 audit statis5983 ELF/25tree; strong gap1/3 dan type-size2/4 | Pertahankan real Q API dan telaah getInstances/getTransport; full ABI/coverage belum terbukti |
+| SELinux | 48439976531 native build dimulai, final report incomplete, kedua ABI false | Koreksi berdasar diagnosis log aktual secara terpisah; neverallow5350/16/8 tetap unresolved |
+| Routing | 48437860535 empat candidate texts/nol fixture; provider unresolved | Tentukan kewajiban provider dan kontrol negatif dari bukti aktual, tanpa asumsi liblog gap unik |
+
+Power, vibrator, stock geometry, init, audio, Q0 dan ashmem mempertahankan blocker historis. Tidak ada workflow lain dipilih untuk dispatch batch ini. Seluruh pekerjaan offline; ROM besar di Actions; gate paket/flash/boot false.
+
+---
+
+# Antrean integrasi dan bukti
+
 Checkpoint koreksi setelah c5; integrator aktif mengikuti continuity registry. Status checkpoint lama di bawah bersifat historis.
 
 Preferensi kuota terbaru: banyak subagent diizinkan dengan tugas/konteks sempit

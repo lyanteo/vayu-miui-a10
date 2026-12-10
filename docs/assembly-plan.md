@@ -1532,3 +1532,17 @@ HEAD terpublikasi `c5a003d60cabdc5711b944d560aaa3e296689457` mengikat snapshot 3
 Koreksi ET_REL dua file disetujui source dengan script SHA-256 `ae5aa63877f0b0ec34d42e8ccf3bc602befc543fca6ec80be0ab3d9b9e90ca0e`. Koreksi GNU SELinux disetujui secara independen; penerimaan ELF aktual baru dapat ditetapkan oleh runner. Routing/fstab/vibrator/Power/stock tetap memakai koreksi frozen yang direview. Seleksi ini menunggu satu suite penuh tepat dan pemeriksaan ulang metadata sebelum publikasi/dispatch. Tidak ada retry dengan source lama.
 
 Audio framework draft tetap tidak dipilih. Pin Q0 dan ashmem tidak diubah; keduanya blocked. Neverallow **5350 total / 16 gagal / 8 allow konflik** unresolved. Namespace ROM, liblp geometry hardware, AVB trust, first-stage, framework VINTF, HAL, Binder stock vayu, policy load dan boot tetap belum terbukti. Semua gate paket/flash/boot false; tidak ada operasi partisi, driver, init ROM, reboot, data atau SELinux HP. ROM/image besar tetap di GitHub Actions.
+
+
+## Hasil commit 413ab4e dan diagnostik compiler, 10 Desember 2026
+
+Snapshot terpublikasi `vayu-reviewed-batch-da30c-vprRNf` memuat 348 record dan lulus **1097 tes / 1087 pass / 0 fail / 10 skip**, serta Python restore **14/14**. Empat run berikut sudah selesai failure; tidak ada run lama diulang. Hasil rinci dan hash ada pada [ledger 10 Desember](integration-results-20261210.json).
+
+| Run | Hasil terukur | Batas |
+| --- | --- | --- |
+| [VINTF 48439966900](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48439966900) | Audit statis 25 tree selesai, 5983 ELF ARM dibaca, 59 Hexagon dan 66 ET_REL non-runtime dikecualikan, 15 input utuh. Satu strong import hilang ARM32 dan tiga ARM64. | API Q CheckCompatibility(vector XML,error,flags) hilang kedua ABI; HalManifest::getInstances/getTransport juga hilang ARM64. Dua/empat kewajiban type/data-size terpisah. 584 omitted entries, consumer/all-ELF coverage, ABI C++, binding dan VINTF ROM tetap false. |
+| [Routing 48437860535](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48437860535) | Empat teks kandidat terbentuk; input, lima fsck dan cleanup lolos. | Kewajiban provider empat branch/ABI belum selesai; nol observasi fixture. Bukti tidak menyediakan gap liblog unik untuk kontrol negatif. Kandidat tidak diterapkan ke image. |
+| [Fstab 48437866555](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48437866555) | Diagnostik terverifikasi menunjukkan compile/link exit 1 sebelum native harness dibuat. | Pesan compiler tidak tersimpan di log; parser, Xiaomi selection dan mount belum diuji. Revisi empat file hanya menambahkan diagnostik compiler bounded, fokus 23/23 dan review independen lolos; build flags/harness tetap identik. |
+| [SELinux 48439976531](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48439976531) | Source Q pinned disiapkan dan native build dimulai; kedua ABI belum tervalidasi. | Finalisasi gagal dan artifact hanya memuat report antara/source manifest. Diagnosis persis beserta hash log disimpan di ledger; status report antara tidak membuktikan build selesai. |
+
+Pemeriksaan GitHub 2026-12-10T02:05:28.811Z mengonfirmasi HEAD 413ab4e dan nol run aktif/antre/menunggu. Snapshot berikut hanya memilih diagnostik fstab reviewed beserta pembaruan catatan; satu suite tepat dan satu run hosted diagnostik diperlukan. Semua gate paket/flash/boot false, neverallow **5350/16/8** unresolved; tidak ada operasi partisi, driver, init, reboot, data atau SELinux HP.

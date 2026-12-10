@@ -1,0 +1,328 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-12-10T02:13:23.196Z",
+  "integrator": "ses_da24ee7d1ffeaWTE8nERtFns7T",
+  "commit": "413ab4eaf329f9139013449fe365f61721c94de3",
+  "publication": {
+    "commit": "413ab4eaf329f9139013449fe365f61721c94de3",
+    "snapshot": "vayu-reviewed-batch-da30c-vprRNf",
+    "records": 348,
+    "tests": 1097,
+    "pass": 1087,
+    "fail": 0,
+    "skipped": 10,
+    "pythonRestoreTests": 14,
+    "logSha256": "e8b210bb6594382eb0815e8d9cfa9376a43ed1d7fdcc21d011b7015a882f1b17"
+  },
+  "reports": {
+    "vintf": {
+      "run": "48439966900",
+      "commit": "413ab4eaf329f9139013449fe365f61721c94de3",
+      "status": "blocked-required-consumer-imports",
+      "reportSha256": "acbb922fdc7a7f8d9c7c3d642e0df1cc145b3d01f6b58f90b86023ea431ab3f3",
+      "reportBytes": 70868,
+      "auditCompleted": true,
+      "boundedAuditScope": "25 declared trees; static ARM ELF evidence only",
+      "parsedArmElfFiles": 5983,
+      "excludedNonTargetElfFiles": 59,
+      "excludedNonRuntimeElfFiles": 66,
+      "treesCompleted": 25,
+      "omittedEntries": 584,
+      "strongNameVersionGapsByAbi": [
+        {
+          "abi": "ELF32-machine40",
+          "gaps": 1,
+          "missingStrongNames": [
+            "_ZN7android5vintf11VintfObject18CheckCompatibilityERKNSt3__16vectorINS2_12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEENS7_IS9_EEEEPS9_NS0_10CheckFlags4TypeE"
+          ],
+          "typeOrDataSizeObligations": 2,
+          "directConsumers": [
+            "/system/lib/libandroid_runtime.so"
+          ]
+        },
+        {
+          "abi": "ELF64-machine183",
+          "gaps": 3,
+          "missingStrongNames": [
+            "_ZN7android5vintf11VintfObject18CheckCompatibilityERKNSt3__16vectorINS2_12basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEENS7_IS9_EEEEPS9_NS0_10CheckFlags4TypeE",
+            "_ZNK7android5vintf11HalManifest12getInstancesERKNSt3__112basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEERKNS0_7VersionESA_",
+            "_ZNK7android5vintf11HalManifest12getTransportERKNSt3__112basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEERKNS0_7VersionESA_SA_"
+          ],
+          "typeOrDataSizeObligations": 4,
+          "directConsumers": [
+            "/system/bin/hwservicemanager",
+            "/system/lib64/libandroid_runtime.so",
+            "/system/lib64/liblshal.so"
+          ]
+        }
+      ],
+      "allElfCoverageComplete": false,
+      "consumerCoverageComplete": false,
+      "providerBindingValidated": false,
+      "sourceInputsUnchanged": true,
+      "mountCleanupPassed": true,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    },
+    "routing": {
+      "run": "48437860535",
+      "commit": "413ab4eaf329f9139013449fe365f61721c94de3",
+      "status": "blocked-audit-incomplete",
+      "reportSha256": "de158803069ca3a0de5673f8bdabe64532fb14b48c085bbbb5e8880e0b9bd611",
+      "reportBytes": 206540,
+      "candidateFiles": 4,
+      "syntheticFixtureObservations": 0,
+      "auditCompleted": false,
+      "failures": [
+        "Provider prerequisites unresolved: hypothetical-sku-absent/ELF32-machine40; weak/strong/version/kind/size/ambiguity/unsupported edges remain substantive",
+        "Provider prerequisites unresolved: hypothetical-sku-absent/ELF64-machine183; weak/strong/version/kind/size/ambiguity/unsupported edges remain substantive",
+        "Provider prerequisites unresolved: hypothetical-sku-value/ELF32-machine40; weak/strong/version/kind/size/ambiguity/unsupported edges remain substantive",
+        "Provider prerequisites unresolved: hypothetical-sku-value/ELF64-machine183; weak/strong/version/kind/size/ambiguity/unsupported edges remain substantive",
+        "At least one synthetic routing observation is incomplete; see fixtureBlockers"
+      ],
+      "fixtureBlockers": [
+        {
+          "scenario": "hypothetical-sku-absent",
+          "abi": "ELF32-machine40",
+          "reason": "No uniquely compatible observed liblog version gap; original/missing-search/removed-link rejection cause cannot be established"
+        },
+        {
+          "scenario": "hypothetical-sku-absent",
+          "abi": "ELF64-machine183",
+          "reason": "No uniquely compatible observed liblog version gap; original/missing-search/removed-link rejection cause cannot be established"
+        },
+        {
+          "scenario": "hypothetical-sku-value",
+          "abi": "ELF32-machine40",
+          "reason": "No uniquely compatible observed liblog version gap; original/missing-search/removed-link rejection cause cannot be established"
+        },
+        {
+          "scenario": "hypothetical-sku-value",
+          "abi": "ELF64-machine183",
+          "reason": "No uniquely compatible observed liblog version gap; original/missing-search/removed-link rejection cause cannot be established"
+        }
+      ],
+      "sourceInputsUnchanged": true,
+      "filesystemChecksPassed": 5,
+      "mountCleanupPassed": true,
+      "candidateAppliedToImage": false,
+      "fullRomNamespaceValidated": false
+    },
+    "selinux": {
+      "run": "48439976531",
+      "commit": "413ab4eaf329f9139013449fe365f61721c94de3",
+      "status": "failed-hosted-build-with-incomplete-final-report",
+      "reportSha256": "0d801a393a76babfd1aca19a81c7b8952736670d7e49f6e15a093dcf792f6d1b",
+      "reportBytes": 20499,
+      "reportStatus": "complete-pinned-q-source-prepared-native-work-not-executed",
+      "nativeBuildExecuted": true,
+      "libraryBuiltBothAbis": false,
+      "dynamicAbiChecksPassedBothAbis": false,
+      "completionReportAvailable": false,
+      "failureEvidence": {
+        "classification": "native-output-ownership-guard-exception",
+        "message": "Compiler output ownership changed before commit: /home/runner/work/_temp/selinux-q-platform-build-48439976531/objects/arm64-v8a/original/src/booleans.c.o",
+        "successfulTranslationUnitsValidated": 0,
+        "compilerDiagnosticCause": null,
+        "sealedCompletionValidated": false,
+        "donorClosureGapCount": {
+          "ELF64-machine183": 16,
+          "ELF32-machine40": 57
+        },
+        "diagnosticRecordSha256": "876067e5e886099773d92ea09d7f3624eb49b40761a9266f138e28079e70f6d2"
+      },
+      "policyLoadValidated": false,
+      "historicalNeverallowSolved": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    },
+    "fstab": {
+      "run": "48437866555",
+      "status": "hosted-compile-link-failed-before-native-harness-compiler-cause-unobserved",
+      "reportAvailable": false,
+      "nativeHarnessBuilt": false,
+      "nativeParserCompleted": false,
+      "actualCompilerCauseKnown": false,
+      "log": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/job-148781366918.zip",
+        "bytes": 506548,
+        "sha256": "3dfa6957d13697513a56b7dd14ad441d9272acd85ee60563dd533d6a942f4d12"
+      }
+    }
+  },
+  "selinuxFailureDiagnosis": {
+    "schema": 1,
+    "run": "48439976531",
+    "commit": "413ab4eaf329f9139013449fe365f61721c94de3",
+    "job": "148788777548",
+    "analysisScope": "Read supplied local log/archive and provided source baseline only; no source edits, downloads, builds, dispatch or device access. This evidence JSON is the only requested output.",
+    "inputs": {
+      "log": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-selinux-job-148788777548.log",
+        "bytes": 558692,
+        "lines": 7538,
+        "sha256": "b84ac5f5edff13174c06eca2008430e35271ff445b9cef7c322f05a85a80f7d7"
+      },
+      "reportZip": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-restored-48439976531-16351705793.zip",
+        "artifactId": "16351705793",
+        "bytes": 44973,
+        "sha256": "5e4ec0b1e3e9d9028acc00db1126e2ed25242ecde62f6bcd4efc68383dd82f67",
+        "members": [
+          {
+            "path": "selinux-q-platform-build.json",
+            "bytes": 20499,
+            "sha256": "0d801a393a76babfd1aca19a81c7b8952736670d7e49f6e15a093dcf792f6d1b"
+          },
+          {
+            "path": "source-manifest.json",
+            "bytes": 298251,
+            "sha256": "37a65ac857efec25a380fb8c538b76b662d10f98ba79ca770a9066dd8ca31158"
+          }
+        ],
+        "absentFinalMembers": [
+          "input-integrity.json",
+          "completion.json",
+          "output-manifest.json",
+          "summary.md",
+          "error.txt"
+        ]
+      },
+      "sourceBaseline": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-da30c-vprRNf",
+        "hashScope": "Hashes of the parent-supplied local baseline; the run's final source-integrity report is absent, so these are not independently authenticated runner source hashes.",
+        "sha256": {
+          "scripts/selinux-q-platform-build.mjs": "a71151d031425d256e4142c75d07ac318164af70cc69486bb121b9b1cfd31e56",
+          "compat/selinux-q-platform-build/io.mjs": "d3fd2973f449ac9652803d91e1df1a9149b9357d6136c3028cecbded5696aee0",
+          "compat/selinux-q-platform-build/pins.json": "fcadb65050c15b73d812cf63cb00399e64b2c3ea6164525238f8768702baf41f",
+          "tests/selinux-q-platform-build.test.mjs": "eb46df7aa227db5bc7340f561fc763c591d0bd1796b68e57611f26a3c8520341",
+          ".github/workflows/selinux-q-platform-build.yml": "8b51b69ae8b41cd6662ff228db86f706d0d5c8c3cb4523cb51a2adfc11082e48"
+        }
+      }
+    },
+    "failure": {
+      "classification": "native-output-ownership-guard-exception",
+      "message": "Compiler output ownership changed before commit: /home/runner/work/_temp/selinux-q-platform-build-48439976531/objects/arm64-v8a/original/src/booleans.c.o",
+      "actionsStepExit": 1,
+      "compilerExitStatus": null,
+      "compilerSignal": null,
+      "compilerDiagnosticCause": null,
+      "preciseMeaning": "The reserved output's dev/ino identity no longer matched at finishReservations. statIdentity had already accepted a regular single-link file; the message does not identify which identity value differed or who changed it. The underlying compiler success/failure and replacement mechanism are unobserved.",
+      "logRefs": [
+        "96-110: checkout commit",
+        "811-824: native command, ownership exception at 823, Actions exit 1 at 824"
+      ],
+      "sourceRefs": [
+        "compat/selinux-q-platform-build/io.mjs:10-16,178-191,197-214: reserve exclusive empty files, compare identity after invocation, set output.failed on exception",
+        "compat/selinux-q-platform-build/io.mjs:246-256: finishReservations runs before the command result returns and can also mask an invoke exception",
+        "scripts/selinux-q-platform-build.mjs:124-152: child close result/stderr is collected in memory; log write and returned exit facts occur after reservation finishing"
+      ]
+    },
+    "executionVsValidation": {
+      "reportStatus": "complete-pinned-q-source-prepared-native-work-not-executed",
+      "reportNativeBuildExecuted": true,
+      "interpretation": "The status is a stale preparation checkpoint, not a completed native verdict. nativeBuildExecuted is saved before entering the build loops; it is not a validation flag. The ownership exception independently places this attempt after the first compilation invocation's result-collection boundary.",
+      "stageReached": "First C translation unit: arm64-v8a / ELF64-machine183, original variant, src/booleans.c; post-invocation object ownership commit failed.",
+      "earlierNativeWork": "Both ABI NDK builtins-path compiler queries completed sufficiently for findNdk to return; both donor provider inventories were inspected.",
+      "notReached": [
+        "second C translation unit",
+        "ARM64 original library link and rebuilt ELF checks",
+        "init/property syntax probes",
+        "ARM64 patched compilation",
+        "ARM32 library compilation"
+      ],
+      "successfulTranslationUnitsValidated": 0,
+      "libraryBuiltBothAbis": false,
+      "dynamicAbiChecksPassedBothAbis": false,
+      "donorClosureAlreadyPassed": {
+        "ELF64-machine183": false,
+        "ELF32-machine40": false
+      },
+      "donorClosureGapCount": {
+        "ELF64-machine183": 16,
+        "ELF32-machine40": 57
+      },
+      "reportRefs": [
+        "selinux-q-platform-build.json:4,24-26",
+        "selinux-q-platform-build.json:271,406-407,542-543"
+      ],
+      "sourceRefs": [
+        "scripts/selinux-q-platform-build.mjs:16-20,155-176,225-258,326-353",
+        "compat/selinux-q-platform-build/pins.json:99-100"
+      ]
+    },
+    "missingFinalReport": {
+      "cause": "finishReservations marks output.failed=true. main catches the exception and changes report.status/error only in memory, but the final block is guarded by if (!output.failed). That skips input-integrity/error persistence, save(), summary and sealOutput, leaving the last saved preparation status plus nativeBuildExecuted=true. sealOutput is what creates output-manifest.json and completion.json.",
+      "inputIntegrityResultRetained": false,
+      "sealedCompletionValidated": false,
+      "sourceRefs": [
+        "scripts/selinux-q-platform-build.mjs:326-334,355-376",
+        "compat/selinux-q-platform-build/io.mjs:213,276-296"
+      ],
+      "workflowRefs": [
+        ".github/workflows/selinux-q-platform-build.yml:153-181: always-run suite/summary/upload; missing individual reports do not block upload of existing files"
+      ],
+      "logRefs": [
+        "7425-7433: later suite passed 1038/1097, skipped 59; not native validation",
+        "7444-7480: only two report files uploaded, 44973 bytes; ZIP digest matches supplied archive"
+      ]
+    },
+    "recommendations": [
+      "Correct compiler output ownership handling in io.mjs:197-256 and the runCompiler seam at scripts/selinux-q-platform-build.mjs:124-152. A concrete design is fresh exclusive per-invocation staging with pinned directory identities and exact bounded single-link output enumeration, followed by copying through exclusively owned managed destination descriptors with hash/readback. Review how staging establishes provenance and rejects foreign replacements; do not simply remove the inode check or adopt arbitrary replacement files. This is a design recommendation, not proof Clang atomically replaced this object.",
+      "Capture bounded child exit/signal/stdout/stderr before finishReservations can throw. Preserve both the ownership failure and compiler result through a separate exclusive diagnostic writer whose state is independent of the failed native-output writer; do not reset output.failed or emit a successful completion for the invalid output tree.",
+      "Persist an explicit native-in-progress checkpoint when setting nativeBuildExecuted, then a blocked failure report/summary on this path. Require the completion seal before treating any uploaded report as a final result; expose incomplete/unsealed status to report consumers.",
+      "Add regression coverage for child output replacement, simultaneous compiler/ownership failures, and final-report persistence after output.failed. Existing reservation tests at tests/selinux-q-platform-build.test.mjs:191-205 write in place with fs.writeFileSync and cannot establish real NDK output behavior. Validate revised behavior on the authorized hosted runner; no compiler fix or warning suppression is justified by this log. No tests were executed in this read-only analysis."
+    ],
+    "readiness": {
+      "allRomPolicyPackageFlashDeviceGatesRemainFalse": true,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "abiValidatedForRom": false,
+      "romIntegrationValidated": false,
+      "policyLoadValidated": false,
+      "strictPolicyGate": false,
+      "historicalNeverallowSolved": false,
+      "safeBootPathValidated": false,
+      "deviceBootTested": false,
+      "phonePartitionsWritten": false,
+      "currentPhoneSelinuxChanged": false,
+      "historical": {
+        "neverallowStatementsInStock": 5350,
+        "neverallowConflictChecks": 16,
+        "conflictingCandidateAllows": 8,
+        "unresolved": true
+      },
+      "reportRefs": [
+        "selinux-q-platform-build.json:5-37"
+      ]
+    }
+  },
+  "diagnosticSourceReview": {
+    "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-fstab-diag-da29.review.json",
+    "bytes": 1532,
+    "sha256": "b87ccbdc4c8933776d6de3a559fa31d9393da1e8dd19dfd84443ca09ece3a640",
+    "verdict": "approve_with_nonblocking_note",
+    "focused": "23/23",
+    "files": {
+      "scripts/first-stage-fstab-native-audit.mjs": "b8f2c04a8b6b0804c4077757682ef1e2cc327276f4d6f0c4a6e9ab3bbf54d058",
+      "tests/first-stage-fstab-native-audit.test.mjs": "6d4db903311b5b45953dcb4c425db21f52c63f125725bae55e20d4324c42b841",
+      "docs/first-stage-fstab-native-audit.md": "f61e868dfcf8f9c09de145d3ff9bd1efe707d2da6b0876b93a9deb0df76ce632",
+      "compat/first-stage-fstab-native-audit/freeze-manifest.json": "b7dd60e00b548bddfc9518f0f670a61e600dd6558100f2826357d7e7f26b9224"
+    }
+  },
+  "constraints": {
+    "phoneOperations": false,
+    "largePhoneDownloads": false,
+    "readyToPackage": false,
+    "readyToFlash": false,
+    "deviceBootTested": false,
+    "historicalNeverallow": {
+      "checks": 5350,
+      "failures": 16,
+      "conflictingAllows": 8,
+      "solved": false
+    }
+  }
+}

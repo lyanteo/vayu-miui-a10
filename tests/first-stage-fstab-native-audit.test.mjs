@@ -16,6 +16,7 @@ import {
   makeFixtures,
   requireHosted,
   SECCOMP_CONTROL_INPUT,
+  summarizeNativeBuildFailure,
   validateNativeResult,
   validatePins,
   validateProject,
@@ -194,6 +195,49 @@ test('failure diagnostic preserves ordinary verified error and stage facts witho
   assert.deepEqual(report, before);
 });
 
+test('native compiler failure summary keeps bounded error lines and strips runner paths and terminal controls', () => {
+  const summary = summarizeNativeBuildFailure({ status: 1, signal: null, error: null, stdout: '',
+    stderr: '\u001b[31m/home/runner/work/project/work/harness.cpp:17:9: error: no matching function\u001b[0m\n' });
+  assert.deepEqual(summary, { exitCode: 1, signal: null, spawnErrorCode: null,
+    lines: ['harness.cpp:17:9: error: no matching function'], truncated: false });
+  assert.equal(summarizeNativeBuildFailure({ status: 0, signal: null, error: null, stderr: '' }), undefined);
+  const large = summarizeNativeBuildFailure({ status: 1, signal: null, stderr: Array.from({ length: 20 }, (_, i) => `${i}: error: ${'x'.repeat(200)}`).join('\n') });
+  assert.ok(large.lines.length <= 4);
+  assert.ok(Buffer.byteLength(JSON.stringify(large.lines), 'utf8') <= 900);
+  assert.equal(large.truncated, true);
+});
+
+test('verified failure diagnostic includes compiler facts without opening ROM gates or exceeding its output budget', () => {
+  const compiler = summarizeNativeBuildFailure({ status: 1, signal: null, error: null,
+    stderr: 'harness.cpp:17:9: error: pinned parser build failed' });
+  const report = { ...diagnosticReport(['pinned parser compile/link failed (1)']), nativeBuildFailureDiagnostic: compiler };
+  const observed = JSON.parse(formatFailureDiagnostic(report, true));
+  assert.deepEqual(observed.nativeBuildFailureDiagnostic, compiler);
+  assert.equal(observed.stageFacts.nativeHarnessBuilt, false);
+  assert.equal(observed.auditSucceeded, false);
+  assert.equal(observed.readinessEstablished, false);
+  assert.ok(Buffer.byteLength(JSON.stringify(observed), 'utf8') + 1 <= FAILURE_DIAGNOSTIC_MAX_BYTES);
+  assert.equal(formatFailureDiagnostic({ ...report, nativeBuildFailureDiagnostic: { ...compiler, exitCode: '1' } }, true), formatFailureDiagnostic());
+});
+
+test('compiler failure facts retain signals and spawn codes and fit alongside maximum escaped report errors', () => {
+  const signalled = summarizeNativeBuildFailure({ status: null, signal: 'SIGTERM', stderr: '' });
+  assert.deepEqual(signalled, { exitCode: null, signal: 'SIGTERM', spawnErrorCode: null, lines: [], truncated: false });
+  const absent = summarizeNativeBuildFailure({ status: null, signal: null, error: { code: 'ENOENT' }, stderr: '' });
+  assert.equal(absent.spawnErrorCode, 'ENOENT');
+  const compiler = summarizeNativeBuildFailure({ status: 1, signal: null,
+    stderr: `harness.cpp:17:9: error: ${'\0\u202e漢💥'.repeat(1000)}\nsecond: error: next` });
+  const errors = Array.from({ length: 32 }, () => '\0\u202e漢💥'.repeat(1000));
+  const line = formatFailureDiagnostic({ ...diagnosticReport(errors), nativeBuildFailureDiagnostic: compiler }, true);
+  const observed = JSON.parse(line);
+  assert.ok(Buffer.byteLength(line, 'utf8') <= FAILURE_DIAGNOSTIC_MAX_BYTES);
+  assert.equal(observed.finalPairReadbackVerified, true);
+  assert.deepEqual(observed.nativeBuildFailureDiagnostic, compiler);
+  assert.equal(observed.errorsOmitted, 28);
+  assert.equal(observed.errorTextTruncated, true);
+  assert.doesNotMatch(line.slice(0, -1), /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/);
+});
+
 test('failure diagnostic bounds multibyte error text by serialized UTF8 bytes and preserves code points', () => {
   const short = 'synthetic \u6f22\u5b57 \ud83d\udca5';
   assert.deepEqual(JSON.parse(formatFailureDiagnostic(diagnosticReport([short]), true)).errors, [short]);
@@ -245,7 +289,10 @@ test('failure diagnostic withholds missing, unverified or invalid pair data usin
     assert.equal(formatFailureDiagnostic(report, 'true'), fixed);
   }
   for (const report of [undefined, {}, diagnosticReport([{}]), { ...diagnosticReport([secret]), nativeHarnessBuilt: 1 },
-    { ...diagnosticReport([secret]), readyToPackage: true }]) assert.equal(formatFailureDiagnostic(report, true), fixed);
+    { ...diagnosticReport([secret]), readyToPackage: true },
+    { ...diagnosticReport([secret]), nativeBuildFailureDiagnostic: { exitCode: 1, signal: null, spawnErrorCode: null, lines: ['x'.repeat(901)], truncated: true } }]) {
+    assert.equal(formatFailureDiagnostic(report, true), fixed);
+  }
   const observed = JSON.parse(fixed);
   assert.equal(observed.failureOnly, true); assert.equal(observed.auditSucceeded, false); assert.equal(observed.finalPairReadbackVerified, false);
   assert.equal('stageFacts' in observed, false); assert.equal('errors' in observed, false);
@@ -269,6 +316,7 @@ test('workflow publishes reports only after the successful pair marker and withh
   assert.match(workflow, /Report and evidence artifacts were withheld\./);
 
   const script = fs.readFileSync(path.join(root, 'scripts/first-stage-fstab-native-audit.mjs'), 'utf8');
+  assert.ok(script.indexOf('report.nativeBuildFailureDiagnostic = summarizeNativeBuildFailure(build);') < script.indexOf("requireExit(build, 'pinned parser compile/link');"));
   assert.ok(script.indexOf('output.verify(summaryPath); output.verify(reportPath);') < script.indexOf('writePairVerifiedOutput();'));
   assert.ok(script.indexOf('writePairVerifiedOutput();') < script.indexOf("verifiedReport = JSON.parse(json.toString('utf8'));"));
   assert.match(script, /if \(!report\.nativeParserCompleted \|\| report\.errors\.length\) \{\s*process\.exitCode = 1;\s*process\.stderr\.write\(formatFailureDiagnostic\(verifiedReport, verifiedReport !== undefined\)\);/);
