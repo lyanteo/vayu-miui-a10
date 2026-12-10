@@ -33,7 +33,8 @@ reconstructed and checked against their fixed IDs and hashes.
 The native executable contains the unchanged `ParseMountFlags`,
 `ParseFsMgrFlags` and `ReadFstabFile` source ranges from
 `fs_mgr/fs_mgr_fstab.cpp`, plus unchanged pinned `android-base/strings.cpp` and
-the genuine `fstab.h`, `strings.h` and `parseint.h` headers. The only supplied
+the genuine `fstab.h`, `strings.h`, `parseint.h` and `file.h` headers, including
+the pinned `macros.h`, `off64_t.h` and `unique_fd.h` dependency headers. The only supplied
 parser dependency is a deliberate slot-update stub: it accepts ordinary rows
 and rejects any fixture requesting slot selection. A bounded `sysconf` stub
 throws if percentage-zram parsing tries to inspect host memory.
@@ -107,3 +108,14 @@ record confirms all three native execution facts false; the actual compiler text
 was not retained in its small failure artifact or job log. No C++ or flag change
 is justified by that run. The new bounded diagnostic is source-only until a
 reviewed snapshot and future hosted run verify it.
+
+Run [48463416593](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48463416593)
+now records the concrete compile error: `ReadFileToString` was undeclared in
+`android::base`. The pinned helper range contains `ReadDtFile`, whose body needs
+that declaration even though the selected memory-parser path does not call it.
+The correction includes the original `file.h` and its three dependency headers,
+all authenticated against the existing AOSP tree and full byte/hash/blob pins.
+Parser ranges, compiler flags, sandbox, fixtures and native acceptance checks
+are unchanged. No substitute file I/O function is added. Compilation and parser
+execution still require a new hosted result; no Xiaomi DT/fstab or boot result
+is established by the header correction.

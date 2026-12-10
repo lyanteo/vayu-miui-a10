@@ -16,6 +16,7 @@
 #include <sys/mount.h>
 
 #include <fstab/fstab.h>
+#include <android-base/file.h>
 #include <android-base/parseint.h>
 #include <android-base/strings.h>
 

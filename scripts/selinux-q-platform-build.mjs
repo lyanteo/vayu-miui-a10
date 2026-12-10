@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { ELF_LIMIT, parseElf, compareExports, inspectDependencyClosure } from '../compat/selinux-q-platform-build/elf.mjs';
-import { LOCAL_TEMP, Output, Integrity, confinedOutput, noSymlinks, inside, readBounded, parseDepfile, sha256, jsonBytes, sealOutput, runReservedCommand } from '../compat/selinux-q-platform-build/io.mjs';
+import { LOCAL_TEMP, Output, DiagnosticOutput, Integrity, confinedOutput, noSymlinks, inside, readBounded, parseDepfile, sha256, jsonBytes, sealOutput, runReservedCommand } from '../compat/selinux-q-platform-build/io.mjs';
 import { frozenBackport, prepareSources, validateAndroidBp as validateBp } from '../compat/selinux-q-platform-build/sources.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -121,35 +121,58 @@ export async function runCompiler(compiler, args, output, logMember, destination
       || new Set(written).size !== written.length || written.length !== destinations.length
       || written.some(filename => !destinations.includes(filename))) throw new Error('Compiler-written destinations must exactly match exclusive reservations');
   args = ['--no-default-config', ...args];
-  const result = await runReservedCommand(output, destinations, () => new Promise(resolve => {
-    const chunks = []; let size = 0, error = null, cleanupError = null, timedOut = false, cleanupDone = false;
-    const child = (spawnImpl ?? spawn)(compiler, args, { cwd: project, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-      env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:LD_|CCC_|CLANG_)/.test(name)
-        && !['CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'OBJC_INCLUDE_PATH', 'LIBRARY_PATH', 'COMPILER_PATH', 'GCC_EXEC_PREFIX'].includes(name))) });
-    function terminateGroup() {
-      if (!child.pid || cleanupDone) return;
-      try { process.kill(-child.pid, 'SIGKILL'); cleanupDone = true; } catch (e) { if (e.code === 'ESRCH') cleanupDone = true; else cleanupError = e.code ?? 'GROUP_KILL_FAILED'; }
-    }
-    const collect = chunk => {
-      const remaining = 2 * 1024 * 1024 - size;
-      if (remaining > 0) { chunks.push(chunk.subarray(0, remaining)); size += Math.min(remaining, chunk.length); }
-      if (chunk.length > remaining) { error = 'COMPILER_OUTPUT_LIMIT'; terminateGroup(); }
-    };
-    child.stdout.on('data', collect); child.stderr.on('data', collect);
-    child.on('error', e => { error = e.code ?? 'SPAWN_ERROR'; terminateGroup(); });
-    const timer = setTimeout(() => { timedOut = true; error = 'COMPILER_TIMEOUT'; terminateGroup(); }, 120000);
-    child.on('exit', terminateGroup); // Kill descendants that survive the driver, including timeout paths.
-    child.on('close', (status, signal) => {
-      clearTimeout(timer); terminateGroup();
-      resolve({ status, signal, error: cleanupError ?? error, timedOut, processGroupCleaned: !cleanupError, text: Buffer.concat(chunks).toString('utf8') });
-    });
-  }));
-  output.scan();
-  const text = result.text;
-  output.write(logMember, text);
-  return { executable: compiler, args, exit: result.status, signal: result.signal, error: result.error,
-    processGroupCleaned: result.processGroupCleaned, timedOut: result.timedOut, passed: result.status === 0 && !result.signal && !result.error,
-    missingHeaders: [...new Set([...text.matchAll(/fatal error: ['<]([^'\n>]+)['>] file not found/g)].map(m => m[1]))], log: logMember };
+  const describe = (result, validated) => {
+    const headers = [...new Set([...(result?.text ?? '').matchAll(/fatal error: ['<]([^'\n>]+)['>] file not found/g)].map(m => m[1]))];
+    return { executable: compiler, args, exit: result?.status ?? null, signal: result?.signal ?? null,
+      error: result?.error ?? (result ? null : 'CHILD_RESULT_UNOBSERVED'), processGroupCleaned: result?.processGroupCleaned ?? false,
+      timedOut: result?.timedOut ?? false, outputOwnershipValidated: validated,
+      passed: validated && result?.status === 0 && !result.signal && !result.error,
+      missingHeaders: headers.slice(0, 32).map(header => header.slice(0, 512)),
+      missingHeadersTruncated: headers.length > 32 || headers.some(header => header.length > 512), log: logMember };
+  };
+  let result;
+  try {
+    result = await runReservedCommand(output, destinations, () => new Promise(resolve => {
+      const chunks = []; let size = 0, error = null, cleanupError = null, timedOut = false, cleanupDone = false;
+      const streams = { stdout: { chunks: [], bytes: 0, retained: 0 }, stderr: { chunks: [], bytes: 0, retained: 0 } };
+      const child = (spawnImpl ?? spawn)(compiler, args, { cwd: project, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+        env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:LD_|CCC_|CLANG_)/.test(name)
+          && !['CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'OBJC_INCLUDE_PATH', 'LIBRARY_PATH', 'COMPILER_PATH', 'GCC_EXEC_PREFIX'].includes(name))) });
+      function terminateGroup() {
+        if (!child.pid || cleanupDone) return;
+        try { process.kill(-child.pid, 'SIGKILL'); cleanupDone = true; } catch (e) { if (e.code === 'ESRCH') cleanupDone = true; else cleanupError = e.code ?? 'GROUP_KILL_FAILED'; }
+      }
+      const collect = (name, chunk) => {
+        const stream = streams[name], retained = Math.min(chunk.length, 64 * 1024 - stream.retained);
+        stream.bytes += chunk.length;
+        if (retained > 0) { stream.chunks.push(Buffer.from(chunk.subarray(0, retained))); stream.retained += retained; }
+        const remaining = 2 * 1024 * 1024 - size;
+        if (remaining > 0) { const kept = Math.min(remaining, chunk.length); chunks.push(Buffer.from(chunk.subarray(0, kept))); size += kept; }
+        if (chunk.length > remaining) { error = 'COMPILER_OUTPUT_LIMIT'; terminateGroup(); }
+      };
+      child.stdout.on('data', chunk => collect('stdout', chunk)); child.stderr.on('data', chunk => collect('stderr', chunk));
+      child.on('error', e => { error = e.code ?? 'SPAWN_ERROR'; terminateGroup(); });
+      const timer = setTimeout(() => { timedOut = true; error = 'COMPILER_TIMEOUT'; terminateGroup(); }, 120000);
+      child.on('exit', terminateGroup); // Kill descendants that survive the driver, including timeout paths.
+      child.on('close', (status, signal) => {
+        clearTimeout(timer); terminateGroup();
+        const evidence = Object.fromEntries(Object.entries(streams).flatMap(([name, stream]) => [[name, Buffer.concat(stream.chunks).toString('utf8')],
+          [`${name}Bytes`, stream.bytes], [`${name}Truncated`, stream.bytes > stream.retained]]));
+        // Keep the child facts in this scope before reservation finalization can throw.
+        result = { status, signal, error: cleanupError ?? error, timedOut, processGroupCleaned: !cleanupError, text: Buffer.concat(chunks).toString('utf8'), ...evidence };
+        resolve(result);
+      });
+    }));
+    output.scan();
+    output.write(logMember, result.text);
+    return describe(result, true);
+  } catch (error) {
+    const observed = result ?? error.commandResult;
+    error.compilerResult = { ...describe(observed, false), logPersisted: false,
+      stdout: observed?.stdout ?? '', stderr: observed?.stderr ?? '', stdoutBytes: observed?.stdoutBytes ?? null,
+      stderrBytes: observed?.stderrBytes ?? null, stdoutTruncated: observed?.stdoutTruncated ?? false, stderrTruncated: observed?.stderrTruncated ?? false };
+    throw error;
+  }
 }
 
 async function findNdk(output, integrity) {
@@ -297,6 +320,50 @@ function auditReport(filename, integrity) {
     knownStaticConsumers: pins.knownStaticConsumers };
 }
 
+export function checkpointNativeBuild(report, diagnostics) {
+  Object.assign(report, closedGates(), { nativeBuildExecuted: true, status: 'native-build-in-progress', completionState: 'incomplete-unsealed',
+    libraryBuiltBothAbis: false, dynamicAbiChecksPassedBothAbis: false });
+  diagnostics.write('selinux-q-platform-build.json', jsonBytes(report));
+}
+
+export function finalizeBuildReport(output, diagnostics, integrity, report, failure) {
+  const finalIntegrity = integrity.check();
+  report.inputIntegrity = { checked: finalIntegrity.checked, unchanged: finalIntegrity.unchanged, evidence: 'input-integrity.json' };
+  if (failure) report.status = 'blocked';
+  if (!finalIntegrity.unchanged) { report.status = 'blocked-input-drift'; failure ??= new Error('Final input integrity failed'); }
+  const recordFailure = () => {
+    if (!failure) return;
+    Object.assign(report, closedGates(), { libraryBuiltBothAbis: false, dynamicAbiChecksPassedBothAbis: false });
+    report.error = String(failure.message).slice(0, 4096);
+    report.failure = { message: report.error, ...(failure.compilerResult ? { command: failure.compilerResult } : {}),
+      ...(failure.invocationError ? { invocationError: String(failure.invocationError.message ?? failure.invocationError).slice(0, 4096) } : {}) };
+  };
+  const persist = () => {
+    recordFailure();
+    diagnostics.write('input-integrity.json', jsonBytes(finalIntegrity));
+    if (failure) diagnostics.write('error.txt', String(failure.stack ?? failure).slice(0, 16384));
+    diagnostics.write('selinux-q-platform-build.json', jsonBytes(report));
+    diagnostics.write('summary.md', `# Android Q libselinux source build\n\nStatus: ${report.status}.\n\nCompletion: ${report.completionState}. A valid completion seal is required.\n\n`
+      + `Complete source set: 44 C translation units; original and patched; ARM32 and ARM64. Built: ${report.libraryBuiltBothAbis}; strict diagnostic ABI checks: ${report.dynamicAbiChecksPassedBothAbis}.\n\n`
+      + 'Native work runs only on the selected GitHub-hosted runner. No Android ELF is executed. Init results are syntax/header probes only. No consumer relink or policy integration is implemented.\n\n'
+      + `Provider scope: ${pins.runtimeCache.scope}.\n\nHistorical neverallow 5350/16/8 remains unresolved. All ROM, policy, package, flash and device gates remain false.\n`);
+  };
+  try {
+    output.scan(); diagnostics.scan();
+    report.completionState = 'requires-valid-completion-seal';
+    persist(); diagnostics.scan();
+    sealOutput(output, { status: report.status, inputIntegrityUnchanged: finalIntegrity.unchanged,
+      nativeBuildExecuted: report.nativeBuildExecuted, libraryBuiltBothAbis: report.libraryBuiltBothAbis,
+      dynamicAbiChecksPassedBothAbis: report.dynamicAbiChecksPassedBothAbis });
+  } catch (error) {
+    failure ??= error;
+    report.status = output.failed ? 'blocked-output-invalid-incomplete' : 'blocked-diagnostics-incomplete';
+    report.completionState = 'incomplete-unsealed'; report.outputTreeValidated = false;
+    try { persist(); } catch (diagnosticError) { failure.diagnosticError = diagnosticError; }
+  }
+  return failure;
+}
+
 async function main() {
   const options = parseOptions(process.argv.slice(2));
   const local = options.prepareOnly && process.platform === 'android';
@@ -307,13 +374,13 @@ async function main() {
   if (options.sourceTreeCache) noSymlinks(inside(options.sourceTreeCache, root), { directory: true });
   if (options.auditReport) noSymlinks(inside(options.auditReport, root));
   if (!options.prepareOnly && !options.auditReport) throw new Error('--audit-report is required for hosted native work');
-  fs.mkdirSync(out, { mode: 0o700 }); const output = new Output(out), integrity = new Integrity();
-  let report = { schema: 2, run: process.env.GITHUB_RUN_ID ?? null, status: 'blocked-before-source-preparation', ...closedGates(),
+  fs.mkdirSync(out, { mode: 0o700 }); const diagnostics = new DiagnosticOutput(out), output = new Output(out), integrity = new Integrity();
+  let report = { schema: 2, run: process.env.GITHUB_RUN_ID ?? null, status: 'blocked-before-source-preparation', completionState: 'incomplete-unsealed', ...closedGates(),
     libraryBuiltBothAbis: false, dynamicAbiChecksPassedBothAbis: false, nativeBuildExecuted: false,
     historical: { neverallowStatementsInStock: 5350, neverallowConflictChecks: 16, conflictingCandidateAllows: 8, unresolved: true },
     runtimeSecilc: { inheritedNeverallowDisabledFlag: '-N', executed: false, strictlyValidated: false },
     providerScope: pins.runtimeCache.scope, headers: 'Pinned Q provider sources plus NDK27 API29 declarations; not a complete Soong platform tree' };
-  const save = () => output.write('selinux-q-platform-build.json', jsonBytes(report), { replace: true });
+  const save = () => diagnostics.write('selinux-q-platform-build.json', jsonBytes(report));
   let failure;
   try {
     integrity.add(pinPath, 64 * 1024);
@@ -331,7 +398,7 @@ async function main() {
       report.donor = Object.fromEntries(ABIS.map(abi => [abi.key, { providers: donor[abi.key].providers.map(({ soname, path, bytes, sha256, needed, cache, source }) => ({ soname, path, bytes, sha256, needed, cache, source })),
         closurePassed: donor[abi.key].closure.passed, closureGapCount: donor[abi.key].closure.gaps.length }]));
       const builds = [], inspected = [], probes = [];
-      report.nativeBuildExecuted = true; save();
+      checkpointNativeBuild(report, diagnostics);
       for (const abi of ABIS) {
         let original = null;
         for (const variant of VARIANTS) {
@@ -352,25 +419,15 @@ async function main() {
         ? 'complete-q-libselinux-built-strict-diagnostic-provider-checks-passed-rom-integration-unproved'
         : 'complete-q-libselinux-lane-blocked';
     }
-  } catch (error) { failure = error; report.status = 'blocked'; report.error = String(error.message).slice(0, 4096); }
+  } catch (error) { failure = error; }
   // Finally checks also run after failed source, compiler and ABI work. Never delete evidence or mutate an input cache.
-  const finalIntegrity = integrity.check(); report.inputIntegrity = { checked: finalIntegrity.checked, unchanged: finalIntegrity.unchanged, evidence: 'input-integrity.json' };
-  if (!finalIntegrity.unchanged) { report.status = 'blocked-input-drift'; failure ??= new Error('Final input integrity failed'); }
-  if (!output.failed) {
-    output.write('input-integrity.json', jsonBytes(finalIntegrity));
-    if (failure) output.write('error.txt', String(failure.stack).slice(0, 16384));
-    save();
-    output.write('summary.md', `# Android Q libselinux source build\n\nStatus: ${report.status}.\n\n`
-      + `Complete source set: 44 C translation units; original and patched; ARM32 and ARM64. Built: ${report.libraryBuiltBothAbis}; strict diagnostic ABI checks: ${report.dynamicAbiChecksPassedBothAbis}.\n\n`
-      + 'Native work runs only on the selected GitHub-hosted runner. No Android ELF is executed. Init results are syntax/header probes only. No consumer relink or policy integration is implemented.\n\n'
-      + `Provider scope: ${pins.runtimeCache.scope}.\n\nHistorical neverallow 5350/16/8 remains unresolved. All ROM, policy, package, flash and device gates remain false.\n`);
-    output.scan();
-    sealOutput(output, { status: report.status, inputIntegrityUnchanged: finalIntegrity.unchanged,
-      nativeBuildExecuted: report.nativeBuildExecuted, libraryBuiltBothAbis: report.libraryBuiltBothAbis,
-      dynamicAbiChecksPassedBothAbis: report.dynamicAbiChecksPassedBothAbis });
-  }
+  failure = finalizeBuildReport(output, diagnostics, integrity, report, failure);
   if (failure) throw failure;
   if (!options.prepareOnly && (!report.libraryBuiltBothAbis || !report.dynamicAbiChecksPassedBothAbis)) throw new Error('Complete Q libselinux build/provider checks blocked; read the report');
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) main().catch(error => { console.error(error.message); process.exitCode = 1; });
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) main().catch(error => {
+  console.error(error.message);
+  if (error.diagnosticError) console.error(`Failure diagnostics could not be persisted: ${String(error.diagnosticError.message ?? error.diagnosticError).slice(0, 4096)}`);
+  process.exitCode = 1;
+});

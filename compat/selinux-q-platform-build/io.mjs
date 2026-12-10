@@ -243,16 +243,55 @@ export class Output {
   }
 }
 
+// These reports are owned from their first exclusive write. Their guard checks
+// only their own files and the pinned directory chain, so invalid native output
+// cannot suppress failure evidence. It never adopts an Output-owned file.
+export class DiagnosticOutput extends Output {
+  // Output.write conservatively counts the old and replacement bytes/entry.
+  constructor(root) { super(root, { bytes: 16 * 1024 * 1024, files: 5, fileBytes: 4 * 1024 * 1024 }); }
+  filename(member) {
+    if (!['selinux-q-platform-build.json', 'input-integrity.json', 'summary.md', 'error.txt'].includes(member)) throw new Error('Unexpected diagnostic member');
+    return super.filename(member);
+  }
+  scan() {
+    if (this.failed) throw new Error('Diagnostic output already invalid');
+    try {
+      this.assertDirectories(); let bytes = 0;
+      for (const [filename, expected] of this.owned) {
+        const actual = statIdentity(this.lstatSync(filename), 'file', filename);
+        if (actual.dev !== expected.dev || actual.ino !== expected.ino || actual.size !== expected.bytes
+            || sha256(readBounded(filename, this.limits.fileBytes)) !== expected.sha256) throw new Error('Diagnostic output changed or was substituted; foreign bytes preserved');
+        bytes += actual.size;
+      }
+      if (bytes > this.limits.bytes || this.owned.size > this.limits.files) throw new Error('Diagnostic output budget exceeded');
+      this.assertDirectories(); return { bytes, files: this.owned.size };
+    } catch (error) { this.failed = true; throw error; }
+  }
+  write(member, value) {
+    try {
+      // An unowned name always uses O_EXCL, including after a failed native run.
+      return super.write(member, value, { replace: this.owned.has(this.filename(member)) });
+    } catch (error) { this.failed = true; throw error; }
+  }
+}
+
 export async function runReservedCommand(output, members, invoke) {
-  if (members.length === 0) { output.scan(); const result = await invoke([]); output.scan(); return result; }
-  const reservations = output.reserveMany(members);
-  let result;
+  if (!members.length) output.scan();
+  const reservations = members.length ? output.reserveMany(members) : [];
+  let result, invocationError, invocationFailed = false;
   try { result = await invoke(reservations); }
-  catch (error) {
-    output.finishReservations(reservations);
+  catch (error) { invocationError = error; invocationFailed = true; }
+  try {
+    if (reservations.length) output.finishReservations(reservations);
+    else output.scan();
+  } catch (error) {
+    // Ownership failure remains fatal, while the already collected child result
+    // and any simultaneous invocation exception survive finalization.
+    error.commandResult = result;
+    if (invocationFailed) error.invocationError = invocationError;
     throw error;
   }
-  output.finishReservations(reservations);
+  if (invocationFailed) throw invocationError;
   return result;
 }
 

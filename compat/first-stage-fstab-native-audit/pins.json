@@ -50,6 +50,34 @@
       "gitBlob": "14d534a3b302ba0bc1e54344279c676c812d0b14"
     },
     {
+      "id": "file-header",
+      "path": "base/include/android-base/file.h",
+      "bytes": 3945,
+      "sha256": "675ebb4c31bced4f7342e40844e435c985c1df53da0428bb569a04ae2e76c903",
+      "gitBlob": "c62256277ac764522915f7ff0f5fafd7cd39f65d"
+    },
+    {
+      "id": "macros-header",
+      "path": "base/include/android-base/macros.h",
+      "bytes": 5816,
+      "sha256": "ed5e0d7ae3ce9ed19f87ffcec27c31c11b26f5778c4dd92c2eecd30c6af6ede6",
+      "gitBlob": "5abf5141f40c9b262f65a3a047331b1dd1ee5f91"
+    },
+    {
+      "id": "off64-header",
+      "path": "base/include/android-base/off64_t.h",
+      "bytes": 761,
+      "sha256": "0a9a2d66fea5f064f3138a9208e8939cc38cfb3a9a60564f5888eb9e3d05d1ae",
+      "gitBlob": "e6b71b81e1fb055059bd0e1df4835e2c31a95d83"
+    },
+    {
+      "id": "unique-fd-header",
+      "path": "base/include/android-base/unique_fd.h",
+      "bytes": 9103,
+      "sha256": "a0f7d9f723d916fa8ae368581a48694cc5c739bb583d8013585de531300c550f",
+      "gitBlob": "c4a0aad0f2376d67019aef562a9b8998a8720ca1"
+    },
+    {
       "id": "parseint-header",
       "path": "base/include/android-base/parseint.h",
       "bytes": 4001,

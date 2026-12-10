@@ -5,31 +5,38 @@
   "files": [
     {
       "path": "compat/first-stage-fstab-native-audit/backend.h",
-      "sha256": "5ada8c1991fb2f636469e13250ae955bab6d594ac934cbc7b2bd4608300f4774"
+      "sha256": "a06978e72f79d64d8e5d6df7c512c1a9170abe8e8a8ddef34193c31d0581cb3c",
+      "bytes": 701
     },
     {
       "path": "compat/first-stage-fstab-native-audit/harness.cpp",
-      "sha256": "aa093335ce7d1b6e8cb89f156d8c82627fa1b1d71e865e73d0921ffbfac6d5ec"
+      "sha256": "aa093335ce7d1b6e8cb89f156d8c82627fa1b1d71e865e73d0921ffbfac6d5ec",
+      "bytes": 7134
     },
     {
       "path": "compat/first-stage-fstab-native-audit/pins.json",
-      "sha256": "f3747608f8e3ab2774e2fe605cdf31241b57aca07156fbca449f8feeeab31c59"
+      "sha256": "6b1518056097b46a9bc2ff41e35ff0cf4696cb65bea794f5a4b6a473e2bef6ff",
+      "bytes": 3580
     },
     {
       "path": "docs/first-stage-fstab-native-audit.md",
-      "sha256": "f61e868dfcf8f9c09de145d3ff9bd1efe707d2da6b0876b93a9deb0df76ce632"
+      "sha256": "b2415a50a92c746bafd48588fec511ce496d480de9c2072f2daa0b9aa8529b20",
+      "bytes": 7742
     },
     {
       "path": ".github/workflows/first-stage-fstab-native-audit.yml",
-      "sha256": "dc7401b6d4edf19095eb48fe58b604f912c9513f6d4534dc96a3aa445ce8bd11"
+      "sha256": "dc7401b6d4edf19095eb48fe58b604f912c9513f6d4534dc96a3aa445ce8bd11",
+      "bytes": 4779
     },
     {
       "path": "scripts/first-stage-fstab-native-audit.mjs",
-      "sha256": "b8f2c04a8b6b0804c4077757682ef1e2cc327276f4d6f0c4a6e9ab3bbf54d058"
+      "sha256": "89b6c11a95d1b9d5b8dc956c9e1f3b39ac7ba01dfbf326dd10d894de2dbf645b",
+      "bytes": 48934
     },
     {
       "path": "tests/first-stage-fstab-native-audit.test.mjs",
-      "sha256": "6d4db903311b5b45953dcb4c425db21f52c63f125725bae55e20d4324c42b841"
+      "sha256": "7a46ef36acc7e1b94e65ccee14d43beaf8fa0ac78ae274d2719f36894c7dfcb3",
+      "bytes": 25777
     }
   ],
   "verification": {

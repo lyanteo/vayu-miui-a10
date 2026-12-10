@@ -4,12 +4,18 @@ Checkpoint aktif 10 Desember 2026; integrator mengikuti continuity registry. Sta
 
 | Lane | Hasil terbaru | Langkah berikut |
 | --- | --- | --- |
-| Fstab | 48437866555 compile/link exit1 sebelum harness, cause belum diketahui | Diagnostik compiler empat file reviewed, fokus23/23; satu suite tepat dan satu run hosted |
+| Fstab | 48463416593 merekam `ReadFileToString` undeclared, harness belum dibangun | Tambah empat header asli terikat pin; satu suite tepat lalu satu run koreksi |
 | VINTF | 48439966900 audit statis5983 ELF/25tree; strong gap1/3 dan type-size2/4 | Pertahankan real Q API dan telaah getInstances/getTransport; full ABI/coverage belum terbukti |
-| SELinux | 48439976531 native build dimulai, final report incomplete, kedua ABI false | Koreksi berdasar diagnosis log aktual secara terpisah; neverallow5350/16/8 tetap unresolved |
+| SELinux | 48439976531 native build dimulai, final report incomplete, kedua ABI false | Koreksi pelaporan empat file; child facts disimpan sebelum ownership fatal. Sintetis15/15, suite tepat/build baru menunggu; neverallow5350/16/8 unresolved |
 | Routing | 48437860535 empat candidate texts/nol fixture; provider unresolved | Tentukan kewajiban provider dan kontrol negatif dari bukti aktual, tanpa asumsi liblog gap unik |
 
-Power, vibrator, stock geometry, init, audio, Q0 dan ashmem mempertahankan blocker historis. Tidak ada workflow lain dipilih untuk dispatch batch ini. Seluruh pekerjaan offline; ROM besar di Actions; gate paket/flash/boot false.
+Power48465143271 dan Vibrator48465150379 sudah didispatch paralel sekali pada f8aeb592.
+Power compile/link kedua ABI tercatat tetapi provider/stock-service audit tetap blocked,
+dengan `stock-libxml2.so` tidak ditemukan pada ARM64. Vibrator gagal parsing libc
+donor sebelum Android build. Keduanya memerlukan koreksi tersendiri; source yang
+sama tidak diulang. Batch berikut memilih hanya koreksi fstab/SELinux. Stock
+geometry, init, audio, Q0 dan ashmem mempertahankan blocker historis. Seluruh
+pekerjaan offline; ROM besar di Actions; gate paket/flash/boot false.
 
 ---
 

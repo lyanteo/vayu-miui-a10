@@ -1,6 +1,24 @@
 # Complete Android Q libselinux source lane
 
-Latest hosted attempt `48343005482` on `743d52039cb9e012aead059037945261a96172fe`
+Latest hosted attempt `48439976531` on `413ab4eaf329f9139013449fe365f61721c94de3`
+reached the first ARM64 original `src/booleans.c` compilation, then failed the
+reserved `booleans.c.o` device/inode ownership check. The compiler exit status,
+signal and diagnostic cause were not retained. This does not prove that Clang
+replaced the file or identify any compiler flag/source correction. No translation
+unit or library completed validation. Donor closure was already blocked by 16
+ARM64 and 57 ARM32 gaps.
+
+The uploaded report retained a stale source-preparation status alongside
+`nativeBuildExecuted=true`; it was a checkpoint, not a final build verdict.
+`output.failed` suppressed final input-integrity, error, summary and completion
+files. Its report SHA-256 is
+`0d801a393a76babfd1aca19a81c7b8952736670d7e49f6e15a093dcf792f6d1b`.
+The local failure analysis is `vayu-selinux-failure-da24.json`. The diagnostic
+correction below has only synthetic JavaScript regression coverage; no new
+native build or provider result is established. Historical neverallow 5350/16/8
+and all ROM, policy-load, package, flash and device gates remain unresolved.
+
+Earlier hosted attempt `48343005482` on `743d52039cb9e012aead059037945261a96172fe`
 stopped before cache validation or native work when the pinned BoringSSL root
 request exhausted the existing three-attempt 429/502/503/504 handling with
 HTTP 503. Its fourteen checked inputs remained unchanged. The small report
@@ -212,8 +230,37 @@ depfile is exclusively reserved before subprocess invocation; pre-existing
 destinations are refused. Output flags must match those reservations exactly.
 The reserved device/inode/type/single-link identities are rechecked after close,
 then the resulting bounded bytes are retained for later integrity checks. A
-compiler that replaces a reserved inode is blocked; actual NDK behavior is
-unexecuted and must be checked on Actions.
+compiler that replaces a reserved inode is blocked. Run `48439976531` observed
+an ownership mismatch; the replacement mechanism and compiler cause remain
+unknown. The diagnostic correction keeps this mismatch fatal and never adopts
+replacement files. Compiler flags, source patches and selected providers are
+unchanged.
+
+Child close captures exit, signal, process error, timeout and cleanup facts
+before reservation finalization can throw. The first 64 KiB of raw stdout and
+stderr are retained separately, with full byte counts and truncation markers;
+the existing combined command log remains capped at 2 MiB. Missing-header
+summaries retain at most 32 names of 512 characters each. An ownership exception
+carries both the command facts and any simultaneous invocation exception, with
+`passed=false`, `outputOwnershipValidated=false` and `logPersisted=false`.
+
+The report checkpoint saved with `nativeBuildExecuted=true` now explicitly says
+`native-build-in-progress` and `incomplete-unsealed`, with build/ABI validation
+and readiness gates false. That field tracks entry into the native build loops;
+it does not validate a compilation or the earlier NDK path queries.
+
+Four root-level diagnostic names have a separate guarded writer:
+`selinux-q-platform-build.json`, `input-integrity.json`, `error.txt` and
+`summary.md`. It owns each file from exclusive creation, pins its directory
+ancestors, checks device/inode/single-link identity and byte hashes, and refuses
+foreign or changed files. Its sticky budget is independent of invalid native
+output. Finalization therefore attempts bounded failure/report/summary and
+input-integrity persistence even when `output.failed` is set. Invalid native
+output reports `blocked-output-invalid-incomplete`, `outputTreeValidated=false`
+and `incomplete-unsealed`; it cannot receive a valid completion seal. If the
+diagnostic guard also fails, the original failure is preserved and the guarded
+write rejection is exposed to the caller and command log. A valid tree can
+still receive a sealed blocked report; the seal binds evidence, not readiness.
 
 The writer binds every directory from the filesystem root through its output
 tree and checks their device, positive inode and type before effects and commit.

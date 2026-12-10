@@ -406,6 +406,10 @@ export function validatePins(pins) {
     ['strings-library', ['base/strings.cpp', 3970, 'b3d60f990bd11741f0c9e4651e99122331b64f9d38adc9c66415857c007e2c39', '40b2bf2705af991ecaf8468ed1808091c2983e16']],
     ['fstab-header', ['fs_mgr/include_fstab/fstab/fstab.h', 4057, '6afb8b99f59b588b7e0a189a955b7f0d9ceedbeadd5f5c08ad35e94bef97e9f6', '7cf4f8997190dca1f0b6ca7395fab334dfd7d1e0']],
     ['strings-header', ['base/include/android-base/strings.h', 3401, 'f6a44856aabdfb7934ef318f2289eed4162cc409ed196921c1f1ad31d1b664f9', '14d534a3b302ba0bc1e54344279c676c812d0b14']],
+    ['file-header', ['base/include/android-base/file.h', 3945, '675ebb4c31bced4f7342e40844e435c985c1df53da0428bb569a04ae2e76c903', 'c62256277ac764522915f7ff0f5fafd7cd39f65d']],
+    ['macros-header', ['base/include/android-base/macros.h', 5816, 'ed5e0d7ae3ce9ed19f87ffcec27c31c11b26f5778c4dd92c2eecd30c6af6ede6', '5abf5141f40c9b262f65a3a047331b1dd1ee5f91']],
+    ['off64-header', ['base/include/android-base/off64_t.h', 761, '0a9a2d66fea5f064f3138a9208e8939cc38cfb3a9a60564f5888eb9e3d05d1ae', 'e6b71b81e1fb055059bd0e1df4835e2c31a95d83']],
+    ['unique-fd-header', ['base/include/android-base/unique_fd.h', 9103, 'a0f7d9f723d916fa8ae368581a48694cc5c739bb583d8013585de531300c550f', 'c4a0aad0f2376d67019aef562a9b8998a8720ca1']],
     ['parseint-header', ['base/include/android-base/parseint.h', 4001, 'b6a36222e79416e514f160ee2c45387bd88b2b9310feeef3d1ab08132f571f6b', 'be8b97b788eed9f93e2be4346278f3cafcac3711']],
   ]);
   if (pins.schema !== 1 || pins.repository !== 'lyanteo/vayu-miui-a10' || pins.source?.id !== 'core'
@@ -546,6 +550,8 @@ export async function main() {
     const workFiles = [
       ['parser-projection.inc', projectionBytes], ['backend.h', loaded[`${owned}/backend.h`]], ['harness.cpp', loaded[`${owned}/harness.cpp`]],
       ['strings.cpp', sources['strings-library']], ['include/android-base/strings.h', sources['strings-header']],
+      ['include/android-base/file.h', sources['file-header']], ['include/android-base/macros.h', sources['macros-header']],
+      ['include/android-base/off64_t.h', sources['off64-header']], ['include/android-base/unique_fd.h', sources['unique-fd-header']],
       ['include/android-base/parseint.h', sources['parseint-header']], ['include/fstab/fstab.h', sources['fstab-header']],
     ];
     for (const [relative, bytes] of workFiles) stageWork(relative, bytes);

@@ -7,9 +7,9 @@ import { EventEmitter } from 'node:events';
 import { ABIS, VARIANTS, SELECTED_REPOSITORY, pins, requireHosted, parseOptions, buildFlags, closedGates,
   validateAndroidBp, validateCacheManifest, explicitLinkArgs, consumedHeaders } from '../scripts/selinux-q-platform-build.mjs';
 import { parseElf, elfHash, compareExports, inspectDependencyClosure } from '../compat/selinux-q-platform-build/elf.mjs';
-import { LOCAL_TEMP, Output, Integrity, noSymlinks, confinedOutput, readBounded, parseDepfile, sha256, sealOutput, verifySealedOutput } from '../compat/selinux-q-platform-build/io.mjs';
+import { LOCAL_TEMP, Output, DiagnosticOutput, Integrity, noSymlinks, confinedOutput, readBounded, parseDepfile, sha256, sealOutput, verifySealedOutput } from '../compat/selinux-q-platform-build/io.mjs';
 import { runReservedCommand } from '../compat/selinux-q-platform-build/io.mjs';
-import { runCompiler, compileVariant, syntaxProbes } from '../scripts/selinux-q-platform-build.mjs';
+import { runCompiler, compileVariant, syntaxProbes, checkpointNativeBuild, finalizeBuildReport } from '../scripts/selinux-q-platform-build.mjs';
 import { verifyTree, gitHash, safeMember, aliasTarget, Gitiles, frozenBackport, boundedFetch, downloadBackportInputs, sourceCachePaths, MAX_FILE_BYTES } from '../compat/selinux-q-platform-build/sources.mjs';
 
 // These are synthetic test fixtures. The production Android-only preparation
@@ -352,6 +352,256 @@ test('failed inert compiler attempts retain reserved partial artifacts and diagn
   for (const [index, filename] of [object, depfile].entries()) { assert.equal(fs.lstatSync(filename).ino, identities[index]); assert.equal(output.owned.get(filename).sha256, sha256(fs.readFileSync(filename))); }
   assert.equal(fs.readFileSync(output.filename('failed.txt'), 'utf8'), 'inert failure diagnostic\n'); assert.doesNotThrow(() => output.scan());
 }));
+
+test('diagnostic checkpoint persists native progress with every validation and readiness gate false', () => temporary(root => {
+  const diagnostics = new DiagnosticOutput(root), output = new Output(root);
+  const report = { schema: 2, status: 'complete-pinned-q-source-prepared-native-work-not-executed',
+    nativeBuildExecuted: false, libraryBuiltBothAbis: true, dynamicAbiChecksPassedBothAbis: true, readyToPackage: true };
+  checkpointNativeBuild(report, diagnostics);
+  const saved = JSON.parse(fs.readFileSync(path.join(root, 'selinux-q-platform-build.json')));
+  assert.equal(saved.status, 'native-build-in-progress'); assert.equal(saved.nativeBuildExecuted, true);
+  assert.equal(saved.completionState, 'incomplete-unsealed');
+  for (const gate of [...Object.keys(closedGates()), 'libraryBuiltBothAbis', 'dynamicAbiChecksPassedBothAbis']) assert.equal(saved[gate], false, gate);
+  assert.equal(output.failed, false); assert.equal(output.owned.has(path.join(root, 'selinux-q-platform-build.json')), false);
+  assert.equal(fs.existsSync(path.join(root, 'completion.json')), false);
+}));
+
+test('diagnostic failure persists bounded child exit and stderr before simultaneous ownership rejection', async () => {
+  for (const childFacts of [{ exit: 1, signal: null, error: null }, { exit: null, signal: 'SIGTERM', error: null },
+    { exit: null, signal: null, error: 'EINERTSPAWN' }, { exit: 0, signal: null, error: null }]) await temporary(async root => {
+    const diagnostics = new DiagnosticOutput(root), output = new Output(root), integrity = new Integrity();
+    const report = { schema: 2, ...closedGates(), historical: { neverallowStatementsInStock: 5350, neverallowConflictChecks: 16, conflictingCandidateAllows: 8, unresolved: true },
+      donor: { 'ELF64-machine183': { closurePassed: false, closureGapCount: 16 }, 'ELF32-machine40': { closurePassed: false, closureGapCount: 57 } } };
+    checkpointNativeBuild(report, diagnostics);
+    // One case drifts; invalid native output must still retain the final input check.
+    const input = path.join(root, 'input'); fs.writeFileSync(input, 'verified input'); integrity.add(input, 64);
+    if (childFacts.signal) fs.writeFileSync(input, 'drifted input');
+    const object = output.filename('objects/arm64-v8a/original/booleans.c.o'); let foreignIdentity, failure;
+    const spy = () => {
+      fs.renameSync(object, path.join(root, 'held-reservation'));
+      fs.writeFileSync(object, 'FOREIGN OUTPUT; PRESERVE'); foreignIdentity = fs.lstatSync(object);
+      const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+      queueMicrotask(() => {
+        child.stdout.emit('data', Buffer.from('inert stdout; separate from stderr\n'));
+        child.stderr.emit('data', Buffer.from('inert compiler diagnostic\n' + 'e'.repeat(96 * 1024)));
+        if (childFacts.error) child.emit('error', Object.assign(new Error('synthetic spawn error'), { code: childFacts.error }));
+        child.emit('close', childFacts.exit, childFacts.signal);
+      });
+      return child;
+    };
+    try { await runCompiler(`/${ABIS[0].triple}-clang`, ['-o', object], output, 'logs/child.txt', [object], spy); }
+    catch (error) { failure = error; }
+    assert.ok(failure); assert.match(failure.message, /ownership changed/); assert.equal(output.failed, true);
+    assert.equal(failure.commandResult.status, childFacts.exit); assert.equal(failure.commandResult.signal, childFacts.signal);
+    assert.equal(failure.compilerResult.exit, childFacts.exit); assert.equal(failure.compilerResult.signal, childFacts.signal);
+    assert.equal(failure.compilerResult.error, childFacts.error); assert.equal(failure.compilerResult.passed, false);
+    assert.equal(failure.compilerResult.outputOwnershipValidated, false); assert.equal(failure.compilerResult.logPersisted, false);
+    const returned = finalizeBuildReport(output, diagnostics, integrity, report, failure);
+    assert.equal(returned, failure); assert.equal(diagnostics.failed, false);
+    const saved = JSON.parse(fs.readFileSync(path.join(root, 'selinux-q-platform-build.json'))), command = saved.failure.command;
+    assert.equal(saved.status, 'blocked-output-invalid-incomplete'); assert.equal(saved.completionState, 'incomplete-unsealed');
+    assert.equal(saved.outputTreeValidated, false); assert.match(saved.error, /ownership changed/);
+    assert.equal(command.exit, childFacts.exit); assert.equal(command.signal, childFacts.signal); assert.equal(command.error, childFacts.error);
+    assert.equal(command.passed, false); assert.equal(command.outputOwnershipValidated, false);
+    assert.equal(command.stdout, 'inert stdout; separate from stderr\n'); assert.equal(command.stdoutTruncated, false);
+    assert.match(command.stderr, /^inert compiler diagnostic\n/); assert.equal(Buffer.byteLength(command.stderr), 64 * 1024);
+    assert.equal(command.stderrTruncated, true); assert.ok(command.stderrBytes > 64 * 1024);
+    assert.equal(command.stdout.includes('inert compiler diagnostic'), false); assert.equal(command.stderr.includes('inert stdout'), false);
+    assert.equal(saved.nativeBuildExecuted, true);
+    for (const gate of [...Object.keys(closedGates()), 'libraryBuiltBothAbis', 'dynamicAbiChecksPassedBothAbis']) assert.equal(saved[gate], false, gate);
+    assert.deepEqual(saved.donor, report.donor); assert.equal(saved.historical.unresolved, true);
+    const finalIntegrity = JSON.parse(fs.readFileSync(path.join(root, 'input-integrity.json')));
+    assert.equal(finalIntegrity.checked, 1); assert.equal(finalIntegrity.unchanged, !childFacts.signal);
+    assert.equal(saved.inputIntegrity.unchanged, finalIntegrity.unchanged);
+    assert.match(fs.readFileSync(path.join(root, 'error.txt'), 'utf8'), /ownership changed/);
+    assert.match(fs.readFileSync(path.join(root, 'summary.md'), 'utf8'), /Status: blocked-output-invalid-incomplete\./);
+    assert.match(fs.readFileSync(path.join(root, 'summary.md'), 'utf8'), /Completion: incomplete-unsealed/);
+    for (const member of ['completion.json', 'output-manifest.json', 'logs/child.txt']) assert.equal(fs.existsSync(path.join(root, member)), false, member);
+    assert.throws(() => verifySealedOutput(root), /ENOENT/); assert.throws(() => sealOutput(output, {}), /already exhausted/);
+    assert.equal(output.failed, true); assert.equal(output.reservations.get(object).committed, false);
+    assert.equal(output.owned.get(object).reserved, true); assert.notEqual(output.owned.get(object).ino, foreignIdentity.ino);
+    assert.equal(fs.lstatSync(object).ino, foreignIdentity.ino); assert.equal(fs.lstatSync(object).dev, foreignIdentity.dev);
+    assert.equal(fs.readFileSync(object, 'utf8'), 'FOREIGN OUTPUT; PRESERVE');
+  });
+});
+
+test('diagnostic command seam retains an invocation exception alongside fatal ownership finalization', async () => temporary(async root => {
+  const diagnostics = new DiagnosticOutput(root), output = new Output(root), object = output.filename('object');
+  const invokeError = new Error('synthetic invocation exception'); let failure;
+  try {
+    await runReservedCommand(output, [object], () => {
+      fs.renameSync(object, path.join(root, 'held-reservation')); fs.writeFileSync(object, 'FOREIGN'); throw invokeError;
+    });
+  } catch (error) { failure = error; }
+  assert.match(failure.message, /ownership changed/); assert.equal(failure.invocationError, invokeError);
+  assert.equal(failure.commandResult, undefined); assert.equal(output.failed, true);
+  const report = { schema: 2, nativeBuildExecuted: true, libraryBuiltBothAbis: true, dynamicAbiChecksPassedBothAbis: true,
+    ...Object.fromEntries(Object.keys(closedGates()).map(gate => [gate, true])) };
+  assert.equal(finalizeBuildReport(output, diagnostics, new Integrity(), report, failure), failure);
+  const saved = JSON.parse(fs.readFileSync(path.join(root, 'selinux-q-platform-build.json')));
+  assert.equal(saved.failure.invocationError, invokeError.message); assert.equal(saved.status, 'blocked-output-invalid-incomplete');
+  for (const gate of [...Object.keys(closedGates()), 'libraryBuiltBothAbis', 'dynamicAbiChecksPassedBothAbis']) assert.equal(saved[gate], false, gate);
+  assert.equal(fs.existsSync(path.join(root, 'completion.json')), false); assert.equal(fs.readFileSync(object, 'utf8'), 'FOREIGN');
+}));
+
+test('diagnostic command seam retains invocation failures after validating partial or absent reservations', async () => {
+  for (const reserve of [true, false]) await temporary(async root => {
+    const output = new Output(root), object = output.filename('object'), primary = new Error('synthetic invocation exception');
+    await assert.rejects(runReservedCommand(output, reserve ? [object] : [], () => {
+      if (reserve) fs.writeFileSync(object, 'owned partial output');
+      throw primary;
+    }), error => error === primary);
+    assert.equal(output.failed, false); assert.equal(output.reservations.size, 0); assert.doesNotThrow(() => output.scan());
+    if (reserve) { assert.equal(fs.readFileSync(object, 'utf8'), 'owned partial output'); assert.equal(output.owned.get(object).reserved, false); }
+  });
+});
+
+test('diagnostic child facts survive a post-command scan failure without reserved destinations', async () => temporary(async root => {
+  const diagnostics = new DiagnosticOutput(root), output = new Output(root), report = { schema: 2, nativeBuildExecuted: false, ...closedGates() };
+  const spy = () => {
+    fs.mkdirSync(path.join(root, 'unreserved-child-directory'));
+    const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+    queueMicrotask(() => { child.stderr.emit('data', Buffer.from('inert builtins query failure\n')); child.emit('close', 2, null); });
+    return child;
+  };
+  let failure;
+  try { await runCompiler(`/${ABIS[0].triple}-clang`, ['-print-libgcc-file-name'], output, 'logs/builtins.txt', [], spy); }
+  catch (error) { failure = error; }
+  assert.match(failure.message, /Unreserved output directory/); assert.equal(failure.compilerResult.exit, 2);
+  assert.equal(finalizeBuildReport(output, diagnostics, new Integrity(), report, failure), failure);
+  const saved = JSON.parse(fs.readFileSync(path.join(root, 'selinux-q-platform-build.json')));
+  assert.equal(saved.failure.command.exit, 2); assert.equal(saved.failure.command.stderr, 'inert builtins query failure\n');
+  assert.equal(saved.failure.command.passed, false); assert.equal(saved.nativeBuildExecuted, false);
+  assert.equal(saved.completionState, 'incomplete-unsealed'); assert.equal(fs.existsSync(path.join(root, 'completion.json')), false);
+}));
+
+test('diagnostic child output bounds and missing-header summaries survive simultaneous ownership failure', async () => temporary(async root => {
+  const diagnostics = new DiagnosticOutput(root), output = new Output(root), object = output.filename('object');
+  const report = { schema: 2, ...closedGates() }; checkpointNativeBuild(report, diagnostics);
+  const spy = () => {
+    fs.renameSync(object, path.join(root, 'held-reservation')); fs.writeFileSync(object, 'FOREIGN');
+    const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+    queueMicrotask(() => {
+      child.stderr.emit('data', Buffer.from(Array.from({ length: 40 }, (_, i) => `fatal error: '${i}-${'h'.repeat(600)}' file not found\n`).join('')));
+      child.stdout.emit('data', Buffer.alloc(2 * 1024 * 1024 + 1, 0xff));
+      child.emit('close', null, 'SIGKILL');
+    });
+    return child;
+  };
+  let failure;
+  try { await runCompiler(`/${ABIS[0].triple}-clang`, ['-o', object], output, 'logs/child.txt', [object], spy); }
+  catch (error) { failure = error; }
+  assert.match(failure.message, /ownership changed/); assert.equal(failure.commandResult.text.length, 2 * 1024 * 1024);
+  assert.equal(finalizeBuildReport(output, diagnostics, new Integrity(), report, failure), failure);
+  const bytes = fs.readFileSync(path.join(root, 'selinux-q-platform-build.json')), saved = JSON.parse(bytes), command = saved.failure.command;
+  assert.ok(bytes.length < 1024 * 1024); assert.equal(command.exit, null); assert.equal(command.signal, 'SIGKILL');
+  assert.equal(command.error, 'COMPILER_OUTPUT_LIMIT'); assert.equal(command.passed, false);
+  assert.equal(command.stdout.length, 64 * 1024); assert.equal(command.stdoutBytes, 2 * 1024 * 1024 + 1);
+  assert.equal(command.stdoutTruncated, true); assert.equal(command.stderrTruncated, false);
+  assert.equal(command.missingHeaders.length, 32); assert.ok(command.missingHeaders.every(header => header.length === 512));
+  assert.equal(command.missingHeadersTruncated, true); assert.equal(fs.existsSync(path.join(root, 'completion.json')), false);
+  assert.equal(fs.readFileSync(object, 'utf8'), 'FOREIGN'); assert.equal(output.failed, true);
+}));
+
+test('diagnostic writers refuse foreign, substituted, linked or mutated report files without adopting them', () => {
+  for (const member of ['selinux-q-platform-build.json', 'input-integrity.json', 'summary.md', 'error.txt']) {
+    for (const substitution of ['foreign', 'same-bytes-new-inode', 'hardlink', 'symlink', 'changed-in-place']) temporary(root => {
+      const diagnostics = new DiagnosticOutput(root), output = new Output(root), filename = path.join(root, member);
+      if (substitution === 'foreign') output.write(member, 'FOREIGN');
+      else {
+        diagnostics.write(member, 'original report');
+        if (substitution === 'same-bytes-new-inode' || substitution === 'symlink') {
+          fs.renameSync(filename, path.join(root, 'held-report'));
+          if (substitution === 'symlink') fs.symlinkSync(path.join(root, 'held-report'), filename);
+          else fs.writeFileSync(filename, 'original report');
+        } else if (substitution === 'hardlink') fs.linkSync(filename, path.join(root, 'alias'));
+        else fs.writeFileSync(filename, 'changed report');
+      }
+      const before = fs.lstatSync(filename), bytes = fs.readFileSync(filename);
+      assert.throws(() => diagnostics.write(member, 'replacement'), /EEXIST|substituted|one link|Symlink/);
+      assert.equal(diagnostics.failed, true); assert.deepEqual(fs.readFileSync(filename), bytes);
+      assert.equal(fs.lstatSync(filename).ino, before.ino); assert.equal(fs.lstatSync(filename).dev, before.dev);
+      assert.throws(() => diagnostics.write('summary.md', 'cannot revive'), /already invalid/);
+      if (substitution === 'foreign') assert.equal(diagnostics.owned.has(filename), false);
+    });
+  }
+});
+
+test('diagnostic writes reject ancestor replacement and sticky budget failure before effects', () => {
+  temporary(root => {
+    const parent = path.join(root, 'parent'), out = path.join(parent, 'output'); fs.mkdirSync(out, { recursive: true });
+    const diagnostics = new DiagnosticOutput(out); diagnostics.write('selinux-q-platform-build.json', 'original');
+    fs.renameSync(parent, `${parent}-held`); fs.mkdirSync(parent); fs.renameSync(path.join(`${parent}-held`, 'output'), out);
+    assert.throws(() => diagnostics.write('selinux-q-platform-build.json', 'replacement'), /directory was substituted/);
+    assert.equal(fs.readFileSync(path.join(out, 'selinux-q-platform-build.json'), 'utf8'), 'original');
+    assert.equal(diagnostics.failed, true); assert.equal(fs.existsSync(path.join(out, 'summary.md')), false);
+  });
+  temporary(root => {
+    const diagnostics = new DiagnosticOutput(root);
+    assert.throws(() => diagnostics.write('summary.md', Buffer.alloc(4 * 1024 * 1024 + 1)), /limit exceeded/);
+    assert.equal(fs.existsSync(path.join(root, 'summary.md')), false);
+    assert.throws(() => diagnostics.write('summary.md', 'cannot revive'), /already invalid/);
+  });
+});
+
+test('diagnostic finalization records an exhausted or invalid output with no prior exception and never seals it', () => {
+  for (const invalid of ['budget', 'unreserved-directory', 'symlink', 'hardlink', 'owned-mutation']) temporary(root => {
+    const diagnostics = new DiagnosticOutput(root), output = new Output(root, invalid === 'budget' ? { bytes: 1, files: 10, fileBytes: 1 } : undefined);
+    const report = { schema: 2, ...closedGates() }; checkpointNativeBuild(report, diagnostics);
+    if (invalid === 'budget') assert.throws(() => output.write('too-large', '12'), /limit exceeded/);
+    else if (invalid === 'unreserved-directory') fs.mkdirSync(path.join(root, 'unreserved-directory'));
+    else if (invalid === 'symlink') fs.symlinkSync(root, path.join(root, 'alias'));
+    else if (invalid === 'hardlink') { fs.writeFileSync(path.join(root, 'file'), 'foreign'); fs.linkSync(path.join(root, 'file'), path.join(root, 'alias')); }
+    else { output.write('owned', 'original'); fs.writeFileSync(path.join(root, 'owned'), 'changed!'); }
+    const failure = finalizeBuildReport(output, diagnostics, new Integrity(), report);
+    assert.ok(failure); assert.equal(output.failed, true); assert.equal(diagnostics.failed, false);
+    const saved = JSON.parse(fs.readFileSync(path.join(root, 'selinux-q-platform-build.json')));
+    assert.equal(saved.status, 'blocked-output-invalid-incomplete'); assert.equal(saved.completionState, 'incomplete-unsealed');
+    assert.equal(saved.inputIntegrity.unchanged, true); assert.equal(saved.outputTreeValidated, false);
+    for (const gate of [...Object.keys(closedGates()), 'libraryBuiltBothAbis', 'dynamicAbiChecksPassedBothAbis']) assert.equal(saved[gate], false, gate);
+    for (const member of ['completion.json', 'output-manifest.json']) assert.equal(fs.existsSync(path.join(root, member)), false, member);
+    assert.match(fs.readFileSync(path.join(root, 'summary.md'), 'utf8'), /incomplete-unsealed/);
+  });
+});
+
+test('diagnostic finalization preserves the primary failure when its independent report guard rejects', () => {
+  for (const invalidNative of [true, false]) for (const member of ['input-integrity.json', 'error.txt', 'selinux-q-platform-build.json', 'summary.md']) temporary(root => {
+    const diagnostics = new DiagnosticOutput(root), output = new Output(root), report = { schema: 2, ...closedGates() };
+    checkpointNativeBuild(report, diagnostics);
+    const filename = path.join(root, member);
+    if (member === 'selinux-q-platform-build.json') fs.renameSync(filename, path.join(root, 'held-checkpoint'));
+    fs.writeFileSync(filename, 'FOREIGN REPORT; PRESERVE'); const before = fs.lstatSync(filename);
+    const primary = new Error('synthetic primary failure'); output.failed = invalidNative;
+    assert.equal(finalizeBuildReport(output, diagnostics, new Integrity(), report, primary), primary);
+    assert.ok(primary.diagnosticError); assert.equal(diagnostics.failed, true);
+    assert.equal(fs.readFileSync(filename, 'utf8'), 'FOREIGN REPORT; PRESERVE'); assert.equal(fs.lstatSync(filename).ino, before.ino);
+    assert.equal(fs.existsSync(path.join(root, 'completion.json')), false); assert.equal(fs.existsSync(path.join(root, 'output-manifest.json')), false);
+  });
+});
+
+test('diagnostic finalization seals a valid tree with matching report facts across preparation, blocked and build outcomes', () => {
+  for (const outcome of ['preparation', 'source-failure', 'input-drift', 'build-blocked', 'diagnostic-build-complete']) temporary(root => {
+    const diagnostics = new DiagnosticOutput(root), output = new Output(root), integrity = new Integrity();
+    const report = { schema: 2, ...closedGates(), nativeBuildExecuted: false, libraryBuiltBothAbis: false, dynamicAbiChecksPassedBothAbis: false };
+    diagnostics.write('selinux-q-platform-build.json', JSON.stringify(report));
+    const input = path.join(root, 'input'); fs.writeFileSync(input, 'original input'); integrity.add(input, 64);
+    if (outcome.startsWith('build') || outcome === 'diagnostic-build-complete') checkpointNativeBuild(report, diagnostics);
+    if (outcome === 'input-drift') fs.writeFileSync(input, 'drifted input');
+    const primary = outcome === 'source-failure' ? new Error('synthetic source preparation failure') : undefined;
+    report.status = outcome; report.libraryBuiltBothAbis = report.dynamicAbiChecksPassedBothAbis = outcome === 'diagnostic-build-complete';
+    const failure = finalizeBuildReport(output, diagnostics, integrity, report, primary), sealed = verifySealedOutput(root);
+    if (outcome === 'input-drift') assert.match(failure.message, /Final input integrity failed/);
+    else assert.equal(failure, primary);
+    const saved = JSON.parse(fs.readFileSync(path.join(root, 'selinux-q-platform-build.json')));
+    assert.equal(saved.status, primary ? 'blocked' : outcome === 'input-drift' ? 'blocked-input-drift' : outcome);
+    assert.equal(saved.completionState, 'requires-valid-completion-seal'); assert.equal(sealed.status, saved.status);
+    assert.equal(sealed.libraryBuiltBothAbis, outcome === 'diagnostic-build-complete');
+    assert.equal(sealed.dynamicAbiChecksPassedBothAbis, outcome === 'diagnostic-build-complete');
+    assert.equal(sealed.inputIntegrityUnchanged, outcome !== 'input-drift');
+    for (const gate of Object.keys(closedGates())) assert.equal(saved[gate], false, gate);
+    assert.equal(output.failed, false); assert.equal(diagnostics.failed, false);
+  });
+});
 
 test('output captures every approved ancestor and rejects substitution or zero identities before effects', () => temporary(root => {
   const parent = path.join(root, 'parent'), outputRoot = path.join(parent, 'output'); fs.mkdirSync(outputRoot, { recursive: true });

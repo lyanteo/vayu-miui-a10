@@ -1,5 +1,29 @@
 # Rancangan paket MIUI Android 10 untuk vayu
 
+Checkpoint pemulihan 10 Desember 2026: batch `f8aeb592e394d3085f44efb8f2e6421754099bd7`
+memuat 349 file terikat hash, 1.100 tes (1.090 pass, nol fail, sepuluh skip) dan
+Python restore 14/14. Suite yang tersimpan digunakan kembali sesudah hash diperiksa.
+Tidak ada run lama yang didispatch ulang.
+
+| Run baru | Hasil yang telah dibaca | Batas dan tindak lanjut |
+| --- | --- | --- |
+| [Fstab 48463416593](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48463416593) | Gagal compile: `android::base::ReadFileToString` tidak dideklarasikan pada helper `ReadDtFile` dalam proyeksi source. Diagnostic final-pair terverifikasi; harness belum dibangun/dijalankan. Log SHA-256 `bf56772d6807376c1efa597f23921a1868af227cad8495623f4fc6df4a5bfd02`. | Koreksi menyertakan `file.h`, `macros.h`, `off64_t.h`, `unique_fd.h` asli dari commit/tree AOSP yang sama. Parser, flags, sandbox dan fixtures tetap; build baru belum diterima. |
+| [Power 48465143271](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48465143271) | Kedua ABI mencatat translation units/generated bindings dan link; report tetap `blocked-diagnostic-checks`, 998 input utuh dan cleanup lolos. Report SHA-256 `6468c0f08f791597ca043df1bfd25fa26468ef816f34562d7e678b4f9a8344a7`. | Diagnostik penuh 7.407.083 byte tetap dihilangkan; proyeksi parsial kini mencatat kegagalan ARM64 `stock-libxml2.so` tidak ditemukan. Seluruh kewajiban provider/static/stock-service tetap berlaku; layanan/hardware tidak dijalankan. |
+| [Vibrator 48465150379](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48465150379) | Source/core host lolos dan input utuh; parser ELF menolak undefined symbol dengan reserved local version pada libc donor ARM32. Report SHA-256 `2fe74de283664ea1f9b6cb0c0cb0ac2ee8188c1556889ff5df73e002dbf7e3b3`. | Android compile/link belum dimulai. Belum ada bukti untuk mengubah aturan symbol version; audit aktual tetap blocked. |
+
+Power/Vibrator memakai cache tepat yang diperiksa ulang sebelum dua dispatch
+paralel; file ROM besar tidak diunduh ke HP. Putusnya watcher Power disebabkan
+koneksi API; hasil diambil dari run yang sama setelah selesai.
+Koreksi pelaporan SELinux empat file mempertahankan child exit/signal/stdout/stderr
+sebelum kegagalan ownership, menyimpan checkpoint native dan laporan kegagalan
+terpisah. Ownership yang tidak cocok tetap fatal dan tidak menghasilkan seal sukses.
+Kontrol sintetis worker 15/15 tercatat; build kedua ABI/provider belum tervalidasi.
+Rincian mesin dan riwayat sebelumnya ada di [ledger](integration-results-20261210.json).
+VINTF masih memerlukan kontrak Q untuk static XML-vector `CheckCompatibility` dan
+const `HalManifest::getInstances/getTransport`; analisis bukan implementasi provider.
+Pin Q0/ashmem dan hasil neverallow 5350/16/8 tetap blocked. Seluruh gate paket,
+flash, device boot dan hardware tetap false; operasi HP tidak dilakukan.
+
 Status: **adaptasi source diperlukan; belum ada ZIP ROM siap flash**. Rencana terstruktur beserta sumber laporan disimpan di [`port-plan.json`](../port-plan.json).
 
 Pilihan terbaru pengguna: kandidat eksperimen memakai **data tanpa enkripsi dan

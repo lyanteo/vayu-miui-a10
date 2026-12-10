@@ -150,6 +150,14 @@ test('source pin set fixes AOSP revision, complete source hashes and parser rang
   validatePins(pins);
   const changed = structuredClone(pins); changed.files.find(row => row.id === 'fstab-parser').ranges[0].sha256 = '0'.repeat(64);
   assert.throws(() => validatePins(changed));
+  for (const id of ['file-header', 'macros-header', 'off64-header', 'unique-fd-header']) {
+    for (const [field, value] of [['bytes', 0], ['sha256', '0'.repeat(64)], ['gitBlob', '0'.repeat(40)]]) {
+      const modified = structuredClone(pins); modified.files.find(row => row.id === id)[field] = value;
+      assert.throws(() => validatePins(modified), `${id} ${field}`);
+    }
+    const missing = structuredClone(pins); missing.files = missing.files.filter(row => row.id !== id);
+    assert.throws(() => validatePins(missing), `${id} must remain pinned`);
+  }
 });
 
 test('Gitiles commit, complete tree ancestry and source blob binding reject changed or duplicate entries', () => {
