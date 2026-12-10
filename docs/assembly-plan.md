@@ -1473,3 +1473,62 @@ R akhir unconstrained. Semua proof global tetap false. Riwayat dan hash lengkap
 disimpan di [history integrasi](integration-history-20261209.json).
 Neverallow **5350/16/8** belum selesai; seluruh gate paket/flash/boot false.
 Tidak ada operasi partisi HP, boot test atau unduhan ROM besar.
+
+
+## Rekonsiliasi integrator ses_da435981fffes6h27pY1BQ0AUW
+
+Pemeriksaan GitHub 9 Desember 2026 17:13 UTC mengonfirmasi HEAD
+`3cbd9885475b5227a2a081406642fc1014bc31ba` dan nol run aktif/antre/menunggu.
+Snapshot lokal `rqXI10` serta `2xlK0m` tetap bukti lokal tanpa publikasi;
+`2xlK0m` lulus 1050/1041/0/9, tetapi tidak mencakup hasil stock yang baru
+dipulihkan dan koreksi berikut. Suite lama tidak dipakai untuk byte baru.
+
+| Run selesai failure | Bukti aktual | Batas |
+| --- | --- | --- |
+| [Stock 48338244431](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48338244431) | Arsip 4.886.405.744 byte cocok MD5 publik; SHA-256 observasi runner `b791ff88f16dd3731717701728ffc54555cecd81a3b9e5c45e14c422c8b5010b`. Report SHA-256 `879d0d4f205d67ee16481ae0995737af2daa93dc59bf411bf16f590ed457c28c`. | Gagal `EBADF: bad file descriptor, close` pada complete-gzip-tar-inventory; nol kandidat, native belum dibangun/dijalankan. Source native belum memiliki baseline integrity lengkap. OEM signature, geometry arsip/hardware dan alokasi final belum terbukti. |
+| [Power 48346943044](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48346943044) | Compile source/generated binding kedua ABI terukur; 998 input utuh. Report `9707b178ec114e68a97790a3154f40724bbc26a085da7c85c285d6ef8e7690bc`. | Strict compile/provider/static/final/stock checks tetap blocked; detail 7.407.083 byte dihilangkan oleh batas report 4 MiB. Tidak ada service/hardware. |
+| [Fstab 48349146300](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48349146300) | JS/tool prasyarat dan marker final-pair terlihat; log SHA-256 `a74ee75455d1595b3040f9718cdfcea9b08147c8d79612db68ee0c3a3c38baf6`. | Exit 1 tanpa sebab terlihat; hanya failure notice diunggah. Tahap native aktual belum diketahui. Koreksi reporter empat file disetujui untuk diagnostik kegagalan berikutnya. |
+| [Vibrator 48349155536](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48349155536) | Provider ARM32 `/vayu/system/lib/liblog.so` ditolak pada GNU auxiliary. Report `f210620aff120166e644f81d944a99941465015f4bb250ae7397fbb26b4e3a8d`. | Header berikut pada +16 mendahului auxiliary +32; parser/provider aktual belum diterima. Build Android, service dan hardware belum berjalan. |
+
+Source consumer SECTION dan enam file SELinux yang sudah direview dipertahankan
+sebagai input frozen. Routing memiliki koreksi tiga file dengan referensi tepat
+ke inventory ELF dan kontrol 50/50; batas serializer/provider tetap wajib.
+Koreksi vibrator dan stock ditinjau terpisah sebelum seleksi. Satu suite penuh
+pada snapshot final dan review independen wajib mendahului publikasi/dispatch.
+Init tetap hanya lemma bersyarat; callback `0x752c4`, cleanup `0x24210`,
+no-clobber dan proof global belum terbukti. Q0/ashmem tetap blocked, neverallow
+**5350/16/8** belum selesai, dan seluruh gate paket/flash/boot false.
+Tidak ada partisi, driver, init ROM, reboot, data atau SELinux HP disentuh.
+
+
+Seleksi source final successor memakai koreksi consumer SECTION dua file dan
+enam file SELinux yang direview, serta diagnostik fstab empat file.
+Metadata consumer currentFreeze/hash kini menunjuk tepat ke source SECTION
+`831920f6c5b4b688b44876106d38fc053291e592cc35f2f17ad3b6cd45be270c`;
+record source/test lama dipertahankan dalam history. Pin Q0 dan ashmem tidak diubah.
+Koreksi vibrator tiga file lolos review source: vn_next/vd_next menunjuk header berikut,
+sedangkan seluruh header/auxiliary harus tetap memiliki rentang byte yang terpisah.
+Fokus tersimpan 40 pass/satu skip dan 14 kontrol independen bukan bukti provider aktual.
+Koreksi stock dua file memberi stream satu pemilik fd dan menunggu pipeline/close;
+sepuluh kontrol sintetis lolos, termasuk penolakan close error. Run berikut wajib
+mencocokkan SHA-256 observasi arsip sebelumnya, tanpa klaim OEM/hardware.
+Koreksi Power menyimpan fakta kegagalan yang parsial dan bounded saat report melebihi
+4 MiB; tahap yang tidak terekam tetap unknown. Aturan provider/ELF serta readback
+tetap sama dan keberhasilan native belum ditetapkan.
+Seluruh source baru masih menunggu satu suite integrasi penuh tepat dan review
+metadata sebelum publikasi/dispatch; hasil native aktual belum ada pada checkpoint ini.
+Gate paket/flash/boot tetap false dan neverallow 5350/16/8 tetap belum terselesaikan.
+
+
+## Checkpoint koreksi parser setelah c5
+
+HEAD terpublikasi `c5a003d60cabdc5711b944d560aaa3e296689457` mengikat snapshot 348 record, suite 1050/1041/0/9. Suite snapshot c5 tersisa `vayu-reviewed-batch-c5-2Ab6CZ` selesai **1085 tes, 1075 pass, 0 fail, 10 skip**, Python restore **14/14**; receipt autentik tersimpan terpisah. Suite itu tidak mencakup koreksi source baru di bawah.
+
+| Run c5 selesai gagal | Hasil terukur | Batas |
+| --- | --- | --- |
+| [VINTF 48365909542](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48365909542) | 3227 ELF ARM diproses, 11 Hexagon dikecualikan; scan berhenti pada audio_adsp_loader.ko type ET_REL. Report SHA-256 `cdc847a5e1f227d32a52b060bace2c13f9cb282642458fdef17fc32a30b11ad3`. | Audit seluruh consumer/provider belum selesai. ET_REL diklasifikasikan exclusion non-runtime; tidak dijadikan library ARM. |
+| [SELinux 48365901955](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48365901955) | Source/cache mencapai audit ELF; 861 input utuh; error version requirement auxiliary. Report SHA-256 `e256af956660aa75941de128abc6505cf93481e2c85a95c7bd572f1fae7b60c1`. | Native build belum dimulai; GNU auxiliary/header ownership diperbaiki terpisah sebelum retry. |
+
+Koreksi ET_REL dua file disetujui source dengan script SHA-256 `ae5aa63877f0b0ec34d42e8ccf3bc602befc543fca6ec80be0ab3d9b9e90ca0e`. Koreksi GNU SELinux disetujui secara independen; penerimaan ELF aktual baru dapat ditetapkan oleh runner. Routing/fstab/vibrator/Power/stock tetap memakai koreksi frozen yang direview. Seleksi ini menunggu satu suite penuh tepat dan pemeriksaan ulang metadata sebelum publikasi/dispatch. Tidak ada retry dengan source lama.
+
+Audio framework draft tetap tidak dipilih. Pin Q0 dan ashmem tidak diubah; keduanya blocked. Neverallow **5350 total / 16 gagal / 8 allow konflik** unresolved. Namespace ROM, liblp geometry hardware, AVB trust, first-stage, framework VINTF, HAL, Binder stock vayu, policy load dan boot tetap belum terbukti. Semua gate paket/flash/boot false; tidak ada operasi partisi, driver, init ROM, reboot, data atau SELinux HP. ROM/image besar tetap di GitHub Actions.

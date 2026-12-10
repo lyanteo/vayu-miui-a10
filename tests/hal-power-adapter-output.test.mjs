@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { writeReports, blockedReport, closedGates } from '../scripts/hal-power-adapter-runner.mjs';
+import { writeReports, blockedReport, closedGates, summary } from '../scripts/hal-power-adapter-runner.mjs';
 import { reportNames, confirmationName, confirmedPair } from '../scripts/hal-power-adapter-output.mjs';
 
 const clean = () => ({ ...blockedReport(), status: 'both-abi-diagnostic-checks-passed-no-runtime-proof', bothAbiDiagnosticChecksPassed: true });
@@ -288,4 +288,29 @@ test('retry byte caps run before staging creation and exhausted oversized payloa
     assert.equal(result.attempts[reportNames[0]], 1); assert.equal(result.attempts[reportNames[1]], 1);
     assert.equal(fs.existsSync(path.join(directory, reportNames[0])), false); assert.ok(writes <= 4);
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('overflow partial facts survive write-then-throw retries in either order and summary never treats absent stages as failures', () => {
+  for (const order of orders) {
+    const directory = temporary();
+    try {
+      let failed = false;
+      const report = { ...clean(), androidCrossBuild: { checksPassed: false, error: 'nested diagnostics too large',
+        results: [{ arch: 'arm', error: 'stopped before final link', providerClosure: { passed: false, symbolGaps: [{ name: 'weak', weak: true }] } }],
+        fixtureText: 'x'.repeat(4 * 1024 * 1024) } };
+      const result = writeReports(report, directory, { order, write: (filename, text, options) => {
+        writeFd(filename, text, options);
+        if (!failed && filename.endsWith(order[1])) { failed = true; throw new Error('partial pair write then throw'); }
+      } });
+      assert.equal(failed, true); assert.equal(result.passed, false); assert.equal(result.complete, true);
+      assert.ok(result.attempts[order[0]] <= 3); assert.ok(result.attempts[order[1]] <= 3);
+      const saved = JSON.parse(fs.readFileSync(path.join(directory, reportNames[0])));
+      assert.equal(saved.androidCrossBuild.results[0].providerClosure.symbolGaps.count, 1);
+      assert.equal(saved.androidCrossBuild.results[0].error, 'stopped before final link');
+      assert.equal(saved.bothAbiDiagnosticChecksPassed, false);
+      assert.equal(confirmedPair(directory, { validate: (value, text) => text === summary(value) }).passed, true);
+      assert.match(summary(saved), /units=unrecorded/); assert.match(summary(saved), /finalClosure=unrecorded/);
+      assert.match(summary(saved), /Cross-build error: nested diagnostics too large/);
+    } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+  }
 });

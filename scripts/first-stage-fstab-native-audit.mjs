@@ -28,6 +28,38 @@ export const CLOSED_GATES = Object.freeze({ actualDtSelectionKnown: false, actua
   avbReady: false, romValidated: false });
 export const HISTORICAL_NEVERALLOW_BASELINE = Object.freeze({ checks: 5350, failures: 16, conflictingAllows: 8, bypassUsed: false });
 
+export const FAILURE_DIAGNOSTIC_MAX_BYTES = 4096;
+const diagnosticJson = value => JSON.stringify(value).replace(/[\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g,
+  character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const withheldFailureDiagnostic = diagnosticJson({ schema: 1, event: 'first-stage-fstab-native-audit-failure',
+  failureOnly: true, auditSucceeded: false, finalPairReadbackVerified: false,
+  notice: 'Verified final report pair unavailable; failure details withheld.' }) + '\n';
+
+export function formatFailureDiagnostic(report, pairVerified = false) {
+  if (pairVerified !== true || !report) return withheldFailureDiagnostic;
+  if (report.nativeParserCompleted === true && Array.isArray(report.errors) && report.errors.length === 0) return '';
+  const stageKeys = ['nativeHarnessBuilt', 'nativeHarnessExecuted', 'parserExecuted'];
+  if (report.status !== 'blocked-native-parser-audit-incomplete' || report.nativeParserCompleted !== false
+    || !Array.isArray(report.errors) || report.errors.some(error => typeof error !== 'string')
+    || !Array.isArray(report.controls) || stageKeys.some(key => typeof report[key] !== 'boolean')
+    || Object.keys(CLOSED_GATES).some(key => report[key] !== false)) return withheldFailureDiagnostic;
+  let errorTextTruncated = false;
+  const errors = report.errors.slice(0, 4).map(error => {
+    let text = '';
+    for (const character of error) {
+      if (Buffer.byteLength(diagnosticJson(text + character), 'utf8') > 768) { errorTextTruncated = true; break; }
+      text += character;
+    }
+    return text;
+  });
+  // Stage facts come only from the verified serialized report; they do not establish audit success or readiness.
+  const line = diagnosticJson({ schema: 1, event: 'first-stage-fstab-native-audit-failure', failureOnly: true,
+    auditSucceeded: false, finalPairReadbackVerified: true, readinessEstablished: false,
+    stageFacts: { ...Object.fromEntries(stageKeys.map(key => [key, report[key]])), controlsRecorded: report.controls.length },
+    errors, errorsOmitted: report.errors.length - errors.length, errorTextTruncated }) + '\n';
+  return Buffer.byteLength(line, 'utf8') <= FAILURE_DIAGNOSTIC_MAX_BYTES ? line : withheldFailureDiagnostic;
+}
+
 export function requireHosted(env = process.env, platform = process.platform, arch = process.arch,
   cwd = process.cwd()) {
   if (platform !== 'linux' || arch !== 'x64' || env.GITHUB_ACTIONS !== 'true'
@@ -550,6 +582,7 @@ export async function main() {
   report.sourceEvidence = sourceEvidence;
   report.evidenceBytes = evidenceBytes;
   if (work) { try { cleanupPrivate(work); } catch (error) { report.errors.push(`private cleanup: ${String(error.message).slice(0, 1024)}`); report.nativeParserCompleted = false; report.status = 'blocked-native-parser-audit-incomplete'; } }
+  let verifiedReport;
   try {
     const json = Buffer.from(JSON.stringify(report, null, 2) + '\n'), text = Buffer.from(summary(report));
     const reportPath = path.join(reportDir, 'first-stage-fstab-native-audit.json'), summaryPath = path.join(reportDir, 'summary.md');
@@ -565,10 +598,14 @@ export async function main() {
     }
     writePairVerifiedOutput();
     process.stdout.write('first-stage-fstab-native-audit-final-pair-verified\n');
+    verifiedReport = JSON.parse(json.toString('utf8'));
   } catch (error) { report.errors.push(`report persistence: ${String(error.message).slice(0, 1024)}`); }
-  if (!report.nativeParserCompleted || report.errors.length) process.exitCode = 1;
+  if (!report.nativeParserCompleted || report.errors.length) {
+    process.exitCode = 1;
+    process.stderr.write(formatFailureDiagnostic(verifiedReport, verifiedReport !== undefined));
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch(error => { console.error(String(error.message).slice(0, 4096)); process.exitCode = 1; });
+  main().catch(() => { process.exitCode = 1; process.stderr.write(formatFailureDiagnostic()); });
 }

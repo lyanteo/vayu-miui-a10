@@ -9,6 +9,8 @@ import {
   HISTORICAL_NEVERALLOW_BASELINE,
   createIncludeDirectories,
   digest,
+  FAILURE_DIAGNOSTIC_MAX_BYTES,
+  formatFailureDiagnostic,
   gitBlobId,
   gitTreeId,
   makeFixtures,
@@ -176,6 +178,80 @@ test('audit report preserves all false readiness gates and the historical nevera
   assert.deepEqual(HISTORICAL_NEVERALLOW_BASELINE, { checks: 5350, failures: 16, conflictingAllows: 8, bypassUsed: false });
 });
 
+const diagnosticReport = errors => ({ status: 'blocked-native-parser-audit-incomplete', nativeParserCompleted: false,
+  nativeHarnessBuilt: false, nativeHarnessExecuted: false, parserExecuted: false, controls: [], errors, ...CLOSED_GATES });
+
+test('failure diagnostic preserves ordinary verified error and stage facts without changing gates', () => {
+  const report = { ...diagnosticReport(['synthetic stage failure']), nativeHarnessBuilt: true };
+  const before = structuredClone(report), line = formatFailureDiagnostic(report, true), observed = JSON.parse(line);
+  assert.equal(observed.event, 'first-stage-fstab-native-audit-failure');
+  assert.equal(observed.failureOnly, true); assert.equal(observed.auditSucceeded, false);
+  assert.equal(observed.finalPairReadbackVerified, true); assert.equal(observed.readinessEstablished, false);
+  assert.deepEqual(observed.stageFacts, { nativeHarnessBuilt: true, nativeHarnessExecuted: false, parserExecuted: false, controlsRecorded: 0 });
+  assert.deepEqual(observed.errors, report.errors); assert.equal(observed.errorsOmitted, 0); assert.equal(observed.errorTextTruncated, false);
+  assert.equal(FAILURE_DIAGNOSTIC_MAX_BYTES, 4096);
+  assert.ok(Buffer.byteLength(line, 'utf8') <= FAILURE_DIAGNOSTIC_MAX_BYTES);
+  assert.deepEqual(report, before);
+});
+
+test('failure diagnostic bounds multibyte error text by serialized UTF8 bytes and preserves code points', () => {
+  const short = 'synthetic \u6f22\u5b57 \ud83d\udca5';
+  assert.deepEqual(JSON.parse(formatFailureDiagnostic(diagnosticReport([short]), true)).errors, [short]);
+  const error = '\u6f22\ud83d\udca5'.repeat(1000), line = formatFailureDiagnostic(diagnosticReport([error]), true), observed = JSON.parse(line);
+  assert.ok(Buffer.byteLength(line, 'utf8') <= FAILURE_DIAGNOSTIC_MAX_BYTES);
+  assert.ok(Buffer.byteLength(JSON.stringify(observed.errors[0]), 'utf8') <= 768);
+  assert.ok(error.startsWith(observed.errors[0])); assert.ok(observed.errors[0].length > 0);
+  assert.doesNotMatch(observed.errors[0], /\ufffd|[\ud800-\udbff]$/);
+  assert.equal(observed.errorTextTruncated, true);
+});
+
+test('failure diagnostic JSON escapes terminal controls, line breaks and workflow-command text', () => {
+  const error = 'synthetic "\\\n\r\t\0\x1b\x7f\x85\u061c\u200e\u2028\u2029\u202e\u2066\u2069\n::error::injected';
+  const line = formatFailureDiagnostic(diagnosticReport([error]), true);
+  assert.deepEqual(JSON.parse(line).errors, [error]);
+  assert.equal(line.split('\n').length, 2); assert.ok(line.startsWith('{')); assert.ok(line.endsWith('\n'));
+  assert.doesNotMatch(line.slice(0, -1), /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/);
+  assert.ok(line.includes('\\u001b')); assert.ok(line.includes('\\u0085'));
+  assert.ok(Buffer.byteLength(line, 'utf8') <= FAILURE_DIAGNOSTIC_MAX_BYTES);
+});
+
+test('failure diagnostic caps oversized escaped errors and error count within the entire serialized byte budget', () => {
+  const errors = Array.from({ length: 32 }, (_, index) => `${index}:` + '\0\ud83d\udca5"\\'.repeat(10000));
+  const line = formatFailureDiagnostic(diagnosticReport(errors), true), observed = JSON.parse(line);
+  assert.ok(Buffer.byteLength(line, 'utf8') <= FAILURE_DIAGNOSTIC_MAX_BYTES);
+  assert.equal(observed.failureOnly, true); assert.equal(observed.auditSucceeded, false);
+  assert.equal(observed.finalPairReadbackVerified, true);
+  assert.equal(observed.errors.length, 4); assert.equal(observed.errorsOmitted, 28); assert.equal(observed.errorTextTruncated, true);
+  for (const [index, error] of observed.errors.entries()) {
+    assert.ok(errors[index].startsWith(error));
+    assert.ok(Buffer.byteLength(JSON.stringify(error), 'utf8') <= 768);
+  }
+});
+
+test('failure diagnostic emits no success record and never infers completed stages from a failure', () => {
+  const completed = { ...diagnosticReport([]), status: 'completed-native-pinned-aosp-parser-behavior-only', nativeParserCompleted: true };
+  assert.equal(formatFailureDiagnostic(completed, true), '');
+  const observed = JSON.parse(formatFailureDiagnostic(diagnosticReport([]), true));
+  assert.equal(observed.auditSucceeded, false); assert.equal(observed.readinessEstablished, false);
+  assert.deepEqual(observed.stageFacts, { nativeHarnessBuilt: false, nativeHarnessExecuted: false, parserExecuted: false, controlsRecorded: 0 });
+  assert.deepEqual(observed.errors, []);
+});
+
+test('failure diagnostic withholds missing, unverified or invalid pair data using one fixed notice', () => {
+  const fixed = formatFailureDiagnostic(), secret = '/uncertain/path\n::error::unverified';
+  const doNotInspect = new Proxy({}, { get() { throw new Error('Unverified pair must not be inspected'); } });
+  for (const report of [undefined, doNotInspect, diagnosticReport([secret])]) {
+    assert.equal(formatFailureDiagnostic(report, false), fixed);
+    assert.equal(formatFailureDiagnostic(report, 'true'), fixed);
+  }
+  for (const report of [undefined, {}, diagnosticReport([{}]), { ...diagnosticReport([secret]), nativeHarnessBuilt: 1 },
+    { ...diagnosticReport([secret]), readyToPackage: true }]) assert.equal(formatFailureDiagnostic(report, true), fixed);
+  const observed = JSON.parse(fixed);
+  assert.equal(observed.failureOnly, true); assert.equal(observed.auditSucceeded, false); assert.equal(observed.finalPairReadbackVerified, false);
+  assert.equal('stageFacts' in observed, false); assert.equal('errors' in observed, false);
+  assert.ok(Buffer.byteLength(fixed, 'utf8') <= FAILURE_DIAGNOSTIC_MAX_BYTES); assert.ok(!fixed.includes(secret));
+});
+
 test('project readiness remains closed and the lane owns only its new-prefix files', () => {
   const plan = JSON.parse(fs.readFileSync(path.join(root, 'port-plan.json')));
   assert.equal(plan.readyToPackage, false); assert.equal(plan.readyToFlash, false); assert.equal(plan.deviceBootTested, false);
@@ -194,6 +270,9 @@ test('workflow publishes reports only after the successful pair marker and withh
 
   const script = fs.readFileSync(path.join(root, 'scripts/first-stage-fstab-native-audit.mjs'), 'utf8');
   assert.ok(script.indexOf('output.verify(summaryPath); output.verify(reportPath);') < script.indexOf('writePairVerifiedOutput();'));
+  assert.ok(script.indexOf('writePairVerifiedOutput();') < script.indexOf("verifiedReport = JSON.parse(json.toString('utf8'));"));
+  assert.match(script, /if \(!report\.nativeParserCompleted \|\| report\.errors\.length\) \{\s*process\.exitCode = 1;\s*process\.stderr\.write\(formatFailureDiagnostic\(verifiedReport, verifiedReport !== undefined\)\);/);
+  assert.match(script, /main\(\)\.catch\(\(\) => \{ process\.exitCode = 1; process\.stderr\.write\(formatFailureDiagnostic\(\)\); \}\);/);
   assert.match(script, /parserPath: \{ function: 'ReadFstabFile', procMounts: false, variantsExercised: 1 \}/);
   const harness = fs.readFileSync(path.join(root, 'compat/first-stage-fstab-native-audit/harness.cpp'), 'utf8');
   assert.match(harness, /ReadFstabFile\(stream, false, output\)/);

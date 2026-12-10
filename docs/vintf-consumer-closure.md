@@ -690,3 +690,6 @@ VINTF/backport files and shared plan/handoff files remain outside this owner's
 scope. All full VINTF, FCM5, framework/HAL, namespace,
 package, flash, boot and device-test gates remain false. No ROM init, phone
 driver, partition write, current SELinux change or reboot is involved.
+
+
+Koreksi setelah c5: validated ARM ET_REL kini dicatat sebagai exclusion non-runtime dengan abi=null, terpisah dari Hexagon non-target. Sections tidak diparse dan modul tidak masuk consumer/provider index. Header malformed/unknown type/machine tetap fatal. Script selected SHA-256 ae5aa63877f0b0ec34d42e8ccf3bc602befc543fca6ec80be0ab3d9b9e90ca0e; source review bukan bukti audit ELF aktual selesai.

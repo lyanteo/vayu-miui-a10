@@ -267,7 +267,8 @@ test('host fixtures exercise production code without compiling or executing on t
 // Small synthetic ELF bytes, never loaded or executed. This fixture contains
 // linked binary dynstr/dynsym/dynamic/GNU version sections for both Android ABIs.
 function binaryElf({ wide = true, elfType = 3, needed = [], soname, requests = [], definitions = [], omitNeed = false,
-  dualTables = false, duplicateStrings = false, paddedVersionRecords = false } = {}) {
+  dualTables = false, duplicateStrings = false, paddedVersionRecords = false, headersFirstVersionRecords = false,
+  groupedVersionNeeds = false, namedSections = false } = {}) {
   let strings = Buffer.from([0]); const offsets = new Map([['', 0]]);
   const str = text => {
     if (!offsets.has(text)) { offsets.set(text, strings.length); strings = Buffer.concat([strings, Buffer.from(`${text}\0`)]); }
@@ -286,12 +287,13 @@ function binaryElf({ wide = true, elfType = 3, needed = [], soname, requests = [
     if (definition.version) {
       const existing = defs.find(item => item.index > 1 && item.name === definition.version);
       index = existing?.index ?? needs.length + defs.length + 1;
-      if (!existing) defs.push({ index, name: definition.version, flags: 0 });
+      if (!existing) defs.push({ index, name: definition.version, flags: 0, parents: definition.parents ?? [] });
     }
     records.push(definition); versionIndices.push(index | (definition.default === false ? 0x8000 : 0));
   }
   records.forEach(record => str(record.name)); needed.forEach(str); if (soname) str(soname);
-  needs.forEach(entry => { str(entry.name); str(entry.provider); }); defs.forEach(entry => str(entry.name));
+  needs.forEach(entry => { str(entry.name); str(entry.provider); });
+  defs.forEach(entry => { str(entry.name); (entry.parents ?? []).forEach(str); });
   const symbolSize = wide ? 24 : 16, dynamicSize = wide ? 16 : 8;
   const symbols = Buffer.alloc(symbolSize * (records.length + 1)), versym = Buffer.alloc((records.length + 1) * 2);
   const putWord = (buffer, at, value) => wide ? buffer.writeBigUInt64LE(BigInt(value), at) : buffer.writeUInt32LE(Number(value), at);
@@ -305,23 +307,47 @@ function binaryElf({ wide = true, elfType = 3, needed = [], soname, requests = [
     putWord(symbols, at + (wide ? 16 : 8), record.size ?? 0);
     versym.writeUInt16LE(versionIndices[index], (index + 1) * 2);
   });
-  const needStride = paddedVersionRecords ? 64 : 32, definitionStride = paddedVersionRecords ? 64 : 28;
-  const need = Buffer.alloc(needs.length * needStride);
-  needs.forEach((entry, index) => {
-    const at = index * needStride;
-    need.writeUInt16LE(1, at); need.writeUInt16LE(1, at + 2); need.writeUInt32LE(str(entry.provider), at + 4);
-    need.writeUInt32LE(16, at + 8); need.writeUInt32LE(index + 1 < needs.length ? needStride : 0, at + 12);
-    need.writeUInt32LE(gnuVersionHash(entry.name), at + 16);
-    need.writeUInt16LE(entry.index, at + 22); need.writeUInt32LE(str(entry.name), at + 24);
+  const needGroups = [];
+  for (const entry of needs) {
+    let group = groupedVersionNeeds ? needGroups.find(group => group.provider === entry.provider) : null;
+    if (!group) { group = { provider: entry.provider, entries: [] }; needGroups.push(group); }
+    group.entries.push(entry);
+  }
+  let needCursor = headersFirstVersionRecords ? needGroups.length * 16 : 0;
+  needGroups.forEach((group, index) => {
+    group.offset = headersFirstVersionRecords ? index * 16 : needCursor;
+    group.auxiliary = headersFirstVersionRecords ? needCursor : needCursor + 16;
+    needCursor += headersFirstVersionRecords ? group.entries.length * 16 : Math.max(paddedVersionRecords ? 64 : 0, 16 + group.entries.length * 16);
   });
-  const definitionBytes = Buffer.alloc(defs.length * definitionStride);
+  const need = Buffer.alloc(needCursor);
+  needGroups.forEach((group, index) => {
+    const at = group.offset;
+    need.writeUInt16LE(1, at); need.writeUInt16LE(group.entries.length, at + 2); need.writeUInt32LE(str(group.provider), at + 4);
+    need.writeUInt32LE(group.auxiliary - at, at + 8); need.writeUInt32LE(needGroups[index + 1] ? needGroups[index + 1].offset - at : 0, at + 12);
+    group.entries.forEach((entry, ordinal) => {
+      const aux = group.auxiliary + ordinal * 16;
+      need.writeUInt32LE(gnuVersionHash(entry.name), aux); need.writeUInt16LE(entry.index, aux + 6);
+      need.writeUInt32LE(str(entry.name), aux + 8); need.writeUInt32LE(ordinal + 1 < group.entries.length ? 16 : 0, aux + 12);
+    });
+  });
+  let definitionCursor = headersFirstVersionRecords ? defs.length * 20 : 0;
   defs.forEach((entry, index) => {
-    const at = index * definitionStride;
+    entry.names = [entry.name, ...(entry.parents ?? [])];
+    entry.offset = headersFirstVersionRecords ? index * 20 : definitionCursor;
+    entry.auxiliary = headersFirstVersionRecords ? definitionCursor : definitionCursor + 20;
+    definitionCursor += headersFirstVersionRecords ? entry.names.length * 8 : Math.max(paddedVersionRecords ? 64 : 0, 20 + entry.names.length * 8);
+  });
+  const definitionBytes = Buffer.alloc(definitionCursor);
+  defs.forEach((entry, index) => {
+    const at = entry.offset;
     definitionBytes.writeUInt16LE(1, at); definitionBytes.writeUInt16LE(entry.flags, at + 2);
-    definitionBytes.writeUInt16LE(entry.index, at + 4); definitionBytes.writeUInt16LE(1, at + 6);
+    definitionBytes.writeUInt16LE(entry.index, at + 4); definitionBytes.writeUInt16LE(entry.names.length, at + 6);
     definitionBytes.writeUInt32LE(gnuVersionHash(entry.name), at + 8);
-    definitionBytes.writeUInt32LE(20, at + 12); definitionBytes.writeUInt32LE(index + 1 < defs.length ? definitionStride : 0, at + 16);
-    definitionBytes.writeUInt32LE(str(entry.name), at + 20);
+    definitionBytes.writeUInt32LE(entry.auxiliary - at, at + 12); definitionBytes.writeUInt32LE(defs[index + 1] ? defs[index + 1].offset - at : 0, at + 16);
+    entry.names.forEach((name, ordinal) => {
+      definitionBytes.writeUInt32LE(str(name), entry.auxiliary + ordinal * 8);
+      definitionBytes.writeUInt32LE(ordinal + 1 < entry.names.length ? 8 : 0, entry.auxiliary + ordinal * 8 + 4);
+    });
   });
   const sections = [{ type: 0, bytes: Buffer.alloc(0), link: 0, info: 0, entry: 0 },
     { type: 3, bytes: strings, link: 0, info: 0, entry: 0 },
@@ -329,7 +355,7 @@ function binaryElf({ wide = true, elfType = 3, needed = [], soname, requests = [
   let versionSection, needSection, definitionSection, dynamicSection;
   if (elfType !== 1) {
     versionSection = sections.length; sections.push({ type: 0x6fffffff, bytes: versym, link: 2, info: 0, entry: 2 });
-    if (needs.length && !omitNeed) { needSection = sections.length; sections.push({ type: 0x6ffffffe, bytes: need, link: 1, info: needs.length, entry: 0 }); }
+    if (needs.length && !omitNeed) { needSection = sections.length; sections.push({ type: 0x6ffffffe, bytes: need, link: 1, info: needGroups.length, entry: 0 }); }
     if (defs.length) { definitionSection = sections.length; sections.push({ type: 0x6ffffffd, bytes: definitionBytes, link: 1, info: defs.length, entry: 0 }); }
     dynamicSection = sections.length;
     const count = 4 + needed.length + (soname ? 1 : 0) + 1 + (needSection ? 2 : 0) + (definitionSection ? 2 : 0) + 1;
@@ -338,12 +364,26 @@ function binaryElf({ wide = true, elfType = 3, needed = [], soname, requests = [
   if (elfType !== 1 && dualTables) sections.push({ type: 2, bytes: Buffer.from(symbols), link: 1, info: 1, entry: symbolSize });
   const duplicateStringSection = duplicateStrings ? sections.length : null;
   if (duplicateStrings) sections.push({ type: 3, bytes: Buffer.from(strings), link: 0, info: 0, entry: 0 });
+  let nameIndex = 0;
+  if (namedSections) {
+    nameIndex = sections.length;
+    const names = { 0: '', 2: '.symtab', 3: '.dynstr', 6: '.dynamic', 11: '.dynsym',
+      0x6fffffff: '.gnu.version', 0x6ffffffe: '.gnu.version_r', 0x6ffffffd: '.gnu.version_d' };
+    let sectionNames = Buffer.from([0]);
+    for (const section of sections) {
+      section.nameOffset = sectionNames.length;
+      sectionNames = Buffer.concat([sectionNames, Buffer.from(`${names[section.type]}\0`)]);
+    }
+    const nameOffset = sectionNames.length;
+    sectionNames = Buffer.concat([sectionNames, Buffer.from('.shstrtab\0')]);
+    sections.push({ type: 3, bytes: sectionNames, nameOffset, link: 0, info: 0, entry: 0 });
+  }
   let cursor = 256;
   for (const section of sections) { section.offset = cursor; section.address = section.type ? 0x1000 + cursor : 0; cursor += section.bytes.length; cursor = Math.ceil(cursor / 8) * 8; }
   if (dynamicSection) {
     const values = [[5, sections[1].address], [10, strings.length], [6, sections[2].address], [11, symbolSize],
       ...needed.map(name => [1, str(name)]), ...(soname ? [[14, str(soname)]] : []), [0x6ffffff0, sections[versionSection].address],
-      ...(needSection ? [[0x6ffffffe, sections[needSection].address], [0x6fffffff, needs.length]] : []),
+      ...(needSection ? [[0x6ffffffe, sections[needSection].address], [0x6fffffff, needGroups.length]] : []),
       ...(definitionSection ? [[0x6ffffffc, sections[definitionSection].address], [0x6ffffffd, defs.length]] : []), [0, 0]];
     values.forEach(([tag, value], index) => { putWord(sections[dynamicSection].bytes, index * dynamicSize, tag); putWord(sections[dynamicSection].bytes, index * dynamicSize + (wide ? 8 : 4), value); });
   }
@@ -352,6 +392,7 @@ function binaryElf({ wide = true, elfType = 3, needed = [], soname, requests = [
   bytes.writeUInt16LE(elfType, 16); bytes.writeUInt16LE(wide ? 183 : 40, 18); bytes.writeUInt32LE(1, 20);
   putWord(bytes, wide ? 40 : 32, cursor); bytes.writeUInt16LE(wide ? 64 : 52, wide ? 52 : 40);
   bytes.writeUInt16LE(sectionSize, wide ? 58 : 46); bytes.writeUInt16LE(sections.length, wide ? 60 : 48);
+  bytes.writeUInt16LE(nameIndex, wide ? 62 : 50);
   if (dynamicSection) {
     const entrySize = wide ? 56 : 32, programOffset = wide ? 64 : 52;
     putWord(bytes, wide ? 32 : 28, programOffset);
@@ -365,6 +406,7 @@ function binaryElf({ wide = true, elfType = 3, needed = [], soname, requests = [
   }
   sections.forEach((section, index) => {
     section.bytes.copy(bytes, section.offset); const at = cursor + index * sectionSize;
+    bytes.writeUInt32LE(section.nameOffset ?? 0, at);
     bytes.writeUInt32LE(section.type, at + 4); putWord(bytes, at + (wide ? 16 : 12), section.address);
     putWord(bytes, at + 8, elfType !== 1 && section.type ? 2 : 0);
     putWord(bytes, at + (wide ? 24 : 16), section.offset); putWord(bytes, at + (wide ? 32 : 20), section.bytes.length);
@@ -556,7 +598,7 @@ test('raw GNU version section associations and declared counts cannot be changed
   }
 });
 
-test('GNU version auxiliaries belong to their declaring record and retain raw section/record associations', () => {
+test('GNU auxiliary ownership follows its declaring pointer, including disjoint space beyond the next header', () => {
   for (const wide of [false, true]) for (const role of ['needs', 'definition']) {
     const fixture = binaryElf({ wide, paddedVersionRecords: true, soname: role === 'definition' ? 'provider.so' : undefined,
       requests: role === 'needs' ? [{ name: 'a', version: 'V1', versionProvider: 'required.so' }, { name: 'b', version: 'V2', versionProvider: 'other.so' }] : [],
@@ -571,36 +613,154 @@ test('GNU version auxiliaries belong to their declaring record and retain raw se
     assert.equal(metadata.gnuVersions.records.filter(entry => entry.sectionIndex === sectionIndex).length, 2);
     const copy = Buffer.from(fixture.bytes), base = fixture.sections[sectionIndex].offset;
     const auxiliary = role === 'needs' ? 16 : 20, size = role === 'needs' ? 16 : 8, destination = 128 - size;
-    // The index/name/hash are all unchanged. Only the first record's pointer
-    // escapes into unused space owned by the second record.
+    // This formerly rejected layout is valid: next links the next fixed header;
+    // it gives the second owner no claim over otherwise unused section bytes.
     copy.copy(copy, base + destination, base + auxiliary, base + auxiliary + size);
     copy.fill(0, base + auxiliary, base + auxiliary + size);
     copy.writeUInt32LE(destination, base + (role === 'needs' ? 8 : 12));
-    assert.throws(() => parseElfMetadata(copy), /auxiliary escaped its associated record/);
+    const relocated = parseElfMetadata(copy);
+    const moved = (role === 'needs' ? relocated.gnuVersions.needs : relocated.gnuVersions.definitions)[0][1];
+    assert.equal(moved.recordOffset, 0); assert.equal(moved.auxiliaryOffset, destination);
+    assert.deepEqual(relocated.strictImports, metadata.strictImports);
+    assert.deepEqual(relocated.strictExports, metadata.strictExports);
   }
 });
 
-test('actual GNU record-boundary failures carry bounded provider, section, record and auxiliary field diagnostics', () => {
+function headersFirstElf(wide) {
+  return binaryElf({ wide, namedSections: true, headersFirstVersionRecords: true, groupedVersionNeeds: true,
+    soname: 'provider.so', needed: ['required.so', 'other.so'],
+    requests: [{ name: 'a', version: 'V1', versionProvider: 'required.so' },
+      { name: 'b', version: 'V2', versionProvider: 'required.so', weak: true },
+      { name: 'c', version: 'V3', versionProvider: 'other.so' }],
+    definitions: [{ name: 'exported', version: 'EXPORT_1', type: 'OBJECT', size: 8, parents: ['provider.so'] }] });
+}
+function versionLayout(fixture, role) {
+  const need = role === 'needs', sectionIndex = need ? fixture.needSection : fixture.definitionSection;
+  const section = fixture.sections[sectionIndex], base = section.offset;
+  const recordSize = need ? 16 : 20, auxSize = need ? 16 : 8;
+  const countField = need ? 2 : 6, auxField = need ? 8 : 12, nextField = need ? 12 : 16;
+  const second = fixture.bytes.readUInt32LE(base + nextField);
+  const aux = fixture.bytes.readUInt32LE(base + auxField);
+  const secondAux = second + fixture.bytes.readUInt32LE(base + second + auxField);
+  return { sectionIndex, section, base, recordSize, auxSize, countField, auxField, nextField, second, aux, secondAux };
+}
+test('ELF32/64 headers-first VERNEED and VERDEF retain every owner, auxiliary, symbol, provider and hash', () => {
+  for (const wide of [false, true]) {
+    const f = headersFirstElf(wide), parsed = parseElfMetadata(f.bytes);
+    const conventional = binaryElf({ wide, soname: 'provider.so', needed: ['required.so', 'other.so'],
+      requests: [{ name: 'a', version: 'V1', versionProvider: 'required.so' },
+        { name: 'b', version: 'V2', versionProvider: 'required.so', weak: true },
+        { name: 'c', version: 'V3', versionProvider: 'other.so' }],
+      definitions: [{ name: 'exported', version: 'EXPORT_1', type: 'OBJECT', size: 8, parents: ['provider.so'] }], groupedVersionNeeds: true });
+    const reference = parseElfMetadata(conventional.bytes);
+    assert.deepEqual(parsed.strictImports, reference.strictImports); assert.deepEqual(parsed.strictExports, reference.strictExports);
+    assert.deepEqual(parsed.gnuVersions.needs.map(([index, entry]) => [index, entry.recordOffset, entry.auxiliaryOffset, entry.name, entry.provider, entry.hash]),
+      [[2, 0, 32, 'V1', 'required.so', gnuVersionHash('V1')], [3, 0, 48, 'V2', 'required.so', gnuVersionHash('V2')],
+        [4, 16, 64, 'V3', 'other.so', gnuVersionHash('V3')]]);
+    const records = parsed.gnuVersions.records;
+    assert.deepEqual(records.filter(record => record.role === 'VERNEED').map(record => [record.offset, record.next, record.auxCount]), [[0, 16, 2], [16, 0, 1]]);
+    assert.equal(f.sections[f.needSection].bytes.length, 80); // V5's observed shape, synthetic bytes only.
+    assert.deepEqual(records.filter(record => record.role === 'VERDEF').map(record => [record.offset, record.next, record.auxiliaries]),
+      [[0, 20, [{ offset: 40, name: 'provider.so' }]], [20, 0, [{ offset: 48, name: 'EXPORT_1' }, { offset: 56, name: 'provider.so' }]]]);
+    assert.deepEqual(parsed.strictImports.map(request => [request.name, request.weak, request.versionProvider]),
+      [['a', false, 'required.so'], ['b', true, 'required.so'], ['c', false, 'other.so']]);
+    assert.equal(parsed.strictExports[0].type, 'OBJECT'); assert.equal(parsed.strictExports[0].size, 8);
+    assert.equal(parsed.gnuVersions.sections.find(section => section.index === f.needSection).declaredCount, 2);
+  }
+});
+
+test('global GNU ownership rejects auxiliary/header collisions and cross-owner aliases or partial overlaps', () => {
   for (const wide of [false, true]) for (const role of ['needs', 'definitions']) {
-    const fixture = binaryElf({ wide,
+    const f = headersFirstElf(wide), layout = versionLayout(f, role);
+    const { base, auxField, second, aux, auxSize, secondAux } = layout;
+    for (const offset of [second, second + 4]) {
+      const copy = Buffer.from(f.bytes); copy.writeUInt32LE(offset, base + auxField);
+      assert.throws(() => parseElfMetadata(copy), /auxiliary range.*overlaps owned bytes/);
+    }
+    // The first owner is parsed before the second. Give it the second owner's
+    // otherwise valid name/hash/index bytes; claiming them twice must still fail.
+    const alias = Buffer.from(f.bytes);
+    alias.writeUInt32LE(secondAux, base + auxField);
+    alias.writeUInt16LE(1, base + layout.countField);
+    alias.writeUInt32LE(0, base + secondAux + (role === 'needs' ? 12 : 4));
+    if (role === 'definitions') alias.writeUInt32LE(gnuVersionHash('EXPORT_1'), base + 8);
+    assert.throws(() => parseElfMetadata(alias), /auxiliary range.*overlaps owned bytes/);
+    // A partial collision is also an ownership failure before name/hash parsing.
+    const overlap = Buffer.from(f.bytes);
+    overlap.writeUInt32LE(aux + auxSize - 4 - second, base + second + auxField);
+    assert.throws(() => parseElfMetadata(overlap), /auxiliary range.*overlaps owned bytes/);
+    const ownHeader = Buffer.from(f.bytes); ownHeader.writeUInt32LE(layout.recordSize - 4, base + auxField);
+    assert.throws(() => parseElfMetadata(ownHeader), /auxiliary header/);
+    const truncatedHeader = Buffer.from(f.bytes); truncatedHeader.writeUInt32LE(layout.section.bytes.length - layout.recordSize + 1, base + layout.nextField);
+    assert.throws(() => parseElfMetadata(truncatedHeader), /truncated GNU version record boundary/);
+  }
+  for (const wide of [false, true]) {
+    const f = headersFirstElf(wide), field = f.sectionOffset + f.definitionSection * f.sectionSize + (wide ? 24 : 16);
+    // Distinct GNU sections cannot reuse fixed headers or already owned aux
+    // bytes through different file offsets, even before later mapping checks.
+    for (const relative of [0, 32]) {
+      const copy = Buffer.from(f.bytes), offset = f.sections[f.needSection].offset + relative;
+      if (wide) copy.writeBigUInt64LE(BigInt(offset), field); else copy.writeUInt32LE(offset, field);
+      assert.throws(() => parseElfMetadata(copy), /overlapping GNU version record ownership/);
+    }
+  }
+});
+
+test('GNU linked chains reject wrong counts, zero nonterminal links, cycles, overflow and truncation on both ABIs', () => {
+  for (const wide of [false, true]) for (const role of ['needs', 'definitions']) {
+    const f = headersFirstElf(wide), layout = versionLayout(f, role);
+    const { base, countField, auxField, nextField, auxSize, section, second, recordSize } = layout;
+    const multiHeader = role === 'needs' ? 0 : second;
+    const multiAux = role === 'needs' ? layout.aux : layout.secondAux, auxNextField = role === 'needs' ? 12 : 4;
+    const mutation = (label, change, expected) => {
+      const copy = Buffer.from(f.bytes); change(copy); assert.throws(() => parseElfMetadata(copy), expected, `${wide}/${role}/${label}`);
+    };
+    mutation('zero auxiliary count', copy => copy.writeUInt16LE(0, base + countField), /auxiliary header/);
+    mutation('oversized auxiliary count', copy => copy.writeUInt16LE(4097, base + countField), /auxiliary header/);
+    mutation('short auxiliary count', copy => copy.writeUInt16LE(1, base + multiHeader + countField), /auxiliary count conflicts/);
+    mutation('long auxiliary count', copy => copy.writeUInt16LE(3, base + multiHeader + countField), /truncated GNU version auxiliary chain/);
+    mutation('zero nonterminal auxiliary link/self cycle', copy => copy.writeUInt32LE(0, base + multiAux + auxNextField), /truncated GNU version auxiliary chain/);
+    mutation('partial self overlap', copy => copy.writeUInt32LE(auxSize - 1, base + multiAux + auxNextField), /truncated GNU version auxiliary chain/);
+    // Links are unsigned and strictly forward. Encoded backwards/cyclic targets
+    // must not wrap into a previously owned range in JavaScript arithmetic.
+    mutation('backwards auxiliary cycle', copy => copy.writeUInt32LE(0xffffffff - auxSize + 1, base + multiAux + auxNextField), /auxiliary range/);
+    mutation('nonzero terminal auxiliary link', copy => copy.writeUInt32LE(auxSize, base + multiAux + auxSize + auxNextField), /auxiliary count conflicts/);
+    mutation('truncated auxiliary', copy => copy.writeUInt32LE(section.bytes.length - auxSize + 1, base + auxField), /auxiliary range/);
+    mutation('overflowing auxiliary offset', copy => copy.writeUInt32LE(0xffffffff, base + auxField), /auxiliary range/);
+    mutation('zero nonterminal record link', copy => copy.writeUInt32LE(0, base + nextField), /record count conflicts/);
+    mutation('overlapping record headers', copy => copy.writeUInt32LE(recordSize - 1, base + nextField), /record boundary/);
+    mutation('backwards record cycle', copy => copy.writeUInt32LE(0xffffffff - second + 1, base + second + nextField), /record boundary/);
+    mutation('truncated record header', copy => copy.writeUInt32LE(section.bytes.length - recordSize + 1, base + nextField), /record boundary/);
+    for (const count of [0, 1, 3]) mutation(`section count ${count}`, copy => copy.writeUInt32LE(count,
+      f.sectionOffset + layout.sectionIndex * f.sectionSize + (wide ? 44 : 28)), /record count conflicts/);
+    assert.throws(() => parseElfMetadata(f.bytes.subarray(0, base + section.bytes.length - 1)), /truncated/);
+    const oldDiagnostic = binaryElf({ wide,
       requests: role === 'needs' ? [{ name: 'f', version: 'V1', versionProvider: 'required.so' }] : [],
       definitions: role === 'definitions' ? [{ name: 'f', version: 'V1' }] : [] });
+    const oldSection = oldDiagnostic.sections[role === 'needs' ? oldDiagnostic.needSection : oldDiagnostic.definitionSection];
+    oldDiagnostic.bytes.writeUInt32LE(24, oldSection.offset + nextField);
+    assert.throws(() => parseElfMetadata(oldDiagnostic.bytes), /record boundary|metadata revision/);
+  }
+});
+
+test('GNU ownership failures retain bounded V5 provider, section, record and auxiliary diagnostics', () => {
+  for (const wide of [false, true]) for (const role of ['needs', 'definitions']) {
+    const fixture = headersFirstElf(wide);
     const section = role === 'needs' ? fixture.needSection : fixture.definitionSection;
     const recordSize = role === 'needs' ? 16 : 20;
     const sectionBase = fixture.sections[section].offset;
-    const nextField = role === 'needs' ? 12 : 16;
     const fileOffset = role === 'needs' ? 16 : 20;
     const bytes = Buffer.from(fixture.bytes);
-    // Keep the section and linked string/symbol tables well-formed while the
-    // declared next-record boundary cuts through its first auxiliary entry.
-    bytes.writeUInt32LE(24, sectionBase + nextField);
+    // All fixed headers are valid. The first auxiliary now actually overlaps
+    // the next header, unlike disjoint auxiliaries beyond that header.
+    bytes.writeUInt32LE(recordSize, sectionBase + (role === 'needs' ? 8 : 12));
     let failure;
     try {
       parseElfMetadata(bytes, { sourceRole: 'base-vendor', sourcePath: '/vendor/lib64/libfixture.so',
         inputPath: '/runner/evidence/libfixture.so', providerName: 'libfixture.so', sourceRomVersion: 'V12-test', abi: wide ? 'ELF64-machine183' : 'ELF32-machine40' });
     } catch (error) { failure = error; }
     assert.ok(failure, `${wide}/${role}: malformed auxiliary must remain blocking`);
-    assert.match(failure.message, /GNU version auxiliary escaped its associated record/);
+    assert.match(failure.message, /GNU version auxiliary range.*overlaps owned bytes/);
     assert.match(failure.message, /"role":"base-vendor"/);
     assert.match(failure.message, /\/vendor\/lib64\/libfixture\.so/);
     assert.match(failure.message, /\/runner\/evidence\/libfixture\.so/);
@@ -613,12 +773,56 @@ test('actual GNU record-boundary failures carry bounded provider, section, recor
     assert.match(failure.message, new RegExp(`"fixedSize":${recordSize}`));
     assert.match(failure.message, /"auxiliaryOffsetField":(?:16|20)/);
     assert.match(failure.message, new RegExp(`"sectionRelativeOffset":${fileOffset}`));
-    assert.match(failure.message, /"nextRecordDelta":24/);
-    assert.match(failure.message, /"diagnosticCode":"GNU_VERSION_AUXILIARY_OUTSIDE_RECORD"/);
+    assert.match(failure.message, new RegExp(`"nextRecordDelta":${recordSize}`));
+    assert.match(failure.message, /"diagnosticCode":"GNU_VERSION_AUXILIARY_RANGE_CONFLICT"/);
     assert.match(failure.message, /"providerStringOffset"|"versionIndex"/);
     assert.match(failure.message, /"rawFields"/);
+    assert.match(failure.message, /"ownershipConflict"/);
     assert.ok(failure.message.length < 2048, `diagnostic is bounded (${failure.message.length} bytes)`);
   }
+});
+
+test('hosted GNU readelf independently follows headers-first VERNEED and VERDEF on both ABIs', t => {
+  const hosted = process.platform === 'linux' && process.arch === 'x64' && process.env.GITHUB_ACTIONS === 'true'
+    && process.env.RUNNER_ENVIRONMENT === 'github-hosted' && process.env.GITHUB_REPOSITORY === 'lyanteo/vayu-miui-a10';
+  if (!hosted) { t.skip('Actual GNU readelf controls run only on the guarded hosted workflow'); return; }
+  assertRunnerHost(); assertCanonicalRunner(); assert.match(process.env.GITHUB_RUN_ID ?? '', /^\d+$/);
+  const reader = '/usr/bin/readelf';
+  fs.accessSync(reader, fs.constants.X_OK);
+  const identity = spawnSync(reader, ['--version'], { encoding: 'utf8', timeout: 10000 });
+  assert.equal(identity.status, 0, identity.stderr); assert.match(identity.stdout, /GNU readelf/);
+  const directory = fs.mkdtempSync(path.join(tmpdir(), 'hal-vibrator-adapter-gnu-control-'));
+  try {
+    for (const wide of [false, true]) {
+      const f = headersFirstElf(wide), metadata = parseElfMetadata(f.bytes), filename = path.join(directory, wide ? 'arm64.so' : 'arm32.so');
+      fs.writeFileSync(filename, f.bytes);
+      const result = spawnSync(reader, ['--wide', '--dynamic', '--dyn-syms', '--version-info', filename], { encoding: 'utf8', timeout: 10000 });
+      assert.equal(result.status, 0, result.stderr); assert.equal(result.stderr, '');
+      const output = result.stdout;
+      assert.match(output, /Version needs section '\.gnu\.version_r' contains 2 entries:/);
+      assert.match(output, /Version definition section '\.gnu\.version_d' contains 2 entries:/);
+      const headers = [], auxiliaries = [], definitions = [], parents = []; let provider;
+      for (const line of output.split('\n')) {
+        let row;
+        if ((row = line.match(/^\s*(?:0x)?([\da-f]+):\s+Version:\s+1\s+File:\s+(\S+)\s+Cnt:\s+(\d+)\s*$/i))) {
+          provider = row[2]; headers.push([Number.parseInt(row[1], 16), provider, Number(row[3])]);
+        } else if ((row = line.match(/^\s*(?:0x)?([\da-f]+):\s+Name:\s+(\S+)\s+Flags:\s+none\s+Version:\s+(\d+)\s*$/i))) {
+          auxiliaries.push([Number.parseInt(row[1], 16), row[2], Number(row[3]), provider]);
+        } else if ((row = line.match(/^\s*(?:0x)?([\da-f]+):\s+Rev:\s+1\s+Flags:\s+(BASE|none)\s+Index:\s+(\d+)\s+Cnt:\s+(\d+)\s+Name:\s+(\S+)\s*$/i))) {
+          definitions.push([Number.parseInt(row[1], 16), Number(row[3]), Number(row[4]), row[5], row[2]]);
+        } else if ((row = line.match(/^\s*(?:0x)?([\da-f]+):\s+Parent\s+1:\s+(\S+)\s*$/i))) parents.push([Number.parseInt(row[1], 16), row[2]]);
+      }
+      assert.deepEqual(headers, metadata.gnuVersions.records.filter(record => record.role === 'VERNEED')
+        .map(record => [record.offset, record.provider, record.auxCount]));
+      assert.deepEqual(auxiliaries, metadata.gnuVersions.needs.map(([index, entry]) => [entry.auxiliaryOffset, entry.name, index, entry.provider]));
+      assert.deepEqual(definitions, metadata.gnuVersions.definitions.map(([index, entry]) => [entry.recordOffset, index,
+        metadata.gnuVersions.records.find(record => record.role === 'VERDEF' && record.offset === entry.recordOffset).auxCount,
+        entry.name, entry.flags & 1 ? 'BASE' : 'none']));
+      assert.deepEqual(parents, [[56, 'provider.so']]);
+      assert.match(output, /exported@@EXPORT_1/); assert.match(output, /\bWEAK\s+DEFAULT\s+UND\s+b@V2/);
+      assert.match(result.stdout, /Shared library: \[required\.so\]/); assert.match(result.stdout, /Shared library: \[other\.so\]/);
+    }
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
 test('the complete helper import graph is pinned before evaluation, including an isolated modified stream-ota marker', () => {

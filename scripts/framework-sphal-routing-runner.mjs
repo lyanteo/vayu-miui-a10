@@ -14,7 +14,8 @@ import { requireRelocatedRunner, inputSpecs, decodeSourceReports, readOnlyMountE
 import { ALLOCATION_PINS } from './logical-avb-allocation.mjs';
 import { PINS, GATES, ABIS, project, digest, safeFixtureNames, authenticateHistory, manifestDeclarations, publicLibraries,
   rootObligations, analyzeRoots, fixtureEvidence, negativeFixturePassed, persistReports } from './framework-sphal-routing.mjs';
-import { OwnedOutputRoot, OutputBudget, outputError, boundedEvidenceBytes } from './framework-sphal-routing-output.mjs';
+import { OwnedOutputRoot, OutputBudget, outputError, boundedEvidenceBytes, SELECTED_ELF_INVENTORY,
+  persistSelectedElfInventory, verifySelectedElfInventory } from './framework-sphal-routing-output.mjs';
 
 const prefix = 'framework-sphal-routing';
 const input = path.join(project, `${prefix}-input`), reports = path.join(project, `${prefix}-reports`), evidence = path.join(project, `${prefix}-evidence`);
@@ -59,12 +60,20 @@ function tool(host, name) {
   if (entry?.status !== 'verified' || !path.isAbsolute(entry.realPath ?? '')) throw new Error(`Verified host tool required: ${name}`);
   return entry.realPath;
 }
-function saveEvidence(name, value) {
+function saveEvidence(name, value, options = {}) {
   boundary();
-  const bytes = boundedEvidenceBytes(value, outputContext.budget);
+  const bytes = boundedEvidenceBytes(value, outputContext.budget, outputContext.budget.limits.fileBytes, options);
   outputContext.budget.check(bytes.length + 1024); boundary(bytes.length + 1024);
   outputContext.evidence.write(`${name}.gz`, gzipSync(bytes), { maximum: 128 * MiB });
   return { filename: `${name}.gz`, bytes: bytes.length, sha256: digest(bytes), keptOnGitHub: true };
+}
+export function saveInventory(report, inventories, failures, output, { partialAfterFailure = false, boundary: outputBoundary = () => {} } = {}) {
+  const saved = persistSelectedElfInventory(inventories, output, { boundary: outputBoundary });
+  report.inventory = { symbolParser: 2, inspected: inventories.length, evidence: saved.evidence,
+    ...(partialAfterFailure ? { partialAfterFailure: true, allElfCoverageComplete: false }
+      : { abiCount: 2, entireNativeInventoryScanned: false, unobservedNativeFilesProvenUnused: false }) };
+  failures.push(...saved.failures);
+  return saved;
 }
 async function hostTools() {
   const host = await auditHostPrerequisites();
@@ -434,7 +443,8 @@ export async function main() {
              observedRequiredHalRoots: [], callersInspected: callers.length, rootsAudited: analysis.results.length,
              original293RootDiagnosticReinterpreted: false, providerPrerequisitePassed: analysis.providerPrerequisitePassed === true,
              unsupportedExternalDependencies: analysis.unsupported.slice(0, 8),
-             evidence: saveEvidence(`${scenario.id}-${abi.directory}-actual-root-closures.json`, { analysis, obligations, callers }),
+              evidence: saveEvidence(`${scenario.id}-${abi.directory}-actual-root-closures.json`, { analysis, obligations, callers },
+                { elfTableReference: SELECTED_ELF_INVENTORY }),
              detailedRowsKeptOnGitHub: true, actualHalCallersResolved: false });
           if (!analysis.candidate) { report.fixtureBlockers.push({ scenario: scenario.id, abi: abi.abi, reason: analysis.reason }); continue; }
           const selectedIdentities = [];
@@ -463,16 +473,16 @@ export async function main() {
         } catch (error) { row.rootsByAbi.push({ abi: abi.abi, blocker: String(error.message).slice(0, 500) }); failures.push(error); }
       }
     }
-    report.inventory = { symbolParser: 2, abiCount: 2, inspected: inventories.length, evidence: saveEvidence('selected-elf-inventory.json', inventories),
-      entireNativeInventoryScanned: false, unobservedNativeFilesProvenUnused: false };
-    report.collectionPrerequisites.providers = report.candidates.length === 4 && report.candidates.every(item => item.providerPrerequisitePassed);
-    report.collectionPrerequisites.fixtures = report.fixtures.length === 20 && report.fixtures.every(item => item.passed) && !report.fixtureBlockers.length;
-    if (report.fixtureBlockers.length) failures.push(new Error('At least one synthetic routing observation is incomplete; see fixtureBlockers'));
+    const savedInventory = saveInventory(report, inventories, failures, evidenceOutput, { boundary });
+    if (!savedInventory.failures.length) {
+      report.collectionPrerequisites.providers = report.candidates.length === 4 && report.candidates.every(item => item.providerPrerequisitePassed);
+      report.collectionPrerequisites.fixtures = report.fixtures.length === 20 && report.fixtures.every(item => item.passed) && !report.fixtureBlockers.length;
+      if (report.fixtureBlockers.length) failures.push(new Error('At least one synthetic routing observation is incomplete; see fixtureBlockers'));
+    }
   } catch (error) { failures.push(error); }
   finally {
     try {
-      if (inventories.length && !report.inventory) report.inventory = { symbolParser: 2, partialAfterFailure: true,
-        inspected: inventories.length, evidence: saveEvidence('selected-elf-inventory-after-failure.json', inventories), allElfCoverageComplete: false };
+      if (inventories.length && report.inventory?.evidence.status !== 'available') saveInventory(report, inventories, failures, evidenceOutput, { partialAfterFailure: true, boundary });
     } catch (error) { failures.push(error); }
     report.cleanup = { errors: [] };
     for (const target of [...mounted].reverse()) {
@@ -521,6 +531,9 @@ export async function main() {
     // each render; there is no full stringify used as a size preflight.
     try { reportOutput.verifyAll(); evidenceOutput.verifyAll(); }
     catch (error) { failures.push(new Error(`Pre-final candidate/evidence output integrity failed: ${outputError(error)}`)); }
+    try {
+      if (report.inventory?.evidence.status === 'available') verifySelectedElfInventory(evidenceOutput, report.inventory.evidence);
+    } catch (error) { failures.push(new Error(`Pre-final selected ELF inventory integrity failed: ${outputError(error)}`)); }
     const finalFailures = persistReports(report, failures, { output: reportOutput, reportPath: path.join(reports, `${prefix}.json`), summaryPath: path.join(reports, 'summary.md') });
     if (finalFailures.length || !report.auditCompleted) process.exitCode = 1;
     for (const root of [reportOutput, evidenceOutput, tempOutput]) try { root.close(); } catch (error) { console.error(`Output descriptor cleanup failed: ${outputError(error)}`); process.exitCode = 1; }

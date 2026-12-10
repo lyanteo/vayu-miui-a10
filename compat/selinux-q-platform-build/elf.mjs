@@ -108,7 +108,21 @@ export function parseElf(bytes, expectedAbi) {
           && section.offset === s.offset + section.address - s.address)) throw new Error('ELF loader/section address evidence differs');
   }
   loadMapping(strings, 'DT_STRTAB'); loadMapping(symbols, 'DT_SYMTAB');
-  const versions = new Map(); const versionNodes = new Set(), versionTables = [];
+  const versions = new Map(); const versionNodes = new Set(), versionTables = [], versionOwnership = [];
+  const claimVersionRange = (table, relative, size, kind, recordOffset, ordinal) => {
+    if (!Number.isSafeInteger(relative) || !Number.isSafeInteger(size) || relative < 0 || size < 0
+        || relative > table.size - size) throw new Error('ELF version ownership range out of range');
+    const fileOffset = table.offset + relative;
+    let low = 0, high = versionOwnership.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (versionOwnership[middle].fileOffset < fileOffset) low = middle + 1; else high = middle;
+    }
+    const conflict = [versionOwnership[low - 1], versionOwnership[low]]
+      .find(entry => entry && entry.fileOffset < fileOffset + size && fileOffset < entry.fileOffset + entry.size);
+    if (conflict) throw new Error('ELF version record ownership overlaps');
+    versionOwnership.splice(low, 0, { sectionIndex: table.index, kind, recordOffset, ordinal, fileOffset, size });
+  };
   function chains(type, entryMin, dynamicTag, countTag, parse) {
     const found = sections.filter(s => s.type === type);
     if (!found.length) { if (tags.has(dynamicTag) || tags.has(countTag)) throw new Error('ELF version section missing'); return; }
@@ -119,15 +133,22 @@ export function parseElf(bytes, expectedAbi) {
     versionTables.push({ type, sectionIndex: table.index, linkedStringSection: table.link, count: table.info, address: table.address,
       fileOffset: table.offset, mappedSegment: mapping.segment,
       dynamicTag, dynamicCountTag: countTag, dynamicCount: tags.get(countTag), bytes: table.size });
-    let relative = 0;
+    const headers = []; let relative = 0;
     for (let i = 0; i < table.info; i++) {
       if (relative > table.size - entryMin) throw new Error('ELF version chain out of range');
+      claimVersionRange(table, relative, entryMin, 'record-header', relative, i);
       const next = u32(table.offset + relative + entryMin - 4);
-      if (i === table.info - 1 ? next !== 0 : next < entryMin || relative + next >= table.size) throw new Error('ELF version chain differs');
-      const limit = i === table.info - 1 ? table.size : relative + next;
-      if (parse(table, relative, limit) !== limit) throw new Error('ELF version raw section/count coverage differs');
+      if (i === table.info - 1 ? next !== 0 : !next || next < entryMin || relative + next > table.size - entryMin)
+        throw new Error('ELF version chain differs');
+      headers.push({ relative });
+      if (!next) break;
       relative += next;
     }
+    if (headers.length !== table.info) throw new Error('ELF version chain count differs');
+    for (const header of headers) parse(table, header.relative);
+    const owned = versionOwnership.filter(entry => entry.sectionIndex === table.index);
+    if (!owned.length || Math.max(...owned.map(entry => entry.fileOffset + entry.size - table.offset)) !== table.size)
+      throw new Error('ELF version raw section/count coverage differs');
   }
   function addVersion(index, item) {
     if (index < 1 || index > 0x7fff || versions.has(index)) throw new Error('Ambiguous ELF version index');
@@ -135,30 +156,36 @@ export function parseElf(bytes, expectedAbi) {
   }
   chains(0x6ffffffd, 20, 0x6ffffffc, 0x6ffffffd, (table, relative, limit) => {
     const o = table.offset + relative, index = u16(o + 4), count = u16(o + 6), aux = u32(o + 12);
-    if (u16(o) !== 1 || !count || aux < 20 || relative + aux > limit - 8) throw new Error('ELF version definition differs');
-    let p = relative + aux; let name, end;
+    if (u16(o) !== 1 || !count || aux < 20 || !Number.isSafeInteger(relative + aux))
+      throw new Error('ELF version definition differs');
+    let p = relative + aux; let name;
     for (let i = 0; i < count; i++) {
-      if (p > limit - 8) throw new Error('ELF version definition auxiliary out of range');
+      if (p < relative + 20 || p > table.size - 8) throw new Error('ELF version definition auxiliary out of range');
+      claimVersionRange(table, p, 8, 'auxiliary', relative, i);
       const a = table.offset + p, n = string(strings, u32(a)), next = u32(a + 4);
-      if (!n || (i === count - 1 ? next !== 0 : next < 8 || p + next >= limit)) throw new Error('ELF version definition auxiliary differs');
+      if (!n || (i === count - 1 ? next !== 0 : next < 8 || p + next > table.size - 8))
+        throw new Error('ELF version definition auxiliary differs');
       if (i === 0) name = n;
-      end = p + 8; p += next;
+      if (next) p += next;
     }
     if (u32(o + 8) !== elfHash(name) || u16(o + 2) & ~3) throw new Error('ELF version definition hash/flags differ');
-    addVersion(index, { name, definition: true }); versionNodes.add(name); return end;
+    addVersion(index, { name, definition: true }); versionNodes.add(name);
   });
   chains(0x6ffffffe, 16, 0x6ffffffe, 0x6fffffff, (table, relative, limit) => {
     const o = table.offset + relative, count = u16(o + 2), provider = string(strings, u32(o + 4)), aux = u32(o + 8);
-    if (u16(o) !== 1 || !count || count > 4096 || !needed.includes(provider) || aux < 16) throw new Error('ELF version requirement differs');
-    let p = relative + aux, end;
+    if (u16(o) !== 1 || !count || count > 4096 || !needed.includes(provider) || aux < 16
+        || !Number.isSafeInteger(relative + aux)) throw new Error('ELF version requirement differs');
+    let p = relative + aux;
     for (let i = 0; i < count; i++) {
-      if (p > limit - 16) throw new Error('ELF version requirement auxiliary out of range');
+      if (p < relative + 16 || p > table.size - 16) throw new Error('ELF version requirement auxiliary out of range');
+      claimVersionRange(table, p, 16, 'auxiliary', relative, i);
       const a = table.offset + p, next = u32(a + 12), name = string(strings, u32(a + 8)), index = u16(a + 6);
-      if (!name || (i === count - 1 ? next !== 0 : next < 16 || p + next >= limit)) throw new Error('ELF version requirement auxiliary differs');
+      if (!name || (i === count - 1 ? next !== 0 : next < 16 || p + next > table.size - 16))
+        throw new Error('ELF version requirement auxiliary differs');
       if (u32(a) !== elfHash(name) || u16(a + 4) & ~2) throw new Error('ELF version requirement hash/flags differ');
-      addVersion(index, { name, provider, definition: false, flags: u16(a + 4) }); end = p + 16; p += next;
+      addVersion(index, { name, provider, definition: false, flags: u16(a + 4) });
+      if (next) p += next;
     }
-    return end;
   });
   const countSymbols = symbols.size / symbols.entrySize;
   const versym = sections.filter(s => s.type === 0x6fffffff);

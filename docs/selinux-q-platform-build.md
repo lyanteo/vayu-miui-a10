@@ -255,3 +255,6 @@ and runtime ABI behavior, policy integration and strict neverallow resolution,
 Binder/VINTF/AVB requirements, packaging and all device/boot validation. No
 phone partition, driver, init, updater, live data or live SELinux action is
 authorized by this lane.
+
+
+Koreksi setelah c5: run48365901955 berhenti pada GNU version requirement auxiliary sebelum native build. Koreksi ownership header/auxiliary dipilih hanya setelah review source dan kontrol malformed. Hasil native/policy load, strict neverallow dan readiness tetap false.

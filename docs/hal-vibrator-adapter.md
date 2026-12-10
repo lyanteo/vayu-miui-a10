@@ -228,21 +228,35 @@ external DSOs; an ET_REL group can discharge them only from a proven definition
 in that linked component. Static explanation candidates count individual,
 explicitly unversioned verified input definitions and require `.symtab` and
 `.dynsym` evidence from the exact same final bytes. The raw GNU reader enforces
-version section links, counts, hashes and string-table associations directly;
-an identical duplicate string table cannot hide a conflicting association.
-Each version auxiliary must stay inside its declaring record. The evidence
-retains section indices, links, declared counts and individual record/auxiliary
-offsets, so identical names cannot replace the raw association.
-The actual selected-provider audit on run 48152312836 stopped at this boundary
-before compilation or provider conclusions. When the parser finds an auxiliary
-outside its declared record, its bounded error now includes the selected source
-role/path, GNU version section identity, record and auxiliary file/section
-offsets, declared counts, next-record delta and any safely readable raw
-record/auxiliary fields, provider name, ROM version and ABI. It distinguishes
-the selected logical path from the runner's input path. The strict rejection
-remains in place; this diagnostic does not establish whether that actual table
-is malformed or the parser's boundary interpretation needs correction. Actual
-ELF bytes remain on GitHub for a reviewed follow-up run.
+version section links, declared header counts, hashes and string-table
+associations directly; an identical duplicate string table cannot hide a
+conflicting association. `vn_next`/`vd_next` link fixed record headers, not the
+end of their auxiliary chains. The parser follows all fixed headers first,
+then follows each owner's auxiliary links independently, while claiming
+section/file-bounded ranges for every header and auxiliary. Any header/auxiliary
+overlap, cross-owner alias, repeat, truncation or count/link conflict remains a
+strict rejection. Evidence retains section indices, links, counts and raw
+record/auxiliary offsets, so identical names cannot replace the association.
+
+The actual selected-provider audit on run 48349155536 stopped at this boundary
+before compilation or provider conclusions. Its bounded diagnostic identifies
+base `/vayu/system/lib/liblog.so`, ARM32 `.gnu.version_r` at file offset 3532,
+section size 80, two headers, first header at relative offset 0 with fixed size
+16, auxiliary offset 32/count 2, and next-header delta 16. It reports the first
+auxiliary at relative offset 32. This supports a headers-first layout as a
+plausible explanation: the second fixed header can be at 16 while the first
+owner's two 16-byte auxiliaries begin at 32. The partial diagnostic does not
+include the complete section/ELF or all auxiliary/header fields and therefore
+does **not** establish that the actual table is fully valid. Synthetic ELF32
+and ELF64 controls exercise headers-first VERNEED/VERDEF, exact provider/hash
+and symbol evidence, plus ownership, cycle, count and truncation failures; a
+GNU `readelf` comparison is also present in the existing guarded hosted test
+path. These controls do not accept the actual provider. The bounded conflict
+diagnostic retains selected source role/path, GNU section identity, header and
+auxiliary file/section offsets, declared counts, next-header delta, safely
+readable fields, provider, ROM version and ABI, distinguishing logical source
+path from runner input path. Actual ELF validity, native build and provider
+acceptance remain pending a future hosted run with the complete bytes.
 NOTYPE, IFUNC, absent positive data bounds and ambiguous competing definitions
 remain unresolved blockers.
 

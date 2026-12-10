@@ -106,8 +106,9 @@ export function bothAbiPassed(results) {
 // Repeated successful symbol resolutions are large and carry no new failure
 // information. Keep counts and a digest of the exact checked rows; keep failed
 // requests, selected library identities, ABIs/versions and provenance verbatim.
-export function compactAuditEvidence(value) {
-  if (Array.isArray(value)) return value.map(compactAuditEvidence);
+export function compactAuditEvidence(value, { partial = false } = {}) {
+  if (partial) return partialCrossBuildEvidence(value);
+  if (Array.isArray(value)) return value.map(item => compactAuditEvidence(item));
   if (!value || typeof value !== 'object') return value;
   const result = {};
   for (const [key, item] of Object.entries(value)) {
@@ -121,6 +122,112 @@ export function compactAuditEvidence(value) {
       result.checkEvidence = { count: item.length, passed: item.length - failed.length, sha256: digest(JSON.stringify(item)) };
       result.checks = failed;
     } else result[key] = compactAuditEvidence(item);
+  }
+  return result;
+}
+
+// This is an explicitly partial failure report, never reusable ELF evidence.
+// Fixed stages/ABIs, byte-bounded examples and stage budgets prevent nested
+// candidate definitions or atomics diagnostics from growing the overflow pair.
+const partialText = value => value.length > 512 ? `${value.slice(0, 512)} [truncated]` : value;
+const exampleScalarKeys = ['type', 'size', 'binding', 'visibility', 'weak', 'version', 'versionProvider', 'name', 'abi',
+  'requester', 'reason', 'filename', 'sha256', 'actualSha256', 'bytes', 'unchanged', 'error', 'path', 'soname',
+  'source', 'sourceRole', 'sourceRomVersion', 'member', 'role', 'verified', 'passed', 'found', 'versionIndex',
+  'versionSource', 'versionFlags', 'undefined', 'default', 'hidden', 'archiveSha256', 'binarySha256'];
+const partialBytes = value => Buffer.byteLength(JSON.stringify(value, null, 2));
+function partialExample(value) {
+  let remaining = 48;
+  const visit = (item, depth = 0) => {
+    if (--remaining < 0 || depth > 4) return { omitted: true };
+    if (typeof item === 'string') return partialText(item);
+    if (!item || typeof item !== 'object') return item;
+    if (Array.isArray(item)) return { count: item.length, partial: true, examples: item.slice(0, 2).map(row => visit(row, depth + 1)) };
+    const keys = Object.keys(item);
+    return { ...Object.fromEntries(keys.slice(0, 24).map(key => [partialText(key), visit(item[key], depth + 1)])),
+      partial: true, ...(keys.length > 24 ? { keysOmitted: keys.length - 24 } : {}) };
+  };
+  const projected = visit(value);
+  if (partialBytes(projected) <= 2048) return projected;
+  // Preserve typed request/input identity fields before optional nested details
+  // when a single example is itself large. Every accepted field fits the budget.
+  const result = { partial: true, nestedDetailsOmitted: true };
+  for (const key of exampleScalarKeys) {
+    const item = value?.[key];
+    if (item === undefined || item !== null && typeof item === 'object') continue;
+    const next = { ...result, [key]: typeof item === 'string' ? partialText(item) : item };
+    if (partialBytes(next) <= 2048) Object.assign(result, next);
+  }
+  return result;
+}
+export function boundedEvidenceRows(rows, limit = 3) {
+  const examples = rows.slice(0, Math.max(0, Math.min(limit, 32))).map(partialExample);
+  return { count: rows.length, partial: true, examples, examplesOmitted: rows.length - examples.length };
+}
+const partialScalarKeys = ['passed', 'allInputsVerified', 'translationUnitsCompiled', 'generatedBindingsCompiled',
+  'api29RejectionControlsPassed', 'linked', 'stockBindingVintfImportRetained', 'loaderVerified', 'completeQProviderSet',
+  'weakImportsIncluded', 'namespaceValidated', 'runtimeBindingValidated', 'runtimeExecuted', 'noServiceExecution',
+  'arch', 'api', 'profile', 'error', 'exit', 'signal', 'diagnostic', 'logTruncated', 'expectedFailure',
+  'symbolParser', 'powerStrictEvidence', 'sha256', 'bytes', 'abi', 'sourceSha256', 'extractionSha256',
+  'expectedProviderSha256', 'vendorReadySha256', 'vendorImageSha256'];
+const partialCollectionKeys = ['symbolGaps', 'remainingGaps', 'missingDependencies', 'evidenceFailures', 'gaps',
+  'checks', 'references', 'libraries', 'inputs', 'symbols', 'exports', 'unavailable', 'probeMembers', 'operations',
+  'translationUnits', 'generatedBindings', 'api29Controls', 'attempts'];
+function partialStage(value) {
+  const result = { partial: true };
+  // Counts precede examples so a large early list cannot hide later gap counts.
+  for (const key of partialCollectionKeys) if (Array.isArray(value[key])) {
+    result[key] = { count: value[key].length, partial: true, examples: [], examplesOmitted: value[key].length };
+  }
+  const add = (key, item) => { if (partialBytes({ ...result, [key]: item }) <= 8192) result[key] = item; };
+  for (const key of partialScalarKeys) {
+    const item = value[key];
+    if (item === null || ['string', 'number', 'boolean'].includes(typeof item)) add(key, typeof item === 'string' ? partialText(item) : item);
+  }
+  for (const key of partialCollectionKeys) if (Array.isArray(value[key])) add(key, boundedEvidenceRows(value[key]));
+  for (const key of ['provider', 'service', 'checkEvidence', 'resolutionEvidence', 'codegen', 'linkProof',
+    'rejectedElfDiagnostic', 'rejectedCompilerDependency', 'finalElf']) {
+    if (value[key] !== undefined) add(key, partialExample(value[key]));
+  }
+  return result;
+}
+const partialStageKeys = ['binder30Preflight', 'privateLoaderProxyAudit', 'providerClosure', 'stockBindingClosure',
+  'objectClosure', 'objectLinkResolution', 'finalClosure', 'staticLinkEvidence', 'strictStaticClosure', 'baselineFinal', 'link'];
+function partialAbi(value) {
+  const result = partialStage(value);
+  for (const key of partialStageKeys) if (value[key]) result[key] = partialStage(value[key]);
+  if (value.qBionicAudits) result.qBionicAudits = Object.fromEntries(['object', 'transitive', 'static', 'final']
+    .filter(role => value.qBionicAudits[role]).map(role => [role, partialStage(value.qBionicAudits[role])]));
+  if (value.atomics) {
+    const rows = value.atomics.results ?? [];
+    result.atomics = { ...partialStage(value.atomics), resultCount: rows.length, resultsOmitted: Math.max(0, rows.length - 2),
+      results: rows.slice(0, 2).map(pair => {
+        const profiles = pair.profiles ?? [];
+        return { ...partialStage(pair), profileCount: profiles.length, profilesOmitted: Math.max(0, profiles.length - 2),
+          profiles: profiles.slice(0, 2).map(control => ({ ...partialStage(control),
+            ...Object.fromEntries(['qBionicAudit', 'strictFinalClosure', 'strictStaticClosure', 'staticLinkEvidence', 'link']
+              .filter(key => control[key]).map(key => [key, partialStage(control[key])])) })) };
+      }) };
+  }
+  return result;
+}
+function partialCrossBuildEvidence(value = {}) {
+  const rows = value.results ?? [];
+  const selected = ['arm', 'arm64'].flatMap(arch => rows.filter(item => item.arch === arch).slice(0, 1));
+  const result = { partial: true, omittedOversizedDetails: true, checksPassed: false,
+    ...(typeof value.checksPassed === 'boolean' ? { recordedChecksPassed: value.checksPassed } : {}),
+    ...(typeof value.error === 'string' ? { error: partialText(value.error) } : {}),
+    resultCount: rows.length, resultsOmitted: rows.length - selected.length, results: selected.map(partialAbi),
+    ...(value.stockPowerService ? { stockPowerService: partialStage(value.stockPowerService) } : {}),
+    scope: 'Partial recorded facts only; missing stages are unrecorded, strings/examples may be shortened; omitted checks cannot establish success' };
+  // An aggregate bound also covers pretty-print indentation across all nested
+  // stages. If needed, drop examples globally while retaining every count/fact.
+  if (partialBytes(result) > 1024 * 1024) {
+    const omitExamples = item => {
+      if (!item || typeof item !== 'object') return;
+      if (Array.isArray(item.examples)) { item.examples = []; item.examplesOmitted = item.count; }
+      for (const child of Object.values(item)) omitExamples(child);
+    };
+    omitExamples(result); result.examplesOmittedForByteBound = true;
   }
   return result;
 }

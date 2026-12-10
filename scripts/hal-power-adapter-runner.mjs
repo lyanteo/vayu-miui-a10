@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { assertHosted, assertWork, project, InputLedger, crossBuild, precedent } from './hal-power-adapter-cross-build.mjs';
+import { assertHosted, assertWork, project, InputLedger, crossBuild, precedent, compactAuditEvidence, boundedEvidenceRows } from './hal-power-adapter-cross-build.mjs';
 import { verifySourcePins } from './hal-power-adapter-sources.mjs';
 import { finalizeReportPair, confirmedPair } from './hal-power-adapter-output.mjs';
 import { captureReviewedHelpers } from './hal-power-adapter-reviewed-helpers.mjs';
@@ -31,6 +31,18 @@ export function closeDiagnostic(report, reason) {
   return report;
 }
 export function summary(report) {
+  const count = value => Array.isArray(value) ? value.length : value?.count ?? 'unrecorded';
+  const fact = value => value ?? 'unrecorded';
+  const stages = ['binder30Preflight', 'providerClosure', 'stockBindingClosure', 'objectClosure', 'objectLinkResolution',
+    'finalClosure', 'privateLoaderProxyAudit', 'strictStaticClosure', 'baselineFinal'];
+  const abiSummary = (report.androidCrossBuild?.results ?? []).slice(0, 2).map(item => {
+    const stageFacts = stages.map(key => `${key}=${fact(item[key]?.passed)}`).join(', ');
+    const gaps = stages.filter(key => item[key]).map(key => `${key}: symbol=${count(item[key].symbolGaps)}, remaining=${count(item[key].remainingGaps)}, dependencies=${count(item[key].missingDependencies)}, evidence=${count(item[key].evidenceFailures)}`).join('; ');
+    const q = ['object', 'transitive', 'static', 'final'].map(role => `${role}=${fact(item.qBionicAudits?.[role]?.passed)} (gaps=${count(item.qBionicAudits?.[role]?.gaps)})`).join(', ');
+    return `- ${item.arch}: units=${fact(item.translationUnitsCompiled)}, generated=${fact(item.generatedBindingsCompiled)}, API29 controls=${fact(item.api29RejectionControlsPassed)}, linked=${fact(item.linked)}, static inputs=${fact(item.staticLinkEvidence?.allInputsVerified)}, atomics=${fact(item.atomics?.passed)}; ${stageFacts}\n`
+      + `- ${item.arch} recorded gap counts: ${gaps || 'unrecorded'}\n- ${item.arch} Q bionic stages: ${q}\n`
+      + (item.error ? `- ${item.arch} error: ${String(item.error).split('\n')[0].slice(0, 1024)}\n` : '');
+  }).join('');
   return `# Power HIDL 1.0–1.3 to AIDL V1 diagnostic\n\n`
     + `- Result: ${report.status}\n- Exact pinned contracts/generated files verified: ${report.sourcesVerified}\n`
     + `- Real C++ core host controls: ${report.coreHostControlsPassed}\n`
@@ -39,7 +51,11 @@ export function summary(report) {
     + `- Both-ABI diagnostic checks: ${report.bothAbiDiagnosticChecksPassed}\n`
     + `- Recorded source/cache/CRT inputs unchanged: ${report.sourceInputsUnchanged}\n`
     + `- Profile: API30 declarations; API29 CRT, Q std::__1/bionic; real R Binder/logging/private loader; ARM64 baseline atomics\n`
-    + `- Stock Power service and actual binding closure: ${report.androidCrossBuild?.stockPowerService?.passed ?? false}\n`
+    + `- Stock Power service and actual binding closure: ${fact(report.androidCrossBuild?.stockPowerService?.passed)}\n`
+    + (report.androidCrossBuild?.error ? `- Cross-build error: ${String(report.androidCrossBuild.error).split('\n')[0].slice(0, 1024)}\n` : '')
+    + (report.omittedOversizedDiagnostic ? `- Partial diagnostic: original ${report.omittedOversizedDiagnostic.bytes} bytes, SHA-256 ${report.omittedOversizedDiagnostic.sha256}; details omitted, no success established\n` : '')
+    + abiSummary
+    + (report.inputIntegrity?.partial ? `- Partial input integrity: passed=${fact(report.inputIntegrity.passed)}, checked=${fact(report.inputIntegrity.checked)}, failure count=${fact(report.inputIntegrity.failureCount)}, failure examples=${report.inputIntegrity.failures.length}; full input rows omitted\n` : '')
     + `- Native service execution, both guest/manager gates, ROM install, package, flash, device boot: false\n`
     + `- Historical neverallow 5350/16/8 remains unresolved.\n`
     + (report.errors.length ? `- Blockers: ${report.errors.map(item => item.split('\n')[0]).join('; ').slice(0, 8192)}\n` : '')
@@ -57,10 +73,17 @@ export function writeReports(report, directory, options = {}) {
       // Bound the failure pair itself. Preserve pass/fail facts and integrity
       // failure details, but never retain an old success JSON on overflow.
       value.omittedOversizedDiagnostic = { bytes: originalBytes, sha256: originalSha256 };
-      value.androidCrossBuild = { checksPassed: false, omittedOversizedDetails: true };
-      if (value.inputIntegrity?.results) {
-        const { results, ...integrity } = value.inputIntegrity;
-        value.inputIntegrity = { ...integrity, failures: results.filter(item => !item.unchanged).slice(0, 32), resultsOmitted: results.length };
+      value.androidCrossBuild = compactAuditEvidence(value.androidCrossBuild, { partial: true });
+      if (Array.isArray(value.inputIntegrity?.results)) {
+        const { results, passed, checked } = value.inputIntegrity;
+        const failures = results.filter(item => item.unchanged !== true), bounded = boundedEvidenceRows(failures, 32);
+        value.inputIntegrity = { passed, checked, partial: true, unchangedCount: results.length - failures.length, failureCount: failures.length,
+          failures: bounded.examples, failureExamplesOmitted: bounded.examplesOmitted, resultsOmitted: results.length,
+          resultsSha256: createHash('sha256').update(JSON.stringify(results)).digest('hex') };
+      } else if (value.inputIntegrity && Array.isArray(value.inputIntegrity.failures)) {
+        const integrity = value.inputIntegrity, bounded = boundedEvidenceRows(integrity.failures, 32);
+        value.inputIntegrity = { ...integrity, partial: true, failures: bounded.examples,
+          failureExamplesOmitted: integrity.failureExamplesOmitted ?? bounded.examplesOmitted };
       }
       text = JSON.stringify(value, null, 2) + '\n';
       if (Buffer.byteLength(text) > 4 * 1024 * 1024) throw new Error('Even blocked Power report exceeds its bound');

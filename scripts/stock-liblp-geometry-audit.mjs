@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { createGunzip, crc32 } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
+import { pipeline } from 'node:stream/promises';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const harness = path.join(project, 'compat/stock-liblp-geometry-audit');
@@ -586,11 +587,12 @@ export async function scanTar(stream, { limits = STOCK_LIMITS, begin = () => nul
     tarIntegrityVerified: true, endMarkersVerified: true };
 }
 async function gzipPass(filename, callbacks) {
-  const fd = readOnly(filename, STOCK_SOURCE.bytes), input = fs.createReadStream('', { fd, autoClose: false, highWaterMark: 64 * 1024 });
+  const fd = readOnly(filename, STOCK_SOURCE.bytes), input = fs.createReadStream('', { fd, highWaterMark: 64 * 1024 });
   const gzip = createGunzip({ chunkSize: 64 * 1024 });
-  input.on('error', error => gzip.destroy(error)); input.pipe(gzip);
-  try { return { ...await scanTar(gzip, callbacks), gzipIntegrityVerified: true }; }
-  finally { input.destroy(); gzip.destroy(); fs.closeSync(fd); }
+  // The stream owns fd: pipeline awaits its close and propagates close errors.
+  // destroy() closes supplied descriptors too; never close fd independently.
+  const inventory = await pipeline(input, gzip, async stream => scanTar(stream, callbacks));
+  return { ...inventory, gzipIntegrityVerified: true };
 }
 
 // These names are a selection policy, not an observed archive inventory. Full

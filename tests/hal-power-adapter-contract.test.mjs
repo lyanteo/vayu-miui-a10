@@ -135,6 +135,32 @@ test('bounded audit evidence preserves failed exact versions and hashes every ch
   assert.deepEqual(compact.nested[0].libraries, original.nested[0].libraries);
   assert.deepEqual(original.nested[0].checks, checks);
 });
+test('partial audit evidence bounds nested candidates while retaining per-ABI typed failures and exact counts', () => {
+  const request = { name: 'typedGap', type: 'TLS', size: 8, binding: 'WEAK', visibility: 'DEFAULT', weak: true,
+    version: 'V1', versionProvider: 'required.so', abi: 'ELF64-machine183', requester: 'object:service.cpp',
+    reason: 'no-type-size-version-provider-match', candidateProviders: [{ path: 'provider', definitions: ['x'.repeat(100000)] }] };
+  const nested = { passed: false, symbolGaps: Array(3000).fill(request), evidenceFailures: [{ requester: 'bad', reason: 'missing evidence' }],
+    missingDependencies: [], libraries: [{ path: 'provider', sha256: 'b'.repeat(64), source: '/vendor/lib64/required.so' }] };
+  const original = { checksPassed: true, results: ['arm', 'arm64'].map(arch => ({ ...passingAbi(arch), error: 'stage failed', providerClosure: nested })),
+    stockPowerService: nested };
+  const compact = compactAuditEvidence(original, { partial: true });
+  assert.equal(original.checksPassed, true); assert.equal(original.results[0].providerClosure.symbolGaps.length, 3000);
+  assert.equal(compact.partial, true); assert.equal(compact.checksPassed, false); assert.equal(compact.recordedChecksPassed, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(compact, null, 2)) < 1024 * 1024);
+  for (const item of compact.results) {
+    assert.equal(item.translationUnitsCompiled, true); assert.equal(item.error, 'stage failed');
+    assert.equal(item.providerClosure.passed, false); assert.equal(item.providerClosure.symbolGaps.count, 3000);
+    assert.equal(item.providerClosure.symbolGaps.examplesOmitted, 2997);
+    const example = item.providerClosure.symbolGaps.examples[0];
+    for (const key of ['name', 'type', 'size', 'weak', 'version', 'versionProvider', 'requester', 'reason']) assert.equal(example[key], request[key]);
+    assert.equal(item.providerClosure.libraries.examples[0].sha256, 'b'.repeat(64));
+    assert.ok(Buffer.byteLength(JSON.stringify(example, null, 2)) <= 2048);
+  }
+  assert.equal(compact.stockPowerService.evidenceFailures.count, 1);
+  const unrecorded = compactAuditEvidence({ results: [{ arch: 'arm', error: 'stopped before compile' }] }, { partial: true });
+  assert.equal(Object.hasOwn(unrecorded.results[0], 'translationUnitsCompiled'), false);
+  assert.equal(Object.hasOwn(unrecorded.results[0], 'finalClosure'), false);
+});
 
 test('input ledger rehash detects content change, missing source and alias even after a failed operation', async () => {
   const directory = smallDirectory();
@@ -224,6 +250,75 @@ test('oversized diagnostics are closed and summarized within the bound instead o
     assert.match(fs.readFileSync(path.join(directory, 'summary.md'), 'utf8'), /Result: blocked-diagnostic-checks/);
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
+test('large nested failure report retains partial per-ABI facts and input failures through confirmed finalization', () => {
+  const directory = smallDirectory();
+  try {
+    const gap = { requester: 'object:android.cpp', name: 'weak_tls', type: 'TLS', size: 16, binding: 'WEAK', weak: true,
+      version: 'V1', versionProvider: 'required.so', reason: 'no-type-size-version-provider-match',
+      candidateProviders: [{ path: '/runner/provider.so', definitions: [{ type: 'OBJECT', size: 4, detail: 'x'.repeat(90000) }] }] };
+    const audit = { passed: false, symbolGaps: Array(30).fill(gap), missingDependencies: [{ name: 'missing.so', abi: 'ELF64-machine183' }],
+      evidenceFailures: [], libraries: [{ name: 'required.so', abi: 'ELF64-machine183', sha256: 'c'.repeat(64), source: '/vendor/lib64/required.so' }] };
+    const atomics = { passed: true, runtimeExecuted: false, results: [29, 30].map(api => ({ api, passed: true,
+      linkProof: { passed: true, expectedDefaultQRejection: true }, profiles: ['toolchain-default', 'armv8-baseline'].map(profile => ({
+        profile, linked: true, codegen: { passed: true }, staticLinkEvidence: { allInputsVerified: true, inputs: [] },
+        qBionicAudit: { passed: profile === 'armv8-baseline', gaps: profile === 'armv8-baseline' ? [] : [gap] } })) })) };
+    const report = { ...blockedReport(), sourcesVerified: true, coreHostControlsPassed: true,
+      androidTranslationUnitsCompiled: true, actualGeneratedBindingsCompiled: true, sourceInputsUnchanged: false,
+      errors: ['provider and input checks failed'], androidCrossBuild: { checksPassed: false,
+        results: ['arm', 'arm64'].map(arch => ({ ...passingAbi(arch), error: `${arch} typed closure blocked`,
+          ...(arch === 'arm64' ? { atomics } : {}), providerClosure: audit,
+          objectLinkResolution: { passed: false, remainingGaps: [gap], explained: [] } })),
+        stockPowerService: { passed: false, missingDependencies: [{ name: 'stock-missing.so' }] } },
+      inputIntegrity: { passed: false, checked: 998, results: Array.from({ length: 998 }, (_, index) => ({
+        filename: `/runner/input-${index}`, sha256: 'a'.repeat(64), actualSha256: index < 40 ? 'b'.repeat(64) : 'a'.repeat(64),
+        bytes: 10, unchanged: index >= 40 })) } };
+    const original = JSON.stringify(report, null, 2) + '\n', integrityDigest = sha(JSON.stringify(report.inputIntegrity.results));
+    assert.ok(Buffer.byteLength(original) > 4 * 1024 * 1024);
+    const result = writeReports(report, directory);
+    assert.equal(result.passed, false); assert.equal(result.complete, true);
+    const saved = JSON.parse(fs.readFileSync(path.join(directory, 'hal-power-adapter.json')));
+    assert.deepEqual(saved.omittedOversizedDiagnostic, { bytes: Buffer.byteLength(original), sha256: sha(original) });
+    assert.equal(saved.status, 'blocked-diagnostic-checks'); assert.equal(saved.bothAbiDiagnosticChecksPassed, false);
+    assert.equal(saved.sourcesVerified, true); assert.equal(saved.androidTranslationUnitsCompiled, true);
+    assert.equal(saved.actualGeneratedBindingsCompiled, true); assert.equal(saved.sourceInputsUnchanged, false);
+    for (const item of saved.androidCrossBuild.results) {
+      assert.equal(item.providerClosure.symbolGaps.count, 30); assert.equal(item.providerClosure.symbolGaps.examples.length, 3);
+      assert.equal(item.objectLinkResolution.remainingGaps.count, 1);
+      assert.equal(item.providerClosure.symbolGaps.examples[0].type, 'TLS');
+      assert.equal(item.providerClosure.symbolGaps.examples[0].weak, true);
+      assert.equal(item.providerClosure.libraries.examples[0].source, '/vendor/lib64/required.so');
+    }
+    for (const pair of saved.androidCrossBuild.results[1].atomics.results) {
+      assert.equal(pair.passed, true); assert.equal(pair.linkProof.expectedDefaultQRejection, true);
+      assert.equal(pair.profiles[0].qBionicAudit.passed, false); assert.equal(pair.profiles[0].qBionicAudit.gaps.count, 1);
+      assert.equal(pair.profiles[1].qBionicAudit.passed, true); assert.equal(pair.profiles[1].qBionicAudit.gaps.count, 0);
+    }
+    assert.equal(saved.inputIntegrity.passed, false); assert.equal(saved.inputIntegrity.checked, 998);
+    assert.equal(saved.inputIntegrity.unchangedCount, 958); assert.equal(saved.inputIntegrity.failureCount, 40);
+    assert.equal(saved.inputIntegrity.failures.length, 32); assert.equal(saved.inputIntegrity.failureExamplesOmitted, 8);
+    assert.equal(saved.inputIntegrity.resultsSha256, integrityDigest); assert.equal(saved.inputIntegrity.failures[0].unchanged, false);
+    for (const [key, value] of Object.entries(closedGates)) assert.equal(saved[key], value);
+    const text = fs.readFileSync(path.join(directory, 'summary.md'), 'utf8');
+    assert.match(text, /Partial diagnostic: original \d+ bytes, SHA-256 [a-f0-9]{64}/);
+    assert.match(text, /arm: units=true, generated=true/); assert.match(text, /arm64 error: arm64 typed closure blocked/);
+    assert.match(text, /providerClosure: symbol=30/); assert.match(text, /failure count=40, failure examples=32/);
+    assert.ok(fs.statSync(path.join(directory, 'hal-power-adapter.json')).size < 1024 * 1024);
+    assert.ok(Buffer.byteLength(text) < 65536);
+    assert.equal(confirmedPair(directory, { validate: (json, summaryText) => json.status === 'blocked-diagnostic-checks' && summaryText === text }).passed, true);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+test('already-partial input ledger keeps only observed facts without guessing omitted failure totals', () => {
+  const directory = smallDirectory();
+  try {
+    const report = { ...blockedReport(), inputIntegrity: { passed: true, checked: 998, failures: [], resultsOmitted: 998 },
+      androidCrossBuild: { checksPassed: true, fixtureText: 'x'.repeat(4 * 1024 * 1024) } };
+    assert.equal(writeReports(report, directory).passed, false);
+    const saved = JSON.parse(fs.readFileSync(path.join(directory, 'hal-power-adapter.json')));
+    assert.equal(saved.inputIntegrity.partial, true); assert.equal(saved.inputIntegrity.checked, 998);
+    assert.equal(saved.inputIntegrity.resultsOmitted, 998); assert.equal(saved.inputIntegrity.failureCount, undefined);
+    assert.match(fs.readFileSync(path.join(directory, 'summary.md'), 'utf8'), /failure count=unrecorded, failure examples=0/);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
 test('report aliases cannot redirect JSON writes through a dangling symlink', () => {
   const directory = smallDirectory();
   try {
@@ -258,6 +353,22 @@ test('late input rehash and cleanup failures close previously passing diagnostic
       assert.equal(report.readyToPackage, false);
     } finally { fs.rmSync(directory, { recursive: true, force: true }); }
   }
+});
+test('an otherwise passing synthetic run remains failed when final report compaction omits diagnostics', async () => {
+  const directory = smallDirectory(); let rehashed = false, cleaned = false;
+  try {
+    const result = await runDiagnostic(smallRunOptions(directory, {
+      android: async () => ({ checksPassed: true, results: ['arm', 'arm64'].map(passingAbi), fixtureText: 'x'.repeat(4 * 1024 * 1024) }),
+      ledger: { capture: async () => {}, rehash: async () => { rehashed = true; return { passed: true, checked: 1, results: [{ unchanged: true }] }; } },
+      cleanup: () => { cleaned = true; },
+    }));
+    assert.equal(result.passed, false); assert.equal(rehashed, true); assert.equal(cleaned, true);
+    assert.equal(result.report.androidTranslationUnitsCompiled, true); assert.equal(result.report.actualGeneratedBindingsCompiled, true);
+    assert.equal(result.report.sourceInputsUnchanged, true); assert.equal(result.report.inputIntegrity.failureCount, 0);
+    assert.equal(result.report.androidCrossBuild.recordedChecksPassed, true); assert.equal(result.report.androidCrossBuild.checksPassed, false);
+    assert.equal(result.report.bothAbiDiagnosticChecksPassed, false); assert.equal(result.report.readyToPackage, false);
+    assert.equal(result.outputFinalization.complete, true); assert.equal(confirmedPair(directory).passed, true);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 test('compile exception retains bounded evidence and still rehashes every recorded source', async () => {
   const directory = smallDirectory(); let rehashed = false, cleaned = false;

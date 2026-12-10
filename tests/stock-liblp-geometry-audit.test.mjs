@@ -596,6 +596,85 @@ test('gzip/tar integrity rejects truncated data bad header checksums hidden appe
   await assert.rejects(scan(tar([{ name: 'bomb', bytes: Buffer.alloc(0), size: 16 * 1024 ** 3 + 1 }])), /oversized/);
 });
 
+// Exercise the private production gzip pass through its orchestration boundary.
+// Only download authentication is invented; the tiny file cannot meet the fixed
+// production archive identity, so final integrity/readiness must remain blocked.
+async function ordinaryGzipFixture(t, compressed, { closeError } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'stock-gzip-close-'));
+  const locations = { root, ...Object.fromEntries(['inputs', 'evidence', 'reports'].map(name => [name, path.join(root, name)])) };
+  for (const directory of [locations.inputs, locations.evidence, locations.reports]) fs.mkdirSync(directory);
+  const filename = path.join(locations.inputs, STOCK_SOURCE.filename); fs.writeFileSync(filename, compressed, { flag: 'wx', mode: 0o400 });
+  const report = initialStockReport({ GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1', GITHUB_SHA: 'a'.repeat(40) });
+  const originalStream = fsDefault.createReadStream, originalCloseSync = fsDefault.closeSync;
+  let input, inputFd, failure, streamCloseCalls = 0, manualCloseCalls = 0, closeCompleted = false;
+  fsDefault.createReadStream = function(name, options) {
+    if (input) return originalStream(name, options);
+    inputFd = options.fd;
+    input = originalStream(name, { ...options, fs: { ...fsDefault, close(fd, callback) {
+      assert.equal(fd, inputFd); streamCloseCalls++;
+      fs.close(fd, error => { closeCompleted = true; callback(error ?? closeError); });
+    } } });
+    return input;
+  };
+  fsDefault.closeSync = function(fd) {
+    if (fd === inputFd && !input.closed) manualCloseCalls++;
+    return originalCloseSync(fd);
+  };
+  syncBuiltinESMExports();
+  try {
+    try {
+      await auditStockInputs(report, locations, {
+        download: async () => ({ bytes: compressed.length, md5: createHash('md5').update(compressed).digest('hex'), sha256: hash(compressed) }),
+        command() { assert.fail('Tiny gzip fixture must not execute a command or fetch native sources'); },
+        native() { assert.fail('Tiny gzip fixture must not execute native code'); },
+      });
+    } catch (error) { failure = error; }
+    t.diagnostic(`STOCK_GZIP_CLOSE_REGRESSION ${JSON.stringify({ scope: 'Invented ordinary gzip file; download mocked; no archive, network, compiler, native or device result',
+      bytes: compressed.length, compressedBytesRead: input?.bytesRead, sha256: hash(compressed), streamCloseCalls, manualCloseCalls, closeCompleted, error: failure?.message, code: failure?.code,
+      inventoryComplete: report.inventory?.complete ?? false, gatesClosed: Object.keys(STOCK_CLOSED_GATES).every(gate => report[gate] === false) })}`);
+    assert.ok(input); assert.equal(closeCompleted, true, 'audit must await the actual file close');
+    assert.equal(input.closed, true); assert.equal(streamCloseCalls, 1); assert.equal(manualCloseCalls, 0);
+    assert.throws(() => fs.fstatSync(inputFd), { code: 'EBADF' }, 'owned descriptor must be closed before return');
+    assert.deepEqual(fs.readFileSync(filename), compressed);
+    assert.equal(report.archiveDefinedGeometryKnown, false); assert.equal(report.originalArchiveAndMembersUnchanged, false);
+    assert.equal(report.nativeReaderBuilt, false); assert.equal(report.nativeReaderExecuted, false);
+    for (const [gate, closed] of Object.entries(STOCK_CLOSED_GATES)) assert.equal(report[gate], closed, gate);
+    return { report, failure, compressedBytesRead: input.bytesRead };
+  } finally {
+    fsDefault.createReadStream = originalStream; fsDefault.closeSync = originalCloseSync; syncBuiltinESMExports();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('ordinary gzip file completes inventory and closes its descriptor exactly once before settling', async t => {
+  const { report, failure } = await ordinaryGzipFixture(t, gzipSync(tar([{ name: 'fixture/images/readme.txt', bytes: Buffer.from('tiny ordinary fixture') }])));
+  assert.match(failure.message, /no supported exact monolithic super metadata candidate/);
+  assert.equal(report.inventory.complete, true); assert.equal(report.inventory.gzipIntegrityVerified, true);
+  assert.equal(report.inventory.tarIntegrityVerified, true); assert.equal(report.inventory.endMarkersVerified, true);
+  assert.equal(report.inventory.entries, 1); assert.deepEqual(report.candidates, []);
+  assert.match(report.integrityError, /Complete archive byte count/);
+});
+
+test('ordinary gzip file parser and trailer failures retain their cause and close the descriptor once', async t => {
+  const payload = Buffer.alloc(192 * 1024); let state = 0x12345678;
+  for (let i = 0; i < payload.length; i++) { state ^= state << 13; state ^= state >>> 17; state ^= state << 5; payload[i] = state & 255; }
+  const unsafe = gzipSync(tar([{ name: '../blocked', bytes: payload }]));
+  assert.ok(unsafe.length > 2 * 64 * 1024, 'early parser rejection must leave compressed input unread');
+  const good = gzipSync(tar([{ name: 'fixture.txt', bytes: Buffer.from('tiny') }]));
+  for (const [compressed, expected] of [[unsafe, /Unsafe|traversal/i], [good.subarray(0, -1), /unexpected end|Truncated/i]]) {
+    const { report, failure, compressedBytesRead } = await ordinaryGzipFixture(t, compressed);
+    assert.match(failure.message, expected); assert.equal(report.inventory, undefined);
+    if (compressed === unsafe) assert.ok(compressedBytesRead < compressed.length, 'early rejection closes before reading the whole compressed file');
+  }
+});
+
+test('ordinary gzip file close failure rejects completion without claiming verified inventory', async t => {
+  const closeError = Object.assign(new Error('injected ordinary gzip close failure'), { code: 'EIO' });
+  const { report, failure } = await ordinaryGzipFixture(t, gzipSync(tar([{ name: 'fixture.txt' }])), { closeError });
+  assert.equal(failure, closeError); assert.equal(report.inventory, undefined);
+  assert.match(report.error, /injected ordinary gzip close failure/);
+});
+
 test('member selection fixes exact inventory names and never treats OTA operations scripts or split images as geometry', async () => {
   const inventory = (await scan(tar([{ name: 'unknown-release/images/super.img' }, { name: 'unknown-release/flash_all.sh' },
     { name: 'unknown-release/images/super_1.img' }, { name: 'dynamic_partitions_op_list' }]))).entries;

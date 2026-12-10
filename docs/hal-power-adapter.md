@@ -1,5 +1,30 @@
 # Power HIDL 1.0–1.3 to AIDL V1 diagnostic source
 
+## Actual oversized-report observation
+
+Run `48346943044` produced `hal-power-adapter.json` of 36,672 bytes with
+SHA-256 `9707b178ec114e68a97790a3154f40724bbc26a085da7c85c285d6ef8e7690bc`.
+The report records both-ABI translation/generated-binding compilation as true,
+the diagnostic gate as false, and 998 recorded inputs unchanged. Its original
+7,407,083-byte diagnostic exceeded the 4 MiB JSON bound; the original digest is
+`bb8a13d89c5a54022bb6810e45fcfab36dd3ca109397904faba84136834fbedd`.
+The corrected overflow path preserves only bounded, explicitly partial
+per-ABI stage/error/gap facts and typed examples/provenance available in the
+record; it does not reconstruct the omitted inventory or turn omission into
+success. No native build, device operation or publication was performed here.
+
+The original run's cross-build was replaced by only `checksPassed=false` and
+`omittedOversizedDetails=true`; no per-ABI cause or stock-service result can be
+recovered from it. The source correction is prospective and remains unrun on
+hosted native inputs. It retains the original omitted size/digest, at most one
+record for each expected ABI, fixed known stages, three examples per collection,
+32 input-failure examples, 512-character strings and 2 KiB per example. Each stage
+has an 8 KiB projection budget; every recorded collection count precedes optional
+examples. Nested atomics profiles are limited to two APIs/two profiles each.
+Partial facts carry no reusable ELF evidence; all ROM/runtime gates and the
+diagnostic failure remain closed. The existing 4 MiB JSON cap, exact source/
+compiler/provider/ELF checks and output pair finalization are unchanged.
+
 Run `48338235315` at `8a7d35d9da20498fde8a077eef9a5dc8367388b5` retained bounded
 input evidence (report SHA-256 `02a21dfb6ce2f6ad9d3b7ecee055c87c214237e233b03019d93a9fc436c61503`).
 For donor ARM32 `libc.so`, GNU 2.42 printed `strcat` type as `<OS specific>: 10`;

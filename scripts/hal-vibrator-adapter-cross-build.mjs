@@ -121,28 +121,57 @@ export function parseElfMetadata(bytes, { table = 'dynamic', sourceRole, sourceP
   if (versym && (versym.entrySize !== 2 || versym.link !== symbols.index || versym.size !== symbols.size / symbols.entrySize * 2)) reject('versym/symbol count or link mismatch');
   if ((verneed || verdef) && !versym) reject('GNU version declarations lack their symbol version table');
   const needs = new Map(), definitions = new Map(), versionRecords = [];
+  // vn_next/vd_next link fixed headers; they do not bound the owner's auxiliaries.
+  // Claim disjoint file ranges across both version sections, including every
+  // fixed header before following that section's independently linked aux chains.
+  const versionOwnership = [];
+  const claimVersionRange = (section, offset, size, kind, recordOffset, ordinal) => {
+    const fileOffset = section.offset + offset, end = fileOffset + size;
+    let low = 0, high = versionOwnership.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (versionOwnership[middle].fileOffset < fileOffset) low = middle + 1; else high = middle;
+    }
+    const conflict = [versionOwnership[low - 1], versionOwnership[low]]
+      .find(entry => entry && entry.fileOffset < end && fileOffset < entry.fileOffset + entry.size);
+    if (conflict) return conflict;
+    versionOwnership.splice(low, 0, { sectionIndex: section.index, kind, recordOffset, ordinal, fileOffset, size });
+    return null;
+  };
   function versions(section, need) {
     if (!section) return 0;
     if (section.link !== strings.index) reject('GNU version string-table link mismatch');
-    let relative = 0, count = 0;
-    const seen = new Set();
+    let relative = 0;
+    const seen = new Set(), headers = [], recordSize = need ? 16 : 20;
+    const versionSection = { role: need ? 'VERNEED' : 'VERDEF', name: section.name, index: section.index, type: section.type,
+      fileOffset: section.offset, size: section.size, link: section.link, declaredRecords: section.info };
     while (true) {
-      const recordSize = need ? 16 : 20;
       if (seen.has(relative) || relative < 0 || relative > section.size - recordSize) reject('invalid GNU version record chain');
       seen.add(relative); const at = section.offset + relative;
+      const conflict = claimVersionRange(section, relative, recordSize, 'record-header', relative);
+      if (conflict) reject('overlapping GNU version record ownership', {
+        diagnosticCode: 'GNU_VERSION_RECORD_RANGE_CONFLICT', versionSection,
+        record: { sectionRelativeOffset: relative, fileOffset: at, fixedSize: recordSize }, ownershipConflict: conflict });
       if (u16(at) !== 1) reject('unknown GNU version metadata revision');
       const auxCount = u16(at + (need ? 2 : 6)), auxOffset = u32(at + (need ? 8 : 12));
       const next = u32(at + (need ? 12 : 16));
-      const recordEnd = next ? relative + next : section.size;
-      if (next && next < recordSize || recordEnd > section.size) reject('overlapping or truncated GNU version record boundary');
+      if (next && (next < recordSize || relative + next > section.size - recordSize)) reject('overlapping or truncated GNU version record boundary');
       const provider = need ? string(strings, u32(at + 4)) : null;
       if (!auxCount || auxCount > 4096 || auxOffset < recordSize || need && !provider) reject('invalid GNU version auxiliary header');
+      headers.push({ relative, at, auxCount, auxOffset, next, provider });
+      if (!next) break;
+      relative += next;
+    }
+    if (headers.length !== section.info) reject('GNU version record count conflicts with section');
+    for (const { relative, at, auxCount, auxOffset, next, provider } of headers) {
       let aux = relative + auxOffset;
       const auxSeen = new Set(), auxiliaries = []; let firstName;
       for (let index = 0; index < auxCount; ++index) {
         const auxSize = need ? 16 : 8;
-        if (auxSeen.has(aux) || aux < relative + recordSize || aux > recordEnd - auxSize) {
-          const inSection = Number.isInteger(aux) && aux >= 0 && aux <= section.size - auxSize;
+        const inSection = Number.isSafeInteger(aux) && aux >= relative + recordSize && aux <= section.size - auxSize;
+        const conflict = inSection && !auxSeen.has(aux)
+          ? claimVersionRange(section, aux, auxSize, 'auxiliary', relative, index) : null;
+        if (!inSection || auxSeen.has(aux) || conflict) {
           let rawAuxiliary = null;
           if (inSection) {
             const rawAt = section.offset + aux;
@@ -155,15 +184,14 @@ export function parseElfMetadata(bytes, { table = 'dynamic', sourceRole, sourceP
               auxiliaryOffset: auxOffset, nextRecordDelta: next }
             : { revision: u16(at), flags: u16(at + 2), versionIndex: u16(at + 4), auxiliaryCount: auxCount,
               hash: u32(at + 8), auxiliaryOffset: auxOffset, nextRecordDelta: next };
-          reject('GNU version auxiliary escaped its associated record', {
-            diagnosticCode: 'GNU_VERSION_AUXILIARY_OUTSIDE_RECORD',
-            versionSection: { role: need ? 'VERNEED' : 'VERDEF', name: section.name, index: section.index, type: section.type,
-              fileOffset: section.offset, size: section.size, link: section.link, declaredRecords: section.info },
+          reject('GNU version auxiliary range is outside its section, repeated or overlaps owned bytes', {
+            diagnosticCode: 'GNU_VERSION_AUXILIARY_RANGE_CONFLICT', versionSection,
             record: { sectionRelativeOffset: relative, fileOffset: section.offset + relative, fixedSize: recordSize,
               auxiliaryOffsetField: auxOffset, auxiliaryCount: auxCount, nextRecordDelta: next, rawFields: rawRecord,
-              computedRecordEnd: recordEnd, availableRecordBytes: recordEnd - relative },
+              nextRecordHeaderOffset: next ? relative + next : null },
             auxiliary: { ordinal: index, sectionRelativeOffset: aux, fileOffset: section.offset + aux,
               fixedSize: auxSize, availableSectionBytes: inSection ? section.size - aux : 0, rawFields: rawAuxiliary },
+            ...(conflict ? { ownershipConflict: conflict } : {}),
           });
         }
         auxSeen.add(aux); const address = section.offset + aux;
@@ -196,13 +224,8 @@ export function parseElfMetadata(bytes, { table = 'dynamic', sourceRole, sourceP
       }
       versionRecords.push({ sectionIndex: section.index, stringTableIndex: section.link,
         role: need ? 'VERNEED' : 'VERDEF', offset: relative, next, auxCount, auxiliaries, provider });
-      ++count;
-      if (!next) break;
-      if (next < recordSize) reject('overlapping GNU version records');
-      relative += next;
     }
-    if (count !== section.info) reject('GNU version record count conflicts with section');
-    return count;
+    return headers.length;
   }
   const needCount = versions(verneed, true), definitionCount = versions(verdef, false);
   for (const index of needs.keys()) if (definitions.has(index)) reject('conflicting VERNEED/VERDEF index');

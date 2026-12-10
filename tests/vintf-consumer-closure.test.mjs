@@ -279,12 +279,25 @@ test('machine/type scope classifies both ARM ABIs and only known ELF32 Hexagon h
   }
 });
 
+test('validated ARM ET_REL modules are explicit non-runtime exclusions, while unknown types remain fatal', () => {
+  for (const wide of [false, true]) {
+    const { bytes } = fixture(wide); bytes.writeUInt16LE(1, 16);
+    const result = classifyElfScope(bytes);
+    assert.equal(result.classification, 'excluded-non-runtime');
+    assert.equal(result.elfType, 'REL'); assert.equal(result.abi, null);
+    assert.match(result.reason, /outside runtime ARM consumer inventory/);
+    assert.throws(() => parseElf(bytes), /ABI/);
+  }
+  const unknown = fixture(true); unknown.bytes.writeUInt16LE(4, 16);
+  assert.throws(() => classifyElfScope(unknown.bytes), /Unexpected ELF file type/);
+});
+
 test('invalid class, endian, version, type and class/machine pairs fail scope classification even for Hexagon', () => {
   for (const wide of [false, true]) {
     for (const mutate of [bytes => { bytes[0] = 0; }, bytes => { bytes[4] = 0; }, bytes => { bytes[4] = 3; },
       bytes => { bytes[5] = 0; }, bytes => { bytes[5] = 2; }, bytes => { bytes[6] = 2; },
       bytes => bytes.writeUInt32LE(2, 20), bytes => bytes.writeUInt16LE(0, wide ? 52 : 40),
-      ...[0, 1, 4, 0xffff].map(type => bytes => bytes.writeUInt16LE(type, 16)),
+       ...[0, 4, 0xffff].map(type => bytes => bytes.writeUInt16LE(type, 16)),
       bytes => bytes.writeUInt16LE(wide ? 40 : 183, 18),
       ...[0, 62, 0xffff].map(machine => bytes => bytes.writeUInt16LE(machine, 18))]) {
       const { bytes } = fixture(wide); mutate(bytes);
@@ -342,11 +355,18 @@ test('malformed ARM evidence under rfsa and unknown machines remain fatal with b
     const state = scanState(root), filename = path.join(root, 'native.so');
     for (const wide of [false, true]) for (const kind of ['tables', 'truncated', 'machine', 'type']) {
       const f = fixture(wide);
-      if (kind === 'tables') f.bytes.writeUInt16LE(12, f.verAt + 2);
-      if (kind === 'machine') f.bytes.writeUInt16LE(62, 18);
-      if (kind === 'type') f.bytes.writeUInt16LE(1, 16);
-      fs.writeFileSync(filename, kind === 'truncated' ? f.bytes.subarray(0, 20) : f.bytes);
-      assert.throws(() => inspectElf(filename, '/system/lib/rfsa/adsp/native.so', 'donorSystem', state.evidence, {
+       if (kind === 'tables') f.bytes.writeUInt16LE(12, f.verAt + 2);
+       if (kind === 'machine') f.bytes.writeUInt16LE(62, 18);
+       if (kind === 'type') f.bytes.writeUInt16LE(1, 16);
+       fs.writeFileSync(filename, kind === 'truncated' ? f.bytes.subarray(0, 20) : f.bytes);
+       if (kind === 'type') {
+         const item = inspectElf(filename, '/system/lib/rfsa/adsp/native.so', 'donorSystem', state.evidence,
+           { readelf: () => assert.fail('ET_REL must not reach GNU ARM table cross-checks') });
+         assert.equal(item.elfScope.classification, 'excluded-non-runtime');
+         assert.equal(item.armTablesParsed, false);
+         continue;
+       }
+       assert.throws(() => inspectElf(filename, '/system/lib/rfsa/adsp/native.so', 'donorSystem', state.evidence, {
         readelf: () => { assert.equal(kind, 'tables', 'Invalid headers fail before external tools'); return readelfFixtureText(wide); },
       }), error => {
         assert.match(error.message, /ELF evidence rejected/);
@@ -388,6 +408,23 @@ test('tree counts separate both parsed ARM ABIs from Hexagon firmware and provid
     const summary = summarizeElfScope(state.index, state.exclusions);
     assert.equal(summary.parsedArmElfFiles, 2); assert.equal(summary.excludedElfFiles, 1);
     assert.equal(summary.allElfCoverageComplete, false); assert.equal(summary.nonTargetTablesAudited, false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('tree counts ET_REL modules separately and does not admit them as consumers', () => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'vintf-scope-rel-'));
+  try {
+    const state = scanState(root, () => readelfFixtureText(false)); fs.mkdirSync(path.join(root, 'lib'));
+    const arm = fixture(false); fs.writeFileSync(path.join(root, 'lib/arm.so'), arm.bytes);
+    const module = fixture(true); module.bytes.writeUInt16LE(1, 16); fs.writeFileSync(path.join(root, 'lib/module.ko'), module.bytes);
+    const result = scanElfTree(root, 'lib', '/vendor', 'donorVendor', state);
+    assert.equal(result.status, 'completed'); assert.equal(result.observedElfFiles, 2);
+    assert.equal(result.elfFiles, 1); assert.equal(result.excludedElfFiles, 1); assert.equal(result.rejectedElfFiles, 0);
+    assert.equal(state.exclusions.length, 1); assert.equal(state.exclusions[0].elfScope.classification, 'excluded-non-runtime');
+    assert.equal(state.exclusions[0].elfScope.elfType, 'REL');
+    const summary = summarizeElfScope(state.index, state.exclusions);
+    assert.equal(summary.parsedArmElfFiles, 1); assert.equal(summary.excludedNonRuntimeFiles, 1);
+    assert.equal(summary.allElfCoverageComplete, false);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

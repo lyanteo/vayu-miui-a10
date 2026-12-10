@@ -38,7 +38,7 @@ function elfFixture(wide = true) {
   w16(wide ? 52 : 40, wide ? 64 : 52); w16(wide ? 54 : 42, wide ? 56 : 32); w16(wide ? 56 : 44, 2);
   w16(wide ? 58 : 46, wide ? 64 : 40); w16(wide ? 60 : 48, 10);
   w32(wide ? 48 : 36, wide ? 0 : 0x05000200);
-  const strings = ['libselinux.so', 'libc.so', 'fn', 'data', 'api', 'Q_DEF', 'Q_API']; let cursor = 257; const names = {};
+  const strings = ['libselinux.so', 'libc.so', 'fn', 'data', 'api', 'Q_DEF', 'Q_API', 'libdl.so', 'api_other', 'Q_MORE', 'Q_EXTRA']; let cursor = 257; const names = {};
   for (const s of strings) { names[s] = cursor - 256; b.write(s, cursor); cursor += Buffer.byteLength(s) + 1; }
   const strSize = cursor - 256;
   const section = (index, type, offset, size, { flags = 2, link = 1, info = 0, entrySize = 0 } = {}) => {
@@ -70,7 +70,58 @@ function elfFixture(wide = true) {
     word(o + (wide ? 32 : 16), size); word(o + (wide ? 40 : 20), size); w32(o + (wide ? 4 : 24), 7);
   };
   segment(0, 1, 0, b.length); segment(1, 2, 640, dynamicSize);
-  return { bytes: b, w16, w32, word, wide, stride, sections, tags };
+  return { bytes: b, w16, w32, word, wide, stride, sections, tags, names };
+}
+
+// Two independent record chains with three auxiliaries each. The interleaved
+// first owner's chain crosses the other header and its auxiliary, without overlap.
+function gnuVersionFixture(wide, layout = 'headers-first') {
+  const f = elfFixture(wide), { bytes, w16, w32, word, names, stride } = f;
+  const setSection = (index, patch) => {
+    const section = Object.assign(f.sections[index], patch), at = 3000 + index * (wide ? 64 : 40);
+    word(at + (wide ? 32 : 20), section.size); w32(at + (wide ? 44 : 28), section.info);
+  };
+  const roles = {
+    definition: { section: 5, base: 1088, size: 64, headerSize: 20, auxSize: 8, countField: 6, auxField: 12, nextField: 16, auxNextField: 4,
+      headers: layout === 'conventional' ? [0, 28] : [0, 20],
+      auxiliaries: layout === 'conventional' ? [[20], [48, 56]] : layout === 'headers-first' ? [[40], [48, 56]] : [[56], [40, 48]] },
+    need: { section: 6, base: 1152, size: layout === 'gapped' ? 84 : 80, headerSize: 16, auxSize: 16, countField: 2, auxField: 8, nextField: 12, auxNextField: 12,
+      headers: layout === 'conventional' ? [0, 48] : layout === 'headers-first' ? [0, 16] : layout === 'gapped' ? [0, 36] : [0, 32],
+      auxiliaries: layout === 'conventional' ? [[16, 32], [64]] : layout === 'headers-first' ? [[32, 48], [64]]
+        : layout === 'gapped' ? [[20, 68], [52]] : [[16, 64], [48]] },
+  };
+  for (const [role, spec] of Object.entries(roles)) {
+    const { base, size, headers, auxiliaries, countField, auxField, nextField, auxNextField } = spec;
+    bytes.fill(0, base, base + size); setSection(spec.section, { size, info: 2 });
+    headers.forEach((relative, i) => {
+      const at = base + relative;
+      w16(at, 1); w16(at + countField, auxiliaries[i].length);
+      w32(at + auxField, auxiliaries[i][0] - relative); w32(at + nextField, i === 0 ? headers[1] : 0);
+      if (role === 'need') w32(at + 4, names[i === 0 ? 'libc.so' : 'libdl.so']);
+      else { w16(at + 2, i === 0 ? 1 : 0); w16(at + 4, i === 0 ? 1 : 2); w32(at + 8, elfHash(i === 0 ? 'libselinux.so' : 'Q_DEF')); }
+      auxiliaries[i].forEach((auxiliary, j) => {
+        const aux = base + auxiliary, name = role === 'need' ? i === 0 ? j === 0 ? 'Q_API' : 'Q_MORE' : 'Q_EXTRA'
+          : i === 0 || j === 1 ? 'libselinux.so' : 'Q_DEF';
+        if (role === 'need') { w32(aux, elfHash(name)); w16(aux + 4, i === 0 && j === 1 ? 2 : 0); w16(aux + 6, i === 0 ? 3 + j : 5); }
+        w32(aux + (role === 'need' ? 8 : 0), names[name]);
+        w32(aux + auxNextField, j === auxiliaries[i].length - 1 ? 0 : auxiliaries[i][j + 1] - auxiliary);
+      });
+    });
+  }
+  // Keep all three versioned imports observable, including the weak OBJECT request.
+  const data = 512 + 2 * stride; bytes[data + (wide ? 4 : 12)] = 0x21;
+  w16(data + (wide ? 6 : 14), 0); word(data + (wide ? 8 : 4), 0);
+  const other = 512 + 4 * stride; w32(other, names.api_other); bytes[other + (wide ? 4 : 12)] = 0x12;
+  setSection(2, { size: stride * 5 }); setSection(4, { size: 10 });
+  [0, 2, 4, 3, 5].forEach((version, i) => w16(1024 + i * 2, version));
+  setSection(9, { size: 32 }); w32(1412, 5); [0, 2, 3, 4, 0].forEach((next, i) => w32(1420 + i * 4, next));
+  f.tags.splice(1, 0, [1, names['libdl.so']]);
+  for (const tag of [0x6ffffffd, 0x6fffffff]) f.tags.find(([key]) => key === tag)[1] = 2;
+  const dynamicSize = f.tags.length * (wide ? 16 : 8); setSection(3, { size: dynamicSize });
+  f.tags.forEach(([tag, value], i) => { const at = 640 + i * (wide ? 16 : 8); word(at, tag); word(at + (wide ? 8 : 4), value); });
+  const dynamicSegment = 64 + (wide ? 56 : 32);
+  word(dynamicSegment + (wide ? 32 : 16), dynamicSize); word(dynamicSegment + (wide ? 40 : 20), dynamicSize);
+  return { ...f, roles, setSection };
 }
 
 test('host boundary rejects local execution, aliases, different workspaces and repositories', () => {
@@ -582,6 +633,106 @@ test('raw ELF parses both real layouts with provider-qualified imports, default 
     assert.deepEqual(parsed.unsupported, []);
   }
 });
+
+for (const wide of [false, true]) {
+  const abi = wide ? 'ELF64-machine183' : 'ELF32-machine40';
+  test(`GNU independent header/auxiliary layouts preserve exact imports and definitions on ${abi}`, () => {
+    const reference = parseElf(gnuVersionFixture(wide, 'conventional').bytes, abi);
+    assert.deepEqual(reference.needed, ['libc.so', 'libdl.so']);
+    assert.deepEqual(reference.imports.map(({ name, version, provider, binding, type, size }) => ({ name, version, provider, binding, type, size })), [
+      { name: 'data', version: 'Q_MORE', provider: 'libc.so', binding: 'WEAK', type: 'OBJECT', size: 8 },
+      { name: 'api', version: 'Q_API', provider: 'libc.so', binding: 'GLOBAL', type: 'FUNC', size: 0 },
+      { name: 'api_other', version: 'Q_EXTRA', provider: 'libdl.so', binding: 'GLOBAL', type: 'FUNC', size: 0 },
+    ]);
+    assert.deepEqual(reference.exports.map(({ name, version }) => ({ name, version })), [{ name: 'fn', version: 'Q_DEF' }]);
+    for (const layout of ['headers-first', 'interleaved', 'gapped']) {
+      const parsed = parseElf(gnuVersionFixture(wide, layout).bytes, abi);
+      assert.deepEqual(parsed.imports, reference.imports, layout); assert.deepEqual(parsed.exports, reference.exports, layout);
+      assert.deepEqual(parsed.unsupported, []);
+      assert.deepEqual(parsed.versionTables.map(({ count, dynamicCount }) => [count, dynamicCount]), [[2, 2], [2, 2]]);
+    }
+  });
+
+  test(`GNU ownership rejects header/auxiliary aliases and partial overlaps on ${abi}`, () => {
+    for (const role of ['definition', 'need']) {
+      const fixture = gnuVersionFixture(wide), spec = fixture.roles[role];
+      const { base, headerSize, auxSize, auxField, countField, auxNextField, headers, auxiliaries } = spec;
+      const mutation = (label, change) => {
+        const copy = Buffer.from(fixture.bytes); change(copy);
+        assert.throws(() => parseElf(copy), /version.*ownership.*overlap|version.*overlap.*ownership/, `${role}/${label}`);
+      };
+      for (const offset of [headers[1], headers[1] + 4]) mutation(`fixed header at ${offset}`, copy => copy.writeUInt32LE(offset, base + auxField));
+      mutation('cross-owner exact alias', copy => {
+        copy.writeUInt32LE(auxiliaries[1][0], base + auxField); copy.writeUInt16LE(1, base + countField);
+        copy.writeUInt32LE(0, base + auxiliaries[1][0] + auxNextField);
+        if (role === 'definition') copy.writeUInt32LE(elfHash('Q_DEF'), base + 8);
+      });
+      mutation('cross-owner partial overlap', copy => copy.writeUInt32LE(auxiliaries[0][0] + auxSize - 4 - headers[1], base + headers[1] + auxField));
+      const ownHeader = Buffer.from(fixture.bytes); ownHeader.writeUInt32LE(headerSize - 4, base + auxField);
+      assert.throws(() => parseElf(ownHeader), /version (definition|requirement) differs/);
+    }
+  });
+
+  test(`GNU linked record counts, auxiliary counts, termination and bounds stay strict on ${abi}`, () => {
+    for (const role of ['definition', 'need']) {
+      const fixture = gnuVersionFixture(wide), spec = fixture.roles[role];
+      const { base, size, headerSize, auxSize, countField, auxField, nextField, auxNextField, headers, auxiliaries } = spec;
+      const multi = role === 'need' ? 0 : 1, first = auxiliaries[multi][0], last = auxiliaries[multi][1];
+      const mutation = (label, change, expected = /version (chain|definition|requirement|table)/) => {
+        const copy = Buffer.from(fixture.bytes); change(copy); assert.throws(() => parseElf(copy), expected, `${role}/${label}`);
+      };
+      mutation('zero record revision', copy => copy.writeUInt16LE(0, base));
+      mutation('zero auxiliary count', copy => copy.writeUInt16LE(0, base + countField));
+      mutation('short auxiliary count', copy => copy.writeUInt16LE(1, base + headers[multi] + countField));
+      mutation('long auxiliary count', copy => copy.writeUInt16LE(3, base + headers[multi] + countField));
+      mutation('zero nonterminal auxiliary link', copy => copy.writeUInt32LE(0, base + first + auxNextField));
+      mutation('overlapping auxiliary step', copy => copy.writeUInt32LE(auxSize - 1, base + first + auxNextField));
+      mutation('backward auxiliary cycle encoded unsigned', copy => copy.writeUInt32LE(0xffffffff - auxSize + 1, base + first + auxNextField));
+      mutation('nonzero terminal auxiliary link', copy => copy.writeUInt32LE(auxSize, base + last + auxNextField));
+      mutation('truncated first auxiliary', copy => copy.writeUInt32LE(size - auxSize + 1, base + auxField));
+      mutation('overflowing first auxiliary', copy => copy.writeUInt32LE(0xffffffff, base + auxField));
+      mutation('zero nonterminal header link', copy => copy.writeUInt32LE(0, base + nextField));
+      mutation('overlapping fixed headers', copy => copy.writeUInt32LE(headerSize - 1, base + nextField));
+      mutation('truncated fixed header', copy => copy.writeUInt32LE(size - headerSize + 1, base + nextField));
+      mutation('backward header cycle encoded unsigned', copy => copy.writeUInt32LE(0xffffffff - headers[1] + 1, base + headers[1] + nextField));
+      mutation('overflowing header link', copy => copy.writeUInt32LE(0xffffffff, base + nextField));
+      for (const count of [0, 1, 3, 4097]) mutation(`matching dynamic/section count ${count}`, copy => {
+        copy.writeUInt32LE(count, 3000 + spec.section * (wide ? 64 : 40) + (wide ? 44 : 28));
+        const countTag = role === 'need' ? 0x6fffffff : 0x6ffffffd, tagIndex = fixture.tags.findIndex(([tag]) => tag === countTag);
+        const at = 640 + tagIndex * (wide ? 16 : 8) + (wide ? 8 : 4);
+        if (wide) copy.writeBigUInt64LE(BigInt(count), at); else copy.writeUInt32LE(count, at);
+      });
+    }
+  });
+
+  test(`GNU name, hash, flags and index evidence stays strict on ${abi}`, () => {
+    for (const role of ['definition', 'need']) {
+      const fixture = gnuVersionFixture(wide), spec = fixture.roles[role], { base, headers, auxiliaries } = spec;
+      const first = base + auxiliaries[0][0], nameField = first + (role === 'need' ? 8 : 0);
+      const mutation = (label, change, expected) => {
+        const copy = Buffer.from(fixture.bytes); change(copy); assert.throws(() => parseElf(copy), expected, `${role}/${label}`);
+      };
+      mutation('empty name', copy => copy.writeUInt32LE(0, nameField), /version (definition|requirement) auxiliary differs/);
+      mutation('outside dynstr', copy => copy.writeUInt32LE(fixture.sections[1].size, nameField), /string offset/);
+      mutation('unsupported name byte', copy => copy.writeUInt8(0x20, 256 + copy.readUInt32LE(nameField)), /string contains unsupported bytes/);
+      mutation('wrong hash', copy => copy.writeUInt32LE(0, role === 'need' ? first : base + 8), /hash\/flags/);
+      mutation('unknown flags', copy => copy.writeUInt16LE(4, role === 'need' ? first + 4 : base + 2), /hash\/flags/);
+      mutation('reserved zero index', copy => copy.writeUInt16LE(0, role === 'need' ? first + 6 : base + 4), /Ambiguous ELF version index/);
+      mutation('duplicate index', copy => copy.writeUInt16LE(role === 'need' ? 3 : 1,
+        role === 'need' ? base + auxiliaries[1][0] + 6 : base + headers[1] + 4), /Ambiguous ELF version index/);
+      if (role === 'definition') mutation('invalid parent name', copy => copy.writeUInt32LE(fixture.sections[1].size, base + auxiliaries[1][1]), /string offset/);
+      else mutation('provider absent from DT_NEEDED', copy => copy.writeUInt32LE(fixture.names['libselinux.so'], base + 4), /version requirement differs/);
+    }
+  });
+
+  test(`GNU table tail and declared section bounds stay exact for interleaved records on ${abi}`, () => {
+    for (const role of ['definition', 'need']) for (const delta of [-1, 1, 4]) {
+      const fixture = gnuVersionFixture(wide, 'interleaved'), { section, size } = fixture.roles[role];
+      fixture.setSection(section, { size: size + delta });
+      assert.throws(() => parseElf(fixture.bytes), delta < 0 ? /auxiliary (out of range|differs)/ : /section\/count coverage/, `${role}/${delta}`);
+    }
+  });
+}
 
 test('ELF byte evidence rejects wrong ABI, endian, truncated ranges and dynamic/section disagreement', () => {
   assert.throws(() => parseElf(elfFixture().bytes, 'ELF32-machine40'), /ABI/);

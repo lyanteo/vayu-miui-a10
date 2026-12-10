@@ -2,9 +2,11 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { types } from 'node:util';
+import { gzipSync } from 'node:zlib';
 
 const MiB = 1024 * 1024;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+export const SELECTED_ELF_INVENTORY = 'selected-elf-inventory.json.gz';
 export const OUTPUT_LIMITS = Object.freeze({ normalFiles: 2048, normalBytes: 512 * MiB, rawEvidenceBytes: 512 * MiB,
   readFiles: 4096, readBytes: 4 * 1024 * MiB, fileBytes: 128 * MiB,
   finalFiles: 16, finalBytes: 12 * MiB, finalFileBytes: 2 * MiB, diagnosticBytes: 64 * 1024,
@@ -102,8 +104,11 @@ export class OutputBudget {
 }
 // Plain data only: no toJSON, getters, proxies or foreign coercion. Byte, node
 // and depth limits apply while emitting small chunks, before a full text exists.
-export function boundedJsonBytes(value, maximum, { pretty = false } = {}) {
+export function boundedJsonBytes(value, maximum, { pretty = false, elfTableReference = null } = {}) {
   if (!Number.isSafeInteger(maximum) || maximum < 1) throw new Error('Positive bounded JSON byte cap required');
+  if (elfTableReference !== null && elfTableReference !== SELECTED_ELF_INVENTORY) {
+    throw new Error('Exact selected ELF inventory reference required');
+  }
   const chunks = [], active = new WeakSet(); let bytes = 0, visits = 0;
   // The selected ELF catalogs contain more than a million field/value visits
   // while remaining inside the existing per-file byte ceiling. Keep a finite
@@ -139,9 +144,17 @@ export function boundedJsonBytes(value, maximum, { pretty = false } = {}) {
     const array = Array.isArray(item), proto = Object.getPrototypeOf(item);
     if (!array && proto !== null && proto !== Object.prototype || active.has(item)) throw new Error('Bounded JSON requires acyclic plain data');
     active.add(item); write(array ? '[' : '{'); let count = 0;
+    const elfFields = ['needed', 'searchPaths', 'programHeaders', 'imports', 'exports', 'symbols', 'versionNeeds', 'versionDefinitions', 'runpath'];
+    const field = key => { const descriptor = Object.getOwnPropertyDescriptor(item, key); return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined; };
+    const elfIdentity = elfTableReference !== null && !array && !Object.hasOwn(item, 'elfTablesEvidence')
+      && typeof field('path') === 'string' && /^\/(?:system|system_ext|vendor|odm|apex)\//.test(field('path'))
+      && typeof field('sha256') === 'string' && /^[a-f0-9]{64}$/.test(field('sha256'))
+      && typeof field('abi') === 'string' && /^(?:ELF32-machine40|ELF64-machine183)$/.test(field('abi'))
+      && typeof field('soname') === 'string' && elfFields.every(key => Array.isArray(field(key)));
     const member = (name, descriptor) => {
       if (!descriptor || !Object.hasOwn(descriptor, 'value')) throw new Error('Bounded JSON refuses accessor properties');
       if (!array && omitted(descriptor.value)) return;
+      if (!array && elfIdentity && elfFields.includes(name)) return;
       if (count++) write(','); newline(depth + 1);
       if (!array) { quote(name); write(pretty ? ': ' : ':'); }
       visit(descriptor.value, depth + 1);
@@ -155,17 +168,57 @@ export function boundedJsonBytes(value, maximum, { pretty = false } = {}) {
       if (++visits > nodeLimit) throw new Error('JSON object exceeds bounded nodes');
       member(name, Object.getOwnPropertyDescriptor(item, name));
     }
+    if (elfIdentity) {
+      if (count++) write(','); newline(depth + 1); quote('elfTablesEvidence'); write(pretty ? ': ' : ':');
+      visit({ filename: elfTableReference, path: field('path'), sha256: field('sha256'), abi: field('abi'), soname: field('soname'), fields: elfFields,
+        availability: 'see-final-report.inventory.evidence.status' }, depth + 1);
+    }
     if (count) newline(depth); write(array ? ']' : '}'); active.delete(item);
   };
   visit(value, 0); return Buffer.from(chunks.join(''));
 }
-export function boundedEvidenceBytes(value, budget, maximum = budget.limits.fileBytes) {
+export function boundedEvidenceBytes(value, budget, maximum = budget.limits.fileBytes, { elfTableReference = null } = {}) {
   budget.check(1); budget.checkRaw(1);
   const cap = Math.min(maximum, budget.limits.rawEvidenceBytes - budget.rawBytes, budget.limits.normalBytes - budget.normalBytes);
   if (cap < 1) throw new Error('Evidence serialization budget exhausted before inspection');
   if (typeof value === 'string' && (value.length > cap || Buffer.byteLength(value) > cap)) throw new Error('Evidence byte cap exceeded');
-  const bytes = typeof value === 'string' ? Buffer.from(value) : boundedJsonBytes(value, cap);
+  const bytes = typeof value === 'string' ? Buffer.from(value) : boundedJsonBytes(value, cap, { elfTableReference });
   budget.raw(bytes.length); return bytes;
+}
+
+function unavailableInventory(evidence, error) {
+  for (const key of ['bytes', 'sha256', 'compressedBytes', 'compressedSha256', 'keptOnGitHub']) delete evidence[key];
+  Object.assign(evidence, { filename: SELECTED_ELF_INVENTORY, status: 'unavailable', reason: outputError(error) });
+}
+export function verifySelectedElfInventory(output, evidence) {
+  try {
+    if (evidence.filename !== SELECTED_ELF_INVENTORY || evidence.status !== 'available') throw new Error('Selected ELF inventory availability is unconfirmed');
+    const receipt = output.receipts.get(SELECTED_ELF_INVENTORY);
+    if (!receipt || receipt.bytes !== evidence.compressedBytes || receipt.sha256 !== evidence.compressedSha256) throw new Error('Selected ELF inventory commit receipt differs');
+    output.readExact(SELECTED_ELF_INVENTORY, receipt);
+  } catch (error) { unavailableInventory(evidence, error); throw error; }
+  return evidence;
+}
+export function persistSelectedElfInventory(inventories, output, { boundary = () => {} } = {}) {
+  const evidence = { filename: SELECTED_ELF_INVENTORY, status: 'unavailable', reason: 'Selected ELF inventory persistence is unconfirmed' }, failures = [];
+  let bytes, compressed;
+  try {
+    boundary();
+    // This catalog always retains the full arrays; only closure copies project them.
+    bytes = boundedEvidenceBytes(inventories, output.budget);
+    output.budget.check(bytes.length + 1024); boundary(bytes.length + 1024);
+    compressed = gzipSync(bytes);
+    output.write(SELECTED_ELF_INVENTORY, compressed, { maximum: OUTPUT_LIMITS.fileBytes });
+  } catch (error) { failures.push(new Error(`Selected ELF inventory persistence: ${outputError(error)}`)); unavailableInventory(evidence, error); }
+  if (compressed) try {
+    // A writer can commit and then throw. Re-read only the exact owned receipt;
+    // keep the writer failure sticky even when its retained bytes are recoverable.
+    output.verify(SELECTED_ELF_INVENTORY, compressed);
+    Object.assign(evidence, { status: 'available', bytes: bytes.length, sha256: hash(bytes), compressedBytes: compressed.length,
+      compressedSha256: hash(compressed), keptOnGitHub: true });
+    delete evidence.reason;
+  } catch (error) { failures.push(new Error(`Selected ELF inventory retained verification: ${outputError(error)}`)); unavailableInventory(evidence, error); }
+  return { evidence, failures };
 }
 
 // All actual file operations use an open directory descriptor. The published

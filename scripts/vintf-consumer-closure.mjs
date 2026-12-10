@@ -123,7 +123,22 @@ export function classifyElfScope(bytes) {
   const expectedHeaderBytes = header.elfClass === 2 ? 64 : 52;
   if (bytes.length < expectedHeaderBytes) throw new Error('ELF header exceeds input bounds (truncated file header)');
   if (header.elfVersion !== 1 || header.declaredHeaderBytes !== expectedHeaderBytes) throw new Error('Invalid ELF header version or size');
-  if (![2, 3].includes(header.type)) throw new Error('Unexpected ELF file type; only ET_EXEC and ET_DYN are classified');
+  // ET_REL is a relocatable object (for example a kernel module), not a
+  // dynamically loaded userspace consumer. Record its validated header as an
+  // explicit non-runtime exclusion; never feed its sections to the ARM
+  // dynamic-table parser. Other ELF types remain fatal because silently
+  // classifying them would hide an unknown runtime input.
+  if (header.type === 1) {
+    const machineName = ({ 40: 'EM_ARM', 183: 'EM_AARCH64', 164: 'EM_HEXAGON' })[header.machine];
+    if (!machineName) throw new Error(`Unexpected ELF ABI machine ${header.machine}; no known non-target classification`);
+    if (header.elfClass !== (header.machine === 183 ? 2 : 1)) throw new Error(`Unexpected ELF ABI class for ${machineName}`);
+    if (![40, 183].includes(header.machine)) throw new Error('Unexpected ELF file type for non-ARM target');
+    return { classification: 'excluded-non-runtime', machine: header.machine, machineName,
+      elfClass: header.elfClass, dataEncoding: header.dataEncoding, type: header.type, elfType: 'REL',
+      abi: null, headerValidated: true,
+      reason: 'Validated ET_REL relocatable object is outside runtime ARM consumer inventory; modules are not audited as dynamic libraries' };
+  }
+  if (![2, 3].includes(header.type)) throw new Error('Unexpected ELF file type; only ET_EXEC, ET_DYN and explicitly classified ET_REL are supported');
   const machineName = ({ 40: 'EM_ARM', 183: 'EM_AARCH64', 164: 'EM_HEXAGON' })[header.machine];
   if (!machineName) throw new Error(`Unexpected ELF ABI machine ${header.machine}; no known non-target classification`);
   if (header.elfClass !== (header.machine === 183 ? 2 : 1)) throw new Error(`Unexpected ELF ABI class for ${machineName}`);
@@ -1125,7 +1140,7 @@ export function inspectElf(filename, logical, role, evidence, { readelf = readel
   try {
     elfScope = classifyElfScope(bytes);
     fs.writeFileSync(path.join(evidence, identity.headerEvidence), JSON.stringify({ ...identity, elfScope }));
-    if (elfScope.classification === 'excluded-non-target') return { ...identity, elfScope, armTablesParsed: false };
+    if (elfScope.classification !== 'target-arm') return { ...identity, elfScope, armTablesParsed: false };
     phase = 'gnu-readelf';
      output = readelf(filename);
     fs.writeFileSync(path.join(evidence, readelfName), gzipSync(output)); identity.readelfEvidence = readelfName;
@@ -1183,7 +1198,7 @@ function demangleConsumers(result) {
   for (const consumer of result.consumers) for (const request of consumer.requests) request.demangled = mapped.get(request.name);
 }
 function saveElf(item, evidence, index, consumers, providers, exclusions) {
-  if (item.elfScope.classification === 'excluded-non-target') { exclusions.push(item); return false; }
+  if (item.elfScope.classification !== 'target-arm') { exclusions.push(item); return false; }
   if (item.elfScope.classification !== 'target-arm' || !item.armTablesParsed) throw new Error('Unvalidated ELF cannot enter ARM consumer inventory');
   fs.writeFileSync(path.join(evidence, item.parsedEvidence), gzipSync(JSON.stringify(item)));
   const { imports, exports, symbols, versionNeeds, versionDefinitions, rawDynamicSymbols, versionNeedRecords, versionTableEvidence, ...small } = item;
@@ -1238,9 +1253,10 @@ export function scanElfTree(root, tree, logicalRoot, role,
 export function summarizeElfScope(index, exclusions) {
   const sampleLimit = 8;
   return { schema: 1, targetAbis: ABI_PINS.map(item => item.abi),
-    method: 'Validate ELF identification, complete header, class/machine, version and EXEC/DYN type before ARM table parsing; path does not select scope',
+    method: 'Validate ELF identification, complete header, class/machine, version and explicit EXEC/DYN runtime versus ET_REL relocatable scope before ARM table parsing; path does not select scope',
     parsedArmElfFiles: index.length, excludedElfFiles: exclusions.length,
     excludedMachines: [{ machine: 164, name: 'EM_HEXAGON', files: exclusions.filter(item => item.elfScope.machine === 164).length }],
+    excludedNonRuntimeFiles: exclusions.filter(item => item.elfScope.classification === 'excluded-non-runtime').length,
     excludedSamples: exclusions.slice(0, sampleLimit).map(item => ({ role: item.role, path: item.path, bytes: item.bytes, sha256: item.sha256,
       ...item.elfScope, headerEvidence: item.headerEvidence, armTablesParsed: false })),
     sampleLimit, excludedSamplesOmitted: Math.max(0, exclusions.length - sampleLimit), exclusionsEvidence: 'excluded-elfs.json.gz',
