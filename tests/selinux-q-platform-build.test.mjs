@@ -788,6 +788,44 @@ test('consumed-header evidence rejects omitted units, unpinned Q headers and ext
   fs.writeFileSync(header, 'changed Q header\n'); assert.throws(() => consumedHeaders(dep, '/unit.o', source, config, ndk, new Integrity(), output), /Pinned identity/);
 }));
 
+test('consumed-header evidence canonicalizes the NDK compiler bin/../sysroot spelling only inside the pinned NDK', () => temporary(root => {
+  const output = new Output(root); output.mkdir('work/sources/q');
+  const prebuilt = 'ndk/toolchains/llvm/prebuilt/linux-x86_64';
+  output.mkdir(`${prebuilt}/bin`); output.mkdir(`${prebuilt}/sysroot/usr/include`);
+  const source = output.write('work/sources/q/unit.c', '#include <header.h>\n');
+  const header = output.write('work/sources/q/header.h', 'real Q header\n');
+  const ndkHeader = output.write(`${prebuilt}/sysroot/usr/include/stdio.h`, 'real NDK header\n');
+  const items = [source, header].map(file => ({ path: file, bytes: fs.statSync(file).size, sha256: sha256(fs.readFileSync(file)), repository: 'pinned/q', revision: 'a'.repeat(40), gitBlob: 'b'.repeat(40) }));
+  const config = { sourceRoot: path.join(root, 'work/sources'), manifest: { files: items } }, ndk = { root: path.join(root, 'ndk') };
+  const prefix = `${root}/${prebuilt}/bin/../sysroot/`;
+  const depfileNdkHeader = `${prefix}usr/include/stdio.h`;
+  const dep = output.write('unit.d', `/unit.o: ${source} ${header} ${depfileNdkHeader}\n`);
+  const integrity = new Integrity();
+  const result = consumedHeaders(dep, '/unit.o', source, config, ndk, integrity, output);
+  assert.equal(result.dependencies.at(-1).path, ndkHeader); assert.equal(result.dependencies.at(-1).depfilePath, depfileNdkHeader);
+  assert.deepEqual(result.dependencies.at(-1).provider, { ndkRevision: pins.ndkRevision });
+  assert.equal(integrity.records.has(ndkHeader), true); assert.equal(integrity.records.has(depfileNdkHeader), false);
+  fs.writeFileSync(dep, `/unit.o: ${source} ${header} ${ndkHeader}\n`);
+  assert.equal(consumedHeaders(dep, '/unit.o', source, config, ndk, new Integrity(), output).dependencies.at(-1).depfilePath, undefined);
+  for (const alias of [
+    `${prefix}usr/./include/stdio.h`, `${prefix}usr/include/../include/stdio.h`, `${prefix}usr//include/stdio.h`,
+    `${root}/${prebuilt}/./sysroot/usr/include/stdio.h`, `${root}/${prebuilt}/other/../sysroot/usr/include/stdio.h`,
+    `${root}/ndk/../${prebuilt}/sysroot/usr/include/stdio.h`, `${prefix}../../../../../../foreign`,
+    `${root}/outside/../${prebuilt}/sysroot/usr/include/stdio.h`, `${root}/ndk-other/bin/../../${prebuilt}/sysroot/usr/include/stdio.h`,
+    `${root}/work/sources/q/./header.h`, `${root}/work/sources/q/../q/header.h`,
+  ]) {
+    fs.writeFileSync(dep, `/unit.o: ${source} ${header} ${alias}\n`);
+    assert.throws(() => consumedHeaders(dep, '/unit.o', source, config, ndk, new Integrity(), output), /Noncanonical consumed header path/, alias);
+  }
+  for (const kind of ['symlink', 'hardlink']) {
+    const linked = `${root}/${prebuilt}/sysroot/usr/include/${kind}.h`;
+    if (kind === 'symlink') fs.symlinkSync(ndkHeader, linked); else fs.linkSync(ndkHeader, linked);
+    fs.writeFileSync(dep, `/unit.o: ${source} ${header} ${prefix}usr/include/${kind}.h\n`);
+    assert.throws(() => consumedHeaders(dep, '/unit.o', source, config, ndk, new Integrity(), output), /Symlink|one link/);
+    fs.unlinkSync(linked);
+  }
+}));
+
 test('Git tree evidence detects altered IDs, entry bytes, duplicate names and unsafe paths', () => {
   const entry = { name: 'source.c', mode: 0o100644, type: 'blob', id: gitHash('blob', Buffer.from('real source\n')) };
   const bytes = Buffer.concat([Buffer.from(`100644 source.c\0`), Buffer.from(entry.id, 'hex')]), id = gitHash('tree', bytes);

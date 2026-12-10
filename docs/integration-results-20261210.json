@@ -5983,5 +5983,56 @@
     "deviceBootTested": false,
     "phoneOperations": false,
     "largePhoneDownloads": false
+  },
+  "pathCorrectionContinuation": {
+    "session": "ses_d9ff2df30ffe3ZrT6WRUUJoDHD",
+    "recordedAt": "2026-12-10T15:28:37.495Z",
+    "previousCommit": "7bd76cd5d08799a5c10d7394ebc3c373ef6810ef",
+    "previousExactSuite": {
+      "tests": 1131,
+      "pass": 1121,
+      "fail": 0,
+      "skipped": 10,
+      "pythonRestoreTests": 14,
+      "logSha256": "8a04188ba010c883d20f8198504a741af4221fe936dd783f2be1904849153031"
+    },
+    "checkedHead": "7bd76cd5d08799a5c10d7394ebc3c373ef6810ef",
+    "activeRuns": [],
+    "noExistingRunRestarted": true,
+    "selinux": {
+      "run": "48537851879",
+      "commit": "7bd76cd5d08799a5c10d7394ebc3c373ef6810ef",
+      "conclusion": "failure",
+      "status": "blocked",
+      "reportSha256": "bc577a160b2fe78178adfdd32d1797ae910e0a98f71a8e29a0a992022f41fd8f",
+      "reportBytes": 20731,
+      "error": "Noncanonical consumed header path",
+      "nativeBuildExecuted": true,
+      "libraryBuiltBothAbis": false,
+      "dynamicAbiChecksPassedBothAbis": false,
+      "inputIntegrityChecked": 890,
+      "inputIntegrityUnchanged": true,
+      "firstCompilerOutputOwnershipValidated": true,
+      "successfulTranslationUnitsValidated": 0,
+      "policyLoadValidated": false,
+      "historicalNeverallowSolved": false,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    },
+    "fstab": {
+      "run": "48537844553",
+      "commit": "7bd76cd5d08799a5c10d7394ebc3c373ef6810ef",
+      "conclusion": "failure",
+      "reportAvailable": false,
+      "errorArtifact": "16402251223",
+      "specificCauseVerified": false,
+      "nativeParserCompleted": false
+    },
+    "correctionScope": "literal pinned NDK bin/../sysroot prefix with canonical suffix; other aliases rejected",
+    "newHostedResultAvailable": false,
+    "readyToPackage": false,
+    "readyToFlash": false,
+    "deviceBootTested": false
   }
 }

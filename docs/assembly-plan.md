@@ -1,19 +1,26 @@
 # Rancangan paket MIUI Android 10 untuk vayu
 
-Kelanjutan source 10 Desember 2026 dari publikasi `ff109eb0` mempertahankan seluruh
-hasil hosted di bawah. Kandidat staging SELinux memisahkan output compiler dari
-file final eksklusif: descriptor final tetap terbuka selama compiler bekerja,
-hasil staging dibaca melalui descriptor, diperiksa ukuran/hash/identitasnya,
-lalu disalin dan dibaca ulang tanpa mengganti inode final. Pin, compiler flags,
-source patches dan aturan provider tetap. Fstab menambah retry terbatas untuk
-HTTP sementara dengan autentikasi source semula tetap wajib.
+Publikasi terakhir `7bd76cd5d08799a5c10d7394ebc3c373ef6810ef` memuat 349 record;
+snapshot tepat lulus **1.131 tes: 1.121 pass, nol fail, sepuluh skip**,
+serta Python **14/14**. Kedua run hanya didispatch sekali:
 
-Tes fokus warisan 108/102/4/2 belum lulus: dua fixture memakai temporary induk
-Termux yang tidak writable, manifest fstab stale, dan fixture compiler menulis
-target depfile staging alih-alih target `-MT` final. Perubahan lanjut memakai
-temporary OpenCode yang disetujui dan koreksi fixture/manifest. Snapshot suite
-tepat serta review source harus selesai sebelum satu dispatch baru. Belum ada
-hasil native untuk revisi ini; seluruh gate ROM/perangkat tetap false.
+- [SELinux 48537851879](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48537851879)
+  berhasil melewati ownership staging objek pertama ARM64, lalu berhenti pada
+  `Noncanonical consumed header path`. Objek compiler terbentuk tetapi nol unit
+  diterima setelah pemeriksaan depfile, library belum terbentuk, 890 input utuh.
+  Report SHA-256 `bc577a160b2fe78178adfdd32d1797ae910e0a98f71a8e29a0a992022f41fd8f`.
+- [Fstab 48537844553](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48537844553)
+  gagal di tahap audit native. Hanya notice kecil tersedia; sebab spesifik dan
+  hasil parser native belum terverifikasi. Run ini tidak diulang.
+
+Pemeriksaan GitHub 10 Desember 2026 pukul 13:05 UTC: HEAD tetap cocok dan
+tidak ada run aktif/antre. Depfile aktual membuktikan prefix NDK
+`toolchains/llvm/prebuilt/linux-x86_64/bin/../sysroot/`. Koreksi menerima tepat
+prefix itu di root NDK pinned dengan suffix canonical; alias lain tetap ditolak,
+byte provider tetap diperiksa. Fokus lokal **85 tes: 83 pass, nol fail, dua skip**.
+Review/freeze dan suite snapshot baru diperlukan sebelum satu retry SELinux.
+Belum ada hasil native untuk koreksi path ini. Policy load, neverallow
+**5.350/16/8**, VINTF/HAL dan boot masih belum selesai; seluruh gate tetap false.
 
 Hasil terakhir pada source `887b36010a65e5fd8d9f31732cd2e6f2c6726d89`:
 snapshot 349 file/15 perubahan lulus **1.111 tes: 1.101 pass, nol fail,

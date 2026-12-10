@@ -238,18 +238,30 @@ export function consumedHeaders(depfile, target, source, config, ndk, integrity,
   const evidence = [];
   const sources = new Map(config.manifest.files.map(f => [f.path, f]));
   for (const filename of deps) {
-    if (!path.isAbsolute(filename) || filename !== path.resolve(filename)) throw new Error('Noncanonical consumed header path');
+    if (!path.isAbsolute(filename)) throw new Error('Noncanonical consumed header path');
+    const canonical = path.resolve(filename);
+    // The hosted Clang depfile uses this exact bin/../sysroot prefix. Keep the
+    // suffix canonical and reject all other aliases, even inside the pinned NDK.
+    if (filename !== canonical) {
+      const prefix = `${ndk.root}/toolchains/llvm/prebuilt/linux-x86_64/bin/../sysroot/`;
+      const suffix = filename.startsWith(prefix) ? filename.slice(prefix.length) : '';
+      if (!suffix || suffix.split('/').some(part => !part || part === '.' || part === '..')
+        || canonical !== `${ndk.root}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/${suffix}`) {
+        throw new Error('Noncanonical consumed header path');
+      }
+    }
+    const resolved = canonical;
     let provider = null;
-    if (filename.startsWith(`${config.sourceRoot}/`)) {
-      const expected = sources.get(filename); if (!expected) throw new Error('Consumed source/header is not in the verified provider tree');
-      integrity.add(filename, 4 * 1024 * 1024, expected); provider = { repository: expected.repository, revision: expected.revision, gitBlob: expected.gitBlob,
+    if (resolved.startsWith(`${config.sourceRoot}/`)) {
+      const expected = sources.get(resolved); if (!expected) throw new Error('Consumed source/header is not in the verified provider tree');
+      integrity.add(resolved, 4 * 1024 * 1024, expected); provider = { repository: expected.repository, revision: expected.revision, gitBlob: expected.gitBlob,
         contentGitBlob: expected.contentGitBlob ?? expected.gitBlob, sourceAlias: expected.alias ?? null };
-    } else if (filename.startsWith(`${ndk.root}/`)) {
-      integrity.add(filename, 4 * 1024 * 1024); provider = { ndkRevision: NDK_REVISION };
-    } else if (filename === source && filename.startsWith(`${output.root}/work/`)) integrity.add(filename, 4 * 1024 * 1024);
+    } else if (resolved.startsWith(`${ndk.root}/`)) {
+      integrity.add(resolved, 4 * 1024 * 1024); provider = { ndkRevision: NDK_REVISION };
+    } else if (resolved === source && resolved.startsWith(`${output.root}/work/`)) integrity.add(resolved, 4 * 1024 * 1024);
     else throw new Error('Consumed header outside verified Q sources/NDK');
-    const bytes = readBounded(filename, 4 * 1024 * 1024);
-    evidence.push({ path: filename, bytes: bytes.length, sha256: sha256(bytes), provider, translationUnit: filename === source });
+    const bytes = readBounded(resolved, 4 * 1024 * 1024);
+    evidence.push({ path: resolved, ...(filename === resolved ? {} : { depfilePath: filename }), bytes: bytes.length, sha256: sha256(bytes), provider, translationUnit: resolved === source });
   }
   if (!evidence.some(e => e.provider?.ndkRevision)) throw new Error('Depfile does not prove real NDK header consumption');
   return { passed: true, depfile: path.relative(output.root, depfile), includesSystemHeaders: true, dependencies: evidence };

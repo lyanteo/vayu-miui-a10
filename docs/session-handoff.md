@@ -1,12 +1,12 @@
 # Serah terima aktif
 
-Integrator `ses_da0b530f6ffetwQcH2Wh8cE3mv` melanjutkan `ses_da21aa3d4ffetb392eGyy4Dy9s` melalui continuity registry. Baseline publikasi `ff109eb0adce725ee586c590766b4cbd6df4ebe4`; source suite sebelumnya 1111/1101/0/10 dan Python14/14 tersimpan terpisah. Kelulusan tersebut bukan suite source staging baru.
+Integrator `ses_d9ff2df30ffe3ZrT6WRUUJoDHD` melanjutkan `ses_da0b530f6ffetwQcH2Wh8cE3mv` melalui continuity registry.
 
 - Jangan flash, format, erase, reboot, menulis partisi, membuka driver, menjalankan init ROM, atau mengubah data/SELinux HP. ROM/image besar tetap di GitHub Actions.
-- Pemeriksaan GitHub 10 Desember 09:33 UTC: HEAD baseline cocok; 12 run terbaru selesai. Sebelum publikasi/dispatch harus memeriksa status aktif/antre secara tersendiri.
-- Perubahan staging SELinux dari sesi lama dipreservasi lengkap: 349 file pada `vayu-compiler-output-takeover-da0b/preservation.json`. Seluruh 347 file proyek live yang tersedia juga dipreservasi pada `vayu-live-preservation-da0b/preservation.json`. Draft Q0, workflow dan helper di luar seleksi tidak ditimpa.
-- Workcopy aktif `/data/data/com.termux/files/usr/tmp/opencode/vayu-compiler-output-work-da21`; pointer `vayu-active-da0b.json`, helper integrasi `vayu-integrate-da0b.mjs`. Source SELinux hanya mengubah destination staging, pemeriksaan descriptor/path/copy dan test/doc; source pins, build flags dan audit provider tetap.
-- Fstab `48505296367` gagal HTTP503 sebelum build. Revisi menambah retry terbatas tanpa mengganti pin, parser, harness atau flags. Run baru harus memakai source berubah, reviewed dan suite snapshot tepat.
-- SELinux `48505305767` menyimpan child exit0/no-stderr lalu output-inode guard fatal;889 input utuh, nol unit diterima. Revisi staging belum memiliki hasil native baru; donor gap16/57 dan neverallow5350/16/8 tetap unresolved.
-- Power `48465143271` dan Vibrator `48465150379` sudah selesai gagal. Jangan ulang source yang sama. VINTF perlu static XML-vector API Q dan const HalManifest methods; pin Q0/ashmem tetap blocked.
-- Seluruh readyToPackage/readyToFlash/deviceBootTested false. Inventory, build ELF, fixture dan filesystem check tidak membuktikan boot atau hardware.
+- Source publikasi terakhir `7bd76cd5d08799a5c10d7394ebc3c373ef6810ef`, snapshot `vayu-reviewed-batch-fXbGwA`: 349 record, suite1131/1121/0/10 dan Python14/14.
+- GitHub 10 Desember 13:05 UTC: HEAD cocok; tidak ada run aktif/antre. Fstab48537844553 dan SELinux48537851879 sudah selesai gagal; jangan ulang source yang sama.
+- SELinux48537851879 melewati staging/ownership objek pertama ARM64 lalu menolak path depfile NDK;890 input utuh, nol translation unit diterima, library belum terbentuk. Report SHA-256 `bc577a160b2fe78178adfdd32d1797ae910e0a98f71a8e29a0a992022f41fd8f`.
+- Kandidat di `/data/data/com.termux/files/usr/tmp/opencode/vayu-compiler-output-work-da21` menerima hanya prefix NDK `toolchains/llvm/prebuilt/linux-x86_64/bin/../sysroot/` dan suffix canonical. Alias umum, symlink/hardlink tetap ditolak. Fokus85/83/0/2; review dan satu suite snapshot tepat harus selesai sebelum satu retry hosted.
+- Fstab48537844553 hanya menyediakan notice kegagalan kecil, parser native belum terverifikasi. Power terpisah tidak dipilih. Pin provider/Q0/ashmem dan compiler recipe tetap.
+- Draft proyek live lama serta tiga file path warisan dipreservasi; jangan menimpa draft lain. Helper integrasi aktif berikutnya `vayu-integrate-path-d9ff.mjs` dan pointer `vayu-active-path-d9ff.json` di temporary OpenCode.
+- Policy load, neverallow5350/16/8, VINTF/HAL, boot dan seluruh readyToPackage/readyToFlash/deviceBootTested tetap false. Inventory/build/fixture bukan bukti boot.

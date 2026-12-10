@@ -16,6 +16,16 @@ both requested and actual arguments. Final output names are reserved exclusively
 and their descriptors remain open throughout compilation and copying. Compiler
 create-and-rename writes therefore require no final inode adoption.
 
+Hosted run `48537851879` on `7bd76cd5d08799a5c10d7394ebc3c373ef6810ef`
+passed the private-staging ownership checks for the first ARM64 original object,
+then rejected its NDK header path before accepting the translation unit. All 890
+recorded inputs remained unchanged; no library was built. NDK Clang emitted the
+exact prefix `toolchains/llvm/prebuilt/linux-x86_64/bin/../sysroot/`.
+The candidate depfile reader accepts only that prefix beneath the pinned NDK root
+with a canonical suffix. It records the raw spelling and canonical path, then
+opens/hashes only the canonical path through the existing alias and link guards.
+Other aliases, including those that resolve inside the NDK, remain rejected.
+
 Before copying, the reader checks directory ancestry, file type, single-link
 ownership, complete output names and remaining byte budgets. Each staged file is
 bound to a descriptor, measured and hashed, then copied through the original final
