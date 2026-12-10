@@ -1,5 +1,26 @@
 # Rancangan paket MIUI Android 10 untuk vayu
 
+Run [SELinux 48581520071](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48581520071)
+pada source `5e820592bfc4e150a936ec83f268060e43283956` selesai **failure**.
+Suite snapshot tepat sebelumnya **1.132 tes / 1.122 pass / 0 fail / 10 skip**,
+Python14/14, 349 record tetap cocok. Prefix NDK pertama kini terlewati;
+manifest output mencatat **42 object / 41 nonempty dan 42 depfile ARM64 original**,
+tanpa compile-evidence varian lengkap atau library. Seluruh **1.096 input utuh**.
+Report SHA-256 `b38b2a522767d2076a5daf35a8ed4fd4cb43edc9a1dbe8d0ef5d1011f0b9d8aa`.
+
+Empat member kecil diambil melalui HTTP range, total57.761 byte, tanpa full
+archive. Depfile `label_file.c` menolak include relatif PCRE asli
+`pcreQ/include/../dist2/src/pcre2.h.generic`; wrapper/target ada di tree pinned.
+Log `load_policy.c` terpisah mencatat `strverscmp` undeclared pada cabang
+`#ifndef ANDROID`. Koreksi berikut dibatasi pada relasi wrapper/target PCRE
+yang terautentikasi dan flag global Soong Q `-DANDROID` yang dibuktikan dari
+revision `8fa121dc8905d109dc9461c7810c8d70449132f8`, `cc/config/global.go:27`,
+SHA-256 `c035c3dc82cb0a6a61e29bea926e96525ecff75bf972c8fa36208c42c0cf4fdf`. Tidak ada
+demotion implicit declaration, penggantian provider atau patch isi source pinned.
+Review, satu suite snapshot baru dan satu run baru masih diperlukan.
+Policy load, historical neverallow **5350/16/8**, VINTF/HAL dan seluruh gate
+paket/flash/boot tetap false. Tidak ada operasi HP.
+
 Publikasi terakhir `7bd76cd5d08799a5c10d7394ebc3c373ef6810ef` memuat 349 record;
 snapshot tepat lulus **1.131 tes: 1.121 pass, nol fail, sepuluh skip**,
 serta Python **14/14**. Kedua run hanya didispatch sekali:

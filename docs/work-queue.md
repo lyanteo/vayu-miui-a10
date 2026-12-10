@@ -1,5 +1,13 @@
 # Antrean integrasi dan bukti
 
+Checkpoint hasil SELinux48581520071: 42 object/41nonempty ARM64 original,
+1096 input utuh, tanpa library lengkap. PCRE relative include dan macro Android
+adalah dua blocker source berikut. NDK path/staging pertama sudah terlewati.
+Fstab48537844553 gagal tanpa sebab spesifik terverifikasi; tidak diulang.
+Source5e820592 suite1132/1122/0/10 dan Python14/14. Gate paket/flash/boot false.
+
+# Antrean integrasi dan bukti
+
 Checkpoint aktif 10 Desember 2026; integrator mengikuti continuity registry. Status historis di bawah digantikan hasil [ledger terbaru](integration-results-20261210.json) dan assembly plan.
 
 | Lane | Hasil terbaru | Langkah berikut |

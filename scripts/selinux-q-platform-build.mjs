@@ -216,7 +216,8 @@ export function buildFlags(target, roots) {
     [roots.loggingQ, 'liblog/include'], [roots.boringsslQ, 'src/include'], [roots.pcreQ, 'include'],
     [roots.pcreQ, 'include_internal'], [roots.pcreQ, 'dist2/src'],
   ].map(([root, member]) => `-I${path.join(root, member)}`);
-  return ['-target', target, '-std=gnu11', '-fPIC', '-O2', '-g', '-fstack-protector-strong', ...pins.commonCflags, ...includes];
+  // Soong android-10.0.0_r1 cc/config/global.go defines ANDROID in commonGlobalCflags.
+  return ['-target', target, '-DANDROID', '-std=gnu11', '-fPIC', '-O2', '-g', '-fstack-protector-strong', ...pins.commonCflags, ...includes];
 }
 
 export function explicitLinkArgs(abi, objects, libraries, builtins, versionScript, target, map) {
@@ -240,14 +241,27 @@ export function consumedHeaders(depfile, target, source, config, ndk, integrity,
   for (const filename of deps) {
     if (!path.isAbsolute(filename)) throw new Error('Noncanonical consumed header path');
     const canonical = path.resolve(filename);
-    // The hosted Clang depfile uses this exact bin/../sysroot prefix. Keep the
-    // suffix canonical and reject all other aliases, even inside the pinned NDK.
+    // Preserve only spellings demonstrated by the pinned compiler/source inputs.
     if (filename !== canonical) {
       const prefix = `${ndk.root}/toolchains/llvm/prebuilt/linux-x86_64/bin/../sysroot/`;
       const suffix = filename.startsWith(prefix) ? filename.slice(prefix.length) : '';
-      if (!suffix || suffix.split('/').some(part => !part || part === '.' || part === '..')
-        || canonical !== `${ndk.root}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/${suffix}`) {
-        throw new Error('Noncanonical consumed header path');
+      const ndkAlias = suffix && !suffix.split('/').some(part => !part || part === '.' || part === '..')
+        && canonical === `${ndk.root}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/${suffix}`;
+      if (!ndkAlias) {
+        // This exact relative include is in the authenticated Q PCRE wrapper.
+        // Require that wrapper in the depfile, both pinned records and its bytes.
+        const root = `${config.sourceRoot}/pcreQ`, pin = pins.providers.pcreQ;
+        const wrapper = sources.get(`${root}/include/pcre2.h`), header = sources.get(canonical);
+        const pinned = (record, member) => record?.key === 'pcreQ' && record.member === member
+          && record.repository === pin.repository && record.revision === pin.revision
+          && record.sha256 === pin.anchors[member] && !record.alias;
+        if (filename !== `${root}/include/../dist2/src/pcre2.h.generic`
+          || canonical !== `${root}/dist2/src/pcre2.h.generic`
+          || !deps.includes(`${root}/include/pcre2.h`)
+          || !pinned(wrapper, 'include/pcre2.h') || !pinned(header, 'dist2/src/pcre2.h.generic')) {
+          throw new Error('Noncanonical consumed header path');
+        }
+        integrity.add(wrapper.path, 4 * 1024 * 1024, wrapper);
       }
     }
     const resolved = canonical;

@@ -1,6 +1,29 @@
 # Complete Android Q libselinux source lane
 
-Latest hosted attempt `48505305767` on `887b36010a65e5fd8d9f31732cd2e6f2c6726d89`
+Hosted run `48581520071` on `5e820592bfc4e150a936ec83f268060e43283956`
+accepted the first NDK depfile spelling and continued to the 42nd ARM64 original
+source. The output manifest retained 42 objects (41 nonempty) and 42 depfiles;
+no complete variant evidence or library was produced. All 1,096 inputs remained
+unchanged. The final report remains blocked, SHA-256
+`b38b2a522767d2076a5daf35a8ed4fd4cb43edc9a1dbe8d0ef5d1011f0b9d8aa`.
+
+The next rejected spelling was the original pinned PCRE wrapper's literal
+`include/../dist2/src/pcre2.h.generic`. Its source candidate admits only that
+exact relation under `pcreQ`, requires the wrapper in the depfile, verifies both
+records against the fixed provider revision and anchor hashes, and authenticates
+the wrapper bytes before using the canonical target. Other Q aliases remain
+rejected. A separate retained compiler error reports `strverscmp` undeclared in
+`load_policy.c` within `#ifndef ANDROID`. The candidate adds the original Soong Q
+global `-DANDROID` flag, rather than compiling that host-only branch. The evidence
+is `platform/build/soong` revision `8fa121dc8905d109dc9461c7810c8d70449132f8`,
+`cc/config/global.go:27`, SHA-256
+`c035c3dc82cb0a6a61e29bea926e96525ecff75bf972c8fa36208c42c0cf4fdf`.
+The original 44 source units, source/provider pins, link recipe and `-Werror`
+remain; no declaration or implementation of `strverscmp` is added. This checks
+the upstream platform source branch, without proving the MIUI compiler profile.
+The two corrections still require an exact suite and hosted native result.
+
+Earlier hosted attempt `48505305767` on `887b36010a65e5fd8d9f31732cd2e6f2c6726d89`
 retained the first ARM64 original `src/booleans.c` compiler result: exit 0,
 no signal/error and empty stdout/stderr, followed by rejection of a changed
 output inode. No translation unit or library completed validation. All 889

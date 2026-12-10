@@ -826,6 +826,50 @@ test('consumed-header evidence canonicalizes the NDK compiler bin/../sysroot spe
   }
 }));
 
+test('pinned PCRE relative include requires both exact provider records, the consumed wrapper and unchanged bytes', {
+  skip: !process.env.SELINUX_Q_PLATFORM_SOURCE_FIXTURE,
+}, () => temporary(root => {
+  const fixture = process.env.SELINUX_Q_PLATFORM_SOURCE_FIXTURE;
+  const output = new Output(root); output.mkdir('work/sources/q'); output.mkdir('work/sources/pcreQ/include');
+  output.mkdir('work/sources/pcreQ/dist2/src'); output.mkdir('ndk');
+  const source = output.write('work/sources/q/unit.c', '#include <pcre2.h>\n');
+  const ndkHeader = output.write('ndk/stdio.h', 'real NDK header fixture\n');
+  const pin = pins.providers.pcreQ;
+  const pcre = ['include/pcre2.h', 'dist2/src/pcre2.h.generic'].map(member => {
+    const bytes = readBounded(path.join(fixture, 'work/sources/pcreQ', member), 4 * 1024 * 1024);
+    assert.equal(sha256(bytes), pin.anchors[member]);
+    const filename = output.write(`work/sources/pcreQ/${member}`, bytes);
+    return { path: filename, key: 'pcreQ', member, repository: pin.repository, revision: pin.revision,
+      bytes: bytes.length, sha256: sha256(bytes), gitBlob: gitHash('blob', bytes), alias: null };
+  });
+  const unit = { path: source, bytes: fs.statSync(source).size, sha256: sha256(fs.readFileSync(source)),
+    repository: 'pinned/q', revision: 'a'.repeat(40), gitBlob: 'b'.repeat(40) };
+  const config = { sourceRoot: path.join(root, 'work/sources'), manifest: { files: [unit, ...pcre] } }, ndk = { root: path.join(root, 'ndk') };
+  const raw = `${root}/work/sources/pcreQ/include/../dist2/src/pcre2.h.generic`;
+  const dep = output.write('unit.d', `/unit.o: ${source} ${pcre[0].path} ${raw} ${ndkHeader}\n`);
+  const integrity = new Integrity(), result = consumedHeaders(dep, '/unit.o', source, config, ndk, integrity, output);
+  const observed = result.dependencies.find(row => row.depfilePath === raw);
+  assert.equal(observed.path, pcre[1].path); assert.equal(observed.sha256, pin.anchors['dist2/src/pcre2.h.generic']);
+  assert.equal(observed.provider.revision, pin.revision); assert.equal(integrity.records.has(raw), false);
+  for (const index of [0, 1]) for (const field of ['key', 'repository', 'revision', 'sha256']) {
+    const files = [unit, ...pcre.map((row, i) => i === index ? { ...row, [field]: 'forged' } : row)];
+    assert.throws(() => consumedHeaders(dep, '/unit.o', source, { ...config, manifest: { files } }, ndk, new Integrity(), output));
+  }
+  fs.writeFileSync(dep, `/unit.o: ${source} ${raw} ${ndkHeader}\n`);
+  assert.throws(() => consumedHeaders(dep, '/unit.o', source, config, ndk, new Integrity(), output), /Noncanonical/);
+  for (const invalid of [`${root}/work/sources/pcreQ/include/../dist2/src/./pcre2.h.generic`,
+    `${root}/work/sources/pcreQ/include/../dist2/src/config.h.generic`, `${root}/work/sources/pcreQ/other/../dist2/src/pcre2.h.generic`]) {
+    fs.writeFileSync(dep, `/unit.o: ${source} ${pcre[0].path} ${invalid} ${ndkHeader}\n`);
+    assert.throws(() => consumedHeaders(dep, '/unit.o', source, config, ndk, new Integrity(), output), /Noncanonical/);
+  }
+  fs.writeFileSync(dep, `/unit.o: ${source} ${pcre[0].path} ${raw} ${ndkHeader}\n`);
+  for (const row of pcre) {
+    const bytes = fs.readFileSync(row.path); fs.writeFileSync(row.path, 'changed pinned PCRE input');
+    assert.throws(() => consumedHeaders(dep, '/unit.o', source, config, ndk, new Integrity(), output), /Pinned identity/);
+    fs.writeFileSync(row.path, bytes);
+  }
+}));
+
 test('Git tree evidence detects altered IDs, entry bytes, duplicate names and unsafe paths', () => {
   const entry = { name: 'source.c', mode: 0o100644, type: 'blob', id: gitHash('blob', Buffer.from('real source\n')) };
   const bytes = Buffer.concat([Buffer.from(`100644 source.c\0`), Buffer.from(entry.id, 'hex')]), id = gitHash('tree', bytes);
@@ -1298,6 +1342,17 @@ test('unversioned lookup uses only default aliases and multiple providers remain
 test('unknown loader scope and unsupported provider obligations remain blockers', () => {
   const root = library('root.so', { needed: ['a.so'] });
   for (const extra of [{ runpath: '/elsewhere' }, { filterTags: [0x7fffffff] }, { flags1: 4 }, { unsupported: [{ name: 'x', reason: 'unproved' }] }]) assert.equal(inspectDependencyClosure(root, [library('a.so', extra)]).passed, false);
+});
+
+test('build flags include the Soong Q global ANDROID define for both ABIs without weakening diagnostics', () => {
+  const roots = Object.fromEntries(Object.keys(pins.providers).map(key => [key, `/q/${key}`]));
+  for (const abi of ABIS) {
+    const flags = buildFlags(abi.triple, roots);
+    assert.equal(flags.filter(flag => flag === '-DANDROID').length, 1, abi.name);
+    assert.equal(flags[flags.indexOf('-target') + 1], abi.triple);
+    assert.ok(flags.includes('-Werror'));
+    for (const flag of ['-w', '-Wno-error', '-Wno-implicit-function-declaration', '-Wno-error=implicit-function-declaration']) assert.equal(flags.includes(flag), false);
+  }
 });
 
 test('exact donor link plan uses no search paths, no NDK DSO defaults and no missing-provider fallback', () => {

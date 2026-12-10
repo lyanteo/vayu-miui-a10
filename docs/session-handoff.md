@@ -1,12 +1,10 @@
 # Serah terima aktif
 
-Integrator `ses_d9ff2df30ffe3ZrT6WRUUJoDHD` melanjutkan `ses_da0b530f6ffetwQcH2Wh8cE3mv` melalui continuity registry.
+Integrator `ses_d9ff2df30ffe3ZrT6WRUUJoDHD`; larangan partisi/reboot/driver/init ROM/data/SELinux HP tetap berlaku. Image besar hanya GitHub Actions.
 
-- Jangan flash, format, erase, reboot, menulis partisi, membuka driver, menjalankan init ROM, atau mengubah data/SELinux HP. ROM/image besar tetap di GitHub Actions.
-- Source publikasi terakhir `7bd76cd5d08799a5c10d7394ebc3c373ef6810ef`, snapshot `vayu-reviewed-batch-fXbGwA`: 349 record, suite1131/1121/0/10 dan Python14/14.
-- GitHub 10 Desember 13:05 UTC: HEAD cocok; tidak ada run aktif/antre. Fstab48537844553 dan SELinux48537851879 sudah selesai gagal; jangan ulang source yang sama.
-- SELinux48537851879 melewati staging/ownership objek pertama ARM64 lalu menolak path depfile NDK;890 input utuh, nol translation unit diterima, library belum terbentuk. Report SHA-256 `bc577a160b2fe78178adfdd32d1797ae910e0a98f71a8e29a0a992022f41fd8f`.
-- Kandidat di `/data/data/com.termux/files/usr/tmp/opencode/vayu-compiler-output-work-da21` menerima hanya prefix NDK `toolchains/llvm/prebuilt/linux-x86_64/bin/../sysroot/` dan suffix canonical. Alias umum, symlink/hardlink tetap ditolak. Fokus85/83/0/2; review dan satu suite snapshot tepat harus selesai sebelum satu retry hosted.
-- Fstab48537844553 hanya menyediakan notice kegagalan kecil, parser native belum terverifikasi. Power terpisah tidak dipilih. Pin provider/Q0/ashmem dan compiler recipe tetap.
-- Draft proyek live lama serta tiga file path warisan dipreservasi; jangan menimpa draft lain. Helper integrasi aktif berikutnya `vayu-integrate-path-d9ff.mjs` dan pointer `vayu-active-path-d9ff.json` di temporary OpenCode.
-- Policy load, neverallow5350/16/8, VINTF/HAL, boot dan seluruh readyToPackage/readyToFlash/deviceBootTested tetap false. Inventory/build/fixture bukan bukti boot.
+- Publikasi source5e820592, suite tepat1132/1122/0/10 dan Python14/14; snapshot `vayu-reviewed-batch-iqfpXx`.
+- SELinux48581520071 selesai gagal,1096 input utuh. Report `vayu-selinux-actual-d9ff.json` SHA-256`b38b2a522767d2076a5daf35a8ed4fd4cb43edc9a1dbe8d0ef5d1011f0b9d8aa`. 42 object/41nonempty/42depfile ARM64 original belum memberi varian/library lengkap.
+- NDK bin/../sysroot terlewati. Blocker baru: PCRE include/../dist2/src/pcre2.h.generic asli pinned dan strverscmp di load_policy.c non-ANDROID. Empat member source/log melalui range57.761byte; receipt `vayu-selinux-path-second-evidence-d9ff/receipt.json`.
+- Workcopy gabungan `vayu-selinux-combined-work-d9ff`; source awal PCRE `vayu-selinux-pcre-work-d9ff`, worker Android `vayu-selinux-android-flag-work-d9ff`; metadata `vayu-selinux-pcre-records-d9ff`. Bukti Soong Q revision8fa121dc, global.go:27 mengikat -DANDROID. Pointer/helper berikut `vayu-active-pcre-d9ff.json` dan `vayu-integrate-pcre-d9ff.mjs`. Jangan overwrite shared draft/live lain.
+- Gabungkan hanya source terukur yang direview, satu suite tepat lalu satu hosted SELinux; jangan ulang source sama. Fstab48537844553 dan semua run lama tetap selesai. Power tidak dipilih.
+- Pin provider/Q0/ashmem tetap, neverallow5350/16/8 belum selesai. readyToPackage/readyToFlash/deviceBootTested dan policyLoadValidated tetap false.
