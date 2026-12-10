@@ -1,0 +1,78 @@
+name: Collect pinned Q init source and generation prerequisites
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: init-source-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Enforce the selected hosted source collector
+        run: node --input-type=module -e 'import {requireHosted} from "./scripts/init-source-probe.mjs"; requireHosted();'
+
+      - name: Check the focused collection contracts
+        run: node --test tests/init-source-probe.test.mjs
+
+      - name: Collect and authenticate the bounded source set
+        run: node scripts/init-source-probe.mjs --out "$RUNNER_TEMP/init-source-probe-$GITHUB_RUN_ID"
+
+      - name: Check contracts against the actual authenticated recipe evidence
+        if: success()
+        env:
+          INIT_SOURCE_PROBE_FIXTURE: ${{ runner.temp }}/init-source-probe-${{ github.run_id }}/evidence
+        run: node --test tests/init-source-probe.test.mjs
+
+      - name: Publish source-only conclusions
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          summary="$RUNNER_TEMP/init-source-probe-$GITHUB_RUN_ID/reports/summary.md"
+          if [[ -f "$summary" ]]; then
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '%s\n' 'No source collection report was produced. Generated sources and all init/ROM/device gates remain unproved.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Retain bounded reports and source identities
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-init-source-probe-reports
+          path: |
+            ${{ runner.temp }}/init-source-probe-${{ github.run_id }}/reports/
+            ${{ runner.temp }}/init-source-probe-${{ github.run_id }}/evidence/init-source-manifest.json
+            ${{ runner.temp }}/init-source-probe-${{ github.run_id }}/evidence/init-source-generation-plan.json
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9
+
+      - name: Retain authenticated source evidence on GitHub
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-init-source-probe-evidence
+          path: |
+            ${{ runner.temp }}/init-source-probe-${{ github.run_id }}/evidence/work/sources/
+            ${{ runner.temp }}/init-source-probe-${{ github.run_id }}/evidence/tree-evidence/
+            ${{ runner.temp }}/init-source-probe-${{ github.run_id }}/evidence/alias-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+          compression-level: 9

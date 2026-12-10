@@ -1,8 +1,28 @@
 # Antrean integrasi dan bukti
 
-Batch fstab/init terbit pada `81e696485f07b3a9b4fddc180ac7d6de324dbdc5`; snapshot tepat1138tests/1128pass/0fail/10skip, Python14/14. Run fstab48617029200 dan init48617039326 dikirim sekali. Fstab selesai:7/7nativecontrols, sandbox dan inputintegrity lolos; ini parser AOSP pada syntheticmemoryfixtures, bukan pemilihan Xiaomi atau mountboot. Init48617039326 selesai mengumpulkan41kata baru;8window/2439kata lengkap dan callbackFDEcocok. Cleanup0x24210 adalahRET. Ini bukti statis; proofglobal/permissive/boot tetapfalse.
+Checkpoint aktif: `e4c1b258b11a2e8cfa558125963697a3e465aba1`, snapshotEMY6W1
+1172/1161pass/0fail/11skip dan Python14/14. Publikasi/dispatch/apply selesai;
+jangan mengulangi suite atau run batch tersebut. Hasil aktual tercatat di
+[assembly plan](assembly-plan.md). Integrator mengikuti continuity registry.
 
-Batch berikut memilih source yang direview dari jalur routing, selinux, power, vibrator, vintf. Satu suite snapshot tepat masih wajib sebelum publikasi/dispatch. Proyeksi SELinux memakai evidence run48609271085 tanpa rebuild. Gate paket/flash/deviceboot false, neverallow5350/16/8 unresolved; tidak ada operasi HP.
+| Lane | Hasil baru | Tindak lanjut |
+| --- | --- | --- |
+| Prasyarat bersama | Power48621350638/routing48621368436/Q048621376076 gagal satu tes environment hosted | Isolasi environment tes, review delta, satu suite tepat pada batch baru |
+| Stock |48613111722 timeout90menit pada3,909/4,886GB; native belum dimulai | Review budget transfer bounded150menit/job240menit; pertahankan hash/range guards |
+| SELinux |48621341494 sukses proyeksi147gap/5482detail tanpa omission, tanpa rebuild | Tuntaskan kind/size/IFUNC/binding dan init/policy; gate tetapfalse |
+| Vibrator |48621361530 compile/link kedua ABI dan integrity lolos; metadata/provider blocked | Telaah final143/48 dan stock29 kewajiban dari evidence; jangan ulang build identik |
+| Ashmem | Kandidat closure11input/87focused pass | Review khusus sebelum pin/adopsi atau eksekusi native |
+| First-stage | Kandidat checker24focused pass; reviewF1/F2 | Lengkapi integrity jalur gagal dan input transitif; review ulang |
+| Audio/policy/init source | Collector baru20/34/10focused pass | Review independen lalu seleksi byte tepat; hasil runner tetap belum ada |
+
+Batch core memilih15file kandidat yang direview: tes prasyarat, stock budget,
+audio-contract dan source init. Enam workflow terpilih hanya sesudah satu suite
+snapshot tepat dan review metadata. Ashmem, policy dan first-stage tetap terpisah
+sampai revisi temuan lolos review ulang. Identitas penuh ada pada
+[ledger 11 Desember](integration-results-20261211.json).
+
+Seluruh gate paket/flash/boot false, neverallow5350/16/8 unresolved. Tidak ada
+operasi HP atau unduhan ROM/image/inventaris penuh ke HP.
 
 ## Antrean sebelumnya
 

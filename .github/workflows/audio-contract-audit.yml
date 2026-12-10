@@ -1,0 +1,88 @@
+name: Inspect pinned Q framework and vayu audio contract candidates offline
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: audio-contract-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      AUDIO_CONTRACT_AUDIT_SCRIPT_SHA256: 386cee8793b76334ef37417e9e4f967166d55f9d81dcf68e2ee484880d282b21
+      AUDIO_VENDOR_REPORT: ${{ github.workspace }}/audio-contract-input/audio-hal-audit.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact hosted boundary, source pins and cache key
+        id: keys
+        run: node scripts/audio-contract-audit.mjs cache-keys
+      - name: Download only the accepted small vendor report artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-audio-hal-audit-reports
+          path: audio-contract-input/
+          run-id: '48338253327'
+          github-token: ${{ github.token }}
+      - name: Authenticate fixed report and helper closure
+        run: node scripts/audio-contract-audit.mjs authenticate
+      - name: Focused JavaScript tests with inert image and tool adapters
+        run: |
+          set -o pipefail
+          node --test --test-reporter=tap tests/audio-contract-audit.test.mjs 2>&1 | tee "$RUNNER_TEMP/audio-contract-focused-tests.log"
+      - name: Restore unchanged donor ROM archive
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/07255317488e52a0962470a8e2622475.zip
+          key: ${{ runner.os }}-miui-rom-v1-07255317488e52a0962470a8e2622475
+          fail-on-cache-miss: true
+      - name: Restore unchanged vayu vendor cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/vendor/eccd7da42b35f027c314b508d4675e31/${{ steps.keys.outputs.extractor }}
+          key: ${{ runner.os }}-miui-vendor-v1-eccd7da42b35f027c314b508d4675e31-${{ steps.keys.outputs.extractor }}
+          fail-on-cache-miss: true
+      - name: Install read-only image and ELF inspection tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends binutils e2fsprogs unzip
+      - name: Collect actual framework, vendor implementation and policy target bytes
+        id: collect
+        run: node scripts/audio-contract-audit.mjs collect
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.collect.outputs.pair_verified == 'true'
+        with:
+          name: vayu-a10-audio-contract-audit-reports
+          path: |
+            ${{ runner.temp }}/audio-contract-audit-${{ github.run_id }}/audio-contract-audit.json
+            ${{ runner.temp }}/audio-contract-audit-${{ github.run_id }}/summary.md
+            ${{ runner.temp }}/audio-contract-audit-${{ github.run_id }}/completion.json
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.collect.outputs.pair_verified == 'true'
+        with:
+          name: vayu-a10-audio-contract-audit-evidence
+          path: ${{ runner.temp }}/audio-contract-audit-${{ github.run_id }}/evidence/
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vayu-a10-audio-contract-focused-tests
+          path: ${{ runner.temp }}/audio-contract-focused-tests.log
+          retention-days: 7
+          if-no-files-found: warn

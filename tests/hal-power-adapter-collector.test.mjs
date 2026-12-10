@@ -195,9 +195,17 @@ test('the actual recorded XML cache/source pin rejects donor/tinyxml substitutio
   }
 });
 
-test('stock native audit rejects this local environment before touching a cache or provider', async () => {
-  let touched = false;
-  await assert.rejects(stockServiceAudit({ work: '/not-authorized', providers: [], candidates: [],
-    target: targets.find(item => item.arch === 'arm64'), ledger: { capture: () => { touched = true; } } }), /GitHub-hosted/);
+test('stock native audit rejects an explicitly non-hosted environment before touching a cache or provider', async () => {
+  const inheritedEnv = process.env;
+  let touched = false, audit;
+  try {
+    // This negative case must also reject on hosted CI. Restore before awaiting.
+    process.env = { ...inheritedEnv, GITHUB_ACTIONS: 'false' };
+    audit = stockServiceAudit({ work: '/not-authorized', providers: [], candidates: [],
+      target: targets.find(item => item.arch === 'arm64'), ledger: { capture: () => { touched = true; } } });
+  } finally {
+    process.env = inheritedEnv;
+  }
+  await assert.rejects(audit, /GitHub-hosted/);
   assert.equal(touched, false);
 });

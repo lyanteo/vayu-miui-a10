@@ -1,0 +1,713 @@
+{
+  "schema": 1,
+  "integratorSession": "ses_d9df33101ffeWvaY3tjRLj2a4c",
+  "publishedCommit": "e4c1b258b11a2e8cfa558125963697a3e465aba1",
+  "checkedAt": "2026-12-10T22:24:38.921Z",
+  "noExistingRunRestarted": true,
+  "noDuplicateWatcherStarted": true,
+  "activeRunsAtCheck": [],
+  "publishedSnapshot": {
+    "snapshot": "EMY6W1",
+    "manifestSha256": "4a4988d705e3eb6909ce3dcda9abdbb3ea24308b3dbf4986b07e5640f12c162a",
+    "tests": 1172,
+    "pass": 1161,
+    "fail": 0,
+    "skipped": 11,
+    "pythonRestoreTests": 14,
+    "sourceRecords": 356,
+    "selectedFiles": 31,
+    "publicationDispatchAndApplyComplete": true
+  },
+  "runs": [
+    {
+      "run": "48621341494",
+      "workflow": "selinux-existing-evidence.yml",
+      "conclusion": "success",
+      "status": "complete-existing-gap-projection",
+      "sourceRun": "48609271085",
+      "sourceHead": "db8d4ab05b393230fbdeae73fd7c840baed4c10a",
+      "report": {
+        "bytes": 982594,
+        "sha256": "508420b1cf342ea83fc391819bd28ca5a62576db1feb1ca1582096eede741eac"
+      },
+      "gzip": {
+        "bytes": 143624,
+        "sha256": "a1f7df9db79fea8325427a3f88ab6ec1d90703192ccd9c48c5a5a8a412832d02"
+      },
+      "coverage": {
+        "closureCount": 4,
+        "gapCount": 147,
+        "omittedGapCount": 0,
+        "uniqueUnsupportedDetails": 5482,
+        "omittedUnsupportedDetails": 0,
+        "detailsWithoutRetainedSymbolRow": 0
+      },
+      "closureCounts": [
+        {
+          "abi": "ELF64-machine183",
+          "variant": "original",
+          "checkedImports": 505,
+          "gapCount": 15,
+          "reasonCounts": {
+            "unsupported-elf-obligations": 8,
+            "data-size-unproved-or-different": 7
+          }
+        },
+        {
+          "abi": "ELF64-machine183",
+          "variant": "donor",
+          "checkedImports": 508,
+          "gapCount": 16,
+          "reasonCounts": {
+            "unsupported-elf-obligations": 9,
+            "data-size-unproved-or-different": 7
+          }
+        },
+        {
+          "abi": "ELF32-machine40",
+          "variant": "original",
+          "checkedImports": 523,
+          "gapCount": 59,
+          "reasonCounts": {
+            "unsupported-elf-obligations": 2,
+            "data-size-unproved-or-different": 15,
+            "IFUNC-resolver-unproved": 30,
+            "ambiguous-symbol-provider": 5,
+            "NOTYPE-kind-unproved": 5,
+            "missing-symbol": 2
+          }
+        },
+        {
+          "abi": "ELF32-machine40",
+          "variant": "donor",
+          "checkedImports": 522,
+          "gapCount": 57,
+          "reasonCounts": {
+            "unsupported-elf-obligations": 2,
+            "data-size-unproved-or-different": 15,
+            "IFUNC-resolver-unproved": 33,
+            "NOTYPE-kind-unproved": 5,
+            "missing-symbol": 2
+          }
+        }
+      ],
+      "libraryRebuildPerformed": false,
+      "androidElfExecuted": false,
+      "compatibilityValidated": false,
+      "limits": "Retained provider obligations projected completely within the reviewed cap; this is neither new build evidence nor runtime compatibility."
+    },
+    {
+      "run": "48621350638",
+      "workflow": "hal-power-adapter.yml",
+      "conclusion": "failure",
+      "status": "blocked-workflow-prerequisite",
+      "report": {
+        "bytes": 1227,
+        "sha256": "df859f95d07b967dac43dd7c4e6c9d6f93cb766998d52d0314a13492520364bf"
+      },
+      "hostedSuite": {
+        "run": "48621350638",
+        "log": {
+          "bytes": 549927,
+          "sha256": "039fb02d868154ab01d0516753b538bc75ba12366c5f18ee50eb7dda19d6e908"
+        },
+        "tests": 1172,
+        "pass": 1109,
+        "fail": 1,
+        "skipped": 62
+      },
+      "nativeBuildStarted": false,
+      "limits": "The new stock XML selection was not exercised."
+    },
+    {
+      "run": "48621361530",
+      "workflow": "hal-vibrator-adapter.yml",
+      "conclusion": "failure",
+      "status": "blocked-native-build-or-provider-audit",
+      "report": {
+        "bytes": 54707,
+        "sha256": "fcd55db82a2b945b56d5a2938e667a70327f878f3a6a5218409b6f6b6cb30b67"
+      },
+      "sourcesVerified": true,
+      "hostCoreControlsPassed": true,
+      "inputIntegrityPassed": true,
+      "androidCompiledBothAbis": true,
+      "generatedAidlCompiledBothAbis": true,
+      "linkedBothAbis": true,
+      "abiMetadataObligations": [
+        {
+          "arch": "arm",
+          "missingNamedSymbols": 0,
+          "binaryMetadataGapCounts": {
+            "final": 143,
+            "staticGroup": 267,
+            "generatedObjects": 270
+          },
+          "unobservableStaticKindCount": 250,
+          "unobservableGeneratedKindCount": 253,
+          "executableSha256": "38a1c9e3699f0e4fff186ffc74ecb15ab9d9356c8a4275a9ffe6d505c274c25c",
+          "executableBytes": 360240
+        },
+        {
+          "arch": "arm64",
+          "missingNamedSymbols": 0,
+          "binaryMetadataGapCounts": {
+            "final": 48,
+            "staticGroup": 175,
+            "generatedObjects": 178
+          },
+          "unobservableStaticKindCount": 164,
+          "unobservableGeneratedKindCount": 167,
+          "executableSha256": "525a65c0c46b7354ec2ed7ccadebe6144ea64bab337fa7184e93fc980e20230d",
+          "executableBytes": 392416
+        }
+      ],
+      "stockVendor": {
+        "status": "blocked-actual-stock-provider-static-closure",
+        "passed": false,
+        "sourceUnchanged": true,
+        "input": {
+          "md5": "eccd7da42b35f027c314b508d4675e31",
+          "version": "V12.0.6.0.RJUMIXM",
+          "vendorSha256": "92f2b01b76aece17a86f3f20a8c3ea3c5b27863f0e3074a4210110ee44b69dbd"
+        },
+        "error": null,
+        "roots": [
+          {
+            "source": "/vendor/bin/hw/vendor.qti.hardware.vibrator.service",
+            "sha256": "1a98d884f99734e89a9670542906cc3d897e071e5529c1c3f3f6d2f79745d4fc",
+            "abi": "ELF64-machine183"
+          },
+          {
+            "source": "/vendor/lib64/vendor.qti.hardware.vibrator.impl.so",
+            "sha256": "0da331c892bdce318948d174715a3da9b8bafffb214cda3e91e1654e6afec839",
+            "abi": "ELF64-machine183"
+          }
+        ],
+        "missingCount": 0,
+        "binaryMetadataPassed": false,
+        "binaryMetadataGapCount": 29,
+        "unobservableKindCount": 23,
+        "strongWeakGapCount": 6
+      },
+      "fullEvidenceKeptOnGitHub": true,
+      "serviceExecuted": false,
+      "limits": "Kind, data-size, IFUNC and weak obligations remain. Counts are evidence obligations and do not count observed runtime failures."
+    },
+    {
+      "run": "48621368436",
+      "workflow": "framework-sphal-routing.yml",
+      "conclusion": "failure",
+      "status": "blocked-source-fixture-suite-before-audit",
+      "reportAvailable": false,
+      "hostedSuite": {
+        "run": "48621368436",
+        "log": {
+          "bytes": 551187,
+          "sha256": "8612511f539df4d86187e15604f3b1784b098f502ea2b5bf304532b6c60c727b"
+        },
+        "tests": 1172,
+        "pass": 1109,
+        "fail": 1,
+        "skipped": 62
+      },
+      "inputScanStarted": false,
+      "limits": "No new routing/provider/fixture observation."
+    },
+    {
+      "run": "48621376076",
+      "workflow": "vintf-q-platform-build.yml",
+      "conclusion": "failure",
+      "status": "blocked-q0-baseline-before-build",
+      "report": {
+        "bytes": 7591,
+        "sha256": "f33e16e6242326d43e3060fd22522264e175f097be4666528a50f9c1f61cfcf0"
+      },
+      "hostedSuite": {
+        "run": "48621376076",
+        "log": {
+          "bytes": 535457,
+          "sha256": "32c9b49ba81e060ff156b0d394da2166cd0ce70415c63460fe98f69ecd5d8d76"
+        },
+        "tests": 1172,
+        "pass": 1109,
+        "fail": 1,
+        "skipped": 62
+      },
+      "reviewedImporterIdentitiesVerified": true,
+      "referenceProfileRequested": true,
+      "referenceSourcesVerified": false,
+      "nativeBuildStarted": false,
+      "limits": "Reference experiment and Q0 were not built. Missing restored cache manifests mean prerequisites were unavailable, not proven mutated."
+    },
+    {
+      "run": "48613111722",
+      "head": "1b1021aba26996f45720fcf61359501491ae936d",
+      "workflow": "stock-liblp-geometry-audit.yml",
+      "conclusion": "failure",
+      "status": "blocked-stock-geometry-audit",
+      "report": {
+        "bytes": 12136,
+        "sha256": "f2369774e2f2b741a3577e0e9fdf2b9791e1523c0803548f7cfb297d336c81aa"
+      },
+      "blockedAtStage": "archive-download",
+      "error": "Archive transfer whole_budget expired",
+      "transfer": {
+        "expectedBytes": 4886405744,
+        "elapsedMs": 5400002,
+        "requests": 235,
+        "retries": 0,
+        "rangesCompleted": 233,
+        "receivedBytes": 3918233066,
+        "committedBytes": 3909091328,
+        "discardedBytes": 9141738
+      },
+      "archiveAuthenticated": false,
+      "archiveInventoryObserved": false,
+      "nativeReaderBuilt": false,
+      "nativeReaderExecuted": false,
+      "stockMetadataGeometryKnown": false,
+      "limits": "Whole-transfer deadline reached before complete archive authentication. Previous whole-archive identity remains historical; this partial archive is untrusted."
+    }
+  ],
+  "sharedHostedFailure": {
+    "testFile": "tests/hal-power-adapter-collector.test.mjs",
+    "testLine": 198,
+    "cause": "The local-rejection test inherits the GitHub-hosted environment and reaches confined-work validation before its expected hosted-runner rejection.",
+    "productionGuardBypassed": false,
+    "correction": "Isolate the negative test environment; preserve production guard and provider rules."
+  },
+  "initReaderAnalysis": {
+    "bytes": 40061,
+    "sha256": "1a10809447e375c5e8ff73fae5f37c80a51e87aececf2cc5e557dc0d46e442c2",
+    "callsites": 79,
+    "stores": 51,
+    "importBindings": 20,
+    "preservationOnlyUntilReload": "0x72750",
+    "noUnconditionalNoClobberProof": true
+  },
+  "historicalNeverallow": {
+    "statements": 5350,
+    "conflictChecks": 16,
+    "conflictingAllows": 8,
+    "solved": false
+  },
+  "readyToPackage": false,
+  "readyToFlash": false,
+  "deviceBootTested": false,
+  "phonePartitionsWritten": false,
+  "historicalPlanDetails": {
+    "latestSelectedIntegrationSnapshot": {
+      "snapshot": "vayu-reviewed-batch-9RMWkr",
+      "publishedCommit": "81e696485f07b3a9b4fddc180ac7d6de324dbdc5",
+      "selectedFiles": 14,
+      "sourceRecords": 349,
+      "tests": 1138,
+      "pass": 1128,
+      "fail": 0,
+      "skipped": 10,
+      "pythonRestoreTests": 14,
+      "logSha256": "2dadc63f6ae4fbfb08436436eca3b9bcee90255e18c18df50aa7c91f9b91287c",
+      "allRecordsUnchanged": true,
+      "published": true,
+      "dispatched": true,
+      "hostedRunLedger": "docs/integration-results-20261210.json",
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    },
+    "latestParentPreparedSnapshot": {
+      "status": "previous-five-lane-batch-published-dispatched-and-applied-results-reviewed",
+      "integratorSession": "ses_d9df33101ffeWvaY3tjRLj2a4c",
+      "baselinePublishedCommit": "81e696485f07b3a9b4fddc180ac7d6de324dbdc5",
+      "sourceFiles": 26,
+      "lanes": [
+        "routing",
+        "selinux",
+        "power",
+        "vibrator",
+        "vintf"
+      ],
+      "sourceReviewApproved": true,
+      "evidenceFile": "docs/integration-results-20261211.json",
+      "published": true,
+      "dispatched": true,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false,
+      "publishedCommit": "e4c1b258b11a2e8cfa558125963697a3e465aba1",
+      "appliedLocally": true
+    },
+    "latestHostedStatusCheck": {
+      "checkedAt": "2026-12-10T18:41:37.315Z",
+      "head": "81e696485f07b3a9b4fddc180ac7d6de324dbdc5",
+      "activeRuns": [
+        {
+          "id": "48613111722",
+          "workflow": "stock-liblp-geometry-audit.yml",
+          "status": "in_progress"
+        }
+      ],
+      "completedRuns": [
+        "48617029200",
+        "48617039326"
+      ],
+      "noExistingRunRestarted": true
+    },
+    "selinuxWholeLibraryDraft": {
+      "previousAttempt": {
+        "run": "48581520071",
+        "commit": "5e820592bfc4e150a936ec83f268060e43283956",
+        "conclusion": "failure",
+        "status": "blocked",
+        "reportSha256": "b38b2a522767d2076a5daf35a8ed4fd4cb43edc9a1dbe8d0ef5d1011f0b9d8aa",
+        "reportBytes": 20732,
+        "error": "Noncanonical consumed header path",
+        "nativeBuildExecuted": true,
+        "libraryBuiltBothAbis": false,
+        "dynamicAbiChecksPassedBothAbis": false,
+        "inputIntegrityChecked": 1096,
+        "inputIntegrityUnchanged": true,
+        "retainedObjects": 42,
+        "nonemptyObjects": 41,
+        "retainedDepfiles": 42,
+        "completeVariantEvidenceFiles": 0,
+        "observedPathBlocker": "pcreQ/include/../dist2/src/pcre2.h.generic",
+        "observedCompilerBlocker": "load_policy.c:strverscmp-undeclared-in-non-ANDROID-branch",
+        "policyLoadValidated": false,
+        "historicalNeverallowSolved": false,
+        "readyToPackage": false,
+        "readyToFlash": false,
+        "deviceBootTested": false
+      },
+      "fixtureCorrection": {
+        "sha256": "f532f50f7c32f720751e11ee8691b289763764b8e4f33ba70ccc7bdbdaa04fec",
+        "syntheticLinuxFocused": {
+          "tests": 48,
+          "pass": 46,
+          "fail": 0,
+          "skipped": 2
+        },
+        "actualUbuntuExecution": true,
+        "hostedFixtureStagePassed": true
+      },
+      "cacheManifestCorrection": {
+        "scriptSha256": "a71151d031425d256e4142c75d07ac318164af70cc69486bb121b9b1cfd31e56",
+        "testsSha256": "d5a54e5e58b9fea8c0bcef6384db7f34425f9340cb8c98ed4cfdeb637d81d006",
+        "independentReviewSha256": "47fa75845565e9b3de213f81e81a940ec664e9070833e0566b72a6e2801c71dd",
+        "focusedTests": 8,
+        "focusedPass": 8,
+        "focusedFail": 0,
+        "producerShapedHidlNamesAccepted": true,
+        "rejectionDiagnosticsBounded": true,
+        "actualRejectedEntryIdentified": false,
+        "providerPinsChanged": false,
+        "nativeBuildExecuted": false
+      },
+      "gnuLayoutCorrection": {
+        "status": "reviewed-source-only-awaiting-exact-suite-and-hosted-build",
+        "files": [
+          {
+            "path": "compat/selinux-q-platform-build/elf.mjs",
+            "bytes": 26245,
+            "sha256": "e7973ab7654adfd73dbeffb58355a3af063d87480b35417b10d331ea1f5da98b",
+            "beforeBytes": 24602,
+            "beforeSha256": "1223f6d7daa6456696ecb7ab2b78621d55afd7ba825411254a6b7d58142b77c7"
+          },
+          {
+            "path": "tests/selinux-q-platform-build.test.mjs",
+            "bytes": 86774,
+            "sha256": "eb46df7aa227db5bc7340f561fc763c591d0bd1796b68e57611f26a3c8520341",
+            "beforeBytes": 74955,
+            "beforeSha256": "829237f895e03d87fe7ddd986957d01fd6fe37ee40b4c06f68481142168a1e54"
+          }
+        ],
+        "reviewSha256": "e3c9bb1b1f5ba86441eb60f79f1f613f1d1601b9ad2af1a4c0f3526f410d6dd4",
+        "actualProviderReparsed": true,
+        "nativeBuildExecuted": true,
+        "policyLoadValidated": false,
+        "strictPolicyGate": false,
+        "historicalNeverallowSolved": false
+      },
+      "failureDiagnosticCorrection": {
+        "status": "hosted-failure-diagnostics-persisted-unsealed",
+        "files": 4,
+        "focusedSyntheticTests": 15,
+        "focusedSyntheticPassed": 15,
+        "inodeOwnershipCheckFatal": true,
+        "invalidOutputSuccessSealAllowed": false,
+        "childExitSignalStderrRetained": true,
+        "compilerFlagsChanged": false,
+        "sourcePatchesChanged": false,
+        "providerRulesChanged": false,
+        "hostedRun": "48505305767",
+        "childExitAndStderrObserved": true,
+        "failurePersistenceVerified": true,
+        "nativeBuildValidated": false
+      }
+    },
+    "stockLiblpGeometryAudit": {
+      "status": "hosted-archive-authenticated-failed-close-before-candidate-geometry",
+      "latestAttempt": {
+        "run": "48338244431",
+        "commit": "8a7d35d9da20498fde8a077eef9a5dc8367388b5",
+        "status": "blocked-stock-geometry-audit",
+        "reportBytes": 11616,
+        "reportSha256": "879d0d4f205d67ee16481ae0995737af2daa93dc59bf411bf16f590ed457c28c",
+        "blockedAtStage": "complete-gzip-tar-inventory",
+        "error": "EBADF: bad file descriptor, close",
+        "archiveAuthenticated": true,
+        "candidates": 0,
+        "nativeReaderBuilt": false,
+        "nativeReaderExecuted": false,
+        "nativeSourceIntegrityStatus": "not-performed",
+        "originalArchiveAndMembersUnchanged": true
+      }
+    },
+    "halVibratorAdapter": {
+      "status": "hosted-core-controls-passed-donor-libc-reserved-local-version-rejected",
+      "latestAttempt": {
+        "run": "48465150379",
+        "commit": "f8aeb592e394d3085f44efb8f2e6421754099bd7",
+        "status": "blocked-native-build-or-provider-audit",
+        "reportSha256": "2fe74de283664ea1f9b6cb0c0cb0ac2ee8188c1556889ff5df73e002dbf7e3b3",
+        "reportBytes": 36486,
+        "sourcesVerified": true,
+        "hostCoreControlsPassed": true,
+        "inputIntegrityPassed": true,
+        "crossBuildPassed": false,
+        "androidCompiledBothAbis": false,
+        "provider": "/system/lib/bootstrap/libc.so",
+        "abi": "ELF32-machine40",
+        "failure": "external undefined symbol uses reserved local version",
+        "serviceExecuted": false,
+        "readyToPackage": false,
+        "readyToFlash": false,
+        "deviceBootTested": false
+      }
+    },
+    "halPowerAdapter": {
+      "status": "hosted-both-abi-compile-link-recorded-strict-diagnostics-and-stock-provider-blocked",
+      "latestAttempt": {
+        "run": "48465143271",
+        "commit": "f8aeb592e394d3085f44efb8f2e6421754099bd7",
+        "status": "blocked-diagnostic-checks",
+        "reportSha256": "6468c0f08f791597ca043df1bfd25fa26468ef816f34562d7e678b4f9a8344a7",
+        "reportBytes": 241915,
+        "sourcesVerified": true,
+        "hostControlsPassed": true,
+        "androidTranslationUnitsCompiledBothAbis": true,
+        "actualGeneratedBindingsCompiledBothAbis": true,
+        "bothAbiDiagnosticChecksPassed": false,
+        "inputIntegrityChecked": 998,
+        "sourceInputsUnchanged": true,
+        "temporaryCleanupPassed": true,
+        "omittedOriginalDiagnostic": {
+          "bytes": 7407083,
+          "sha256": "f32757673d2d995aaec4c8bfd20a63019af2c1f69f317a6f6a41b32090f8fc0b"
+        },
+        "actualRemainingPerAbiBlockersVisible": "partial-bounded-projection",
+        "arm64StockServiceFailure": "ENOENT stock-libxml2.so",
+        "serviceExecuted": false,
+        "readyToPackage": false,
+        "readyToFlash": false,
+        "deviceBootTested": false
+      }
+    },
+    "frameworkSphalRouting": {
+      "status": "hosted-provider-prerequisites-and-synthetic-fixture-blocked",
+      "latestAttempt": {
+        "run": "48437860535",
+        "commit": "413ab4eaf329f9139013449fe365f61721c94de3",
+        "status": "blocked-audit-incomplete",
+        "reportSha256": "de158803069ca3a0de5673f8bdabe64532fb14b48c085bbbb5e8880e0b9bd611",
+        "reportBytes": 206540,
+        "candidateFiles": 4,
+        "syntheticFixtureObservations": 0,
+        "auditCompleted": false,
+        "failures": [
+          "Provider prerequisites unresolved: hypothetical-sku-absent/ELF32-machine40; weak/strong/version/kind/size/ambiguity/unsupported edges remain substantive",
+          "Provider prerequisites unresolved: hypothetical-sku-absent/ELF64-machine183; weak/strong/version/kind/size/ambiguity/unsupported edges remain substantive",
+          "Provider prerequisites unresolved: hypothetical-sku-value/ELF32-machine40; weak/strong/version/kind/size/ambiguity/unsupported edges remain substantive",
+          "Provider prerequisites unresolved: hypothetical-sku-value/ELF64-machine183; weak/strong/version/kind/size/ambiguity/unsupported edges remain substantive",
+          "At least one synthetic routing observation is incomplete; see fixtureBlockers"
+        ],
+        "fixtureBlockers": [
+          {
+            "scenario": "hypothetical-sku-absent",
+            "abi": "ELF32-machine40",
+            "reason": "No uniquely compatible observed liblog version gap; original/missing-search/removed-link rejection cause cannot be established"
+          },
+          {
+            "scenario": "hypothetical-sku-absent",
+            "abi": "ELF64-machine183",
+            "reason": "No uniquely compatible observed liblog version gap; original/missing-search/removed-link rejection cause cannot be established"
+          },
+          {
+            "scenario": "hypothetical-sku-value",
+            "abi": "ELF32-machine40",
+            "reason": "No uniquely compatible observed liblog version gap; original/missing-search/removed-link rejection cause cannot be established"
+          },
+          {
+            "scenario": "hypothetical-sku-value",
+            "abi": "ELF64-machine183",
+            "reason": "No uniquely compatible observed liblog version gap; original/missing-search/removed-link rejection cause cannot be established"
+          }
+        ],
+        "sourceInputsUnchanged": true,
+        "filesystemChecksPassed": 5,
+        "mountCleanupPassed": true,
+        "candidateAppliedToImage": false,
+        "fullRomNamespaceValidated": false
+      }
+    },
+    "vintfQPlatformBuild": {
+      "status": "both-abi-full-q-built-all-public-and-injected-controls-passed-exact-export-baseline-blocked",
+      "latestAttempt": {
+        "run": "48120970319",
+        "commit": "7461c0def5bed28ad346be0aa59f963ae8cce6cf",
+        "status": "failed-exact-export-baseline-all-controls-passed"
+      }
+    },
+    "vintfQPlatformBuildSourceSha256": "0bb8b1b23fdc800d6a1866afebeb971a093bd1b73f034502efe6a4ab433db4d8"
+  },
+  "preparedCoreBatch": {
+    "status": "reviewed-selected-awaiting-one-exact-integration-suite-and-final-metadata-review",
+    "expectedHead": "e4c1b258b11a2e8cfa558125963697a3e465aba1",
+    "files": [
+      {
+        "path": "scripts/audio-contract-audit.mjs",
+        "bytes": 47315,
+        "sha256": "386cee8793b76334ef37417e9e4f967166d55f9d81dcf68e2ee484880d282b21"
+      },
+      {
+        "path": "tests/audio-contract-audit.test.mjs",
+        "bytes": 17678,
+        "sha256": "2dd52b1a182fb200771d79a0ef263c2539f0a19af480edef87b2aa3bbf4ece61"
+      },
+      {
+        "path": ".github/workflows/audio-contract-audit.yml",
+        "bytes": 3710,
+        "sha256": "d28105182135db8b5746a95f9f4a430babb4a3b2fc3fbe2e225067ebbfc1b7f8"
+      },
+      {
+        "path": "docs/audio-contract-audit.md",
+        "bytes": 4841,
+        "sha256": "b0afa6aa8485bf656f7230b6671e3a7005a9f028379ca06d6ebbcffb890022ab"
+      },
+      {
+        "path": ".github/workflows/init-source-probe.yml",
+        "bytes": 2916,
+        "sha256": "1c8853210fa5c7766dab2bd5192a564b722a53ad138dec442ef6d02f7d0721bc"
+      },
+      {
+        "path": "compat/selinux-q-platform-build/init-source-pins.json",
+        "bytes": 4325,
+        "sha256": "39d11da8e8f46f9ef975cd46cf19b8481118fa0fc821342b6219240752bb2884"
+      },
+      {
+        "path": "compat/selinux-q-platform-build/init-source-probe.mjs",
+        "bytes": 12953,
+        "sha256": "ba38ae0d5e3be5557fa47c8b6cc093d4806663c5fc39c8c7b9c5fb64db55b874"
+      },
+      {
+        "path": "docs/init-source-probe.md",
+        "bytes": 6675,
+        "sha256": "94977382e2df9d6b245bc2d205187a5171c6e1896f6e00bd09e5d36723878762"
+      },
+      {
+        "path": "scripts/init-source-probe.mjs",
+        "bytes": 6269,
+        "sha256": "9b9fd499e974fd79b02f48598591dd728d9f456385ca4e3934f1d0dc1fa86fc5"
+      },
+      {
+        "path": "tests/init-source-probe.test.mjs",
+        "bytes": 10928,
+        "sha256": "85409a0d341c59b3fcce35b80b83e7f6ba78bf60b6a50421cc8bf47d40d945e9"
+      },
+      {
+        "path": "tests/hal-power-adapter-collector.test.mjs",
+        "bytes": 14614,
+        "sha256": "72ea9f7b2334c5977c78220fe4444ea1680cc1a971538eef5a851578af513a93"
+      },
+      {
+        "path": ".github/workflows/stock-liblp-geometry-audit.yml",
+        "bytes": 3504,
+        "sha256": "c186b2778b10b19b3c13f7577d902f5dbdcdfc6c6032477a4ccbc6e2374b1969"
+      },
+      {
+        "path": "scripts/stock-liblp-geometry-audit.mjs",
+        "bytes": 89244,
+        "sha256": "0ba57afe5b1f618faa2f71e38d4027b3b44dededbda94d3a795dd5dec50e7c1f"
+      },
+      {
+        "path": "tests/stock-liblp-geometry-audit.test.mjs",
+        "bytes": 78757,
+        "sha256": "414295cfdbc0186b310e218672a80a5a237b9ad8a53e90436a33a3a0f961454a"
+      },
+      {
+        "path": "docs/stock-liblp-geometry-audit.md",
+        "bytes": 29530,
+        "sha256": "a1836e8b22e84badaa6609891d9e7546d870b5144b3bce1995cdc78fd92ab5ec"
+      }
+    ],
+    "reviews": [
+      {
+        "file": "vayu-audio-independent-review-d9df.json",
+        "bytes": 20542,
+        "sha256": "cd4097cadc8b74c2b1ce55e9289a958f908ded0a774ec166ad65c08a193a9ecb"
+      },
+      {
+        "file": "vayu-init-build-independent-review-d9df.json",
+        "bytes": 14598,
+        "sha256": "689644d21d8ea58b4d018d2f1501c4a5f219662b38fffa3d2db8af1a4135a1de"
+      },
+      {
+        "file": "vayu-prerequisite-integrator-review-d9df.json",
+        "bytes": 1857,
+        "sha256": "d2852ec9c01ef66cec8d39fea18994696c7177493ee5d1fbf4fe5bb03ac5c0cd"
+      },
+      {
+        "file": "vayu-stock-budget-integrator-review-d9df.json",
+        "bytes": 2033,
+        "sha256": "62443008a39f6977ba060b2505b90bf724024de2f027d271ccb6363063bab119"
+      }
+    ],
+    "excludedLanes": {
+      "ashmem": {
+        "dedicatedReviewCompleted": true,
+        "sourceSelectionApproved": false,
+        "blockers": [
+          "reserved-local-request-external-match",
+          "status-only-tests-conflict",
+          "immutable-work-completion-design"
+        ],
+        "reviewSha256": "35f0ea339fb14b7207ca8632d821ec42910b175ebf64c2b21c581633dbfcdc25"
+      },
+      "firstStage": {
+        "blockers": [
+          "failure-path-candidate-integrity",
+          "transitive-source-input"
+        ],
+        "reviewSha256": "95dc7858683d1606c2cd7b7cce496445c82834f36478a4dd43156cc8384ed9ee"
+      },
+      "policy": {
+        "blockers": [
+          "legacy-read-below-symlink-ancestor",
+          "exit-zero-xattr-io-error-empty-match"
+        ],
+        "reviewSha256": "c0670d7c6954e74194e2a8917b8cb316e9e7f11aaa9a8abb250816ee4250d086"
+      }
+    },
+    "readyToPackage": false,
+    "readyToFlash": false,
+    "deviceBootTested": false
+  },
+  "providerObligationAnalysis": {
+    "bytes": 38374,
+    "sha256": "db1b86079c63691a52b2066a0c50935cc5500a3d5a8fdfe9423559a54e16206b",
+    "arm32SelinuxUnresolvedWeak": "__cxa_type_match",
+    "arm64SelinuxMissingNamedSymbols": 0,
+    "provenProviderFix": false
+  }
+}

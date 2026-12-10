@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "release": "android-10.0.0_r1",
+  "scope": "Q init source and authentic generation prerequisites; no generator or compiler execution",
+  "observedBuild": {
+    "run": "48609271085",
+    "reportBytes": 119462,
+    "reportSha256": "a840c4bedec6dc62d3d80c6e9f1863b7f86076d42ad104dc442064c62d4a86df",
+    "syntaxProbes": 8,
+    "passedSyntaxProbes": 0,
+    "missingHeaders": ["fs_avb/fs_avb.h", "system/core/init/subcontext.pb.h"]
+  },
+  "providers": {
+    "coreQ": {
+      "repository": "platform/system/core",
+      "revision": "1dea9a052b7f214c10a77d5ed6ffd3602722a817",
+      "tree": "504524b0281e0969c5fc30cf190aa13e344f073a",
+      "anchors": {
+        "init/Android.bp": "c925c25f7a7dd4311a49da48c051dd784277bc53df18281cc2aa4227e9a6611e",
+        "init/subcontext.proto": "93df7e722937dcadc26124503e1ac948c412ba6d28466569d3f525af35049ac6",
+        "init/persistent_properties.proto": "d3e12208f6826ecb255b17a4e4d4874766237d41f328108ae5de641373a78fee",
+        "init/subcontext.h": "f5b92aba658813cab74d6c8e2b33f7f8fe20daa0f780b4e57e6018ae42e62236",
+        "init/selinux.cpp": "d43ef97f27a60d3249da52d302163f069a4c6d09b24ecbaba4e4689ce48d15f0",
+        "init/property_service.cpp": "76faf8a43782208858638eca7cfaa82f53af452ea5206484c0ae4300c6e0672d",
+        "fs_mgr/Android.bp": "feb96756a6e693ccf3ceeb6320d35e5ca9dfa06286223783df0cc02ecae4cf82",
+        "fs_mgr/libfs_avb/Android.bp": "833d46ef6f87d5526d17fefd1861a10d270001d1380a2b278deadadb2a66c6d1",
+        "fs_mgr/libfs_avb/include/fs_avb/fs_avb.h": "ca2006a7dd27aa45dd4057c43158f86f609569abe7d67b63587218910dc2d5ea",
+        "fs_mgr/libfs_avb/include/fs_avb/types.h": "752a1fa341c221dcb553d604a37b82ada13d8aeacea00d23322f048ff01fcbca",
+        "fs_mgr/include_fstab/fstab/fstab.h": "e11a287522569b6923e2a9cc6bcfbe451ca7213d5a67ad06bc5bd7afd2386aa7"
+      }
+    },
+    "protobufQ": {
+      "repository": "platform/external/protobuf",
+      "revision": "72d4b92eaca9390c6f857103c6c8f7b2ee1b6e29",
+      "tree": "319a18bcee1689daad880e62848e306a0051eb34",
+      "anchors": {
+        "Android.bp": "83a0ebbc65ad1c9f37a390204937aaf31b2c8d5c27ac907e04900dbf7304128e",
+        "android/config.h": "02747680c2290e5c1a4a6a9052e045aa2e78d9be883e1b291c71d03ffceef061",
+        "src/google/protobuf/stubs/common.h": "c7fb9204acf1c0269326a8736232a7c9be82d35ab5e376b9dae9b5276e7ef762",
+        "src/google/protobuf/compiler/cpp/cpp_generator.cc": "4727875d55ed93f1f297b0e62bcc32e05f0e61f95dd8ba75f7c832ac905bf971"
+      }
+    },
+    "avbQ": {
+      "repository": "platform/external/avb",
+      "revision": "61b7929b46a59ed155512c960f94be014926fd3b",
+      "tree": "368eddfb97da956667b873e2da8d43e397a7d520",
+      "anchors": {
+        "Android.bp": "0e6aac902ae6d1c2c4f9ae0c09b5429ef403bf8b9dbbf4d08b58cce4a84dc34f",
+        "libavb/libavb.h": "9e7aed1519a6ce4fcf1e34250861ad9ea1dede55f7c666bccec33b608f8851f1"
+      }
+    },
+    "soongQ": {
+      "repository": "platform/build/soong",
+      "revision": "8fa121dc8905d109dc9461c7810c8d70449132f8",
+      "tree": "1425a089580634b8285954733e7ea2bca06e3f4a",
+      "anchors": {
+        "cc/proto.go": "ea6b4fd4515b85b34529821721ce34b71b520144c410f16777d55fd922fe864c",
+        "android/proto.go": "61c776fb86ccaf33f5b79d618a007dd329a76fd3d6afc64576166ea5aef575e5"
+      }
+    },
+    "manifestQ": {
+      "repository": "platform/manifest",
+      "revision": "151c2f06174ef1fc0cd05f4df6fa359c0138a63c",
+      "tree": "8fe6d51c750b3f3ad97668f31c18bcb4193528b3",
+      "anchors": {
+        "default.xml": "58a2b0fd37acf5a5c41ed9cebca2ce800a6878ad6ab1f210d6e04b4a76994a0c"
+      }
+    }
+  },
+  "targets": {
+    "libinit": {
+      "type": "cc_library_static",
+      "provider": "coreQ",
+      "blueprint": "init/Android.bp",
+      "sourceCount": 39,
+      "sourceListSha256": "e6c0b2e4c2474017344539aac6c1d45661db662ed92ec98647416b7299ed7823"
+    },
+    "aprotoc": {
+      "type": "cc_binary_host",
+      "provider": "protobufQ",
+      "blueprint": "Android.bp",
+      "sourceCount": 143,
+      "sourceListSha256": "1bc4fe6cb5771f2aadff0deb54398e4a97e9dbb4d1c2a246c7515818cf3dca78"
+    }
+  },
+  "headerScopes": [
+    ["coreQ", "init"],
+    ["coreQ", "fs_mgr/libfs_avb/include"],
+    ["coreQ", "fs_mgr/include_fstab"],
+    ["avbQ", "libavb"],
+    ["protobufQ", "android"],
+    ["protobufQ", "src/google/protobuf"]
+  ]
+}

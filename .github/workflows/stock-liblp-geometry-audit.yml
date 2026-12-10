@@ -19,7 +19,7 @@ jobs:
   audit:
     if: github.repository == 'lyanteo/vayu-miui-a10'
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 240
     env:
       STOCK_LIBLP_ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
     steps:

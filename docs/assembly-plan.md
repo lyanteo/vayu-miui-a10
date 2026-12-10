@@ -1,8 +1,58 @@
 # Rancangan paket MIUI Android 10 untuk vayu
 
-Batch fstab/init terbit pada `81e696485f07b3a9b4fddc180ac7d6de324dbdc5`; snapshot tepat1138tests/1128pass/0fail/10skip, Python14/14. Run fstab48617029200 dan init48617039326 dikirim sekali. Fstab selesai:7/7nativecontrols, sandbox dan inputintegrity lolos; ini parser AOSP pada syntheticmemoryfixtures, bukan pemilihan Xiaomi atau mountboot. Init48617039326 selesai mengumpulkan41kata baru;8window/2439kata lengkap dan callbackFDEcocok. Cleanup0x24210 adalahRET. Ini bukti statis; proofglobal/permissive/boot tetapfalse.
+Batch routing/SELinux/Power/vibrator/VINTF sudah terbit pada
+`e4c1b258b11a2e8cfa558125963697a3e465aba1`. Snapshot tepat `EMY6W1` memuat
+356 record/31 file terpilih dan lulus **1.172 tes / 1.161 pass / 0 fail / 11 skip**,
+serta Python restore **14/14**. Manifest SHA-256
+`4a4988d705e3eb6909ce3dcda9abdbb3ea24308b3dbf4986b07e5640f12c162a`;
+publikasi, lima dispatch tunggal dan penerapan source lokal sudah selesai.
+Pemeriksaan GitHub 10 Desember 22:24 UTC mencocokkan HEAD tersebut dan nol run
+aktif/antre/menunggu. Seluruh hasil berikut dibaca dari run yang sama.
 
-Batch berikut memilih source yang direview dari jalur routing, selinux, power, vibrator, vintf. Satu suite snapshot tepat masih wajib sebelum publikasi/dispatch. Proyeksi SELinux memakai evidence run48609271085 tanpa rebuild. Gate paket/flash/deviceboot false, neverallow5350/16/8 unresolved; tidak ada operasi HP.
+| Run selesai | Hasil aktual | Batas hasil |
+| --- | --- | --- |
+| [SELinux projection 48621341494](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48621341494) | Sukses memproyeksikan evidence run48609271085: empat closure, 147 gap dan 5.482 detail unik, tanpa omission. JSON982.594 byte SHA-256 `508420b1cf342ea83fc391819bd28ca5a62576db1feb1ca1582096eede741eac`. | Tidak membangun ulang library. Original ARM64/ARM32 memiliki15/59 kewajiban; kontrol donor16/57. Kind/size/IFUNC/binding, init dan policy tetap belum terbukti. |
+| [Power 48621350638](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48621350638) | Failure pada suite prasyarat1172/1109pass/1fail/62skip. Report SHA-256 `df859f95d07b967dac43dd7c4e6c9d6f93cb766998d52d0314a13492520364bf`. | Build/audit provider XML baru belum dimulai. |
+| [Vibrator 48621361530](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48621361530) | Source/core host, compile/link Android dan generated AIDL kedua ABI serta input integrity lolos. Report54.707 byte SHA-256 `fcd55db82a2b945b56d5a2938e667a70327f878f3a6a5218409b6f6b6cb30b67`. | Failure audit metadata/provider: final143/48 kewajiban ARM32/ARM64; static267/175 dan generated270/178 terpisah. Stock29 kewajiban, nol missing named symbol. Layanan/hardware tidak dijalankan. |
+| [Routing 48621368436](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48621368436) | Failure pada suite prasyarat yang sama; tidak ada artifact laporan routing. | Input scan dan fixture routing baru belum berjalan. |
+| [VINTF Q0/reference 48621376076](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48621376076) | Failure pada suite prasyarat yang sama. Identitas importer terpilih lolos; report SHA-256 `f33e16e6242326d43e3060fd22522264e175f097be4666528a50f9c1f61cfcf0`. | Cache restore/build belum berjalan; Q0 dan reference-profile belum dibangun. Manifest cache absent tidak membuktikan mutasi input. |
+| [Stock 48613111722](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48613111722) | Failure transfer90menit:235request,0retry,3.909.091.328byte committed dari4.886.405.744. Report12.136 byte SHA-256 `f2369774e2f2b741a3577e0e9fdf2b9791e1523c0803548f7cfb297d336c81aa`. | Arsip parsial belum autentik; inventaris/candidate/native liblp belum berjalan. Watcher putus koneksi dipertahankan; laporan dipulihkan tanpa run/watcher baru. |
+
+Ketiga kegagalan suite berasal dari tes penolakan lokal
+`tests/hal-power-adapter-collector.test.mjs:198` yang mewarisi environment hosted.
+Guard produksi tetap menolak work directory palsu, tetapi tes mengharapkan pesan
+penolakan runner lokal. Koreksi dibatasi isolasi environment tes; provider/guard
+produksi tetap wajib. Rincian hasil terikat hash disiapkan dalam ledger terbaru.
+
+Batch fstab/init sebelumnya `81e6964` lulus1138/1128/0/10 dan Python14/14.
+Fstab48617029200 lolos7/7 kontrol parser sintetis dengan50input dan18input privat
+utuh. Init48617039326 melengkapi8window/2439kata, termasuk callback dan cleanup
+RET0x24210. Ledger reader berikut memuat79call/51store/20binding; pelestarian
+bersyarat hanya sampai reload0x72750, bukan keseluruhan fungsi. Provider, ABI,
+alias/capture/spill, first-stage, permissive dan boot belum terbukti.
+
+Lima kandidat tambahan (ashmem, first-stage, audio, domain policy dan source init)
+telah dipreservasi dan direview independen. Audio dan collector source init lolos
+review source. Review khusus ashmem meminta koreksi request versi lokal dan tes
+transisi pin; pin/native tetap diblokir. Review domain policy meminta pembatasan
+baca legacy setelah klasifikasi symlink dan penolakan error xattr exit-zero.
+Review first-stage meminta
+integritas kandidat pada jalur gagal dan dependensi transitif yang lengkap.
+Source Q menyiapkan namespace sebelum RC, sehingga koreksi `/apex` melalui RC
+saja terlalu terlambat pada jalur pinned itu; tidak ada patch kandidat dipilih.
+Semua gate paket/flash/deviceboot false; neverallow5350/16/8 belum selesai.
+Tidak ada operasi HP dan ROM/image/inventaris penuh tetap di GitHub Actions.
+
+Seleksi batch core berikut mencakup15file kandidat: tes prasyarat1, budget stock4,
+audio4 dan collector source init6, ditambah metadata integrator. Budget stock
+150menit/job240menit diproyeksikan dari112,501menit pada laju run lama; keberhasilan
+transfer/native tetap bersyarat. Koreksi tes lolos reproduksi hosted8/8; stock50/50,
+audio14tes+6probe dan init10tes+5kontrol independen. Satu suite penuh tepat dan
+review metadata tetap menjadi syarat snapshot ini. Ashmem, domain policy dan
+first-stage dikerjakan terpisah dan tidak termasuk batch core. Workflow terpilih:
+stock, Power, routing, Q0/reference, audio-contract dan init-source; SELinux maupun
+vibrator tidak dibangun ulang. Rincian bukti ada pada
+[ledger 11 Desember](integration-results-20261211.json).
 
 ## Checkpoint sebelumnya
 

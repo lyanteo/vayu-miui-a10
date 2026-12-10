@@ -29,7 +29,7 @@ export const STOCK_LIMITS = Object.freeze({
   diskMarginBytes: 2 * GiB,
 });
 export const STOCK_TRANSFER = Object.freeze({ rangeBytes: 16 * MiB, attemptsPerRange: 3, retries: 32,
-  requests: 2048, wholeMs: 90 * 60 * 1000, requestMs: 3 * 60 * 1000,
+  requests: 2048, wholeMs: 150 * 60 * 1000, requestMs: 3 * 60 * 1000,
   headersMs: 30000, idleMs: 60000, cleanupMs: 1000, retryDelayMs: 1000 });
 export const STOCK_PINS = Object.freeze(JSON.parse(fs.readFileSync(path.join(harness, 'pins.json'))));
 export const STOCK_CLOSED_GATES = Object.freeze({

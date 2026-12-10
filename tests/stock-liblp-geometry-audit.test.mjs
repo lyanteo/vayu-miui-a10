@@ -974,6 +974,10 @@ test('native decoded contract cannot omit copy/slot results hide invalid statuse
 
 test('workflow guards before checkout has read-only permissions and uploads no archive images source checkout or caches', () => {
   const workflow = fs.readFileSync(path.join(project, '.github/workflows/stock-liblp-geometry-audit.yml'), 'utf8');
+  const jobMinutes = Number(workflow.match(/^    timeout-minutes: (\d+)$/m)?.[1]);
+  assert.equal(STOCK_TRANSFER.wholeMs, 150 * 60 * 1000);
+  assert.equal(jobMinutes, 240);
+  assert.equal(jobMinutes * 60 * 1000 - STOCK_TRANSFER.wholeMs, 90 * 60 * 1000);
   assert.ok(workflow.indexOf('id: guard') < workflow.indexOf('actions/checkout'));
   assert.match(workflow, /runs-on: ubuntu-24\.04/); assert.match(workflow, /contents: read/);
   assert.doesNotMatch(workflow, /workflow_run:|schedule:|actions: write|contents: write|actions\/cache|download-artifact|roms\.json|\.compat-input/);

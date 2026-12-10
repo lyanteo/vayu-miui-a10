@@ -1,10 +1,22 @@
 # Bounded stock archive liblp geometry audit
 
+Status on 2026-12-11: run
+[48613111722](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48613111722)
+exhausted its 90-minute whole-transfer budget before archive authentication.
+This source candidate starts from frozen baseline `EMY6W1` (published commit
+`e4c1b258b11a2e8cfa558125963697a3e465aba1`) and raises only the whole-transfer
+budget to 150 minutes and hosted job ceiling to 240 minutes. It has not been
+published, dispatched or run. Active integrator `ses_d9df33101ffeWvaY3tjRLj2a4c`
+owns review, exact snapshot validation and any future dispatch. Stock geometry,
+native-reader results and all readiness/device gates remain unestablished.
+
+## Historical implementation and transfer corrections
+
 Status on 2026-12-09: the original seven-file implementation was published by
 the parent at `4d08ce1d5d1cc971e670590ae6a87c4c59548e63`. Its unique run
 [48092829879](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48092829879)
 failed during archive download. This transfer correction is source work for
-the current sole parent `ses_da93b3390ffeIJeZl2bRfMDBMe`; it has not been
+the then-current sole parent `ses_da93b3390ffeIJeZl2bRfMDBMe`; it had not been
 published or dispatched by this worker. The large archive has not been
 downloaded to the phone.
 No stock archive member name, stock geometry, successful stock native build or
@@ -121,8 +133,12 @@ before gzip/tar or native work. Response validators are transport consistency
 checks, not cryptographic archive authentication. Partial files remain untrusted
 and stay on the runner.
 
-The whole transfer uses its 90-minute budget, within the unchanged 150-minute
-job ceiling. Header wait is bounded at 30 seconds, body idle time at 60 seconds,
+The candidate whole transfer has a finite 150-minute budget within a 240-minute
+hosted job ceiling. The 90-minute difference is a nominal allowance for source
+retrieval, native work and other job stages; setup, tests, archive inspection,
+integrity checks and artifact retention also consume that ceiling. It is not
+a measured duration or an additional native/source deadline. Header wait is
+bounded at 30 seconds, body idle time at 60 seconds,
 and each range attempt at three minutes, all clipped by the whole budget. Each
 range/HEAD gets at most three attempts; there are at most 32 retries and 2,048
 requests overall. Only explicitly recognized transient transport causes,
@@ -223,11 +239,36 @@ Run `48263349776` passed the complete hosted JavaScript suite, then reached the
 45-minute whole-transfer deadline. It received 3,448,242,176 bytes and committed
 3,439,329,280 of the required 4,886,405,744 bytes across 207 requests, with zero
 retries. The archive was not authenticated and no native reader ran. The next
-source candidate allows 90 minutes for the whole transfer inside the unchanged
-150-minute job ceiling. Range size, per-request/header/idle limits, retry counts,
-complete archive checksums and all geometry gates remain enforced. The observed
-rate implies about 64 minutes for the payload alone; a longer finite budget is
-not evidence that a later download or geometry audit will succeed.
+source candidate allowed 90 minutes for the whole transfer inside a 150-minute
+job ceiling. That earlier observed rate implied about 64 minutes for the payload
+alone, conditional on maintaining the same rate.
+
+The later actual run `48613111722`, attempt 1, source
+`1b1021aba26996f45720fcf61359501491ae936d`, exhausted that 90-minute budget in
+the body phase at 5,400,002 ms. Report SHA-256:
+`f2369774e2f2b741a3577e0e9fdf2b9791e1523c0803548f7cfb297d336c81aa`.
+It made 235 requests with zero retries, completed 233 ranges, received
+3,918,233,066 bytes and committed 3,909,091,328 of 4,886,405,744 bytes (about
+80%). The incomplete 9,141,738-byte range was discarded; 977,314,416 required
+bytes remained uncommitted. `WHOLE_BUDGET` is the reported failure, with no
+cleanup failures and one expected stream rejection. Authentication, archive
+geometry, native build/execution and all readiness gates are false; candidates
+and extracted members are empty.
+
+Using committed bytes rather than the incomplete received range, the average is
+`3,909,091,328 / (5,400,002 / 1000) = 723,905.53 bytes/s`. A fresh complete
+transfer at exactly that average would take
+`4,886,405,744 / 3,909,091,328 * 5,400,002 / 60,000 = 112.501 minutes`, about
+113 minutes. The prepared limit is 150 minutes (9,000,000 ms), within a
+240-minute hosted job ceiling: `240 - 150 = 90 minutes` nominally available to
+source/native and other stages. This projection assumes unchanged throughput;
+the remaining transfer, full authentication, gzip/tar passes, source retrieval
+and native checks have not completed under the new limits. The old partial is
+untrusted and is not a reusable authenticated source; any future authorized run
+starts fresh under the existing exclusive scratch policy. Range size,
+per-request/header/idle limits, retry counts, complete archive checksums and
+geometry/readiness gates are unchanged. A larger finite budget does not establish
+future download success, geometry or boot readiness.
 
 | Resource | Maximum |
 | --- | ---: |
