@@ -2,6 +2,8 @@
 
 Status: **hosted static evidence collected; global proof obligations blocked**.
 Run `48338263677` completed on commit `8a7d35d9da20498fde8a077eef9a5dc8367388b5`.
+The prepared source adds the missing 40-word callback and one cleanup word;
+these additions have not been collected on a runner yet.
 This separate follow-up owns only the four paths with the
 `init-handoff-proof-followup` prefix. The previous analyzer and report remain
 historical evidence; readiness flags remain false.
@@ -19,6 +21,8 @@ bounded observations for the unresolved relations recorded after run
 | Alternate destructor slot | donor `0xb5248` relocation target `0x24214`, one-word thunk `0x24214..0x24218`, direct PLT target `0xb10d0` | Raw slot, relocation, thunk/PLT bytes and load/RELRO metadata are retained; destructor identity/effects are not inferred. |
 | Donor startup/dispatch | `0x24000..0x2405c`, `0x2405c..0x24210` | Entry and dispatch bytes/FDE observations are adjacent evidence, not entry reachability or dispatch proof. |
 | Helper tail | donor accepted helper `0x7358c..0x75178` (1,787 words) | Full accepted bound is collected; unsupported instructions, calls and imported semantics remain barriers. |
+| Cleanup word (pending collection) | donor `0x24210..0x24214` (one word) | The old dispatch window ended just before this address. Raw bytes do not prove cleanup or preservation effects. |
+| Cmdline callback (pending collection) | donor `0x752c4..0x75364` (40 words) | Bound comes from the historical accepted callback FDE. Bytes, FDE overlap and slot `0xb5250` are recorded separately from capture aliasing, compare semantics and invocation. |
 | Referenced PLT/GOT | direct call/branch targets in those windows | Only raw PLT instructions, GOT slot bytes and relocation identity are recorded. Dynamic implementation semantics remain unknown. |
 
 The report also keeps all ten donor slots `0xb5210..0xb5258`, marker-byte
@@ -133,6 +137,11 @@ runner guard. The Actions workflow runs that suite, then
 `node --test tests/*.test.mjs`, before downloading the previous report or
 restoring ROM caches.
 
+The new inert ELF fixtures check all eight requested windows (2,439 words), the
+callback's final word, the separate cleanup word, and rejection of missing code
+or file mapping. FDE absence remains explicit even when all requested bytes are
+present. These are collector regressions, not execution or dataflow proofs.
+
 ## Hosted observations, 9 December 2026
 
 The small report from [run 48338263677](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48338263677)
@@ -180,3 +189,18 @@ final R remains unconstrained. No zero argument, cmdline provenance or global
 reachability is established. Raw callback body `0x752c4` and cleanup word
 `0x24210` are absent from every collected donor window. Result SHA-256:
 `fa153633a151979ecd5f70218a3c7783093a1d2aaec72f5293c3a94644ffa6e8`. Init and kernel were not executed.
+
+## Pending callback and cleanup collection
+
+The next source revision requests only those 41 missing words in addition to the
+six existing donor windows. It preserves the pinned ROM/ELF/helper identities,
+the ten pointer slots and the existing report budget. Named window lookups keep
+the helper-tail observation bound to `0x7358c..0x75178` after the new windows are
+appended. New relation flags describe collection, callback-slot relocation and
+accepted-FDE overlap only. Every no-clobber, handoff, enforcement, policy, boot
+and readiness proof remains false.
+
+No hosted result is claimed for this revision. Exact source review and the
+parent's full integration suite must precede one useful hosted collection. The
+new report will still need a separate raw-word/dataflow interpretation before
+any status-preservation premise can be discharged.

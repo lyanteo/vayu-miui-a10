@@ -1,5 +1,25 @@
 # Antrean integrasi dan bukti
 
+Instruksi terbaru `jalankan semua`: delapan jalur eksklusif paralel, satu
+integrator/publisher/dispatcher. Registry lokal `vayu-parallel-d9ee/workers.json`.
+
+| Lane | Checkpoint | Langkah berikut |
+| --- | --- | --- |
+| Stock geometry | Run48613111722 didispatch sekali, checksum arsip dipatok | Satu watcher; baca hasil kecil, tanpa arsip/image HP |
+| Fstab | Cause process/stderr mismatch ditemukan pada log48537844553; source-derived loggingfix40/40 | Review5files, satu suite batch tepat, satu run native baru |
+| Init/boot integration | Dua window/41words ditambahkan,21/21 fokus | Review4files, satu suite batch tepat, satu koleksi statis baru; semua proof global false |
+| SELinux |176unit/4link selesai;15/59 provider dan header init blocked | Proyeksi bounded evidence run48609271085 di runner, tanpa rebuild |
+| VINTF | Worker eksklusif aktif; realQ API/ABI dan consumer obligations belum selesai | Integrasi hanya bila source-backed dan direview |
+| Routing | Worker eksklusif aktif; provider dan negativecontrol blocked | Perbaiki dari bukti actual, bukan asumsi libloggap |
+| Power | Worker eksklusif aktif; stock-libxml2 dan strictprovider blocked | Review independen dan satu suite/run berubah sebelum klaim native |
+| Vibrator | Worker eksklusif aktif; reservedlocalversion donorlibc blocked | Review independen dan satu suite/run berubah sebelum klaim native |
+
+Tidak ada source sama didispatch ulang. Seluruh source baru memerlukan review,
+satu suite penuh snapshot terpilih dan satu run perworkflow. Gate paket/flash/boot
+false; neverallow5350/16/8 unresolved. Tidak ada operasi HP.
+
+## Checkpoint sebelumnya
+
 Checkpoint 48609271085: **kompilasi/link libselinux selesai pada empat varian,176/176 unit**;
 provider/transitif15/59 per varian dan delapan probe init masih blocked.1254 input
 utuh. Source `db8d4ab05b393230fbdeae73fd7c840baed4c10a` tidak perlu didispatch ulang.

@@ -1,5 +1,36 @@
 # Rancangan paket MIUI Android 10 untuk vayu
 
+Instruksi pengguna **“jalankan semua”** dilanjutkan melalui delapan workcopy
+eksklusif; 360 file live dipreservasi. Source `db8d4ab` dan metadata hasil
+`1b1021aba26996f45720fcf61359501491ae936d` tetap terpisah dari draft worker. Run geometri stock
+[48613111722](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48613111722) dikirim sekali pada source yang sudah direview dan
+lulus suite1134/1124/0/10 serta Python14/14, memakai SHA-256 arsip observasi lama
+`b791ff88f16dd3731717701728ffc54555cecd81a3b9e5c45e14c422c8b5010b`. Hasil geometri baru masih menunggu;
+arsip besar tetap di runner. Permintaan awal HTTP422 tidak membentuk run dan
+dipreservasi sebelum satu permintaan berisi JSON yang diterima.
+
+Log fstab48537844553 yang kini dipulihkan mengikat marker final-pair dan diagnostic
+kegagalan: harness/parser benar-benar berjalan, tiga kontrol diterima, lalu
+`missing-fs-manager-column process metadata/stderr differs`.
+Log521.415byte SHA-256`067e7b8e798b4d833ae23368e16e19b95184e6e9c565b92b655ef0ca95378112`.
+Raw hasil fixture gagal tidak dipublikasikan. Dari source asli yang diautentikasi,
+adapter `LERROR std::cerr` tidak menambahkan newline yang diwajibkan fixture;
+koreksi adapter dan regression lima file lulus40/40 fokus, belum hasil native baru.
+Pin/parser/harness/compilerflags/seccomp/expectedfixture dan final-pair tetap.
+
+Follow-up init empat file menyiapkan dua window tambahan: callback
+`0x752c4..0x75364` (40 kata) dan cleanup `0x24210..0x24214` (satu kata).
+Enam window lama dan tujuh helper tetap dipertahankan; fokus21/21 lolos. Belum ada
+41 kata aktual baru yang dikumpulkan, atau proof argv/lifetime/reachability/
+dispatch/permissive yang naik. Batch 9 source file beserta metadata
+sudah disetujui review independen; satu suite snapshot tepat masih wajib, lalu satu dispatch per
+workflow terkait. Worker lain tetap terpisah sampai source masing-masing diterima.
+
+Seluruh gate paket/flash/device boot tetap false; policy load dan neverallow
+5350/16/8 belum selesai. Tidak ada operasi pada HP.
+
+## Hasil SELinux yang sudah selesai dan catatan sebelumnya
+
 Run [SELinux 48609271085](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48609271085) pada
 source `db8d4ab05b393230fbdeae73fd7c840baed4c10a` telah selesai. **Kompilasi dan link libselinux selesai
 untuk ARM32 dan ARM64, masing-masing varian original dan patched: 44 unit/varian,

@@ -40,6 +40,17 @@ export const SOURCE_CLOSURE_PINS = Object.freeze([
   { path: 'scripts/boot-path-audit.mjs', bytes: 17347, sha256: '0c68f14941252e0dd0595b708f62660ab53b91a99597b88848fc44b09cd5250b' },
 ]);
 
+export const DONOR_WINDOW_REQUESTS = Object.freeze([
+  { reason: 'first-stage-reader', start: 0x9ba24, end: 0x9bc5c },
+  { reason: 'donor-setup', start: 0x72690, end: 0x72bd0 },
+  { reason: 'donor-startup-entry', start: 0x24000, end: 0x2405c },
+  { reason: 'donor-dispatch-fde', start: 0x2405c, end: 0x24210 },
+  { reason: 'alternate-destructor-thunk', start: 0x24214, end: 0x24218 },
+  { reason: 'donor-policy-helper-full-fde', start: 0x7358c, end: 0x75178 },
+  { reason: 'cleanup-word', start: 0x24210, end: 0x24214 },
+  { reason: 'cmdline-callback-full-fde', start: 0x752c4, end: 0x75364 },
+].map(request => Object.freeze(request)));
+
 const closed = () => ({
   argvEnvpNoClobberProven: false, firstStageHandoffProven: false, donorEntryDispatchProven: false,
   cmdlineToEnforcementArgumentProven: false, kernelAndPolicyAcceptanceProven: false,
@@ -373,6 +384,10 @@ export function collectExactWindow(elf, frames, start, end, reason, maxInstructi
   const completeAcceptedFunction = covering.length === 1 && covering[0].functionStart === start && covering[0].functionEnd === end;
   return { reason, start: hex(start), end: hex(end), completeRequestedWindow: rows.length === (end - start) / 4,
     completeAcceptedFunction, acceptedFdeCoverage: covering, rows };
+}
+
+export function collectDonorWindows(elf, frames) {
+  return DONOR_WINDOW_REQUESTS.map(({ reason, start, end }) => collectExactWindow(elf, frames, start, end, reason));
 }
 
 export function observePointer(elf, address) {
@@ -717,6 +732,8 @@ export async function runHosted() {
       transferImageMaxBytes: 12 * 1024 * 1024 * 1024, transferListMaxBytes: 16 * 1024 * 1024 },
     boundedRelations: { readerWindowCollected: false, setupWindowCollected: false,
       alternateDestructorSlotObserved: false, donorStartupAndDispatchWindowsCollected: false,
+      cleanupWordCollected: false, cmdlineCallbackSlotObserved: false,
+      cmdlineCallbackWindowCollected: false, cmdlineCallbackAcceptedFdeMatched: false,
       helperTailCollected: false, argvEnvpNoClobberProven: false, donorEntryDispatchProven: false,
       cmdlineToEnforcementArgumentProven: false, kernelAndPolicyAcceptanceProven: false,
       unknowns: ['No register or memory no-clobber summary is inferred from code-window collection.',
@@ -786,11 +803,7 @@ export async function runHosted() {
       const frameReview = helper.reviewFrameRanges(child('readelf', ['--wide', '--debug-dump=frames', elfPath], 24 * 1024 * 1024), elf);
       const frames = frameReview.ranges;
       elf.decodeWord = helper.decodeAarch64;
-      const requests = name === 'firstStage' ? []
-        : [['first-stage-reader', 0x9ba24, 0x9bc5c], ['donor-setup', 0x72690, 0x72bd0], ['donor-startup-entry', 0x24000, 0x2405c],
-          ['donor-dispatch-fde', 0x2405c, 0x24210], ['alternate-destructor-thunk', 0x24214, 0x24218],
-          ['donor-policy-helper-full-fde', 0x7358c, 0x75178]];
-      const windows = requests.map(([reason, start, end]) => collectExactWindow(elf, frames, start, end, reason));
+      const windows = name === 'donor' ? collectDonorWindows(elf, frames) : [];
       const pointers = name === 'donor' ? Array.from({ length: 10 }, (_, index) => observePointer(elf, 0xb5210 + index * 8)) : [];
       const markers = name === 'donor' ? ['selinux_setup', '/proc/cmdline', 'androidboot.selinux', 'permissive'] : [];
       const stringBytes = markers.map(marker => stringObservation(elf, bytes, marker));
@@ -802,30 +815,36 @@ export async function runHosted() {
         functionIdentityProven: false, importedImplementationSemanticsProven: false };
     }
     const donorEvidence = report.inits.donor;
-    report.boundedRelations = { readerWindowCollected: donorEvidence.windows[0].completeRequestedWindow,
-      setupWindowCollected: donorEvidence.windows[1].completeRequestedWindow,
+    const window = reason => donorEvidence.windows.find(item => item.reason === reason);
+    report.boundedRelations = { readerWindowCollected: window('first-stage-reader')?.completeRequestedWindow === true,
+      setupWindowCollected: window('donor-setup')?.completeRequestedWindow === true,
       alternateDestructorSlotObserved: donorEvidence.pointers.find(pointer => pointer.address === '0xb5248')?.relativeTarget === '0x24214',
-      alternateDestructorCodeCollected: donorEvidence.windows.find(window => window.reason === 'alternate-destructor-thunk')
-        ?.rows[0]?.target === 0xb10d0,
+      alternateDestructorCodeCollected: window('alternate-destructor-thunk')?.rows[0]?.target === 0xb10d0,
       alternateDestructorPltGotObserved: donorEvidence.referencedPltAndGot.entries.some(entry => entry.address === '0xb10d0'),
-      donorStartupAndDispatchWindowsCollected: donorEvidence.windows.slice(2, 5).every(window => window.completeRequestedWindow),
-      helperTailCollected: donorEvidence.windows.at(-1).completeRequestedWindow,
+      donorStartupAndDispatchWindowsCollected: ['donor-startup-entry', 'donor-dispatch-fde']
+        .every(reason => window(reason)?.completeRequestedWindow === true),
+      cleanupWordCollected: window('cleanup-word')?.completeRequestedWindow === true,
+      cmdlineCallbackSlotObserved: donorEvidence.pointers.find(pointer => pointer.address === '0xb5250')?.relativeTarget === '0x752c4',
+      cmdlineCallbackWindowCollected: window('cmdline-callback-full-fde')?.completeRequestedWindow === true,
+      cmdlineCallbackAcceptedFdeMatched: window('cmdline-callback-full-fde')?.completeAcceptedFunction === true,
+      helperTailCollected: window('donor-policy-helper-full-fde')?.completeRequestedWindow === true,
       argvEnvpNoClobberProven: false, firstStageHandoffProven: false, donorEntryDispatchProven: false,
       cmdlineToEnforcementArgumentProven: false, kernelAndPolicyAcceptanceProven: false,
       unknowns: ['The reader and setup instruction windows are complete byte collections; their imported callees, parser behavior, and memory lifetime are not proved.',
-        'The donor actual entry and dispatch FDE are adjacent evidence windows; dynamic startup behavior and full entry reachability remain unresolved.',
-        'The alternate destructor slot preserves its raw bytes and RELR observation; destructor lifetime and effects remain unresolved.',
-        'The policy helper FDE is retained through its accepted end, but its complete control-flow, call semantics, and policy identity are not established.',
-        'No kernel implementation, policy load, setenforce result, boot, or device behavior is evaluated.'] };
-    if (donorEvidence.windows[0].rows.length !== 142 || donorEvidence.windows[1].rows.length !== 336
-      || donorEvidence.windows[2].rows.length !== 23 || donorEvidence.windows[3].rows.length !== 109
-      || donorEvidence.windows[4].rows.length !== 1 || donorEvidence.windows[5].rows.length !== 1787) {
+         'The donor actual entry and dispatch FDE are adjacent evidence windows; dynamic startup behavior and full entry reachability remain unresolved.',
+         'The alternate destructor slot preserves its raw bytes and RELR observation; destructor lifetime and effects remain unresolved.',
+         'The callback and cleanup windows retain raw bytes only; capture aliasing, invocation, status preservation and destructor effects remain unproved.',
+         'The policy helper FDE is retained through its accepted end, but its complete control-flow, call semantics, and policy identity are not established.',
+         'No kernel implementation, policy load, setenforce result, boot, or device behavior is evaluated.'] };
+    if (donorEvidence.windows.length !== DONOR_WINDOW_REQUESTS.length
+      || DONOR_WINDOW_REQUESTS.some(({ reason, start, end }) => window(reason)?.rows.length !== (end - start) / 4)) {
       throw new Error('One or more exact bounded window lengths differ');
     }
     if (donorEvidence.pointers.length !== 10 || donorEvidence.pointers.find(item => item.address === '0xb5248')?.relativeTarget !== '0x24214'
-      || donorEvidence.windows[4].rows[0]?.target !== 0xb10d0
+      || donorEvidence.pointers.find(item => item.address === '0xb5250')?.relativeTarget !== '0x752c4'
+      || window('alternate-destructor-thunk')?.rows[0]?.target !== 0xb10d0
       || !donorEvidence.referencedPltAndGot.entries.some(entry => entry.address === '0xb10d0')) {
-      throw new Error('Donor pointer-slot inventory or alternate destructor relocation is incomplete');
+      throw new Error('Donor pointer-slot inventory, callback or alternate destructor relocation is incomplete');
     }
     if (Object.values(report.inits).some(item => !item.completeRequestedWindows)) throw new Error('At least one exact requested code window is incomplete');
     report.rawElfBytesRecheckedOnRunner = true;

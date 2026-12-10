@@ -19,6 +19,7 @@ import {
   requireHosted,
   SECCOMP_CONTROL_INPUT,
   summarizeNativeBuildFailure,
+  validateFixtureResult,
   validateNativeResult,
   validatePins,
   validateProject,
@@ -291,6 +292,37 @@ test('native result verifier rejects altered metadata, stderr and output shape',
   const blocked = { status: 2, signal: null, stderr: 'host query blocked\n', stdout: '' };
   assert.equal(validateNativeResult(blocked, { id: 'boundary', boundary: true, stderr: 'host query blocked\n' }).boundary, 'host-sysconf-rejected');
   assert.throws(() => validateNativeResult({ ...blocked, stdout: '{}\n' }, { id: 'boundary', boundary: true, stderr: 'host query blocked\n' }));
+});
+
+test('real rejection fixtures require one complete error line and exact native process and parser metadata', () => {
+  for (const [id, message] of [
+    ['missing-fs-manager-column', 'Error parsing fs_mgr_options'],
+    ['slot-selection-stub-rejects-boundary', 'Error updating for slotselect'],
+    ['comment-only-no-entries', 'No entries found in fstab'],
+  ]) {
+    const result = { status: 0, signal: null, stderr: `${message}\n`,
+      stdout: JSON.stringify({ schema: 1, sandbox: true, ok: false, entryCount: 0, entries: [] }) + '\n' };
+    assert.equal(validateFixtureResult(id, result).ok, false);
+    for (const stderr of [message, `${message}\n\n`, `different error\n`, '']) {
+      assert.throws(() => validateFixtureResult(id, { ...result, stderr }), /metadata\/stderr differs/);
+    }
+    for (const change of [{ status: 2 }, { signal: 'SIGSYS' }, { error: { code: 'ETIMEDOUT' } },
+      { stdout: result.stdout.replace('"ok":false', '"ok":true') },
+      { stdout: result.stdout.replace('"entryCount":0', '"entryCount":1') }]) {
+      assert.throws(() => validateFixtureResult(id, { ...result, ...change }));
+    }
+  }
+  assert.throws(() => validateFixtureResult('unknown-fixture', {}), /Known native parser fixture required/);
+});
+
+test('host logging adapters end each unchanged parser log statement at temporary destruction', () => {
+  const backend = fs.readFileSync(path.join(root, 'compat/first-stage-fstab-native-audit/backend.h'), 'utf8');
+  assert.match(backend, /std::ostream& stream\(\)\s*\{\s*return std::cerr;\s*\}/);
+  assert.match(backend, /~NativeAuditLogLine\(\)\s*\{\s*std::cerr << '\\n';\s*\}/);
+  for (const macro of ['LWARNING', 'LERROR', 'PERROR']) {
+    assert.ok(backend.includes(`#define ${macro} ::NativeAuditLogLine().stream()`));
+  }
+  assert.doesNotMatch(backend, /#define (?:LWARNING|LERROR|PERROR) std::cerr/);
 });
 
 test('native parser flag observations require JSON booleans and the C++ harness emits them', () => {

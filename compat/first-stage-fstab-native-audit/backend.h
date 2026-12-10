@@ -20,9 +20,17 @@
 #include <android-base/parseint.h>
 #include <android-base/strings.h>
 
-#define LWARNING std::cerr
-#define LERROR std::cerr
-#define PERROR std::cerr
+// AOSP logging ends a statement with a newline. Keep that boundary even when
+// the unchanged parser expression itself has no trailing '\n'.
+class NativeAuditLogLine {
+  public:
+    std::ostream& stream() { return std::cerr; }
+    ~NativeAuditLogLine() { std::cerr << '\n'; }
+};
+
+#define LWARNING ::NativeAuditLogLine().stream()
+#define LERROR ::NativeAuditLogLine().stream()
+#define PERROR ::NativeAuditLogLine().stream()
 
 long replay_sysconf(int);
 

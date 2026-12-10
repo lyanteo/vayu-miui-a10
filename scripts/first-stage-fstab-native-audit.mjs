@@ -414,6 +414,12 @@ export function validateNativeResult(result, expected) {
   return value;
 }
 
+export function validateFixtureResult(id, result) {
+  const scenario = cases.find(row => row.id === id);
+  if (!scenario) throw new Error('Known native parser fixture required');
+  return validateNativeResult(result, { id, ...scenario.expected, stderr: scenario.stderr });
+}
+
 export function validateProject(roms, plan) {
   const expected = { donor: ['raphael', '10', 'V12.0.6.0.QFKMIXM', '07255317488e52a0962470a8e2622475'],
     base: ['vayu', '11', 'V12.0.6.0.RJUMIXM', 'eccd7da42b35f027c314b508d4675e31'] };
@@ -637,7 +643,7 @@ export async function main() {
       if (!persistedFixture.equals(scenario.input)) throw new Error(`Fixture persisted bytes differ: ${scenario.id}`);
       const result = host(executable, [], work, persistedFixture);
       report.parserExecuted = true;
-      const observed = validateNativeResult(result, { id: scenario.id, ...scenario.expected, stderr: scenario.stderr });
+      const observed = validateFixtureResult(scenario.id, result);
       const row = { id: scenario.id, inputBytes: persistedFixture.length, inputSha256: digest(persistedFixture),
         status: result.status, signal: result.signal, stderr: result.stderr, observation: observed };
       controls.push({ ...row, passed: true }); saveEvidence(`native-${scenario.id}.json`, Buffer.from(JSON.stringify(row, null, 2) + '\n'));

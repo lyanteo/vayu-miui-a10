@@ -8,11 +8,11 @@ import { PassThrough } from 'node:stream';
 import { spawnSync } from 'node:child_process';
 import { brotliCompressSync } from 'node:zlib';
 import test from 'node:test';
-import { assertHosted, authenticatePreviousReport, captureReferencedPlt, collectExactWindow,
+import { assertHosted, authenticatePreviousReport, captureReferencedPlt, collectExactWindow, collectDonorWindows,
   observePointer, requireClosedPlan, validatePortPlan, verifyInitialSourceInputs, verifyFinalPlanSource,
   stringObservation, authenticateSourceClosure, copyAuthenticatedSourceClosure,
   verifySourceClosure, importAuthenticatedSourceClosure, extractDonorSystem, writeHostedResult, SOURCE_CLOSURE_PINS,
-  EXTRACTION_COMPRESSED_OVERHEAD_BYTES, OUTPUT_MAX_BYTES, PORT_PLAN_MAX_BYTES, PINS } from '../scripts/init-handoff-proof-followup.mjs';
+  DONOR_WINDOW_REQUESTS, EXTRACTION_COMPRESSED_OVERHEAD_BYTES, OUTPUT_MAX_BYTES, PORT_PLAN_MAX_BYTES, PINS } from '../scripts/init-handoff-proof-followup.mjs';
 
 function syntheticElf() {
   const bytes = Buffer.alloc(0x200);
@@ -64,6 +64,58 @@ test('exact code collection retains raw words and accepted FDE overlap without i
   assert.equal(collectExactWindow(elf, frames, 0x1000, 0x1018, 'cross-function').completeAcceptedFunction, false);
   assert.throws(() => collectExactWindow(elf, frames, 0x1000, 0x2004, 'too-large', 128), /Invalid bounded/);
   assert.throws(() => collectExactWindow(elf, frames, 0x1200, 0x1204, 'not-code'), /not executable/);
+});
+
+function syntheticDonorWindows() {
+  let size = 0;
+  const mappings = DONOR_WINDOW_REQUESTS.map(({ start, end }) => {
+    const mapping = { start, end, offset: size };
+    size += end - start;
+    return mapping;
+  });
+  const bytes = Buffer.alloc(size);
+  const offsetFor = (address, length = 1) => {
+    const matched = mappings.filter(item => address >= item.start && address + length <= item.end);
+    return matched.length === 1 ? matched[0].offset + address - matched[0].start : null;
+  };
+  for (let offset = 0; offset < bytes.length; offset += 4) bytes.writeUInt32LE(0xd503201f, offset);
+  bytes.writeUInt32LE(0xd65f03c0, offsetFor(0x24210, 4));
+  bytes.writeUInt32LE(0x94000001, offsetFor(0x752c4, 4));
+  return { bytes, offsetFor, isCode: address => offsetFor(address, 4) !== null,
+    decodeWord: word => ({ kind: 'synthetic-inert-word', word }) };
+}
+
+test('donor collection includes the missing callback and cleanup bytes within eight exact windows', () => {
+  const elf = syntheticDonorWindows();
+  const windows = collectDonorWindows(elf, [{ start: 0x752c4, end: 0x75364 }]);
+  assert.equal(windows.length, 8);
+  assert.equal(windows.reduce((total, window) => total + window.rows.length, 0), 2439);
+  const callback = windows.find(window => window.reason === 'cmdline-callback-full-fde');
+  assert.equal(callback.start, '0x752c4');
+  assert.equal(callback.end, '0x75364');
+  assert.equal(callback.rows.length, 40);
+  assert.equal(callback.rows[0].rawWord, '94000001');
+  assert.equal(callback.rows.at(-1).address, '0x75360');
+  assert.equal(callback.completeRequestedWindow, true);
+  assert.equal(callback.completeAcceptedFunction, true);
+  const cleanup = windows.find(window => window.reason === 'cleanup-word');
+  assert.equal(cleanup.start, '0x24210');
+  assert.equal(cleanup.end, '0x24214');
+  assert.equal(cleanup.rows.length, 1);
+  assert.equal(cleanup.rows[0].rawWord, 'd65f03c0');
+  assert.equal(cleanup.completeRequestedWindow, true);
+  assert.equal(cleanup.completeAcceptedFunction, false);
+  assert.equal(new Set(windows.flatMap(window => window.rows.map(row => row.address))).size, 2439);
+  assert.ok(collectDonorWindows(elf, []).every(window => window.completeAcceptedFunction === false));
+});
+
+test('donor collection rejects an unmapped cleanup word or missing final callback instruction', () => {
+  const cleanup = syntheticDonorWindows(), offsetFor = cleanup.offsetFor;
+  cleanup.offsetFor = (address, length) => address === 0x24210 ? null : offsetFor(address, length);
+  assert.throws(() => collectDonorWindows(cleanup, []), /unique file mapping: 0x24210/);
+  const callback = syntheticDonorWindows(), isCode = callback.isCode;
+  callback.isCode = address => address !== 0x75360 && isCode(address);
+  assert.throws(() => collectDonorWindows(callback, []), /not executable: 0x75360/);
 });
 
 test('pointer observation keeps raw bytes, RELR target and runtime uncertainty separate', () => {

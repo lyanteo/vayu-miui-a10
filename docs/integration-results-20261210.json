@@ -6281,5 +6281,198 @@
     "readyToPackage": false,
     "readyToFlash": false,
     "deviceBootTested": false
+  },
+  "parallelExecution": {
+    "integrator": "ses_d9eea4258ffeS4QPZQZTrIArom",
+    "recordedAt": "2026-12-10T18:24:35.837Z",
+    "userInstruction": "jalankan semua",
+    "baselineCommit": "1b1021aba26996f45720fcf61359501491ae936d",
+    "sourceByteIdenticalToTestedCommit": "db8d4ab05b393230fbdeae73fd7c840baed4c10a",
+    "workerRegistry": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-parallel-d9ee/workers.json",
+      "bytes": 2869,
+      "sha256": "cb59fdb26db695dd220c38f106bdd38738e69cc5606f5e81208159fcf785b7f1"
+    },
+    "preservedLiveFiles": 360,
+    "workers": [
+      {
+        "lane": "selinux",
+        "session": "ses_d9ee20049ffebuqQ0G0uOlgH6i",
+        "status": "existing-run-provider-projection-delivered-independent-review-running"
+      },
+      {
+        "lane": "fstab",
+        "session": "ses_d9ee20036ffezpQZIJcII1sjAV",
+        "status": "source-correction-delivered-independent-review-running"
+      },
+      {
+        "lane": "vintf",
+        "session": "ses_d9ee20033ffei2BXD588V6cm64",
+        "status": "prepared-soong-experiment-execution-dependency-blocked-review-running"
+      },
+      {
+        "lane": "routing",
+        "session": "ses_d9ee1ff33ffevD9d59LrNFU222",
+        "status": "routing-correction-delivered-independent-review-running"
+      },
+      {
+        "lane": "stock",
+        "session": "ses_d9ee1ff0dffeS2lZaJlyk2DeIo",
+        "status": "reviewed-existing-correction-dispatched-once",
+        "run": "48613111722"
+      },
+      {
+        "lane": "power",
+        "session": "ses_d9ee1ff07ffeSUH6Na3F93WIgr",
+        "status": "provider-collection-source-delivered-independent-review-running"
+      },
+      {
+        "lane": "vibrator",
+        "session": "ses_d9ee1fef7ffeE0v5bapmb5AGaA",
+        "status": "review-requested-changes-gnu-raw-equality-correction-running"
+      },
+      {
+        "lane": "boot-integration",
+        "session": "ses_d9ee1feedffeMKQL51KUuSxB4b",
+        "status": "init-callback-source-delivered-independent-review-running"
+      }
+    ],
+    "stockDispatch": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-stock-dispatch-d9ee.json",
+      "bytes": 1944,
+      "sha256": "eabfdc164825197306e49b5d62a9b65553ff1679db1830821357270b8ae97a25"
+    },
+    "stockRun": "48613111722",
+    "stockArchiveSha256": "b791ff88f16dd3731717701728ffc54555cecd81a3b9e5c45e14c422c8b5010b",
+    "stockRunDispatchedOnce": true,
+    "rejectedDispatchRequest": {
+      "status": 422,
+      "acceptedRunCreated": false,
+      "cause": "GET-only bounded helper omitted JSON body",
+      "preservedReceipt": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-stock-dispatch-d9ee.json.rejected-empty-body.json",
+        "bytes": 1084,
+        "sha256": "b0588678e4ecc6d087003608e886dc3ade61a453477a108534a78c67579a8c69"
+      },
+      "reconciledBeforeCorrectedRequest": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-stock-post422-inspection-d9ee.json",
+        "bytes": 1209,
+        "sha256": "45a396b13db04d9e1096ba62bf2d4aa68f78ebaab0e6eaf516965a1d706dfc35"
+      }
+    },
+    "fstab": {
+      "handoff": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-parallel-d9ee/fstab/handoff.json",
+        "bytes": 12535,
+        "sha256": "20d3656faaa627178280d5b72fe6a3828935f850224d5043e19b706dbbe5418f"
+      },
+      "actualFailureRun": "48537844553",
+      "verifiedFailureDiagnostic": {
+        "schema": 1,
+        "event": "first-stage-fstab-native-audit-failure",
+        "failureOnly": true,
+        "auditSucceeded": false,
+        "finalPairReadbackVerified": true,
+        "readinessEstablished": false,
+        "stageFacts": {
+          "nativeHarnessBuilt": true,
+          "nativeHarnessExecuted": true,
+          "parserExecuted": true,
+          "controlsRecorded": 3
+        },
+        "errors": [
+          "missing-fs-manager-column process metadata/stderr differs"
+        ],
+        "errorsOmitted": 0,
+        "errorTextTruncated": false
+      },
+      "logBytes": 521415,
+      "logSha256": "067e7b8e798b4d833ae23368e16e19b95184e6e9c565b92b655ef0ca95378112",
+      "sourceDerivedLoggingMismatch": "The original direct-stream adapter cannot append the newline required by all three exact rejection-fixture stderr contracts.",
+      "historicalFailedFixtureRawOutputObserved": false,
+      "focused": {
+        "tests": 40,
+        "pass": 40,
+        "fail": 0
+      },
+      "sourceFiles": [
+        "compat/first-stage-fstab-native-audit/backend.h",
+        "docs/first-stage-fstab-native-audit.md",
+        "scripts/first-stage-fstab-native-audit.mjs",
+        "tests/first-stage-fstab-native-audit.test.mjs",
+        "compat/first-stage-fstab-native-audit/freeze-manifest.json"
+      ],
+      "reviewAndHostedResultPending": true
+    },
+    "init": {
+      "handoff": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-parallel-d9ee/boot-integration/handoff.json",
+        "bytes": 10129,
+        "sha256": "430466144937b1c28e4b09161f6f8876e9ea63af2fe078ae74ab8d4368ae2268"
+      },
+      "newCollectionWords": 41,
+      "callbackStart": "0x752c4",
+      "callbackEndExclusive": "0x75364",
+      "cleanupStart": "0x24210",
+      "cleanupEndExclusive": "0x24214",
+      "newActualWordsCollected": false,
+      "focused": {
+        "tests": 21,
+        "pass": 21,
+        "fail": 0
+      },
+      "sourceFiles": [
+        ".github/workflows/init-handoff-proof-followup.yml",
+        "docs/init-handoff-proof-followup.md",
+        "scripts/init-handoff-proof-followup.mjs",
+        "tests/init-handoff-proof-followup.test.mjs"
+      ],
+      "existingHelperAndRomPinsUnchanged": true,
+      "globalProofPromoted": false,
+      "reviewAndHostedResultPending": true
+    },
+    "readiness": {
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false
+    },
+    "phoneOperations": false,
+    "fullRomOrImageDownloadsOnPhone": false,
+    "neverallow": {
+      "statements": 5350,
+      "conflictChecks": 16,
+      "conflictingAllows": 8,
+      "solved": false
+    },
+    "sourceReviews": [
+      {
+        "lane": "fstab",
+        "review": {
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-fstab-independent-review-d9ee.json",
+          "bytes": 10624,
+          "sha256": "851ebf77dcf6657e2365a26eb4d0d0e086ebbfec65818bb36818c26640b6797c"
+        }
+      },
+      {
+        "lane": "boot-integration",
+        "review": {
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-init-independent-review-d9ee.json",
+          "bytes": 13232,
+          "sha256": "3c5d2548177c513c14d4d597ae1c656fb239c1125bc6307ce66b0688592b3467"
+        }
+      }
+    ],
+    "selectedSourceFiles": [
+      "compat/first-stage-fstab-native-audit/backend.h",
+      "docs/first-stage-fstab-native-audit.md",
+      "scripts/first-stage-fstab-native-audit.mjs",
+      "tests/first-stage-fstab-native-audit.test.mjs",
+      "compat/first-stage-fstab-native-audit/freeze-manifest.json",
+      ".github/workflows/init-handoff-proof-followup.yml",
+      "docs/init-handoff-proof-followup.md",
+      "scripts/init-handoff-proof-followup.mjs",
+      "tests/init-handoff-proof-followup.test.mjs"
+    ],
+    "selectedSourceReviewPassed": true
   }
 }

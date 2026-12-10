@@ -5,8 +5,8 @@
   "files": [
     {
       "path": "compat/first-stage-fstab-native-audit/backend.h",
-      "sha256": "a06978e72f79d64d8e5d6df7c512c1a9170abe8e8a8ddef34193c31d0581cb3c",
-      "bytes": 701
+      "sha256": "7076aab2c54956ace211a28dcd7c4a506f606b53ae35c469818c7ce54139e71a",
+      "bytes": 1048
     },
     {
       "path": "compat/first-stage-fstab-native-audit/harness.cpp",
@@ -20,8 +20,8 @@
     },
     {
       "path": "docs/first-stage-fstab-native-audit.md",
-      "sha256": "8b1ddb16f7cd06ac7c5ea1b7e180a4487c178ec15347780aec9098fefd88f4b9",
-      "bytes": 9425
+      "sha256": "3eb6aa25647f4a9092306469c5cfd0a3066cd5baeb63a691dd4076116dd4948e",
+      "bytes": 11367
     },
     {
       "path": ".github/workflows/first-stage-fstab-native-audit.yml",
@@ -30,28 +30,28 @@
     },
     {
       "path": "scripts/first-stage-fstab-native-audit.mjs",
-      "sha256": "41a246db61a18ae1e63250f3cdb00e9b7cdbb16c5a2d299bff5b88cbf4d313ea",
-      "bytes": 51065
+      "sha256": "0404e0a29e7458401a5bb6ba01046e661c212163b7077200be2689be22b45b76",
+      "bytes": 51287
     },
     {
       "path": "tests/first-stage-fstab-native-audit.test.mjs",
-      "sha256": "11e6e70adc4b9e8430329c62026f47e84f2defbb2ccaa3fe84eb1f9cdc7eef90",
-      "bytes": 39465
+      "sha256": "ac3d2455887c46fe3891034afe1173cc3cea2277cd79793e2e2d2b7652388070",
+      "bytes": 41349
     }
   ],
   "verification": {
     "focusedSuite": {
-      "command": "TMPDIR=/data/data/com.termux/files/usr/tmp/opencode node --test tests/first-stage-fstab-native-audit.test.mjs",
+      "command": "node --test tests/first-stage-fstab-native-audit.test.mjs",
       "workingDirectory": ".",
-      "tests": 38,
-      "passed": 38,
+      "tests": 40,
+      "passed": 40,
       "failed": 0,
       "skipped": 0,
-      "status": "passed; focused synthetic transport, stream, timeout, deadline, authentication and existing parser/reporter controls",
-      "log": "external vayu-fstab-source-da0b.focused.log; exact hashes and receipt in vayu-fstab-source-da0b.handoff.json"
+      "status": "passed; exact rejection-fixture stderr and process contract, log-line adapter wiring, and existing source/retry/parser/reporter controls; JavaScript only",
+      "log": "first-stage-fstab-native-audit-review/focused-tests.log; exact hashes and receipt in handoff.json"
     },
     "repositorySuite": "not run by this worker; integrator owns the exact full integration suite",
-    "hostedNative": "not run for retry candidate; latest run 48505296367 failed pinned AOSP HTTP 503 before compilation"
+    "hostedNative": "not run for log-line correction; recovered run 48537844553 built/executed native parser, passed openat and two valid controls, then failed first rejection-fixture metadata/stderr verification"
   },
   "readiness": {
     "readyToPackage": false,

@@ -144,3 +144,32 @@ bounded retry correction and its synthetic tests do not change the source pins,
 parser ranges, compiler flags or harness sandbox. The header correction and
 native parser execution remain unvalidated by that run; a reviewed changed
 snapshot and a future hosted result are still required.
+
+The recovered authenticated job log for run
+[48537844553](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48537844553)
+(job 149121827488, 521,415 bytes, SHA-256
+`067e7b8e798b4d833ae23368e16e19b95184e6e9c565b92b655ef0ca95378112`)
+contains the final pair marker and a verified failure diagnostic at line 7113.
+It records `nativeHarnessBuilt`, `nativeHarnessExecuted` and `parserExecuted`
+true, three completed controls, and
+`missing-fs-manager-column process metadata/stderr differs`. The control order
+establishes that the blocked-open control and both valid parser fixtures passed
+before the first rejection fixture failed verification. The failed pair and
+raw native output remain withheld; the failure artifact contains only a notice.
+
+The authenticated parser source at line 479 writes
+`LERROR << "Error parsing fs_mgr_options";` without a newline. The host adapter
+previously expanded that expression to bare `std::cerr`, so it could not satisfy
+the fixture's exact newline-terminated stderr contract. The source correction
+uses a temporary host log-line object that appends one newline at the end of
+each logging statement, retaining chained stream insertion. All three rejection
+fixtures still require their exact messages, one newline, exit status zero,
+no signal and an empty rejected parser result. The pinned parser ranges and
+headers, compiler flags, seccomp policy, final-pair publication gate and source
+retry bounds are unchanged. This diagnosis follows from the authenticated source
+and adapter; the historical raw stderr is unavailable. Focused JavaScript
+regressions exercise the actual rejection-fixture verifier and check adapter
+wiring. Native validation of the corrected adapter and all six fixtures still
+requires a reviewed changed snapshot and a future hosted run. The recovered
+partial parser result establishes no Xiaomi selection, mount/device, init or
+boot behavior, and every readiness gate remains false.
