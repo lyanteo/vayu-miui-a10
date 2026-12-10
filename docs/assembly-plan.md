@@ -1,5 +1,11 @@
 # Rancangan paket MIUI Android 10 untuk vayu
 
+Batch fstab/init terbit pada `81e696485f07b3a9b4fddc180ac7d6de324dbdc5`; snapshot tepat1138tests/1128pass/0fail/10skip, Python14/14. Run fstab48617029200 dan init48617039326 dikirim sekali. Fstab selesai:7/7nativecontrols, sandbox dan inputintegrity lolos; ini parser AOSP pada syntheticmemoryfixtures, bukan pemilihan Xiaomi atau mountboot. Init48617039326 selesai mengumpulkan41kata baru;8window/2439kata lengkap dan callbackFDEcocok. Cleanup0x24210 adalahRET. Ini bukti statis; proofglobal/permissive/boot tetapfalse.
+
+Batch berikut memilih source yang direview dari jalur routing, selinux, power, vibrator, vintf. Satu suite snapshot tepat masih wajib sebelum publikasi/dispatch. Proyeksi SELinux memakai evidence run48609271085 tanpa rebuild. Gate paket/flash/deviceboot false, neverallow5350/16/8 unresolved; tidak ada operasi HP.
+
+## Checkpoint sebelumnya
+
 Instruksi pengguna **“jalankan semua”** dilanjutkan melalui delapan workcopy
 eksklusif; 360 file live dipreservasi. Source `db8d4ab` dan metadata hasil
 `1b1021aba26996f45720fcf61359501491ae936d` tetap terpisah dari draft worker. Run geometri stock

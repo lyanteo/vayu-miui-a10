@@ -2,6 +2,12 @@ name: Q0 unchanged Android Q full libvintf platform baseline
 
 on:
   workflow_dispatch:
+    inputs:
+      reference_profile:
+        description: Also measure pinned Q Soong emission flags with the established compiler
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,6 +48,7 @@ jobs:
         id: tests
         run: |
           node --check scripts/vintf-q-platform-build.mjs
+          node --check compat/vintf-q-platform-build/reference-profile.mjs
           node --test tests/*.test.mjs
       - name: Ensure the established exact API29 NDK compiler
         id: ndk
@@ -92,15 +99,15 @@ jobs:
         if: always() && steps.guard.outcome == 'success'
         env:
           Q0_SETUP_OK: ${{ steps.tests.outcome == 'success' && steps.ndk.outcome == 'success' && steps.tools.outcome == 'success' && steps.keys.outcome == 'success' && steps.runtime.outcome == 'success' && steps.vintf.outcome == 'success' }}
+          Q0_REFERENCE_PROFILE: ${{ inputs.reference_profile }}
         shell: bash
         run: |
           set -euo pipefail
           ulimit -c 0
-          if [[ "$Q0_SETUP_OK" == true ]]; then
-            node scripts/vintf-q-platform-build.mjs
-          else
-            node scripts/vintf-q-platform-build.mjs --setup-failure
-          fi
+          q0_args=()
+          if [[ "$Q0_SETUP_OK" != true ]]; then q0_args+=(--setup-failure); fi
+          if [[ "$Q0_REFERENCE_PROFILE" == true ]]; then q0_args+=(--reference-profile); fi
+          node scripts/vintf-q-platform-build.mjs "${q0_args[@]}"
       - name: Publish bounded Q0 findings
         if: always() && steps.guard.outcome == 'success'
         run: |

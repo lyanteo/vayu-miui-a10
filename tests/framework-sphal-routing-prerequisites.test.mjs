@@ -4,9 +4,10 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import vm from 'node:vm';
 import test from 'node:test';
-import { ABIS, analyzeRoots, symbolObligations, negativeFixturePassed, linkerRejectionCause } from '../scripts/framework-sphal-routing.mjs';
-import { RomTree } from '../scripts/rom-namespace-audit.mjs';
-import { evaluateFixtureRun } from '../scripts/framework-sphal-routing-runner.mjs';
+import { ABIS, analyzeRoots, symbolObligations, negativeFixturePassed, linkerRejectionCause, configCandidate, digest } from '../scripts/framework-sphal-routing.mjs';
+import { RomTree, parseLdConfig, compileLdSection, namespaceAccessible, namespaceClosure } from '../scripts/rom-namespace-audit.mjs';
+import { canonicalModel } from '../scripts/relocated-namespace-audit.mjs';
+import { evaluateFixtureRun, fixtureVariants, selectNeededFixtureControl, verifySyntheticNeededContract } from '../scripts/framework-sphal-routing-runner.mjs';
 
 const symbol = (options = {}) => ({ name: 'requested', version: null, binding: 'GLOBAL', type: 'FUNC', size: 0,
   index: 1, versionIndex: 1, visibility: 'DEFAULT', default: true, versionHidden: false, ...options });
@@ -227,5 +228,114 @@ for (const mode of ['original', 'private-search-missing', 'sphal-link-removed'])
     for (const line of [`SPHAL_ROUTING_REQUEST ${object} LIBLOG_Q`, `SPHAL_ROUTING_CONTROL wrong-mode ${options.mutationSha256}`]) {
       assert.equal(evaluateFixtureRun({ ...run, stdout: run.stdout + line + '\n' }, options).passed, false);
     }
+  });
+}
+
+for (const branch of ['hypothetical-sku-absent', 'hypothetical-sku-value']) for (const abi of ABIS) {
+  test(`${branch}/${abi.directory}: a direct libc++ bridge fixture supports the control without a liblog version gap`, () => {
+    const f = context.api.fixture(abi), base = `/system_ext/${abi.directory}/vayu-vendor-runtime`;
+    try {
+      // Text/table fixture only: equal log exports deliberately reproduce the
+      // absence of the liblog-specific justification, not an actual ROM ELF.
+      const log = f.records.get(`${base}/liblog.so`);
+      log.exports = f.records.get(`/system/${abi.directory}/liblog.so`).exports;
+      log.versionDefinitions = [{ name: 'LIBLOG' }];
+      const cxx = f.records.get(`${base}/libc++.so`);
+      cxx.needed.unshift('libvayu_unwind_compat.so'); cxx.sha256 = digest('invented private libc++ metadata');
+      const bridge = f.add(`${base}/libvayu_unwind_compat.so`, ['libc.so']); bridge.sha256 = digest('invented bridge metadata');
+      const analyze = () => analyzeRoots({ text: context.api.original, roots: [{ path: f.root.path }], abi, properties: { 'ro.vndk.version': '30' }, ...f });
+      const analysis = analyze();
+      assert.equal(analysis.providerPrerequisitePassed, false);
+      assert.ok(!analysis.results[0].privateJustifications.some(item => item.versionProvider === 'liblog.so' && item.privateRequiredByObservedNameOrVersionGap));
+      const select = (value = analysis) => selectNeededFixtureControl({ original: context.api.original, analysis: value, abi, ...f });
+      const request = select();
+      assert.equal(request.observedCaller, cxx.path); assert.equal(request.observedRoot, f.root.path); assert.equal(request.providerSha256, bridge.sha256);
+      assert.equal(request.provesActualHalSelection, false);
+      assert.deepEqual(request.routes.map(item => [item.mode, item.reachable]), [['original', false], ['candidate', true], ['private-search-missing', false], ['sphal-link-removed', false], ['framework-mixing-canary', true]]);
+      assert.ok(request.routes.filter(item => item.reachable).every(item => item.selectedProvider === bridge.path && item.providerNamespace === 'vayu_sphal30'));
+      const malformed = structuredClone(analysis); malformed.results[0].after.edges = malformed.results[0].after.edges.filter(item => item.needed !== request.name);
+      assert.throws(() => select(malformed), /direct bridge dependency/);
+      const wrongAbi = structuredClone(analysis); wrongAbi.results[0].after.nodes.find(item => item.path === bridge.path).abi = 'wrong';
+      assert.throws(() => select(wrongAbi), /direct bridge dependency/);
+      // An original search path that already exposes the bridge destroys the
+      // intended negative cause and must block the control instead of passing.
+      const exposed = context.api.original.replace('namespace.sphal.link.rs.shared_libs = libRS_internal.so', 'namespace.sphal.link.rs.shared_libs = libRS_internal.so:libvayu_unwind_compat.so')
+        .replace('namespace.rs.search.paths = /system/${LIB}/vndk-sp-29', 'namespace.rs.search.paths = /system/${LIB}/vndk-sp-29:/system_ext/${LIB}/vayu-vendor-runtime');
+      const exposedAnalysis = analyzeRoots({ text: exposed, roots: [{ path: f.root.path }], abi, properties: { 'ro.vndk.version': '30' }, ...f });
+      assert.throws(() => selectNeededFixtureControl({ original: exposed, analysis: exposedAnalysis, abi, ...f }), /route not established: original/);
+      const before = canonicalModel(parseLdConfig(context.api.original), 'system', abi.directory, '30', f.tree);
+      const proposed = canonicalModel(parseLdConfig(analysis.candidate.text), 'system', abi.directory, '30', f.tree);
+      assert.deepEqual(proposed.namespaces.sphal.permitted, before.namespaces.sphal.permitted);
+      assert.equal(namespaceAccessible(proposed.namespaces.default, bridge.path), false);
+      assert.deepEqual(proposed.namespaces.vayu_sphal30.search, [base]);
+      assert.deepEqual(proposed.namespaces.vayu_sphal30.permitted, []);
+      const config = compileLdSection(parseLdConfig(analysis.candidate.text), 'system', abi.directory, '30');
+      assert.ok(!config.namespaces.sphal.links.find(item => item.target === 'default').shared.includes('liblog.so'));
+      assert.ok(config.namespaces.sphal.links.find(item => item.target === 'vayu_sphal30').shared.includes('liblog.so'));
+      // Exercise the production closure's existing loaded-before-search rule:
+      // preload donor logging through an explicit default dependency, then
+      // request liblog from the synthetic SP-HAL caller in the same graph.
+      const preload = f.add(`/system/${abi.directory}/preload.so`, ['liblog.so']);
+      const loadState = f.add(`/vendor/${abi.directory}/hw/preloaded.so`, ['liblog.so']);
+      const withPreload = text => canonicalModel(parseLdConfig(text.replace('namespace.sphal.link.default.shared_libs =', 'namespace.sphal.link.default.shared_libs = preload.so:')), 'system', abi.directory, '30', f.tree);
+      const resolveWithPreload = text => namespaceClosure({ section: withPreload(text), abi: abi.abi, roots: [{ name: 'preload.so' }, loadState.path], initialNamespace: 'sphal', inspect: f.inspect, resolveFile: f.resolveFile });
+      const unpruned = analysis.candidate.text.replace('namespace.sphal.link.default.shared_libs =', 'namespace.sphal.link.default.shared_libs = liblog.so:');
+      const reused = resolveWithPreload(unpruned), isolated = resolveWithPreload(analysis.candidate.text);
+      assert.equal(reused.edges.find(item => item.from === preload.path && item.needed === 'liblog.so').to, `/system/${abi.directory}/liblog.so`);
+      assert.equal(reused.edges.find(item => item.from === loadState.path && item.needed === 'liblog.so').to, `/system/${abi.directory}/liblog.so`);
+      assert.equal(isolated.edges.find(item => item.from === preload.path && item.needed === 'liblog.so').to, `/system/${abi.directory}/liblog.so`);
+      assert.equal(isolated.edges.find(item => item.from === loadState.path && item.needed === 'liblog.so').to, `${base}/liblog.so`);
+    } finally { fs.rmSync(f.work, { recursive: true, force: true }); }
+  });
+}
+
+test('SP-HAL default allowlist pruning preserves appended external names and rejects aliased config controls', () => {
+  const original = context.api.original.replace('namespace.sphal.link.default.shared_libs = libc.so:libdl.so:libm.so:liblog.so',
+    'namespace.sphal.link.default.shared_libs = libc.so:liblog.so\nnamespace.sphal.link.default.shared_libs += libdl.so:libm.so:liblog.so');
+  const candidate = configCandidate(original, ['libc++.so', 'liblog.so'], ['libc.so', 'libdl.so', 'libm.so']);
+  const config = parseLdConfig(candidate.text);
+  assert.equal(config.sections.system['namespace.sphal.link.default.shared_libs'], 'libc.so:libdl.so:libm.so');
+  assert.deepEqual(candidate.removedSphalDefaultNames, ['liblog.so']);
+  assert.equal(fixtureVariants(original, candidate).length, 5);
+  assert.throws(() => fixtureVariants(`${original}\n`, candidate), /Exact original/);
+  const unavailable = { ...candidate, text: candidate.text.replace('namespace.vayu_sphal30.search.paths =', 'namespace.vayu_sphal30.search.paths  =') };
+  unavailable.sha256 = digest(unavailable.text);
+  assert.throws(() => fixtureVariants(original, unavailable), /distinct bytes/);
+});
+
+for (const abi of ABIS) test(`${abi.directory}: compiled control requires the bridge as its first exact direct dependency and only safe address imports`, () => {
+  const request = { name: 'libvayu_unwind_compat.so' }, elf = { abi: abi.abi, needed: [request.name, 'libc++.so', 'liblog.so', 'libc.so'],
+    imports: ['__android_log_write', '__cxa_throw', 'malloc'].map(name => symbol({ name })) };
+  assert.equal(verifySyntheticNeededContract(elf, abi, request), true);
+  for (const changed of [{ ...elf, needed: elf.needed.slice(1) }, { ...elf, needed: [...elf.needed.slice(1), request.name] },
+    { ...elf, needed: [...elf.needed, 'libhardware.so'] }, { ...elf, abi: 'wrong' },
+    { ...elf, imports: [...elf.imports, symbol({ name: '_Unwind_Resume' })] },
+    { ...elf, imports: elf.imports.map(item => ({ ...item, binding: 'WEAK' })) },
+    { ...elf, imports: elf.imports.map(item => ({ ...item, type: 'NOTYPE' })) }]) assert.throws(() => verifySyntheticNeededContract(changed, abi, request), /contract differs/);
+});
+
+for (const mode of ['original', 'private-search-missing', 'sphal-link-removed', 'framework-mixing-canary']) {
+  test(`${mode}: exact Q bridge diagnostic requires the compiled direct edge, per-mode route, object, SHA and phase`, () => {
+    const { options, run } = control(mode), name = 'libvayu_unwind_compat.so', sha = options.args[8];
+    delete options.versionRequest; options.args[7] = 'none';
+    options.neededRequest = { name, namespace: 'sphal', directNeededVerified: true, firstNeeded: name, object: options.object, syntheticSha256: sha,
+      routes: [{ mode, configSha256: options.mutationSha256, reachable: false }] };
+    run.stdout = run.stdout.replace(`SPHAL_ROUTING_REQUEST ${options.object} LIBLOG_R`, `SPHAL_ROUTING_REQUEST ${options.object} needed:${name}`)
+      .replace('SPHAL_ROUTING_PREREQUISITE exported-sphal\n', `SPHAL_ROUTING_PREREQUISITE exported-sphal\nSPHAL_ROUTING_SYNTHETIC_SHA256 ${sha}\n`)
+      .replace(/SPHAL_ROUTING_FAIL synthetic-open [^\n]+/, `SPHAL_ROUTING_FAIL synthetic-open dlopen failed: library "${name}" not found`);
+    assert.equal(evaluateFixtureRun(run, options).passed, true);
+    for (const changed of [{ ...run, stdout: run.stdout.replace(sha, 'e'.repeat(64)) },
+      { ...run, stdout: run.stdout.replace(options.object, '/vendor/lib/hw/other.so') },
+      { ...run, stdout: run.stdout.replace(`SPHAL_ROUTING_SYNTHETIC_SHA256 ${sha}\n`, '') },
+      { ...run, status: 11 }, { ...run, signal: 'SIGSEGV' }]) assert.equal(evaluateFixtureRun(changed, options).passed, false);
+    if (mode === 'framework-mixing-canary') return;
+    assert.deepEqual(linkerRejectionCause(`dlopen failed: library "${name}" not found`), { kind: 'needed', provider: name });
+    for (const cause of [`library "other.so" not found`, `library "prefix_${name}" not found`, `library "${name}" not found unrelated`, 'No such file or directory',
+      `cannot locate symbol "${name}" referenced by "${options.object}"...`]) assert.equal(evaluateFixtureRun({ ...run,
+      stdout: run.stdout.replace(/SPHAL_ROUTING_FAIL synthetic-open [^\n]+/, `SPHAL_ROUTING_FAIL synthetic-open dlopen failed: ${cause}`) }, options).passed, false);
+    for (const changed of [{ directNeededVerified: false }, { firstNeeded: 'libc++.so' }, { object: '/other.so' },
+      { routes: [] }, { routes: [{ mode, configSha256: 'f'.repeat(64), reachable: false }] }, { routes: [{ mode, configSha256: options.mutationSha256, reachable: true }] }])
+      assert.equal(evaluateFixtureRun(run, { ...options, neededRequest: { ...options.neededRequest, ...changed } }).passed, false);
+    assert.equal(evaluateFixtureRun({ ...run, stdout: run.stdout.replace('FAIL synthetic-open', 'FAIL framework-open') }, options).passed, false);
   });
 }

@@ -43,6 +43,7 @@ int main(int argc, char** argv) {
     android_namespace_t* sphal = getNamespace ? getNamespace("sphal") : nullptr;
     if (!sphal) return fail(2, "sphal-namespace");
     puts("SPHAL_ROUTING_PREREQUISITE exported-sphal");
+    printf("SPHAL_ROUTING_SYNTHETIC_SHA256 %s\n", argv[9]);
     if (mixing) {
         printf("SPHAL_ROUTING_REJECTION framework-mixing-canary %s %s\n", argv[4], argv[5]);
         return 17;
@@ -65,7 +66,6 @@ int main(int argc, char** argv) {
     const char* denial = dlerror();
     if (!denial || !strstr(denial, "not accessible")) return fail(4, "framework-private-wrong-denial");
     puts("SPHAL_ROUTING_DENIAL framework-private");
-    printf("SPHAL_ROUTING_SYNTHETIC_SHA256 %s\n", argv[9]);
     puts("SPHAL_ROUTING_PASS synthetic-root-only");
     return 0;
 }

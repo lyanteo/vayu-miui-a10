@@ -1,0 +1,46 @@
+name: Project retained SELinux provider gaps
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Fixed existing run; only 48609271085 is accepted
+        required: true
+        type: string
+        default: '48609271085'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: selinux-existing-evidence-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  project:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Project the fixed authenticated reports and ELF evidence
+        env:
+          SOURCE_RUN: ${{ inputs.source_run }}
+          PROJECTION_DIR: ${{ runner.temp }}/selinux-existing-projection-${{ github.run_id }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I -B compat/selinux-q-platform-build/project-existing.py
+
+      - name: Upload only the bounded projection and receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-selinux-existing-gap-projection
+          path: |
+            ${{ runner.temp }}/selinux-existing-projection-${{ github.run_id }}/projection.json.gz
+            ${{ runner.temp }}/selinux-existing-projection-${{ github.run_id }}/receipt.json
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

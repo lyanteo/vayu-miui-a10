@@ -297,7 +297,8 @@ test('Q0 native parser/module inputs require explicitly reviewed hashes rather t
   const records = Object.entries(SOURCE_PINS.localModulePins.files).map(([member, sha256]) => ({ member, sha256, error: null }));
   assert.equal(verifyModuleHashes(records).verified, true);
   assert.equal(SOURCE_PINS.localModulePins.files['scripts/vintf-consumer-closure.mjs'],
-    '305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d');
+    'ae5aa63877f0b0ec34d42e8ccf3bc602befc543fca6ec80be0ab3d9b9e90ca0e');
+  assert.equal(SOURCE_PINS.localModulePins.selectionCandidate.replacesConsumerSha256, '305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d');
   const changed = structuredClone(records); changed[0].sha256 = '0'.repeat(64);
   assert.throws(() => verifyModuleHashes(changed), /explicit hash review required/);
   assert.throws(() => verifyModuleHashes(records.slice(1)), /explicit hash review required/);

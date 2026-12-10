@@ -13,7 +13,7 @@ import { requireRelocatedRunner, inputSpecs, decodeSourceReports, readOnlyMountE
   conditionalScenarios, canonicalModel, RELOCATED_PINS } from './relocated-namespace-audit.mjs';
 import { ALLOCATION_PINS } from './logical-avb-allocation.mjs';
 import { PINS, GATES, ABIS, project, digest, safeFixtureNames, authenticateHistory, manifestDeclarations, publicLibraries,
-  rootObligations, analyzeRoots, fixtureEvidence, negativeFixturePassed, persistReports } from './framework-sphal-routing.mjs';
+  rootObligations, analyzeRoots, fixtureEvidence, fixtureRequestLabel, negativeFixturePassed, persistReports } from './framework-sphal-routing.mjs';
 import { OwnedOutputRoot, OutputBudget, outputError, boundedEvidenceBytes, SELECTED_ELF_INVENTORY,
   persistSelectedElfInventory, verifySelectedElfInventory } from './framework-sphal-routing-output.mjs';
 
@@ -202,7 +202,7 @@ export function isolatedCommand(root, abi, host, args) {
     `--mount-proc=${path.join(root, 'proc')}`, tool(host, 'chroot'), '--userspec=65534:65534', root, '/audit-qemu', '-strace',
     `/system/bin/${abi.linker}`, '/system/bin/framework-sphal-routing-probe', ...args], env: { ...environment } };
 }
-export function evaluateFixtureRun(run, { args, expected, scenario, mode, mutationSha256, originalSha256, candidateSha256, versionRequest }) {
+export function evaluateFixtureRun(run, { args, expected, scenario, mode, mutationSha256, originalSha256, candidateSha256, versionRequest, neededRequest }) {
   const observed = fixtureEvidence(run, expected);
   const props = { 'ro.vndk.version': '30', 'ro.build.version.sdk': '29', 'ro.boot.product.hardware.sku': scenario.bootAssumption.state === 'value' ? scenario.bootAssumption.value : '' };
   const propertyObserved = Object.entries(props).every(([name, value]) => (run.stdout ?? '').includes(`SPHAL_ROUTING_PROPERTY ${name}=${value}\n`)
@@ -210,22 +210,77 @@ export function evaluateFixtureRun(run, { args, expected, scenario, mode, mutati
   const shaObserved = (run.stdout ?? '').includes(`SPHAL_ROUTING_SYNTHETIC_SHA256 ${args[8]}\n`);
   const selectedVersionObserved = args[7] === 'none' || (run.stdout ?? '').includes(`SPHAL_ROUTING_IDENTITY observed-version-provider ${args[7]}\n`);
   const metadataObserved = (run.stdout ?? '').includes(`SPHAL_ROUTING_CONTROL ${mode} ${mutationSha256}\n`)
-    && (run.stdout ?? '').includes(`SPHAL_ROUTING_REQUEST ${args[0]} ${versionRequest?.version ?? 'none'}\n`);
+    && (run.stdout ?? '').includes(`SPHAL_ROUTING_REQUEST ${args[0]} ${fixtureRequestLabel({ versionRequest, neededRequest })}\n`);
   return { ...observed, propertyObserved, syntheticShaObserved: shaObserved, selectedVersionObserved, metadataObserved,
-    passed: mode !== 'candidate' ? negativeFixturePassed(run, { mode, expected, object: args[0], mutationSha256, originalSha256, candidateSha256, versionRequest })
-      && propertyObserved && observed.configObserved : observed.passed && propertyObserved && shaObserved && selectedVersionObserved && metadataObserved };
+    passed: mode !== 'candidate' ? negativeFixturePassed(run, { mode, expected, object: args[0], mutationSha256, originalSha256, candidateSha256, versionRequest, neededRequest })
+      && propertyObserved && observed.configObserved && (!neededRequest || shaObserved && args[8] === neededRequest.syntheticSha256)
+      : observed.passed && propertyObserved && shaObserved && selectedVersionObserved && metadataObserved };
 }
 function runFixture(root, abi, host, baseArgs, expected, scenario, mode, report, control) {
   boundary(8 * MiB); outputContext.budget.check(8 * MiB); outputContext.budget.checkRaw(8 * MiB);
-  const args = [...baseArgs, mode, control.mutationSha256, control.versionRequest?.version ?? 'none'];
+  if (digest(readNoAtime(mutationPath(root, baseArgs[0]))) !== baseArgs[8]) throw new Error('Staged synthetic object bytes changed before execution');
+  const configPath = mutationPath(root, '/system/etc/ld.config.30.txt');
+  if (digest(readNoAtime(configPath)) !== control.mutationSha256) throw new Error('Staged config bytes changed before execution');
+  const args = [...baseArgs, mode, control.mutationSha256, fixtureRequestLabel(control)];
   const command = isolatedCommand(root, abi, host, args);
   const run = spawnSync(command.file, command.args, { env: command.env, encoding: 'utf8', timeout: 60000, maxBuffer: 8 * MiB });
-  const result = { abi: abi.abi, scenario: scenario.id, mode, ...evaluateFixtureRun(run, { args: baseArgs, expected, scenario, mode, ...control }),
+  const stagedConfigSha256 = digest(readNoAtime(configPath));
+  const evaluated = evaluateFixtureRun(run, { args: baseArgs, expected, scenario, mode, ...control });
+  const result = { abi: abi.abi, scenario: scenario.id, mode, ...evaluated,
+    stagedConfigUnchanged: stagedConfigSha256 === control.mutationSha256, passed: evaluated.passed && stagedConfigSha256 === control.mutationSha256,
     originalImagesModified: false, stagedConfigPatch: mode !== 'original', syntheticOnly: true,
-    stagedConfigSha256: digest(fs.readFileSync(mutationPath(root, '/system/etc/ld.config.30.txt'))),
+    stagedConfigSha256,
     trace: saveEvidence(`${scenario.id}-${abi.directory}-${mode}.txt`, `${run.stdout ?? ''}\n${run.stderr ?? ''}`),
     excerpt: `${run.stdout ?? ''}`.split('\n').filter(line => line.startsWith('SPHAL_ROUTING_')).slice(0, 24) };
   report.fixtures.push(result); return result;
+}
+
+export function fixtureVariants(original, candidate) {
+  if (digest(original) !== candidate.originalSha256 || digest(candidate.text) !== candidate.sha256 || candidate.sha256 === candidate.originalSha256) throw new Error('Exact original/candidate config bytes required');
+  const variants = [
+    ['original', original], ['candidate', candidate.text],
+    ['private-search-missing', candidate.text.replace('namespace.vayu_sphal30.search.paths = /system_ext/${LIB}/vayu-vendor-runtime', 'namespace.vayu_sphal30.search.paths = /system_ext/${LIB}/framework-sphal-missing')],
+    ['sphal-link-removed', candidate.text.replace('namespace.sphal.links = vayu_sphal30,rs,default,vndk', 'namespace.sphal.links = rs,default,vndk')],
+    ['framework-mixing-canary', candidate.text.replace(/^(namespace.default.search.paths\s*=\s*)/m, '$1/system_ext/${LIB}/vayu-vendor-runtime:')],
+  ];
+  if (new Set(variants.map(([, text]) => digest(text))).size !== variants.length) throw new Error('Every exact fixture config control must change distinct bytes');
+  return variants;
+}
+export function selectNeededFixtureControl({ original, analysis, abi, tree, inspect, resolveFile }) {
+  const name = 'libvayu_unwind_compat.so', base = `/system_ext/${abi.directory}/vayu-vendor-runtime`, provider = `${base}/${name}`;
+  if (!['libc++.so', 'liblog.so', name].every(item => analysis.candidate?.privateNames.includes(item))) throw new Error('Observed safe fixture provider allowlist incomplete');
+  let observation;
+  for (const result of analysis.results) {
+    const callers = result.after.nodes.filter(item => item.path === `${base}/libc++.so` && item.namespace === 'vayu_sphal30'
+      && item.abi === abi.abi && item.soname === 'libc++.so' && item.needed.filter(item => item === name).length === 1);
+    const providers = result.after.nodes.filter(item => item.path === provider && item.namespace === 'vayu_sphal30' && item.abi === abi.abi && item.soname === name);
+    const edges = result.after.edges.filter(item => item.from === `${base}/libc++.so` && item.namespace === 'vayu_sphal30'
+      && item.needed === name && item.to === provider && item.providerNamespace === 'vayu_sphal30');
+    if (callers.length === 1 && providers.length === 1 && edges.length === 1) {
+      observation = { observedRoot: result.root.path, observedCaller: callers[0].path, observedCallerSha256: callers[0].sha256, providerSha256: providers[0].sha256 };
+      break;
+    }
+  }
+  const actual = inspect(provider);
+  if (!observation || !/^[a-f0-9]{64}$/.test(observation.observedCallerSha256 ?? '') || !/^[a-f0-9]{64}$/.test(observation.providerSha256 ?? '')
+    || actual?.abi !== abi.abi || actual.soname !== name || actual.sha256 !== observation.providerSha256) throw new Error('Actual private libc++ direct bridge dependency and exact provider identity required');
+  const variants = fixtureVariants(original, analysis.candidate), routes = [];
+  for (const [mode, text] of variants) {
+    const model = canonicalModel(parseLdConfig(text), 'system', abi.directory, '30', tree);
+    const closure = namespaceClosure({ section: model, abi: abi.abi, roots: [{ name }], initialNamespace: 'sphal', inspect, resolveFile });
+    const reachable = ['candidate', 'framework-mixing-canary'].includes(mode);
+    if (reachable ? closure.missing.length || closure.nodes[0]?.path !== provider || closure.nodes[0]?.namespace !== 'vayu_sphal30'
+      : closure.nodes.length || closure.edges.length || closure.missing.length !== 1 || closure.missing[0].root !== name || closure.missing[0].reason !== 'root-not-reachable') throw new Error(`Direct bridge control route not established: ${mode}`);
+    routes.push({ mode, configSha256: digest(text), reachable, selectedProvider: closure.nodes[0]?.path ?? null, providerNamespace: closure.nodes[0]?.namespace ?? null });
+  }
+  return { name, provider, namespace: 'sphal', ...observation, routes, syntheticDependencyOnly: true, provesActualHalSelection: false };
+}
+export function verifySyntheticNeededContract(elf, abi, neededRequest) {
+  const required = [neededRequest.name, 'libc++.so', 'liblog.so', 'libc.so'];
+  if (neededRequest.name !== 'libvayu_unwind_compat.so' || elf.abi !== abi.abi || JSON.stringify(elf.needed) !== JSON.stringify(required)
+    || JSON.stringify(elf.imports.map(item => item.name).sort()) !== JSON.stringify(['__android_log_write', '__cxa_throw', 'malloc'])
+    || elf.imports.some(item => item.binding !== 'GLOBAL' || item.type !== 'FUNC')) throw new Error('Synthetic ABI, first direct bridge dependency, exact dependency order or function import contract differs');
+  return true;
 }
 
 async function stagedFixture({ tree, inspect, abi, scenario, analysis, configurations, host, work, report }) {
@@ -244,33 +299,23 @@ async function stagedFixture({ tree, inspect, abi, scenario, analysis, configura
     if (closure.missing.length) throw new Error('Safe synthetic dependency closure incomplete');
     for (const node of closure.nodes) if (!safeFixtureNames.has(node.soname) || node.path.startsWith('/vendor/') || node.path.startsWith('/odm/')) throw new Error(`Unapproved executable fixture dependency: ${node.path}`);
   }
+  const neededRequest = selectNeededFixtureControl({ original, analysis, abi, tree, inspect, resolveFile });
   const compiler = tool(host, 'clang++'), common = ['-target', abi.target, '-fno-exceptions', '-fno-rtti', '-nostdlib++', '-unwindlib=none'];
   const executable = path.join(work, `${scenario.id}-${abi.directory}-probe`), synthetic = path.join(work, `${scenario.id}-${abi.directory}-consumer.so`);
   const privateBase = `/system_ext/${abi.directory}/vayu-vendor-runtime`;
-  const versioned = analysis.results.flatMap(item => item.privateJustifications).find(item => item.privateRequiredByObservedNameOrVersionGap
-    && item.type === 'FUNC' && item.version && /^[A-Za-z_][A-Za-z0-9_]*$/.test(item.name) && /^[A-Za-z_][A-Za-z0-9_.]*$/.test(item.version)
-    && item.candidates.some(provider => provider.path === `${privateBase}/liblog.so`));
-  if (!versioned) {
-    report.fixtureBlockers.push({ scenario: scenario.id, abi: abi.abi, reason: 'No uniquely compatible observed liblog version gap; original/missing-search/removed-link rejection cause cannot be established' });
-    return;
-  }
   boundary(8 * MiB);
   for (const filename of [executable, synthetic]) if (fs.lstatSync(filename, { throwIfNoEntry: false })) throw new Error('Compiler destination must be an absent private file');
   execFileSync(compiler, [...common, '-fPIE', '-pie', path.join(project, 'tests/framework-sphal-routing-probe.cpp'), '-ldl', '-Wl,-z,now', '-o', executable]);
   boundary(8 * MiB);
-  const extra = versioned ? [`-DSPHAL_VERSIONED_REQUEST=${JSON.stringify(`.symver vayu_versioned_request, ${versioned.name}@${versioned.version}`)}`] : [];
-  execFileSync(compiler, [...common, '-nostdlib', '-fno-stack-protector', '-fPIC', '-shared', ...extra, path.join(project, 'compat/framework-sphal-routing/consumer.cpp'),
+  execFileSync(compiler, [...common, '-nostdlib', '-fno-stack-protector', '-fPIC', '-shared', path.join(project, 'compat/framework-sphal-routing/consumer.cpp'),
+    '-Wl,--no-as-needed', tree.file(neededRequest.provider).physical,
     tree.file(`${privateBase}/libc++.so`).physical, tree.file(`${privateBase}/liblog.so`).physical, tree.file(`/system/${abi.directory}/libc.so`).physical,
     '-Wl,-z,defs', '-Wl,-z,now', '-Wl,-soname,libframework_sphal_routing.so', '-o', synthetic]);
   const elf = parseElf(fs.readFileSync(synthetic));
-  const versionImport = elf.imports.filter(item => item.name === versioned.name);
-  if (versionImport.length !== 1 || versionImport[0].binding !== 'GLOBAL' || versionImport[0].type !== 'FUNC'
-    || versionImport[0].version !== versioned.version || versionImport[0].versionProvider !== 'liblog.so'
-    || !elf.versionNeeds.some(item => item.provider === 'liblog.so' && item.name === versioned.version)) throw new Error('Synthetic observed-version/provider import differs');
-  const syntheticDynamic = execFileSync(tool(host, 'readelf'), ['--wide', '--dynamic', synthetic], { env: environment, encoding: 'utf8', maxBuffer: MiB });
+  verifySyntheticNeededContract(elf, abi, neededRequest);
+  const syntheticDynamic = execFileSync(tool(host, 'readelf'), ['--wide', '--dynamic', '--dyn-syms', '--version-info', synthetic], { env: environment, encoding: 'utf8', maxBuffer: MiB });
+  checkIndependentElf(elf, syntheticDynamic);
   if (/\((?:INIT|PREINIT|INIT_ARRAY|PREINIT_ARRAY)\)/.test(syntheticDynamic)) throw new Error('Synthetic root unexpectedly contains an initializer');
-  if (elf.abi !== abi.abi || elf.needed.some(name => !['libc++.so', 'liblog.so', 'libc.so'].includes(name))
-    || ['libc++.so', 'liblog.so', 'libc.so'].some(name => !elf.needed.includes(name)) || elf.imports.some(item => item.binding === 'WEAK')) throw new Error('Synthetic consumer ABI/dependency contract differs');
   const syntheticSha = digest(fs.readFileSync(synthetic));
   const configFile = tree.file('/system/etc/ld.config.30.txt');
   for (const name of stageNames) {
@@ -287,6 +332,7 @@ async function stagedFixture({ tree, inspect, abi, scenario, analysis, configura
   }
   for (const directory of ['system/bin', 'system/etc', `vendor/${abi.directory}/hw`, 'dev', 'proc']) fs.mkdirSync(path.join(root, directory), { recursive: true });
   const stagedConsumer = `/vendor/${abi.directory}/hw/libframework_sphal_routing.so`;
+  Object.assign(neededRequest, { directNeededVerified: true, firstNeeded: elf.needed[0], object: stagedConsumer, syntheticSha256: syntheticSha });
   fs.copyFileSync(synthetic, path.join(root, stagedConsumer)); fs.chmodSync(path.join(root, stagedConsumer), 0o644);
   fs.copyFileSync(executable, path.join(root, 'system/bin/framework-sphal-routing-probe')); fs.chmodSync(path.join(root, 'system/bin/framework-sphal-routing-probe'), 0o755);
   fs.copyFileSync(tool(host, abi.qemu), path.join(root, 'audit-qemu')); fs.chmodSync(path.join(root, 'audit-qemu'), 0o755);
@@ -299,13 +345,8 @@ async function stagedFixture({ tree, inspect, abi, scenario, analysis, configura
   const expected = { 'framework-cxx': `/system/${abi.directory}/libc++.so`, 'framework-log': `/system/${abi.directory}/liblog.so`,
     'sphal-cxx': `${privateBase}/libc++.so`, 'sphal-log': `${privateBase}/liblog.so`, bionic };
   const args = [stagedConsumer, expected['framework-cxx'], expected['framework-log'], expected['sphal-cxx'], expected['sphal-log'], bionic,
-    `${privateBase}/libc++.so`, versioned ? `${privateBase}/liblog.so` : 'none', syntheticSha];
-  const variants = [
-    ['original', original], ['candidate', candidate.text],
-    ['private-search-missing', candidate.text.replaceAll('/system_ext/${LIB}/vayu-vendor-runtime', '/system_ext/${LIB}/framework-sphal-missing')],
-    ['sphal-link-removed', candidate.text.replace(`namespace.sphal.links = vayu_sphal30,rs,default,vndk`, 'namespace.sphal.links = rs,default,vndk')],
-    ['framework-mixing-canary', candidate.text.replace(/^(namespace.default.search.paths\s*=\s*)/m, '$1/system_ext/${LIB}/vayu-vendor-runtime:')],
-  ];
+    `${privateBase}/libc++.so`, 'none', syntheticSha];
+  const variants = fixtureVariants(original, candidate);
   try {
     for (const [mode, text] of variants) {
       if (mode !== 'original' && text === original) throw new Error('Negative config control did not change bytes');
@@ -316,7 +357,7 @@ async function stagedFixture({ tree, inspect, abi, scenario, analysis, configura
       configOutput.verify(path.basename(config), text);
       const result = runFixture(root, abi, host, args, expected, scenario, mode, report,
         { mutationSha256: digest(text), originalSha256: digest(original), candidateSha256: candidate.sha256,
-          versionRequest: { name: versioned.name, version: versioned.version } });
+          neededRequest });
       if (!result.passed) report.fixtureBlockers.push({ scenario: scenario.id, abi: abi.abi, mode, reason: 'Strict synthetic routing observation failed' });
     }
   } finally {
@@ -327,7 +368,7 @@ async function stagedFixture({ tree, inspect, abi, scenario, analysis, configura
   report.fixtureBuilds.push({ scenario: scenario.id, abi: abi.abi, syntheticSha256: syntheticSha, needed: elf.needed,
     syntheticHasNoInitializers: true, syntheticDynamicEvidence: saveEvidence(`${scenario.id}-${abi.directory}-synthetic-dynamic.txt`, syntheticDynamic),
     linkerSha256: digest(fs.readFileSync(tree.file(`/system/bin/${abi.linker}`).physical)),
-    versionedRequest: versioned ? { name: versioned.name, version: versioned.version, observedConsumer: versioned.consumer } : null,
+    neededRequest, versionedRequest: null, liblogVersionGapAssumed: false,
     probeSha256: digest(fs.readFileSync(executable)), safeDependencyNames: [...safeFixtureNames],
     stagedOriginalConfigRestored: true, candidateConfigAppliedOnlyToFixture: true,
     requestedIsolation: { uid: 65534, gid: 65534, networkNamespace: true, pidNamespace: true, privateMountNamespace: true, privateProc: true, devices: 0 },

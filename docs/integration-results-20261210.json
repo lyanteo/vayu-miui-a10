@@ -6474,5 +6474,717 @@
       "tests/init-handoff-proof-followup.test.mjs"
     ],
     "selectedSourceReviewPassed": true
+  },
+  "integrationD9ecb": {
+    "session": "ses_d9ecb4a10ffe0u95sKrz3SmSje",
+    "previousPlanFields": {
+      "selected": {
+        "snapshot": "vayu-reviewed-batch-aJvYI3",
+        "publishedCommit": "db8d4ab05b393230fbdeae73fd7c840baed4c10a",
+        "selectedFiles": 8,
+        "sourceRecords": 349,
+        "tests": 1134,
+        "pass": 1124,
+        "fail": 0,
+        "skipped": 10,
+        "pythonRestoreTests": 14,
+        "logSha256": "3df9f75beead8d346f2cbd0de0d17c5740e0c9d85b1a38ada5c3c30a39be899f",
+        "allRecordsUnchanged": true,
+        "published": true,
+        "dispatched": true,
+        "hostedRunLedger": "docs/integration-results-20261210.json",
+        "readyToPackage": false,
+        "readyToFlash": false,
+        "deviceBootTested": false
+      },
+      "prepared": {
+        "status": "reviewed-source-lanes-awaiting-one-exact-integration-suite",
+        "integratorSession": "ses_d9eea4258ffeS4QPZQZTrIArom",
+        "baselinePublishedCommit": "1b1021aba26996f45720fcf61359501491ae936d",
+        "sourceFiles": 9,
+        "sourceCorrections": [
+          "fstab-log-line-terminator",
+          "init-callback-and-cleanup-41-word-collection"
+        ],
+        "published": false,
+        "dispatched": false,
+        "readyToPackage": false,
+        "readyToFlash": false,
+        "deviceBootTested": false,
+        "sourceReviewApproved": true,
+        "sourceReviewRecords": [
+          "851ebf77dcf6657e2365a26eb4d0d0e086ebbfec65818bb36818c26640b6797c",
+          "3c5d2548177c513c14d4d597ae1c656fb239c1125bc6307ce66b0688592b3467"
+        ]
+      }
+    },
+    "firstBatch": {
+      "manifest": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-9RMWkr.json",
+        "bytes": 94911,
+        "sha256": "1b60210e12b590fbeebd011ec3da9d5c95892847fe5a4a3b5a47b9cd4f92e3ca"
+      },
+      "suite": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-9RMWkr.selected-suite.json",
+        "bytes": 1333,
+        "sha256": "8459bf3564861cff55d37a78636f9f28d3dc9fa4d496c9073bec2c7da5bd24cb"
+      },
+      "publication": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-9RMWkr.published.json",
+        "bytes": 579,
+        "sha256": "aeda8334bad357b02853d75f5ea62f2be94380af0784cf6aed5769e0cdba6e02"
+      },
+      "runs": {
+        "schema": 1,
+        "session": "ses_d9ecb4a10ffe0u95sKrz3SmSje",
+        "commit": "81e696485f07b3a9b4fddc180ac7d6de324dbdc5",
+        "runs": [
+          {
+            "workflow": "first-stage-fstab-native-audit.yml",
+            "inputs": {},
+            "purpose": "validate exact parser rejection logging correction on the hosted native lane",
+            "id": "48617029200",
+            "statusAtDiscovery": "in_progress",
+            "url": "https://github.com/lyanteo/vayu-miui-a10/actions/runs/48617029200"
+          },
+          {
+            "workflow": "init-handoff-proof-followup.yml",
+            "inputs": {},
+            "purpose": "collect missing 41 callback/cleanup instruction words without init execution",
+            "id": "48617039326",
+            "statusAtDiscovery": "in_progress",
+            "url": "https://github.com/lyanteo/vayu-miui-a10/actions/runs/48617039326"
+          }
+        ],
+        "dispatchEachOnce": true,
+        "phoneOperations": false,
+        "largePhoneDownloads": false,
+        "readyToPackage": false,
+        "readyToFlash": false,
+        "deviceBootTested": false
+      }
+    },
+    "verifiedResults": {
+      "schema": 1,
+      "session": "ses_d9ecb4a10ffe0u95sKrz3SmSje",
+      "fstab": {
+        "run": "48617029200",
+        "commit": "81e696485f07b3a9b4fddc180ac7d6de324dbdc5",
+        "status": "completed-native-pinned-aosp-parser-behavior-only",
+        "report": {
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48617029200-d9ecb/first-stage-fstab-native-audit.json",
+          "bytes": 41856,
+          "sha256": "0f80949c0a773aabac6cc33c96f165a84c8b45905ec286a9ba3853548e61be24"
+        },
+        "archive": {
+          "id": 16439477396,
+          "name": "vayu-a10-first-stage-fstab-native-audit-reports",
+          "bytes": 7077,
+          "sha256": "8973130f8000906f17c113cfd51925681d5b9a70b09f1d38f2f4c09290e6bcfe"
+        },
+        "controls": [
+          {
+            "id": "seccomp-blocked-openat",
+            "passed": true,
+            "status": null,
+            "signal": "SIGSYS"
+          },
+          {
+            "id": "valid-ordinary-flags-and-order",
+            "passed": true,
+            "status": 0,
+            "signal": null,
+            "stderr": ""
+          },
+          {
+            "id": "encryption-and-metadata-fields",
+            "passed": true,
+            "status": 0,
+            "signal": null,
+            "stderr": ""
+          },
+          {
+            "id": "missing-fs-manager-column",
+            "passed": true,
+            "status": 0,
+            "signal": null,
+            "stderr": "Error parsing fs_mgr_options\n"
+          },
+          {
+            "id": "slot-selection-stub-rejects-boundary",
+            "passed": true,
+            "status": 0,
+            "signal": null,
+            "stderr": "Error updating for slotselect\n"
+          },
+          {
+            "id": "comment-only-no-entries",
+            "passed": true,
+            "status": 0,
+            "signal": null,
+            "stderr": "No entries found in fstab\n"
+          },
+          {
+            "id": "percent-zram-host-query-blocked",
+            "passed": true,
+            "status": 2,
+            "signal": null,
+            "stderr": "native parser harness rejected: host sysconf is outside the parser audit boundary\n"
+          }
+        ],
+        "controlsPassed": 7,
+        "trackedInputsUnchanged": 50,
+        "privateInputsUnchanged": 18,
+        "parserPath": {
+          "function": "ReadFstabFile",
+          "procMounts": false,
+          "variantsExercised": 1
+        },
+        "scope": "One pinned AOSP ReadFstabFile parser path (proc_mounts=false) with synthetic memory fixtures",
+        "remainingObligations": [
+          "Xiaomi proprietary DT/fstab selection and AOSP binary equivalence are unknown",
+          "Mount/device behavior, init execution, encryption support, SELinux acceptance and boot are not exercised"
+        ],
+        "gateScope": "parser-behavior-only-no-Xiaomi-mount-or-boot-proof"
+      },
+      "init": {
+        "run": "48617039326",
+        "commit": "81e696485f07b3a9b4fddc180ac7d6de324dbdc5",
+        "status": "static-evidence-collected-global-proof-obligations-still-blocked",
+        "report": {
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48617039326-d9ecb/init-handoff-proof-followup.json",
+          "bytes": 675572,
+          "sha256": "0b62e9e2623f0bd5632c4a85961fa8f6334db90c98bc374458ea158abfcbaf59"
+        },
+        "archive": {
+          "id": 16438584449,
+          "name": "vayu-a10-init-handoff-proof-followup-reports",
+          "bytes": 49926,
+          "sha256": "2a8445f4110f209f4d9c13b9d4a28aafc90acc9528f721a0c796d2282d12fd5e"
+        },
+        "windows": 8,
+        "words": 2439,
+        "newWords": 41,
+        "callback": {
+          "start": "0x752c4",
+          "end": "0x75364",
+          "words": 40,
+          "completeAcceptedFunction": true
+        },
+        "cleanup": {
+          "start": "0x24210",
+          "rawWord": "d65f03c0",
+          "kind": "return"
+        },
+        "boundedRelations": {
+          "readerWindowCollected": true,
+          "setupWindowCollected": true,
+          "alternateDestructorSlotObserved": true,
+          "alternateDestructorCodeCollected": true,
+          "alternateDestructorPltGotObserved": true,
+          "donorStartupAndDispatchWindowsCollected": true,
+          "cleanupWordCollected": true,
+          "cmdlineCallbackSlotObserved": true,
+          "cmdlineCallbackWindowCollected": true,
+          "cmdlineCallbackAcceptedFdeMatched": true,
+          "helperTailCollected": true,
+          "argvEnvpNoClobberProven": false,
+          "firstStageHandoffProven": false,
+          "donorEntryDispatchProven": false,
+          "cmdlineToEnforcementArgumentProven": false,
+          "kernelAndPolicyAcceptanceProven": false,
+          "unknowns": [
+            "The reader and setup instruction windows are complete byte collections; their imported callees, parser behavior, and memory lifetime are not proved.",
+            "The donor actual entry and dispatch FDE are adjacent evidence windows; dynamic startup behavior and full entry reachability remain unresolved.",
+            "The alternate destructor slot preserves its raw bytes and RELR observation; destructor lifetime and effects remain unresolved.",
+            "The callback and cleanup windows retain raw bytes only; capture aliasing, invocation, status preservation and destructor effects remain unproved.",
+            "The policy helper FDE is retained through its accepted end, but its complete control-flow, call semantics, and policy identity are not established.",
+            "No kernel implementation, policy load, setenforce result, boot, or device behavior is evaluated."
+          ]
+        },
+        "originalZipCachesUnchanged": true,
+        "temporaryCleanupPassed": true,
+        "documentation": "Init48617039326 selesai mengumpulkan41kata baru;8window/2439kata lengkap dan callbackFDEcocok. Cleanup0x24210 adalahRET. Ini bukti statis; proofglobal/permissive/boot tetapfalse."
+      },
+      "neverallow": {
+        "statements": 5350,
+        "conflictChecks": 16,
+        "conflictingAllows": 8,
+        "solved": false
+      },
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false,
+      "phoneOperations": false,
+      "largePhoneDownloads": false
+    },
+    "nextSelection": {
+      "lanes": [
+        {
+          "lane": "routing",
+          "handoff": {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-parallel-d9ee/routing/handoff.json",
+            "bytes": 8496,
+            "sha256": "06cae5fb8dd15bc65aca873159fa1b6cd160cafff74c9bc142e92cf18de0f6ce"
+          },
+          "reviews": [
+            {
+              "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-routing-independent-review-d9ee.json",
+              "bytes": 14300,
+              "sha256": "4d17baa30282671788e0e42cdf9e94e4acd0d31e5a07e669b56b7c528287e5af"
+            }
+          ]
+        },
+        {
+          "lane": "selinux",
+          "handoff": {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-parallel-d9ee/selinux/handoff.json",
+            "bytes": 13472,
+            "sha256": "bc2edce1b62256cd1a9b70210c3d46c89994f38fc449762a3339776f6e60ce93"
+          },
+          "reviews": [
+            {
+              "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-selinux-projection-independent-review-d9ee.json",
+              "bytes": 18280,
+              "sha256": "a4378208cda444fce5a6fb2a2f4a9569aa57cf7a253917e5ce17d809fcb926c9"
+            }
+          ]
+        },
+        {
+          "lane": "power",
+          "handoff": {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-parallel-d9ee/power/handoff-revision.json",
+            "bytes": 9584,
+            "sha256": "790d6d49124ead7c7dd29bd2afe8082900ff45d02f28297a86545b12cc2a4037"
+          },
+          "reviews": [
+            {
+              "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-power-independent-review-revision-d9ecb.json",
+              "bytes": 16390,
+              "sha256": "562c2673e7c049c95b71994d34f269b2bea195d7890e661731e9bbb535734030"
+            }
+          ]
+        },
+        {
+          "lane": "vibrator",
+          "handoff": {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-parallel-d9ee/vibrator/handoff.json",
+            "bytes": 15372,
+            "sha256": "3593659e7330190198ad76960bf514eb52be068fc38cf0337e858cb637203e70"
+          },
+          "reviews": [
+            {
+              "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-vibrator-independent-review-revision-d9ecb.json",
+              "bytes": 13801,
+              "sha256": "d6ffed709efc96127470bce02a416f08992748e2993376858aa7436b448421b8"
+            }
+          ]
+        },
+        {
+          "lane": "vintf",
+          "handoff": {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-parallel-d9ee/vintf/dependency-selection-candidate/handoff.json",
+            "bytes": 2823,
+            "sha256": "a2248bddfd2efc4cd857ea82d1fcf5c9ad8b4e5673098fe100777b393476270a"
+          },
+          "reviews": [
+            {
+              "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-vintf-independent-review-d9ee.json",
+              "bytes": 20505,
+              "sha256": "c41e65400385ef5a8d73eed8ad5723ec47aa250d1f1865f14e9a765189edbb25"
+            },
+            {
+              "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-vintf-dependency-independent-review-d9ecb.json",
+              "bytes": 23375,
+              "sha256": "024962806b3f7519a2c683504ab650d11dc6b70eb6783ebe13061a45629d7d41"
+            }
+          ]
+        }
+      ],
+      "sourceFiles": 26,
+      "workflows": [
+        {
+          "workflow": "selinux-existing-evidence.yml",
+          "inputs": {
+            "source_run": "48609271085"
+          },
+          "purpose": "project existing authenticated provider evidence without another library build"
+        },
+        {
+          "workflow": "hal-power-adapter.yml",
+          "inputs": {},
+          "purpose": "validate selected cached R XML provider and strict transitive stock-service audit"
+        },
+        {
+          "workflow": "hal-vibrator-adapter.yml",
+          "inputs": {},
+          "purpose": "validate Q/R undefined reserved-local semantics and complete GNU/raw equality"
+        },
+        {
+          "workflow": "framework-sphal-routing.yml",
+          "inputs": {},
+          "purpose": "collect exact bridge negative controls and keep donor preloads out of the selected SP-HAL link"
+        },
+        {
+          "workflow": "vintf-q-platform-build.yml",
+          "inputs": {
+            "reference_profile": "true"
+          },
+          "purpose": "compare original Q0 against the bounded Q Soong flag experiment with the reviewed current consumer"
+        }
+      ],
+      "reviewedSourceOnly": true,
+      "exactSuitePending": true
+    },
+    "additionalIndependentWorkers": {
+      "registry": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-next-blockers-d9ecb/ownership.json",
+        "bytes": 796,
+        "sha256": "921a40ffa6d9964c2c1974e47d70281774f59cfa2785ff5510a091d4b5b9a71a"
+      },
+      "workers": [
+        {
+          "lane": "init-build",
+          "session": "ses_d9ebe01b5ffeGH9r5beGyOOqvv"
+        },
+        {
+          "lane": "ashmem",
+          "session": "ses_d9ebe0191ffeZHDaCBNyao7vKD"
+        },
+        {
+          "lane": "policy",
+          "session": "ses_d9ebe018cffe2pZQNvxcK7seN7"
+        },
+        {
+          "lane": "first-stage",
+          "session": "ses_d9ebe0181ffeJAPTCEKiGzKixC"
+        },
+        {
+          "lane": "audio",
+          "session": "ses_d9ebe017cffezu3xw6aN2WvY06"
+        }
+      ],
+      "scope": "isolated-workcopies-not-selected-for-this-snapshot"
+    },
+    "readyToPackage": false,
+    "readyToFlash": false,
+    "deviceBootTested": false,
+    "previousHostedStatusCheck": {
+      "checkedAt": "2026-12-10T18:10:53.971Z",
+      "head": "1b1021aba26996f45720fcf61359501491ae936d",
+      "activeRuns": [
+        {
+          "id": "48613111722",
+          "workflow": "stock-liblp-geometry-audit.yml",
+          "status": "in_progress"
+        }
+      ],
+      "completedRuns": [
+        "48609271085"
+      ],
+      "noExistingRunRestarted": true
+    },
+    "hostedStatusCheck": {
+      "checkedAt": "2026-12-10T18:41:37.315Z",
+      "head": "81e696485f07b3a9b4fddc180ac7d6de324dbdc5",
+      "stock": {
+        "id": "48613111722",
+        "head": "1b1021aba26996f45720fcf61359501491ae936d",
+        "status": "in_progress",
+        "conclusion": null,
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "149390563237",
+            "name": "audit",
+            "status": "in_progress",
+            "conclusion": null,
+            "steps": [
+              {
+                "name": "Authenticate whole archive inventory safely extract exact candidates and read with actual pinned liblp",
+                "status": "in_progress",
+                "conclusion": null
+              },
+              {
+                "name": "Show bounded result and unresolved gates",
+                "status": "pending",
+                "conclusion": null
+              },
+              {
+                "name": "Retain small report eligible for parent review",
+                "status": "pending",
+                "conclusion": null
+              },
+              {
+                "name": "Retain bounded inventories source identities decoded tables controls and logs only in GitHub",
+                "status": "pending",
+                "conclusion": null
+              },
+              {
+                "name": "Post Run actions/setup-node@v4",
+                "status": "pending",
+                "conclusion": null
+              },
+              {
+                "name": "Post Run actions/checkout@v4",
+                "status": "pending",
+                "conclusion": null
+              }
+            ]
+          }
+        ]
+      },
+      "existingRunsNotRestarted": true
+    },
+    "previousFstabMetadata": {
+      "historyFile": "docs/continuity-history-20261209.json",
+      "status": "hosted-native-audit-failed-report-withheld-cause-unverified",
+      "workflow": "first-stage-fstab-native-audit.yml",
+      "freezeManifestSha256": "f837d4aa21dcaff1c876824b93ea54b933dcf1609b6cd95c720dab4407038df3",
+      "sealSha256": "6e49fb87a75d2c164675794136924601b083c09d64cbaaf44a729e9cf57786a5",
+      "independentReviewSha256": "60ef9aa22327b06d335dd1f9bdaa7c0f33faf3c3413109d898022f5278037725",
+      "sourceFiles": 7,
+      "focusedTests": {
+        "total": 14,
+        "passed": 14,
+        "failed": 0,
+        "skipped": 0
+      },
+      "parserVariants": 1,
+      "serializedProjectionOnly": true,
+      "workflowFinalPairMarkerVerified": true,
+      "sourceIntegrationApproved": true,
+      "nativeAuditDispatched": true,
+      "nativeBuildExecuted": true,
+      "actualXiaomiSelectionProven": false,
+      "bootValidated": false,
+      "selectedFilesIncludingEmbeddedManifest": 8,
+      "syntheticFixtures": 6,
+      "negativeOpenatControls": 1,
+      "hostedRun": "48537844553",
+      "publishedCommit": "7bd76cd5d08799a5c10d7394ebc3c373ef6810ef",
+      "reportAvailable": false,
+      "jobLogSha256": "067e7b8e798b4d833ae23368e16e19b95184e6e9c565b92b655ef0ca95378112",
+      "finalPairMarkerObserved": true,
+      "nativeBuildExecutionKnown": true,
+      "nativeParserCompleted": false,
+      "specificFailureCauseKnown": true,
+      "nativeSuccessEstablished": false,
+      "failureDiagnosticCorrection": {
+        "status": "four-file-failure-only-diagnostic-source-reviewed",
+        "reviewSha256": "fa46ddfda8aa0d72999c2263041829fec36b16c0f91817d765d1910a2f951a2c",
+        "sourceFiles": 4,
+        "focusedTests": 20,
+        "focusedPassed": 20,
+        "newReporterControls": 6,
+        "nativeFailureCauseResolved": false,
+        "hostedCorrectionExecuted": true,
+        "manifestSha256": "d6f91a2aed8548f9ebee26f46df53b16d30929437cd210f91ab0b5008a7170d2",
+        "scriptSha256": "f7a70126c469eef96b793c53abfd15107f69752e8f6d80ef61cdecae4cd3c569",
+        "outputWithholdingPreserved": true
+      },
+      "previousHostedAttempt": {
+        "run": "48505296367",
+        "commit": "887b36010a65e5fd8d9f31732cd2e6f2c6726d89",
+        "status": "hosted-source-request-503-before-native-build"
+      },
+      "nativeHarnessBuilt": true,
+      "compilerDiagnosticCorrection": {
+        "status": "executed-actual-compiler-diagnostic-recorded",
+        "reviewSha256": "b87ccbdc4c8933776d6de3a559fa31d9393da1e8dd19dfd84443ca09ece3a640",
+        "files": {
+          "scripts/first-stage-fstab-native-audit.mjs": "b8f2c04a8b6b0804c4077757682ef1e2cc327276f4d6f0c4a6e9ab3bbf54d058",
+          "tests/first-stage-fstab-native-audit.test.mjs": "6d4db903311b5b45953dcb4c425db21f52c63f125725bae55e20d4324c42b841",
+          "docs/first-stage-fstab-native-audit.md": "f61e868dfcf8f9c09de145d3ff9bd1efe707d2da6b0876b93a9deb0df76ce632",
+          "compat/first-stage-fstab-native-audit/freeze-manifest.json": "b7dd60e00b548bddfc9518f0f670a61e600dd6558100f2826357d7e7f26b9224"
+        },
+        "focusedTests": 23,
+        "focusedPassed": 23,
+        "outputBytesCap": 4096,
+        "projectedCompilerLinesCap": 4,
+        "projectedCompilerSerializedBytesCap": 900,
+        "harnessAndCompileFlagsUnchanged": true,
+        "hostedValidationCompleted": true,
+        "actualCompilerCauseKnown": true,
+        "observedRun": "48463416593"
+      },
+      "jobLogBytes": 521415,
+      "jobLogContentType": "plain-text",
+      "compilerFailure": null,
+      "headerCorrection": {
+        "status": "hosted-attempt-blocked-source-503-build-unvalidated",
+        "originalPinnedHeaders": 4,
+        "parserRangesChanged": false,
+        "compilerFlagsChanged": false
+      },
+      "failure": {
+        "message": "missing-fs-manager-column process metadata/stderr differs",
+        "stage": "native-rejection-fixture-check",
+        "acceptedControls": 3,
+        "failingFixture": "missing-fs-manager-column",
+        "rawFailedFixtureOutputAvailable": false,
+        "sourceDerivedMismatch": "direct std::cerr adapter omits the exact fixture-required newline",
+        "historicalRawMismatchBytesObserved": false
+      },
+      "sourceRetry": {
+        "status": "hosted-attempt-reached-native-audit-stage-without-accepted-result",
+        "maximumAttempts": 3,
+        "deadlineMilliseconds": 65000,
+        "maximumAttemptMilliseconds": 20000,
+        "originalPinsParserHarnessAndCompilerFlagsUnchanged": true,
+        "hostedValidationCompleted": false
+      },
+      "failureNoticeArtifact": "16402251223",
+      "nativeHarnessExecuted": true,
+      "parserExecuted": true,
+      "loggingAdapterCorrection": {
+        "status": "independently-reviewed-source-awaiting-exact-suite-and-hosted-result",
+        "changedFiles": 5,
+        "focusedTests": 40,
+        "focusedPassed": 40,
+        "harnessPinsCompilerFlagsAndExpectedFixtureBytesUnchanged": true,
+        "newNativeValidationCompleted": false
+      }
+    },
+    "initStaticResult": {
+      "run": "48617039326",
+      "commit": "81e696485f07b3a9b4fddc180ac7d6de324dbdc5",
+      "status": "static-evidence-collected-global-proof-obligations-still-blocked",
+      "report": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reports-48617039326-d9ecb/init-handoff-proof-followup.json",
+        "bytes": 675572,
+        "sha256": "0b62e9e2623f0bd5632c4a85961fa8f6334db90c98bc374458ea158abfcbaf59"
+      },
+      "archive": {
+        "id": 16438584449,
+        "name": "vayu-a10-init-handoff-proof-followup-reports",
+        "bytes": 49926,
+        "sha256": "2a8445f4110f209f4d9c13b9d4a28aafc90acc9528f721a0c796d2282d12fd5e"
+      },
+      "windows": 8,
+      "words": 2439,
+      "newWords": 41,
+      "callback": {
+        "start": "0x752c4",
+        "end": "0x75364",
+        "words": 40,
+        "completeAcceptedFunction": true
+      },
+      "cleanup": {
+        "start": "0x24210",
+        "rawWord": "d65f03c0",
+        "kind": "return"
+      },
+      "boundedRelations": {
+        "readerWindowCollected": true,
+        "setupWindowCollected": true,
+        "alternateDestructorSlotObserved": true,
+        "alternateDestructorCodeCollected": true,
+        "alternateDestructorPltGotObserved": true,
+        "donorStartupAndDispatchWindowsCollected": true,
+        "cleanupWordCollected": true,
+        "cmdlineCallbackSlotObserved": true,
+        "cmdlineCallbackWindowCollected": true,
+        "cmdlineCallbackAcceptedFdeMatched": true,
+        "helperTailCollected": true,
+        "argvEnvpNoClobberProven": false,
+        "firstStageHandoffProven": false,
+        "donorEntryDispatchProven": false,
+        "cmdlineToEnforcementArgumentProven": false,
+        "kernelAndPolicyAcceptanceProven": false,
+        "unknowns": [
+          "The reader and setup instruction windows are complete byte collections; their imported callees, parser behavior, and memory lifetime are not proved.",
+          "The donor actual entry and dispatch FDE are adjacent evidence windows; dynamic startup behavior and full entry reachability remain unresolved.",
+          "The alternate destructor slot preserves its raw bytes and RELR observation; destructor lifetime and effects remain unresolved.",
+          "The callback and cleanup windows retain raw bytes only; capture aliasing, invocation, status preservation and destructor effects remain unproved.",
+          "The policy helper FDE is retained through its accepted end, but its complete control-flow, call semantics, and policy identity are not established.",
+          "No kernel implementation, policy load, setenforce result, boot, or device behavior is evaluated."
+        ]
+      },
+      "originalZipCachesUnchanged": true,
+      "temporaryCleanupPassed": true,
+      "documentation": "Init48617039326 selesai mengumpulkan41kata baru;8window/2439kata lengkap dan callbackFDEcocok. Cleanup0x24210 adalahRET. Ini bukti statis; proofglobal/permissive/boot tetapfalse."
+    },
+    "previousInitFollowup": {
+      "status": "hosted-static-evidence-collected-global-proofs-blocked",
+      "workflow": "init-handoff-proof-followup.yml",
+      "sourceFiles": 4,
+      "focusedTestsPassed": 19,
+      "sourceApproved": true,
+      "scriptSha256": "2da3ef2aac279efe5d804f276a63b77ff401c018ac84362cd5fa7b42ae8c38f9",
+      "independentReviewSha256": "d69a205bf88234b7609e02256a223328ec4614744de809cdd5fa5d43639f32c3",
+      "planProvenance": "selected-field-validation-and-before-after-sha256-only",
+      "fullPlanAuthenticated": false,
+      "helperClosureFiles": 7,
+      "helperExpectedHashesRequiredBeforeImport": true,
+      "preflightClaimsHelperImported": false,
+      "published": true,
+      "hostedCollectionExecuted": true,
+      "readyToPackage": false,
+      "readyToFlash": false,
+      "deviceBootTested": false,
+      "combinedLocalSuite": {
+        "tests": 1023,
+        "pass": 1014,
+        "fail": 0,
+        "skipped": 9
+      },
+      "publishedCommit": "8a7d35d9da20498fde8a077eef9a5dc8367388b5",
+      "rawStaticObservations": {
+        "reviewSha256": "e019569b19d65783497b91df55e7b995d843f0898954ef8dfaf54079981ac119",
+        "requestedDonorWindowsComplete": 6,
+        "rawDonorWords": 2398,
+        "unknownDecodedWords": 394,
+        "directTransferTargets": 132,
+        "matchedPltGotBindings": 60,
+        "unmatchedToPlt": 72,
+        "unmatchedTargetsImplyProviderDeficit": false,
+        "rawBytesRecheckedOnRunner": true,
+        "initExecuted": false,
+        "globalProofObligationsProven": false,
+        "localPredicate": {
+          "resultSha256": "24bf71f31420409957ac6b741aa166ffdfe35e874d8488eeda978382731f0272",
+          "words": 10,
+          "range": "0x72750..0x72778",
+          "bypass": "(S==1)==(R==1)",
+          "conditionalArgument": "W0=(R==1)",
+          "RAndSUnconstrained": true,
+          "reachabilityProven": false,
+          "globalProofPromoted": false
+        },
+        "upstreamConditional": {
+          "resultSha256": "fa153633a151979ecd5f70218a3c7783093a1d2aaec72f5293c3a94644ffa6e8",
+          "independentlyDecodedWords": 229,
+          "capturedW20": "G=return-W0-from-security_getenforce-bound-transfer",
+          "preReaderStackWord": 1,
+          "finalRAndSFixed": false,
+          "preservationUnproved": true,
+          "missingCallback": "0x752c4",
+          "missingCleanupWord": "0x24210",
+          "globalProofPromoted": false
+        }
+      }
+    },
+    "previousInitFollowupHostedAttempt": {
+      "run": "48338263677",
+      "commit": "8a7d35d9da20498fde8a077eef9a5dc8367388b5",
+      "status": "static-evidence-collected-global-proof-obligations-still-blocked",
+      "reportSha256": "49d3829b8ef871a11fb99e22a60676d470e278cb8df5db0e5fb736dd361ea344",
+      "reportBytes": 664880,
+      "initExecuted": false,
+      "globalProofObligationsProven": false
+    },
+    "previousQ0ImporterBlockers": [
+      {
+        "scope": "hosted Q0 importer",
+        "finding": "Selected Q0 pins scripts/vintf-consumer-closure.mjs to 305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d; unselected live draft pins 3b444bdc7a1550211858302013a3e6efd98750e197376ec2732693c662e5b980; both differ from selected consumer ae5aa63877f0b0ec34d42e8ccf3bc602befc543fca6ec80be0ab3d9b9e90ca0e. Exact module hashes and dependency closure require a separate review before import.",
+        "action": "Do not run Q0 with this changed consumer until its selected module hash/closure is explicitly reviewed and pins/tests are updated."
+      },
+      {
+        "scope": "ashmem helper execution",
+        "finding": "compat/ashmem-implementation-audit/pins.json still has an empty helper closure and consumer hash null; this candidate alone does not approve the transitive helper manifest.",
+        "action": "Keep ashmem native helper evaluation blocked pending a complete reviewed import-closure manifest."
+      }
+    ]
   }
 }

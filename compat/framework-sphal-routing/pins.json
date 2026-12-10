@@ -13,11 +13,12 @@
   "elfProjection": { "commit": "093186305049a5e0b0b369f49e9c137d76372330", "source": "scripts/vintf-consumer-closure.mjs", "sha256": "305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d", "exactFunctionsOnly": true },
   "fixtureSources": {
     "compat/framework-sphal-routing/consumer.cpp": "3303dc0fa7d9783559a9a99e0c79cc782bba4180a9cb7c38a7b3aea46caba1d5",
-    "tests/framework-sphal-routing-probe.cpp": "c6eb15105005742aedfe018f9810c5d442353832bc91da7eee7fcb90fcf1707d"
+    "tests/framework-sphal-routing-probe.cpp": "b38531c41a9ca62481a10b314147bc3d891d3dbe1ca0950d6e0d9fc15c31e758"
   },
   "referenceRevision": "android-10.0.0_r47",
   "matchesDonorBuildSource": false,
   "sources": [
+    { "id": "linker-routing", "repository": "bionic", "member": "linker/linker.cpp", "sha256": "d08cf923e13a0937d6218c1ba52287d9989df083401f9ba938ee87203d1fbcc5", "anchors": ["find_loaded_library_by_soname(ns, task->get_name(), search_linked_namespaces, &candidate)", "DL_ERR(\"library \\\"%s\\\" not found\", name);", "DlErrorRestorer dlerror_restorer;"] },
     { "id": "libdl-android", "repository": "bionic", "member": "libdl/libdl_android.cpp", "sha256": "011384cd858708f7f09bdf10d1729a9014222b0b15753204c13003bb585442d5", "anchors": ["android_get_exported_namespace", "__loader_android_get_exported_namespace(name)"] },
     { "id": "vndksupport", "repository": "system/core", "member": "libvndksupport/linker.c", "sha256": "944e75cf54ead6b93f77d7a20a732393958d6b406f325130462d307dcc45f3a6", "anchors": ["android_load_sphal_library", "ANDROID_DLEXT_USE_NAMESPACE", "\"sphal\", \"default\""] },
     { "id": "hidl", "repository": "system/libhidl", "member": "transport/ServiceManagement.cpp", "sha256": "0b104ff3511a57a5684fc4578fa415321b94dce7b226ab9e270e38efe1922009", "anchors": ["packageAndVersion + \"-impl\"", "\"HIDL_FETCH_\" + ifaceName", "android_load_sphal_library(fullPath.c_str(), dlMode)"] },

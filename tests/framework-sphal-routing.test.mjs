@@ -182,14 +182,17 @@ for (const abi of ABIS) test(`observed ${abi.directory} declaration/factory/prop
   } finally { fs.rmSync(f.work, { recursive: true, force: true }); }
 });
 
-test('explicit candidate touches only system namespace list and sphal links, with enumerated private and external names', () => {
+test('explicit candidate prevents preloaded default reuse of private names and preserves other namespaces', () => {
   const candidate = configCandidate(original, ['libc++.so', 'liblog.so'], ['libc.so', 'libdl.so']);
   const before = parseLdConfig(original), after = parseLdConfig(candidate.text);
   assert.deepEqual(after.sections.vendor, before.sections.vendor);
-  for (const key of Object.keys(before.sections.system).filter(key => !['additional.namespaces', 'namespace.sphal.links'].includes(key))) assert.equal(after.sections.system[key], before.sections.system[key]);
+  for (const key of Object.keys(before.sections.system).filter(key => !['additional.namespaces', 'namespace.sphal.links', 'namespace.sphal.link.default.shared_libs'].includes(key))) assert.equal(after.sections.system[key], before.sections.system[key]);
   assert.equal(after.sections.system['namespace.vayu_sphal30.search.paths'], '/system_ext/${LIB}/vayu-vendor-runtime');
   assert.equal(after.sections.system['namespace.vayu_sphal30.whitelisted'], 'libc++.so:liblog.so');
   assert.equal(after.sections.system['namespace.sphal.links'], 'vayu_sphal30,rs,default,vndk');
+  assert.deepEqual(candidate.removedSphalDefaultNames, ['liblog.so']);
+  assert.equal(after.sections.system['namespace.sphal.link.default.shared_libs'], 'libc.so:libdl.so:libm.so');
+  assert.equal(after.sections.system['namespace.vndk.link.default.shared_libs'], before.sections.system['namespace.vndk.link.default.shared_libs']);
   assert.equal(candidate.appliedToStagedFixture, false); assert.equal(candidate.appliedToImage, false);
   assert.doesNotMatch(candidate.text, /allow_all_shared_libs/);
   for (const [names, external] of [[[], []], [['libc.so'], []], [['liblog.so'], ['liblog.so']], [['liblog.so'], ['libvendor-private.so']], [['bad/path.so'], []]]) assert.throws(() => configCandidate(original, names, external));

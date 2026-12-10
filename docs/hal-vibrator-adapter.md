@@ -1,8 +1,9 @@
 # Q HIDL to R stable AIDL V1 vibrator diagnostic
 
-Status: source candidate awaiting parent review and a parent-dispatched hosted
-build. No vibrator C++ control, Android compilation, service, guest, manager,
-driver or hardware test has run for this candidate. All ROM, installation,
+Status: run `48465150379` passed source verification and host core controls with
+unchanged inputs, then rejected donor ARM32 libc metadata before Android
+compilation. This source correction awaits parent review and hosted validation.
+No service, guest, manager, driver or hardware test has run. All ROM, installation,
 packaging, flash and boot gates remain false. The files are independent of the
 power adapter and do not change any plan, ROM, policy or existing HAL.
 
@@ -118,8 +119,9 @@ Hosted native obligations in the prepared workflow:
    SHA-256 is fixed at
    `f6714a9820d8e8af94d51a6179b051fc6ee7975c8624bfbc228ce92c62e67883`.
    Actual successful Lights run `48061397603` and its 53 verified source pins
-   are precedent only. This adapter verifies its own 72 files and 13 repository
-   identities. The fresh reused build must reproduce default-versus-baseline
+    are precedent only. The corrected catalog contains 74 files and 14 repository
+    identities; run `48465150379` verified the earlier 72-file/13-identity catalog.
+    The fresh reused build must reproduce default-versus-baseline
    ARM64 API29/API30 atomic IR, LDXR/STXR ordering, real builtins extraction and
    weak `memfd_create` rejection; no Lights result counts as vibrator validation.
 3. Preserve the vibrator wrapper and generated `IVibrator.cpp` API29 rejection
@@ -260,6 +262,78 @@ acceptance remain pending a future hosted run with the complete bytes.
 NOTYPE, IFUNC, absent positive data bounds and ambiguous competing definitions
 remain unresolved blockers.
 
+Run `48465150379` subsequently rejected `/system/lib/bootstrap/libc.so` at the
+blanket prohibition on external undefined VERSYM index 0. Existing bounded
+readelf evidence from run `48071507057` identifies the exact pinned ARM32 libc
+SHA-256 `0b060a0860004daaf90b3dd475c8340c4cba746c8a4c6ad738c38a7da690cef6`.
+Its dynamic symbols 12–14 are weak, default-visible, undefined `NOTYPE`
+`__cxa_begin_cleanup`, `__cxa_type_match` and `__cxa_call_unexpected`, each with
+raw VERSYM 0. This evidence is a small projection of observed symbol/version
+rows; the complete actual ELF and relocation uses have not been inspected here.
+The same libc's named imports use VERNEED indices 10/11 for `libdl.so`'s
+`LIBC`/`LIBC_N`, separate from its own VERDEF indices 2/3 with the same names.
+
+Both Q bionic commit `290c0cb5044b643e5d6cbcb1a5b275541ca3a89e`
+(`linker/linker.cpp` SHA-256
+`d08cf923e13a0937d6218c1ba52287d9989df083401f9ba938ee87203d1fbcc5`)
+and the existing R loader commit `050b1b17b292418ca009ff0e07f25d1c036db246`
+(same member SHA-256
+`df9bbe818852308ffc941436023dd82a859d4d27424db8d6d543eaebb489b899`)
+explicitly return no requested version for raw indices `VER_NDX_LOCAL` (0)
+and `VER_NDX_GLOBAL` (1) in `soinfo::lookup_version_info`. Their relocation paths
+use that result for symbol lookup. Both exact files are now mandatory source
+pins. This establishes a parser rejection bug, without establishing that libc's
+imports satisfy this diagnostic's stricter provider and kind obligations.
+
+The correction preserves index 0 as `reserved-local`; it never rewrites it to
+index 1 or infers a named provider. The audit recognizes this unversioned request
+only for raw dynamic GLOBAL/WEAK undefined, default-visible symbols with an
+observed VERSYM table and consistent unhidden metadata. Index-0 definitions
+remain excluded from exports, hidden reserved indices and index-0 VERNEED/VERDEF
+declarations remain rejected, and ET_REL static explanations gain no exemption.
+Every strong/weak request still needs its own unique reachable same-ABI provider
+and compatible kind/data metadata. Synthetic controls retain the three observed
+NOTYPE shapes as blocking kind obligations, including when a FUNC provider
+exists. No actual provider is accepted by this source correction; the complete
+selected provider audit and both Android builds remain pending on Actions.
+
+Independent review `VIBRATOR-REVIEW-1` (record SHA-256
+`ed7498e45270f2cd7148502d0561a0cf670082d73357fb4cf6aed936e8a1d964`)
+confirmed the index-0 source interpretation, but found that separate successful
+closure audits could hide disagreement between the text and binary readers.
+The prior handoff, four changed files and their evidence are preserved under
+`localrevision-preservation/revision-1/` before this correction.
+
+The vibrator inspection paths now require GNU `/usr/bin/readelf` header, symbol
+and dynamic GNU version evidence to agree with the independent binary reader.
+They compare complete external import, definition and export keys as sorted
+multisets, preserving duplicates and symbol ordinals: name, binding/weakness,
+kind, size, value, visibility, section, version name, exact named provider,
+VERNEED/VERDEF/reserved role, numeric index, hidden bit and default status.
+ABI, ELF type, selected table/count, VERSYM presence and separately indexed
+VERNEED/VERDEF identities must also agree. No field comes from the other reader
+to fill missing text. Same-file size/value equality verifies reader agreement;
+it does not compare function code lengths as provider data bounds.
+
+This comparison covers selected and stock dynamic providers, service/generated
+objects, CRT and extracted archive inputs, and the final dynamic/static tables.
+`auditAllImports` repeats it against retained independent metadata and checks the
+unchanged helper's import/export projections; missing evidence or disagreement
+blocks a result even if both closure audits pass. The existing static linked
+component projection still needs proven definitions from those same inputs.
+No weak, kind/size, ABI, named-provider, reachability or ambiguity gate is waived.
+
+Both-ABI JS controls call the actual production inspection and audit functions
+with only file-read/command-output boundaries injected. Separate synthetic ELF
+and GNU text fixtures cover positive full-key equality and omitted, extra,
+repeated or conflicting records, including raw index 0, exact provider/version
+roles and static tables. Fixture text is authored from declared input records,
+never populated from binary-parser output. The guarded hosted GNU test now uses
+the same full-key comparison on actual GNU output for both ABIs, including weak
+NOTYPE index-0 records and negative output mutations. That native comparison
+is skipped locally and remains pending on Actions. Source re-review and the
+parent's one exact full suite remain required; no actual provider is accepted.
+
 All six evaluated helper source modules are hash-bound before any helper import,
 including `native-audit.mjs`'s `stream-ota.mjs` dependency. The loader checks each
 ordinary canonical source and its import edges, then records the full closure;
@@ -285,10 +359,11 @@ not uploaded as a trusted passing report.
 
 Local JS controls construct small ELF metadata buffers and inject host/build,
 cleanup, hashing and storage boundaries; they neither inspect real native ELF
-inputs nor execute compilers or services. The corrected mask-24 and transition/
-failure/reconnect C++ controls are source fixtures awaiting hosted compilation.
+inputs nor execute compilers or services. Run `48465150379` executed the existing
+mask-24 and transition/failure/reconnect host C++ controls. The new index-0 parser
+correction has only local synthetic controls until a subsequent hosted audit.
 
-These obligations are pending, not claimed results. Even a passing hosted
+Remaining obligations are pending. Even a passing hosted
 static build still leaves the real remote AIDL guest, null callback IPC checks,
 process death/reconnect, Q generated HIDL clients through the actual
 hwservicemanager, vendor servicemanager/driver selection and interface discovery

@@ -1,5 +1,117 @@
 # Complete Android Q libselinux source lane
 
+The candidate workflow
+[selinux-existing-evidence.yml](../.github/workflows/selinux-existing-evidence.yml)
+projects **existing run `48609271085` only**. Its sole dispatch input is
+`source_run`, default `48609271085`; every other value is rejected before network
+access. It performs no compilation, cache restore, ROM download or Android ELF
+execution. Independent review and the main integrator's exact suite are still
+required before dispatch. The projection has not run on GitHub yet.
+
+`compat/selinux-q-platform-build/project-existing.py` authenticates the fixed
+report artifact `16435966140` (145,938 bytes, SHA-256
+`1396cb7193d40d1e576d5676954c748c8b7098c17bf901348d759f6b0c4da9e0`)
+and evidence artifact `16434597392` (4,900,206 bytes, SHA-256
+`4ccb195edf0d1d328ff04a5b92cf4335bf2ff88eca1d1c624bd829b4f495a822`).
+Each API record must match its ID, name, run, source head `db8d4ab05b393230fbdeae73fd7c840baed4c10a`,
+digest, length and unexpired state; downloaded archive bytes must also match.
+The transport reuses the existing bounded source helper's deadline and HTTP
+primitives. API tokens are excluded from the single signed HTTPS storage hop;
+redirect chaining and transport retries are disabled. Metadata is capped at
+32 KiB per artifact and the shared operation deadline is five minutes.
+
+Archive entry/declared expansion bounds are 2,000 entries, 32 MiB total and
+4 MiB per member. The projection validates every archive path/type and local
+record, including unselected entries; symlinks, special files, duplicate names,
+traversal, file/directory collisions, overlapping local ranges, encryption and
+ZIP64 layouts reject. Only the pinned report and output manifest, then four
+manifest-bound `elf-evidence/{arm64-v8a,armeabi-v7a}/{original,donor}.json` members
+are decompressed into memory on the runner. Their combined 8,039,028 bytes fit
+the 8 MiB selected-input ceiling. Full inventories/native outputs remain in
+the authenticated runner-side archive; they are not written into the projection
+artifact. The fixed 187,648-byte output manifest SHA-256 is
+`743ab2afe87e46bc036618c5853473ea62ad1de8aca1b707fac89d89878fc763`.
+
+The output retains all **147 gap records**: original ARM64/ARM32 **15/59** and
+stock donor **16/57**, including every unsupported name/reason detail. Shared
+details and exact symbol rows use array references to avoid duplicating the same
+provider across donor/original closures. Column names and reconstruction rules
+are embedded in the JSON. Each unsupported detail joins every retained same-name
+import/export row; unavailable rows are counted explicitly. Other symbol gaps
+retain request rows and every same-name candidate's ABI/provider identity, kind,
+binding, version/default, visibility, size, section and value, including candidates
+excluded by the checker's provider/version filters. Zero sizes, weak/NOTYPE and
+IFUNC obligations remain visible. Provider traversal order is explicitly marked
+as unproved runtime lookup order. Source-report counts/prefixes, provider identities
+and closure traversal/import counts must agree; complete coverage is required.
+
+The workflow uploads only `projection.json.gz` and `receipt.json` as
+`vayu-a10-selinux-existing-gap-projection`. Expanded JSON is capped at **2 MiB**,
+gzip at **512 KiB**, and the receipt at **4 KiB**, with byte lengths and SHA-256
+values for both forms. These caps replace the initial 128 KiB sampled-diagnostic
+proposal because the requested complete details can contain thousands of rows.
+Any cap overflow, truncation, missing member, checksum/identity mismatch or unsafe
+archive stops the workflow without publishing a partial projection. The artifact
+does not assert full output-tree verification or compatibility. Historical
+neverallow **5350/16/8**, all readiness gates and the original ELF checker/pins
+remain unchanged. No `inspectBuild` change or libselinux rebuild is required.
+
+Hosted run [48609271085](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48609271085)
+on `db8d4ab05b393230fbdeae73fd7c840baed4c10a` built all **176/176 C units and
+four libraries**. The four exact donor link traces, SONAME/DT_NEEDED and export
+comparisons passed. Each original/patched pair also matched. Strict provider
+checks still failed: **15 obligations per ARM64 variant, 59 per ARM32 variant**;
+the stock donor closure had **16/57**. These are static proof obligations, not
+counts of runtime failures. The 119,462-byte report has SHA-256
+`a840c4bedec6dc62d3d80c6e9f1863b7f86076d42ad104dc442064c62d4a86df`.
+All 1,254 recorded inputs remained unchanged. No Android ELF ran. The eight init
+syntax probes remained blocked by missing `fs_avb/fs_avb.h` or generated
+`system/core/init/subcontext.pb.h`; a complete Q init build is still unproved.
+
+The small report cannot yet establish a provider-checker correction. ARM64's
+15 gaps comprise eight `unsupported-elf-obligations` groups and seven data-size
+obligations. Those eight groups contain 5,428 symbol diagnostics, but the report
+retains only their counts, without reason codes or symbol rows. ARM32 has 59
+gaps, of which the report projects only the first 32. Neither projection
+identifies the matched definitions, their sizes or the ambiguous candidates.
+Changing acceptance from these aggregates would leave the actual cause unproved.
+
+| Visible obligation | Evidence still needed from the retained runner files |
+| --- | --- |
+| Provider symbol kind/range | For each ABI/provider, all unsupported reason counts and up to three symbol examples per reason, joined to original import/export rows. Include dynamic-symbol index, binding, type, visibility, size, value, section and version/default fields. If a range/section reason occurs, project only the referenced section and PT_LOAD/PT_TLS records from the same hash-verified DSO. |
+| Data layout | Actual request/definition pairs for `stderr`, `stdin`, `stdout`, `__sF`, `tzname` and ARM32 `__stack_chk_guard`. Visible import sizes are zero, so equality with a nonzero provider size is not established. Source declarations must bind the consumer/provider revisions, ABI and concrete layout before any alternative proof can replace the existing check; do not copy a provider size into an unknown request. |
+| ARM32 IFUNC | The visible requests include `strlen`, `strcmp`, `strcpy`, `stpcpy`, `memcpy`, `memmove`, `memset`, `__strcat_chk` and `__strcpy_chk`. Identify the exact matched resolver symbol/address and source revision, CPU-selection branches and possible target kinds/ranges. A defined IFUNC symbol or successful link alone does not discharge resolver behavior. |
+| ARM32 weak kind | The visible `libcrypto.so` request for `getauxval` is WEAK/NOTYPE. Retain it and obtain its actual matched definition plus source/relocation evidence for the required kind. Weak binding is not grounds to skip it. |
+| ARM32 lookup | The visible unversioned `__aeabi_memclr{,4,8}` and `__aeabi_memcpy{,4}` requests have multiple matches. Project every candidate's identity/version/binding/kind, requester direct dependencies and the closure's provider order. That order records traversal, not a proven Android namespace/global/local lookup scope. |
+
+The upstream Q bionic reference already used elsewhere in this repository is
+revision `290c0cb5044b643e5d6cbcb1a5b275541ca3a89e`. Its
+[`linker/linker_soinfo.cpp`](https://android.googlesource.com/platform/bionic/+/290c0cb5044b643e5d6cbcb1a5b275541ca3a89e/linker/linker_soinfo.cpp)
+is 22,589 bytes, SHA-256
+`17e98820e2e4c838463f1f3a54c1f0b0f66e5e5b0f0a3e05058e2b83435e5f5e`.
+Lines 157–180 check defined GLOBAL/WEAK symbols and version indices; lines
+231–242 return the first matching GNU-hash symbol; lines 646–651 invoke an
+IFUNC resolver to obtain the address. These are upstream lookup facts, not proof
+of the MIUI donor's implementation, mapped symbol ranges, resolver outcome or
+ROM namespace. They do not justify dropping kind, size, weak-import, range or
+ambiguity checks in this lane. No checker semantics or source pins were changed.
+
+The implemented follow-up above is a **runner-side projection of existing run evidence**.
+The existing output
+manifest binds `elf-evidence/arm64-v8a/donor.json` (3,890,939 bytes,
+`51cdf1d9be5629c68992a5ca049471b414873a38e9b6d2f1bbb7ac0c0e7260a8`)
+and `elf-evidence/armeabi-v7a/donor.json` (2,705,295 bytes,
+`c787caa42d29adc3df86e9db55a3934c0e70ae0e5e203d32797ff111c7c787ce`).
+Use the corresponding original evidence files to obtain the full gap
+reason counts and all 59 ARM32 gap identities; no gap/detail sampling is allowed.
+Verify file lengths/hashes against that manifest before projection.
+Keep full inventories and ELF files on the runner and return only the bounded
+diagnostics above. If the artifacts no longer contain those files, report that
+fact before proposing another hosted build. `inspectBuild` remains unchanged
+until this existing evidence is examined.
+Historical neverallow **5350/16/8**, provider/consumer, policy-load, package,
+flash and device-boot gates remain unresolved/false.
+
 Hosted run `48581520071` on `5e820592bfc4e150a936ec83f268060e43283956`
 accepted the first NDK depfile spelling and continued to the 42nd ARM64 original
 source. The output manifest retained 42 objects (41 nonempty) and 42 depfiles;

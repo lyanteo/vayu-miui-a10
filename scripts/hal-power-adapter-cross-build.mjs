@@ -18,6 +18,16 @@ export const precedent = Object.freeze({ run: '48061397603',
   reportSha256: 'f3e23eb89766d26a24d3ec5ab94ef2c72a1e6c8e8989367dfad24573696f40f7',
   crossBuildSha256: 'cb3651f3d2c92cb603f889c557e5dd06747c9ee0fcb120f9540cd41e071f3e8b',
   scope: 'Lights actual provider/atomics build precedent only; no Power build result' });
+// Actual small Power report 48338235315, SHA-256
+// 02a21dfb6ce2f6ad9d3b7ecee055c87c214237e233b03019d93a9fc436c61503,
+// retained this unchanged cache member in its input ledger. The reviewed
+// collector identifies its fixed vayu VNDK30 source; Q donor VINTF contains
+// libtinyxml2, not libxml2. Keep these distinct rather than inventing a donor DSO.
+export const stockXmlProvider = Object.freeze({ arch: 'arm64', name: 'libxml2.so', cache: 'runtime',
+  path: 'vndk30/lib64/libxml2.so', bytes: 1279512,
+  sha256: 'a7a93d9315829167784f10ba43e119e54eda826e240bd99a7447ce220d1a8f58',
+  source: '/vayu/system/apex/com.android.vndk.current.apex!/lib64/libxml2.so',
+  sourceRole: 'base', sourceRomVersion: 'V12.0.6.0.RJUMIXM' });
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const localHash = filename => digest(fs.readFileSync(filename));
 const contained = (root, filename) => filename.startsWith(`${root}/`) && filename !== root;
@@ -179,12 +189,16 @@ function partialStage(value) {
     result[key] = { count: value[key].length, partial: true, examples: [], examplesOmitted: value[key].length };
   }
   const add = (key, item) => { if (partialBytes({ ...result, [key]: item }) <= 8192) result[key] = item; };
+  // Reserve the bounded provider identity (at most 2 KiB) while only fixed
+  // collection counts occupy the stage. Optional fields/examples must fit
+  // around it, including when XML is beyond the first three input/library rows.
+  if (value.provider !== undefined) add('provider', partialExample(value.provider));
   for (const key of partialScalarKeys) {
     const item = value[key];
     if (item === null || ['string', 'number', 'boolean'].includes(typeof item)) add(key, typeof item === 'string' ? partialText(item) : item);
   }
   for (const key of partialCollectionKeys) if (Array.isArray(value[key])) add(key, boundedEvidenceRows(value[key]));
-  for (const key of ['provider', 'service', 'checkEvidence', 'resolutionEvidence', 'codegen', 'linkProof',
+  for (const key of ['service', 'checkEvidence', 'resolutionEvidence', 'codegen', 'linkProof',
     'rejectedElfDiagnostic', 'rejectedCompilerDependency', 'finalElf']) {
     if (value[key] !== undefined) add(key, partialExample(value[key]));
   }
@@ -400,9 +414,76 @@ async function atomicsControl({ compiler, tools, ndk, target, includes, director
   return result;
 }
 
-// No mount, emulator or service execution. debugfs extracts only the stock
-// ARM64 Power service and any exact vendor dependency to the hosted workdir.
-export async function stockServiceAudit({ work, providers, target, ledger }) {
+export function assertStockXmlProvider(entry, target) {
+  if (target.arch === stockXmlProvider.arch && entry.name === stockXmlProvider.name
+      && Object.entries(stockXmlProvider).some(([key, value]) => key !== 'arch' && entry[key] !== value)) {
+    throw new Error('Stock Power libxml2 provider differs from the recorded fixed-ROM cache/source identity');
+  }
+}
+async function cachedRuntimeProvider(entry, target, ledger) {
+  assertStockXmlProvider(entry, target);
+  const root = entry.cache === 'runtime' ? runtimeRoot : entry.cache === 'donor-vintf' ? vintfRoot : null;
+  if (!root) throw new Error('Unknown Power runtime provider cache');
+  const filename = cacheMember(root, entry.path);
+  const input = await ledger.capture(filename, entry.sha256);
+  if (input.bytes !== entry.bytes) throw new Error(`Provider size differs from verified manifest: ${entry.name}`);
+  const provider = inspect(filename, target, entry.name, { source: entry.source, sourceRole: entry.sourceRole,
+    sourceRomVersion: entry.sourceRomVersion, cache: entry.cache, member: entry.path, bytes: input.bytes });
+  if (provider.sha256 !== input.sha256 || entry.name === 'libc++.so' && provider.sha256 !== qCxxProviderPins[target.arch]
+      || qBionicPins[provider.abi][entry.name] && provider.sha256 !== qBionicPins[provider.abi][entry.name]) {
+    throw new Error(`Provider identity mismatch: ${entry.name}`);
+  }
+  return provider;
+}
+
+// Pure orchestration seam: callbacks perform hosted-only inspection. A cached
+// read/identity failure propagates; it must never trigger a different provider.
+// The cache catalog is broader than the bridge's already selected closure.
+export async function stockServiceClosure({ service, providers, candidates, loadCached, loadVendor }) {
+  const index = (rows, label) => {
+    const result = new Map();
+    for (const item of rows) {
+      if (!/^[A-Za-z0-9_.@+-]+\.so$/.test(item?.name ?? '') || result.has(item.name)) {
+        throw new Error(`Invalid or ambiguous stock Power ${label} SONAME`);
+      }
+      result.set(item.name, item);
+    }
+    return result;
+  };
+  const selected = index(providers, 'selected provider'), cached = index(candidates, 'cached provider');
+  if (!service.needed.includes('android.hardware.power-V1-ndk_platform.so')) throw new Error('Selected stock Power service lacks its expected real AIDL V1 provider');
+  const pending = [service], seen = new Set();
+  while (pending.length) {
+    const elf = pending.shift(); if (seen.has(elf.path)) continue; seen.add(elf.path);
+    for (const name of elf.needed) {
+      if (!/^[A-Za-z0-9_.@+-]+\.so$/.test(name)) throw new Error('Invalid stock Power DT_NEEDED');
+      if (!selected.has(name)) {
+        const entry = cached.get(name);
+        selected.set(name, entry ? await loadCached(entry) : await loadVendor(name));
+      }
+      const provider = selected.get(name);
+      if (!provider || provider.name !== name || provider.abi !== service.abi
+          || name !== 'ld-android.so' && provider.soname !== name) throw new Error(`Stock Power provider identity differs: ${name}`);
+      pending.push(provider);
+    }
+  }
+  const closure = strictClosure([service], [...selected.values()]);
+  const used = new Set(closure.libraries.map(item => item.path));
+  const inputs = [...selected.values()].filter(item => used.has(item.path)).map(item => ({
+    name: item.name, filename: item.path, abi: item.abi, sha256: item.sha256, bytes: item.bytes,
+    source: item.source, sourceRole: item.sourceRole, sourceRomVersion: item.sourceRomVersion,
+    cache: item.cache ?? 'base-vendor-image', member: item.member,
+  }));
+  // The bounded projection already retains `provider`; identify this concrete
+  // formerly missing input even when only three input/library examples fit.
+  const xml = inputs.find(item => item.name === stockXmlProvider.name);
+  return { ...closure, inputs, ...(xml ? { provider: { role: 'stock-libxml2-provider', ...xml } } : {}) };
+}
+
+// No mount, emulator or service execution. Use the same checksum-verified
+// R runtime/Q donor selection as the bridge, including its unused candidates,
+// before extracting any exact vendor-only dependency to the hosted workdir.
+export async function stockServiceAudit({ work, providers, candidates, target, ledger }) {
   assertHosted(); assertWork(work);
   if (target.arch !== 'arm64') throw new Error('Only the observed stock ARM64 Power service is selected');
   const rom = JSON.parse(fs.readFileSync(path.join(project, 'roms.json'))).find(item => item.role === 'base');
@@ -417,23 +498,16 @@ export async function stockServiceAudit({ work, providers, target, ledger }) {
     if (!/^\/(?:bin\/hw\/[A-Za-z0-9_.@+-]+|lib64\/[A-Za-z0-9_.@+-]+\.so)$/.test(member)) throw new Error('Unsafe stock vendor member');
     const filename = path.join(work, `stock-${name}`);
     command('debugfs', ['-R', `dump ${member} ${filename}`, cached.image]);
-    if (!fs.lstatSync(filename).isFile()) throw new Error(`Stock vendor member missing: ${member}`);
-    return inspect(filename, target, name.endsWith('.so') ? name : null,
-      { source: `/vendor${member}`, sourceRole: 'base', sourceRomVersion: rom.version });
+    const input = await ledger.capture(filename);
+    const provider = inspect(filename, target, name.endsWith('.so') ? name : null,
+      { source: `/vendor${member}`, sourceRole: 'base', sourceRomVersion: rom.version, member, bytes: input.bytes });
+    if (provider.sha256 !== input.sha256) throw new Error(`Stock vendor member changed during inspection: ${member}`);
+    return provider;
   };
   const service = await extract('/bin/hw/android.hardware.power-service', 'power-service');
-  const selected = new Map(providers.map(item => [item.name, item]));
-  const pending = [service], seen = new Set();
-  while (pending.length) {
-    const elf = pending.shift(); if (seen.has(elf.path)) continue; seen.add(elf.path);
-    for (const name of elf.needed) {
-      if (!/^[A-Za-z0-9_.@+-]+\.so$/.test(name)) throw new Error('Invalid stock Power DT_NEEDED');
-      if (!selected.has(name)) selected.set(name, await extract(`/lib64/${name}`, name));
-      pending.push(selected.get(name));
-    }
-  }
-  if (!service.needed.includes('android.hardware.power-V1-ndk_platform.so')) throw new Error('Selected stock Power service lacks its expected real AIDL V1 provider');
-  const closure = strictClosure([service], [...selected.values()]);
+  const closure = await stockServiceClosure({ service, providers, candidates,
+    loadCached: entry => cachedRuntimeProvider(entry, target, ledger),
+    loadVendor: name => extract(`/lib64/${name}`, name) });
   return { ...closure, service: { source: service.source, abi: service.abi, sha256: service.sha256, needed: service.needed },
     vendorReadySha256: localHash(path.join(directory, 'ready.json')),
     vendorImageSha256: imageEvidence.sha256, noServiceExecution: true };
@@ -482,10 +556,7 @@ export async function crossBuild({ reports, work, ledger }) {
           const name = pending.shift(); if (providers.has(name)) continue;
           const entry = candidates.selected.find(item => item.name === name);
           if (!entry) throw new Error(`Real runtime provider is unavailable: ${target.arch}/${name}`);
-          const filename = path.join(entry.cache === 'runtime' ? runtimeRoot : vintfRoot, entry.path);
-          const provider = inspect(filename, target, name, { source: entry.source, sourceRole: entry.sourceRole, sourceRomVersion: entry.sourceRomVersion });
-          if (provider.sha256 !== entry.sha256 || name === 'libc++.so' && provider.sha256 !== qCxxProviderPins[target.arch]
-              || qBionicPins[provider.abi][name] && provider.sha256 !== qBionicPins[provider.abi][name]) throw new Error(`Provider identity mismatch: ${name}`);
+          const provider = await cachedRuntimeProvider(entry, target, ledger);
           providers.set(name, provider); pending.push(...provider.needed);
         }
         const all = [...providers.values()], qProviders = all.filter(item => ['libc.so', 'libm.so', 'libdl.so', 'ld-android.so'].includes(item.name));
@@ -568,7 +639,7 @@ export async function crossBuild({ reports, work, ledger }) {
           const references = [...final.allVersionedImports, ...item.staticLinkEvidence.finalDefinitions,
             ...compiled.flatMap(item => item.symbols.allVersionedImports), ...item.staticLinkEvidence.inputs.flatMap(item => [...item.definitions, ...item.imports])].filter(item => forbidden(item.name));
           item.baselineFinal = { passed: references.length === 0, references };
-          result.stockPowerService = await stockServiceAudit({ work, providers: all, target, ledger });
+          result.stockPowerService = await stockServiceAudit({ work, providers: all, candidates: candidates.selected, target, ledger });
         }
       } catch (error) {
         item.error = String(error.stack ?? error).slice(-8192);

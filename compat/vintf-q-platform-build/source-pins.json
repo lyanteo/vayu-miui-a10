@@ -6,7 +6,7 @@
     "run": "48097756829",
     "sourceReportSha256": "2c008eb9d16f70088bce178dc66c1e702a01d0fe53f035a78a39558727304996",
     "files": {
-      "scripts/vintf-consumer-closure.mjs": "305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d",
+      "scripts/vintf-consumer-closure.mjs": "ae5aa63877f0b0ec34d42e8ccf3bc602befc543fca6ec80be0ab3d9b9e90ca0e",
       "scripts/vintf-q-integration.mjs": "618d949b21ecf322cb6791ab58f03e578baaad35ebf74ff0c463266d5131496d",
       "scripts/native-audit.mjs": "272b7b3499629d84038b00a4a260c47394a9346c78fbd1b5258ad67c8933c550",
       "scripts/cache.mjs": "cc36148f9826bfa07b8074831902810d04e3a467169149258e2306250acf00b9",
@@ -16,6 +16,23 @@
       "scripts/stream-ota.mjs": "aef2e654f6847b0b54a4bf36a60e2e47942f8fd25b0d5169067c5f9421de124d",
       "compat/vintf-q-integration/source-pins.json": "03a757d40892166358c292e57c136ff6fbdce3107e7fcdf4a86996825a420b0f",
       "compat/vintf-consumer-closure/source-pins.json": "0692157070b146f7fca391caaa9fb7c4dc85a9be54bfa622481690dec606db01"
+    },
+    "selectionCandidate": {
+      "schema": 1,
+      "status": "dedicated-independent-importer-review-required",
+      "scope": "Q0 parseElf/crossCheckReadelf only",
+      "replacesConsumerSha256": "305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d",
+      "selectedConsumerSha256": "ae5aa63877f0b0ec34d42e8ccf3bc602befc543fca6ec80be0ab3d9b9e90ca0e",
+      "historicalRevisionRunAndSourceReportFieldsDescribeOriginalQ0Control": true,
+      "selectedConsumerEvidence": {
+        "run": "48439966900",
+        "revision": "413ab4eaf329f9139013449fe365f61721c94de3",
+        "reportSha256": "acbb922fdc7a7f8d9c7c3d642e0df1cc145b3d01f6b58f90b86023ea431ab3f3",
+        "scope": "bounded static audit; 5983 ARM ELFs; no complete coverage or Q0 native rerun"
+      },
+      "remainingNinePinsChanged": false,
+      "ashmemApproved": false,
+      "adopted": false
     }
   },
   "sources": [

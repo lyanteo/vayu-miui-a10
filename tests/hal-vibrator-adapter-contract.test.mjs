@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import vm from 'node:vm';
 import { pathToFileURL } from 'node:url';
 import { assertRunnerHost, assertCanonicalRunner, auditAllImports, writeJsonBounded, parseElfMetadata, strictSymbolCompatibility,
-  verifyStaticExplanations, gnuVersionHash } from '../scripts/hal-vibrator-adapter-cross-build.mjs';
+  verifyStaticExplanations, gnuVersionHash, inspectSymbolReaders, parseReadelfSymbolMetadata, symbolReaderAgreement } from '../scripts/hal-vibrator-adapter-cross-build.mjs';
 import { pins, sourceFiles, snapshotAnchors, generatedSources, helperPin, reviewedHelpers,
   helperImportClosureEvidence, verifyHelperImportClosure, helperClosurePins,
   snapshotProjectIntegrity, projectIntegrityInputs } from '../scripts/hal-vibrator-adapter-pins.mjs';
@@ -147,6 +147,8 @@ test('source catalog binds all versioned Q interfaces, immutable R V1 and genera
   assert.ok(sourceFiles.some(([pin, member]) => pin === 'fq' && member.endsWith('/com_android_server_VibratorService.cpp')));
   assert.ok(sourceFiles.some(([pin, member]) => pin === 'fr' && member.endsWith('/com_android_server_VibratorService.cpp')));
   assert.ok(sourceFiles.some(([pin, member]) => pin === 'nr' && member === 'libs/binder/ProcessState.cpp'));
+  for (const pin of ['qLinker', 'privateLoaderSource'])
+    assert.ok(sourceFiles.some(([name, member]) => name === pin && member === 'linker/linker.cpp'));
   const identities = new Set();
   for (const [pin, member, sha256] of sourceFiles) {
     assert.ok(pins[pin]); assert.match(sha256, /^[a-f0-9]{64}$/);
@@ -184,13 +186,9 @@ test('source network retry is bounded, immutable and rejects oversized or nonret
 });
 
 const abi = 'ELF64-machine183';
-const elf = (name, needed = [], requests = [], definitions = [], actualAbi = abi) => ({ name, path: name, abi: actualAbi, needed,
-  versionedImports: requests.filter(request => !request.weak), allVersionedImports: requests, versionedExports: definitions,
-  metadataVersion: 1, elfType: 3,
-  strictImports: requests.map((request, index) => ({ type: 'FUNC', size: 0, versionIndex: request.version ? index + 2 : 1,
-    visibility: 0, versionSource: request.version ? 'VERNEED' : 'reserved-global', versionProvider: request.version ? 'binder.so' : null, ...request })),
-  strictExports: definitions.map((definition, index) => ({ type: 'FUNC', size: 16, versionIndex: definition.version ? index + 2 : 1,
-    versionSource: definition.version ? 'VERDEF' : 'reserved-global', ...definition })) });
+const elf = (name, needed = [], requests = [], definitions = [], actualAbi = abi) => inspectedFixture(name, {
+  wide: actualAbi === abi, needed, requests: requests.map(request => ({ type: 'FUNC', size: 0, versionProvider: 'binder.so', ...request })),
+  definitions: definitions.map(definition => ({ type: 'FUNC', size: 16, ...definition })) });
 test('every weak and strong actual DSO import requires its own reachable versioned same-ABI provider', () => {
   const request = { name: 'AIBinder_markVintfStability', version: 'LIBBINDER_NDK30', weak: false };
   const weak = { name: 'vendor_weak_dependency', version: 'V1', weak: true };
@@ -279,7 +277,7 @@ function binaryElf({ wide = true, elfType = 3, needed = [], soname, requests = [
   for (const request of requests) {
     const index = request.version ? needs.length + 2 : 1;
     if (request.version) needs.push({ index, name: request.version, provider: request.versionProvider ?? 'required.so' });
-    records.push({ ...request, undefined: true }); versionIndices.push(index);
+    records.push({ ...request, undefined: true }); versionIndices.push(request.versionIndex ?? index);
   }
   if (definitions.some(definition => definition.version)) defs.push({ index: 1, name: soname ?? 'BASE', flags: 1 });
   for (const definition of definitions) {
@@ -289,7 +287,7 @@ function binaryElf({ wide = true, elfType = 3, needed = [], soname, requests = [
       index = existing?.index ?? needs.length + defs.length + 1;
       if (!existing) defs.push({ index, name: definition.version, flags: 0, parents: definition.parents ?? [] });
     }
-    records.push(definition); versionIndices.push(index | (definition.default === false ? 0x8000 : 0));
+    records.push(definition); versionIndices.push((definition.versionIndex ?? index) | (definition.default === false ? 0x8000 : 0));
   }
   records.forEach(record => str(record.name)); needed.forEach(str); if (soname) str(soname);
   needs.forEach(entry => { str(entry.name); str(entry.provider); });
@@ -413,13 +411,158 @@ function binaryElf({ wide = true, elfType = 3, needed = [], soname, requests = [
     bytes.writeUInt32LE(section.link, at + (wide ? 40 : 24)); bytes.writeUInt32LE(section.info, at + (wide ? 44 : 28));
     putWord(bytes, at + (wide ? 56 : 36), section.entry);
   });
-  return { bytes, sections, versionSection, needSection, definitionSection, dynamicSection, duplicateStringSection, sectionOffset: cursor, sectionSize, symbolSize };
+  // Independently authored textual fixture from the writer's declared records;
+  // never derive the second reader's input from parseElfMetadata() results.
+  const symbolText = dynamic => {
+    const rows = ['     0: 00000000 0 NOTYPE LOCAL DEFAULT UND'];
+    records.forEach((record, index) => {
+      const versionIndex = versionIndices[index] & 0x7fff, hidden = !!(versionIndices[index] & 0x8000);
+      const entry = (record.undefined ? needs : defs).find(entry => entry.index === versionIndex);
+      const suffix = dynamic && versionIndex > 1 && entry ? `${record.undefined || hidden ? '@' : '@@'}${entry.name}${record.undefined ? ` (${versionIndex})` : ''}` : '';
+      rows.push(` ${index + 1}: 00000000 ${record.size ?? 0} ${record.type ?? 'FUNC'} ${record.binding ?? (record.weak ? 'WEAK' : 'GLOBAL')} ${['DEFAULT', 'INTERNAL', 'HIDDEN', 'PROTECTED'][record.visibility ?? 0]} ${record.undefined ? 'UND' : '1'} ${record.name}${suffix}`);
+    });
+    return `Symbol table '${dynamic ? '.dynsym' : '.symtab'}' contains ${records.length + 1} entries:\n   Num: Value Size Type Bind Vis Ndx Name\n${rows.join('\n')}\n`;
+  };
+  let readelfText = `ELF Header:\n  Class: ELF${wide ? 64 : 32}\n  Data: 2's complement, little endian\n  Type: ${ { 1: 'REL', 2: 'EXEC', 3: 'DYN' }[elfType]}\n  Machine: ${wide ? 'AArch64' : 'ARM'}\n`;
+  readelfText += needed.map(name => ` 0x00000001 (NEEDED) Shared library: [${name}]\n`).join('');
+  if (soname) readelfText += ` 0x0000000e (SONAME) Library soname: [${soname}]\n`;
+  readelfText += symbolText(elfType !== 1);
+  if (dualTables && elfType !== 1) readelfText += symbolText(false);
+  if (elfType !== 1) {
+    readelfText += `Version symbols section '.gnu.version' contains ${records.length + 1} entries:\n Addr: 0x00000000 Offset: 0x00000000 Link: 2 (.dynsym)\n`;
+    const indices = [0, ...versionIndices];
+    for (let index = 0; index < indices.length; index += 4) {
+      const fields = indices.slice(index, index + 4).map(raw => {
+        const value = raw & 0x7fff, name = value === 0 ? '*local*' : value === 1 ? '*global*' : [...needs, ...defs].find(entry => entry.index === value)?.name;
+        return `${value.toString(16)}${raw & 0x8000 ? 'h' : ''} (${name})`;
+      });
+      readelfText += ` ${index.toString(16).padStart(3, '0')}: ${fields.join('  ')}\n`;
+    }
+    if (defs.length) {
+      readelfText += `Version definition section '.gnu.version_d' contains ${defs.length} entries:\n`;
+      for (const entry of defs) readelfText += ` ${entry.offset.toString(16)}: Rev: 1 Flags: ${entry.flags ? 'BASE' : 'none'} Index: ${entry.index} Cnt: ${entry.names.length} Name: ${entry.name}\n`;
+    }
+    if (needs.length && !omitNeed) {
+      readelfText += `Version needs section '.gnu.version_r' contains ${needGroups.length} entries:\n`;
+      for (const group of needGroups) {
+        readelfText += ` ${group.offset.toString(16)}: Version: 1 File: ${group.provider} Cnt: ${group.entries.length}\n`;
+        group.entries.forEach((entry, index) => { readelfText += ` ${(group.auxiliary + index * 16).toString(16)}: Name: ${entry.name} Flags: none Version: ${entry.index}\n`; });
+      }
+    }
+  }
+  return { bytes, readelfText, sections, versionSection, needSection, definitionSection, dynamicSection, duplicateStringSection, sectionOffset: cursor, sectionSize, symbolSize };
 }
 function inspectedFixture(name, options) {
-  const metadata = parseElfMetadata(binaryElf({ soname: name.endsWith('.so') ? name : undefined, ...options }).bytes);
-  return { ...metadata, path: name, name, versionedImports: metadata.strictImports.filter(request => !request.weak),
-    allVersionedImports: metadata.strictImports, versionedExports: metadata.strictExports };
+  const fixture = binaryElf({ soname: name.endsWith('.so') ? name : undefined, ...options });
+  const metadata = inspectSymbolReaders(fixture.bytes, fixture.readelfText);
+  return { ...reviewedHelpers.parsePlatformSymbols(fixture.readelfText), ...metadata, path: name, name };
 }
+
+function actualInspectionBoundary(wide, entries) {
+  const source = read('scripts/hal-vibrator-adapter-cross-build.mjs').replace(/^import [^;]+;\n/gm, '')
+    .replace(/^export /gm, '').replaceAll('import.meta.url', JSON.stringify(pathToFileURL(path.join(project, 'scripts/hal-vibrator-adapter-cross-build.mjs')).href));
+  const calls = [];
+  const functions = vm.runInNewContext(`${source}\n({ inspected, auditAllImports });`, {
+    fs: { readFileSync: filename => entries[filename].bytes }, path, createHash, fileURLToPath, process, Buffer,
+    reviewedHelpers, helperPin, helperImportClosureEvidence, verifyHelperImportClosure,
+    execFileSync(command, args) {
+      assert.equal(command, '/usr/bin/readelf');
+      assert.deepEqual(Array.from(args.slice(0, -1)), ['--wide', '--file-header', '--dynamic', '--dyn-syms', '--version-info']);
+      const filename = args.at(-1); calls.push(filename); return entries[filename].readelfText;
+    },
+  });
+  return { calls, inspect: (filename, name) => functions.inspected(filename, reviewedHelpers.targets[wide ? 1 : 0], '/unused-tools', name), audit: functions.auditAllImports };
+}
+test('actual production inspected and audit paths require both independent readers on both ABIs, including raw index 0', () => {
+  for (const wide of [false, true]) {
+    const requests = [{ name: 'raw_call', type: 'FUNC', weak: true, versionIndex: 0 },
+      { name: 'state', type: 'OBJECT', size: 8, version: 'V1', versionProvider: 'required.so' },
+      { name: 'tls', type: 'TLS', size: 4, version: 'V2', versionProvider: 'required.so' }];
+    const root = binaryElf({ wide, needed: ['required.so'], requests, definitions: [{ name: 'own_export', version: 'V1' }] });
+    const provider = binaryElf({ wide, soname: 'required.so', definitions: requests.map(request => ({ ...request, versionIndex: undefined })) });
+    const boundary = actualInspectionBoundary(wide, { root, provider });
+    const inspected = boundary.inspect('root'), definition = boundary.inspect('provider', 'required.so');
+    assert.equal(inspected.symbolReaderAgreement.passed, true);
+    assert.equal(inspected.strictImports[0].versionIndex, 0);
+    assert.equal(inspected.independentReadelfMetadata.strictImports[0].versionIndex, 0);
+    assert.equal(inspected.strictImports[0].versionSource, 'reserved-local');
+    assert.equal(boundary.audit([inspected], [definition]).passed, true);
+    assert.deepEqual(boundary.calls, ['root', 'provider']);
+    const dropped = { ...inspected, allVersionedImports: inspected.allVersionedImports.slice(1) };
+    const rejected = boundary.audit([dropped], [definition]);
+    assert.equal(rejected.passed, false);
+    assert.equal(rejected.strictMetadata.passed, true); // A passing raw closure cannot hide dropped reader evidence.
+    assert.equal(rejected.symbolGaps.length, 0);
+    assert.ok(rejected.independentSymbolReaders.gaps[0].gaps.includes('legacy-imports'));
+    assert.equal(boundary.audit([{ ...inspected, independentReadelfMetadata: undefined }], [definition]).passed, false);
+  }
+});
+
+test('production inspection rejects omitted, extra, repeated and conflicting full-key GNU evidence on both ABIs', () => {
+  for (const wide of [false, true]) {
+    const options = { wide, needed: ['required.so'], requests: [{ name: 'raw_call', type: 'FUNC', weak: true, versionIndex: 0 },
+      { name: 'named_call', version: 'V1', versionProvider: 'required.so' }], definitions: [{ name: 'own_export', version: 'V1' }] };
+    const raw = binaryElf(options), text = raw.readelfText;
+    const evidence = [
+      ['omitted index-0 import', binaryElf({ ...options, requests: options.requests.slice(1) }).readelfText],
+      ['extra import', binaryElf({ ...options, requests: [...options.requests, { name: 'extra_call' }] }).readelfText],
+      ['omitted export', binaryElf({ ...options, definitions: [] }).readelfText],
+      ['extra export', binaryElf({ ...options, definitions: [...options.definitions, { name: 'extra_export' }] }).readelfText],
+      ['repeated request', binaryElf({ ...options, requests: [...options.requests, options.requests[0]] }).readelfText],
+      ['name', text.replaceAll('raw_call', 'different_call')],
+      ['binding/weak', text.replace('FUNC WEAK DEFAULT UND raw_call', 'FUNC GLOBAL DEFAULT UND raw_call')],
+      ['kind', text.replace('FUNC WEAK DEFAULT UND raw_call', 'NOTYPE WEAK DEFAULT UND raw_call')],
+      ['size', text.replace(' 1: 00000000 0 FUNC', ' 1: 00000000 8 FUNC')],
+      ['value', text.replace(' 1: 00000000 0 FUNC', ' 1: 00000004 0 FUNC')],
+      ['visibility', text.replace('WEAK DEFAULT UND raw_call', 'WEAK HIDDEN UND raw_call')],
+      ['section/role', text.replace('WEAK DEFAULT UND raw_call', 'WEAK DEFAULT 1 raw_call')],
+      ['raw reserved index', text.replace('000: 0 (*local*)  0 (*local*)', '000: 0 (*local*)  1 (*global*)')],
+      ['named provider', text.replace('File: required.so', 'File: other.so')],
+      ['version', text.replaceAll('V1', 'DIFFERENT')],
+      ['nondefault definition', binaryElf({ ...options, definitions: [{ ...options.definitions[0], default: false }] }).readelfText],
+      ['ABI', text.replaceAll(`ELF${wide ? 64 : 32}`, `ELF${wide ? 32 : 64}`).replace(`Machine: ${wide ? 'AArch64' : 'ARM'}`, `Machine: ${wide ? 'ARM' : 'AArch64'}`)],
+    ];
+    for (const [label, readelfText] of evidence) {
+      assert.notEqual(readelfText, text, `${wide}/${label}: mutation must change independent evidence`);
+      const boundary = actualInspectionBoundary(wide, { root: { bytes: raw.bytes, readelfText } });
+      assert.throws(() => boundary.inspect('root'), /GNU symbol evidence|independent symbol-key disagreement/, `${wide}/${label}`);
+    }
+  }
+});
+
+test('full keys retain duplicate import multiplicity and separate named version roles in both readers', () => {
+  for (const wide of [false, true]) {
+    const options = { wide, needed: ['required.so'], requests: [{ name: 'duplicate', weak: true, versionIndex: 0 }, { name: 'duplicate', weak: true, versionIndex: 0 }],
+      definitions: [{ name: 'duplicate_export', version: 'V1' }, { name: 'duplicate_export', version: 'V1' }] };
+    const fixture = binaryElf(options), metadata = inspectSymbolReaders(fixture.bytes, fixture.readelfText);
+    assert.equal(parseReadelfSymbolMetadata(fixture.readelfText).strictImports.length, 2);
+    assert.equal(metadata.strictImports.length, 2); assert.equal(metadata.strictExports.length, 2);
+    const oneImport = { ...metadata.independentReadelfMetadata, strictImports: metadata.independentReadelfMetadata.strictImports.slice(1) };
+    assert.equal(symbolReaderAgreement(metadata, oneImport).passed, false);
+    const oneExport = { ...metadata.independentReadelfMetadata, strictExports: metadata.independentReadelfMetadata.strictExports.slice(1) };
+    assert.equal(symbolReaderAgreement(metadata, oneExport).passed, false);
+    const roles = binaryElf({ wide, requests: [{ name: 'named_call', version: 'V1', versionProvider: 'required.so' }],
+      definitions: [{ name: 'named_export', version: 'V1' }] });
+    const checked = inspectSymbolReaders(roles.bytes, roles.readelfText);
+    assert.equal(checked.independentReadelfMetadata.strictImports[0].versionSource, 'VERNEED');
+    assert.equal(checked.independentReadelfMetadata.strictExports[0].versionSource, 'VERDEF');
+    const wrongRole = { ...checked.independentReadelfMetadata, strictImports: checked.independentReadelfMetadata.strictImports.map(symbol => ({ ...symbol, versionSource: 'VERDEF' })) };
+    assert.equal(symbolReaderAgreement(checked, wrongRole).passed, false);
+  }
+});
+
+test('the same full-key comparison covers ET_REL and final static tables without inferring unencoded kind', () => {
+  for (const wide of [false, true]) for (const elfType of [1, 3]) {
+    const options = { wide, elfType, dualTables: elfType === 3,
+      requests: [{ name: 'untyped_call', type: 'NOTYPE', weak: true }], definitions: [{ name: 'private_state', type: 'OBJECT', size: 8, visibility: 2 }] };
+    const fixture = binaryElf(options), checked = inspectSymbolReaders(fixture.bytes, fixture.readelfText, { table: 'static' });
+    assert.equal(checked.symbolTable, 'SYMTAB');
+    assert.equal(checked.independentReadelfMetadata.strictImports[0].type, 'NOTYPE');
+    assert.equal(checked.independentReadelfMetadata.strictDefinitions[0].visibility, 2);
+    const changed = fixture.readelfText.replaceAll('NOTYPE WEAK DEFAULT UND untyped_call', 'FUNC WEAK DEFAULT UND untyped_call');
+    assert.throws(() => inspectSymbolReaders(fixture.bytes, changed, { table: 'static' }), /independent symbol-key disagreement/);
+  }
+});
 
 test('binary GNU evidence rejects function/object/TLS and positive data-size mismatches for strong and weak imports', () => {
   for (const wide of [false, true]) for (const weak of [false, true]) {
@@ -533,6 +676,125 @@ test('raw binary parser preserves reserved global/base semantics and rejects mis
   assert.equal(auditAllImports([inconsistent], [provider]).strictMetadata.symbolGaps[0].reason, 'conflicting-reserved-version-evidence');
   const wrongDefinition = { ...provider, strictExports: provider.strictExports.map(definition => ({ ...definition, versionSource: 'reserved-global' })) };
   assert.equal(auditAllImports([root], [wrongDefinition]).strictMetadata.symbolGaps[0].reason, 'conflicting-definition-version-evidence');
+});
+
+test('Android dynamic index-0 requests retain raw identity and require a unique same-ABI reachable provider', () => {
+  for (const wide of [false, true]) for (const elfType of [2, 3]) for (const weak of [false, true]) {
+    const request = { name: 'call', type: 'FUNC', versionIndex: 0, weak };
+    const root = inspectedFixture('service', { wide, elfType, needed: ['required.so'], requests: [request] });
+    assert.deepEqual(root.strictImports.map(entry => [entry.versionIndex, entry.versionSource, entry.version,
+      entry.versionProvider, entry.versionHidden, entry.weak]), [[0, 'reserved-local', null, null, false, weak]]);
+    for (const version of [null, 'V1']) {
+      const provider = inspectedFixture('required.so', { wide, definitions: [{ name: 'call', type: 'FUNC', version }] });
+      const result = auditAllImports([root], [provider]);
+      assert.equal(result.passed, true);
+      assert.equal(result.strictMetadata.resolutions[0].versionIndex, 0);
+      assert.equal(result.strictMetadata.resolutions[0].versionSource, 'reserved-local');
+      assert.equal(result.strictMetadata.runtimeBindingValidated, false);
+      const wrongAbi = inspectedFixture('required.so', { wide: !wide, definitions: [{ name: 'call', type: 'FUNC', version }] });
+      assert.equal(auditAllImports([root], [wrongAbi]).passed, false);
+      const unrelated = { ...provider, name: 'unrelated.so', path: 'unrelated.so', soname: 'unrelated.so' };
+      assert.equal(auditAllImports([root], [unrelated]).passed, false);
+      const competing = { ...provider, name: 'other.so', path: 'other.so', soname: 'other.so' };
+      const ambiguous = auditAllImports([{ ...root, needed: ['required.so', 'other.so'] }], [provider, competing]);
+      assert.equal(ambiguous.passed, false);
+      assert.equal(ambiguous.strictMetadata.symbolGaps[0].reason, 'ambiguous-reachable-definitions');
+      assert.equal(ambiguous.strictMetadata.symbolGaps[0].candidates.length, 2);
+    }
+    const hidden = inspectedFixture('required.so', { wide, definitions: [{ name: 'call', version: 'V1', default: false }] });
+    assert.equal(auditAllImports([root], [hidden]).passed, false);
+    const missing = auditAllImports([root], [inspectedFixture('required.so', { wide })]);
+    assert.equal(missing.passed, false);
+    assert.equal(missing.symbolGaps[0].weak, weak);
+    assert.equal(missing.strictMetadata.symbolGaps[0].reason, 'no-reachable-symbol-provider');
+    const wrongKind = inspectedFixture('required.so', { wide, definitions: [{ name: 'call', type: 'OBJECT', size: 8 }] });
+    assert.equal(auditAllImports([root], [wrongKind]).strictMetadata.symbolGaps[0].reason, 'symbol-kind-or-data-size-mismatch');
+  }
+});
+
+test('libc-style identical GNU names retain separate VERDEF 2/3 and named VERNEED 10/11 identities beside index 0', () => {
+  for (const wide of [false, true]) {
+    const f = binaryElf({ wide, soname: 'libc.so', needed: ['libdl.so'],
+      requests: [{ name: 'dlerror', version: 'LIBC', versionProvider: 'libdl.so' },
+        { name: 'android_get_application_target_sdk_version', version: 'LIBC_N', versionProvider: 'libdl.so' },
+        { name: '__cxa_begin_cleanup', type: 'NOTYPE', weak: true, versionIndex: 0 }],
+      definitions: [{ name: 'public_c', version: 'LIBC' }, { name: 'public_n', version: 'LIBC_N' }] });
+    const initial = parseElfMetadata(f.bytes), remap = new Map([[2, 10], [3, 11], [4, 2], [5, 3]]);
+    for (const entry of [...initial.strictImports, ...initial.strictDefinitions])
+      if (remap.has(entry.versionIndex)) f.bytes.writeUInt16LE(remap.get(entry.versionIndex), f.sections[f.versionSection].offset + entry.index * 2);
+    for (const [index, entry] of initial.gnuVersions.needs)
+      f.bytes.writeUInt16LE(remap.get(index), f.sections[f.needSection].offset + entry.auxiliaryOffset + 6);
+    for (const [index, entry] of initial.gnuVersions.definitions)
+      if (index > 1) f.bytes.writeUInt16LE(remap.get(index), f.sections[f.definitionSection].offset + entry.recordOffset + 4);
+    const parsed = parseElfMetadata(f.bytes);
+    assert.deepEqual(parsed.strictImports.map(entry => [entry.versionIndex, entry.version, entry.versionProvider, entry.versionSource]),
+      [[10, 'LIBC', 'libdl.so', 'VERNEED'], [11, 'LIBC_N', 'libdl.so', 'VERNEED'], [0, null, null, 'reserved-local']]);
+    assert.deepEqual(parsed.strictExports.map(entry => [entry.versionIndex, entry.version, entry.versionProvider, entry.versionSource]),
+      [[2, 'LIBC', null, 'VERDEF'], [3, 'LIBC_N', null, 'VERDEF']]);
+    const root = { ...parsed, path: 'libc.so', name: 'libc.so', versionedImports: parsed.strictImports.filter(entry => !entry.weak),
+      allVersionedImports: parsed.strictImports, versionedExports: parsed.strictExports };
+    const definitions = parsed.strictImports.slice(0, 2).map(entry => ({ name: entry.name, version: entry.version }));
+    const provider = inspectedFixture('libdl.so', { wide, definitions });
+    const other = inspectedFixture('other.so', { wide, definitions });
+    const result = auditAllImports([{ ...root, needed: ['libdl.so', 'other.so'] }], [inspectedFixture('libdl.so', { wide }), other]);
+    assert.equal(result.passed, false);
+    assert.deepEqual(result.strictMetadata.symbolGaps.slice(0, 2).map(entry => entry.reason),
+      ['wrong-named-VERNEED-provider', 'wrong-named-VERNEED-provider']);
+    assert.equal(auditAllImports([root], [provider]).strictMetadata.resolutions.length, 2);
+  }
+});
+
+test('the observed libc weak NOTYPE index-0 shape remains an explicit kind obligation after parsing', () => {
+  // Small synthetic records model only the three bounded observed rows, never
+  // the complete actual libc ELF, its relocation uses, or a selected provider.
+  const names = ['__cxa_begin_cleanup', '__cxa_type_match', '__cxa_call_unexpected'];
+  for (const wide of [false, true]) for (const weak of [false, true]) {
+    const root = inspectedFixture('libc.so', { wide, needed: ['required.so'],
+      requests: names.map(name => ({ name, type: 'NOTYPE', versionIndex: 0, weak })) });
+    const provider = inspectedFixture('required.so', { wide, definitions: names.map(name => ({ name, type: 'FUNC', size: 16 })) });
+    const result = auditAllImports([root], [provider]);
+    assert.equal(result.passed, false);
+    assert.deepEqual(result.strictMetadata.symbolGaps.map(entry => [entry.name, entry.reason, entry.versionIndex, entry.weak]),
+      names.map(name => [name, 'symbol-kind-unobservable', 0, weak]));
+    assert.equal(result.strictMetadata.unobservableObligations.length, 3);
+    assert.ok(result.strictMetadata.unobservableObligations.every(entry => entry.applicable));
+  }
+});
+
+test('index-0 request semantics cannot excuse hidden bits, declarations, exports or conflicting raw provenance', () => {
+  for (const wide of [false, true]) {
+    const root = inspectedFixture('service', { wide, needed: ['required.so'], requests: [{ name: 'call', versionIndex: 0 }] });
+    const provider = inspectedFixture('required.so', { wide, definitions: [{ name: 'call' }] });
+    for (const patch of [{ versionSource: 'reserved-global' }, { versionIndex: 1 }, { versionHidden: true },
+      { version: 'V1' }, { versionProvider: 'required.so' }, { sectionIndex: 1 }, { binding: 'LOCAL' }]) {
+      const changed = { ...root, strictImports: root.strictImports.map(request => ({ ...request, ...patch })) };
+      const result = auditAllImports([changed], [provider]);
+      assert.equal(result.passed, false);
+      assert.equal(result.strictMetadata.symbolGaps[0].reason, 'conflicting-reserved-version-evidence');
+    }
+    for (const patch of [{ elfType: 1 }, { symbolTable: 'SYMTAB' }, { gnuVersions: { versymPresent: false } }]) {
+      const result = auditAllImports([{ ...root, ...patch }], [provider]);
+      assert.equal(result.passed, false);
+      assert.equal(result.strictMetadata.symbolGaps[0].reason, 'conflicting-reserved-version-evidence');
+    }
+    for (const raw of [0x8000, 0x8001]) {
+      const f = binaryElf({ wide, requests: [{ name: 'call', versionIndex: raw }] });
+      assert.throws(() => parseElfMetadata(f.bytes), /hidden bit on reserved/);
+    }
+    const need = binaryElf({ wide, requests: [{ name: 'call', version: 'V1' }] });
+    need.bytes.writeUInt16LE(0, need.sections[need.needSection].offset + 22);
+    assert.throws(() => parseElfMetadata(need.bytes), /reserved or conflicting VERNEED/);
+    const definition = binaryElf({ wide, definitions: [{ name: 'call', version: 'V1' }] });
+    definition.bytes.writeUInt16LE(0, definition.sections[definition.definitionSection].offset + 4);
+    assert.throws(() => parseElfMetadata(definition.bytes), /reserved or conflicting VERDEF/);
+    const local = inspectedFixture('required.so', { wide, definitions: [{ name: 'call', versionIndex: 0 }] });
+    assert.equal(local.strictDefinitions[0].versionSource, 'reserved-local');
+    assert.equal(local.strictExports.length, 0);
+    assert.equal(auditAllImports([root], [local]).passed, false);
+    const named = inspectedFixture('service', { wide, needed: ['required.so'], requests: [{ name: 'call', version: 'V1', versionProvider: 'required.so' }] });
+    assert.equal(auditAllImports([named], [provider]).passed, false);
+    assert.equal(auditAllImports([named], [local]).passed, false);
+  }
 });
 
 test('unobservable kinds remain blocked and unencoded zero data bounds are reported without invented sizes', () => {
@@ -782,7 +1044,7 @@ test('GNU ownership failures retain bounded V5 provider, section, record and aux
   }
 });
 
-test('hosted GNU readelf independently follows headers-first VERNEED and VERDEF on both ABIs', t => {
+test('hosted GNU readelf full keys include headers-first versions and raw index-0 records on both ABIs', t => {
   const hosted = process.platform === 'linux' && process.arch === 'x64' && process.env.GITHUB_ACTIONS === 'true'
     && process.env.RUNNER_ENVIRONMENT === 'github-hosted' && process.env.GITHUB_REPOSITORY === 'lyanteo/vayu-miui-a10';
   if (!hosted) { t.skip('Actual GNU readelf controls run only on the guarded hosted workflow'); return; }
@@ -796,9 +1058,10 @@ test('hosted GNU readelf independently follows headers-first VERNEED and VERDEF 
     for (const wide of [false, true]) {
       const f = headersFirstElf(wide), metadata = parseElfMetadata(f.bytes), filename = path.join(directory, wide ? 'arm64.so' : 'arm32.so');
       fs.writeFileSync(filename, f.bytes);
-      const result = spawnSync(reader, ['--wide', '--dynamic', '--dyn-syms', '--version-info', filename], { encoding: 'utf8', timeout: 10000 });
+      const result = spawnSync(reader, ['--wide', '--file-header', '--dynamic', '--dyn-syms', '--version-info', filename], { encoding: 'utf8', timeout: 10000 });
       assert.equal(result.status, 0, result.stderr); assert.equal(result.stderr, '');
       const output = result.stdout;
+      assert.equal(inspectSymbolReaders(f.bytes, output).symbolReaderAgreement.passed, true);
       assert.match(output, /Version needs section '\.gnu\.version_r' contains 2 entries:/);
       assert.match(output, /Version definition section '\.gnu\.version_d' contains 2 entries:/);
       const headers = [], auxiliaries = [], definitions = [], parents = []; let provider;
@@ -821,6 +1084,20 @@ test('hosted GNU readelf independently follows headers-first VERNEED and VERDEF 
       assert.deepEqual(parents, [[56, 'provider.so']]);
       assert.match(output, /exported@@EXPORT_1/); assert.match(output, /\bWEAK\s+DEFAULT\s+UND\s+b@V2/);
       assert.match(result.stdout, /Shared library: \[required\.so\]/); assert.match(result.stdout, /Shared library: \[other\.so\]/);
+      const zero = binaryElf({ wide, namedSections: true, needed: ['required.so'], requests: [
+        { name: 'raw_call', versionIndex: 0 }, { name: '__cxa_begin_cleanup', versionIndex: 0, weak: true, type: 'NOTYPE' }],
+        definitions: [{ name: 'named_export', version: 'V1' }] });
+      fs.writeFileSync(filename, zero.bytes);
+      const actualZero = spawnSync(reader, ['--wide', '--file-header', '--dynamic', '--dyn-syms', '--version-info', filename], { encoding: 'utf8', timeout: 10000 });
+      assert.equal(actualZero.status, 0, actualZero.stderr); assert.equal(actualZero.stderr, '');
+      const checked = inspectSymbolReaders(zero.bytes, actualZero.stdout);
+      assert.deepEqual(checked.strictImports.map(symbol => [symbol.versionIndex, symbol.versionSource]), [[0, 'reserved-local'], [0, 'reserved-local']]);
+      const omitted = actualZero.stdout.replace(/^\s*\d+:.*\bUND\s+raw_call\s*\n/m, '');
+      assert.notEqual(omitted, actualZero.stdout);
+      assert.throws(() => inspectSymbolReaders(zero.bytes, omitted), /GNU symbol evidence|independent symbol-key disagreement/);
+      const alteredKind = actualZero.stdout.replace(/NOTYPE(\s+WEAK\s+DEFAULT\s+UND\s+__cxa_begin_cleanup)/, 'FUNC$1');
+      assert.notEqual(alteredKind, actualZero.stdout);
+      assert.throws(() => inspectSymbolReaders(zero.bytes, alteredKind), /independent symbol-key disagreement/);
     }
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });

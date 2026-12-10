@@ -1,27 +1,33 @@
 # Framework SP-HAL routing candidate: evidence first
 
-Run `48263360866` passed the corrected hosted suite and read the selected image
-inputs, but detailed closure/catalog serialization exceeded the one-million
-field/value visit ceiling. Input integrity, read-only filesystem checks and
-cleanup passed; zero candidate config files and zero synthetic fixture results
-were accepted. The follow-up keeps the existing byte/depth/output limits and
-sets a finite traversal ceiling proportional to the byte budget, capped at
-16,777,216 visits. A local invented catalog control exercises more than one
-million visits and checks that every row survives; oversized bytes and foreign
-accessors/proxies remain rejected. Actual routing and provider results still
-require a future reviewed hosted run.
+Run `48437860535` produced four candidate config texts and no runtime fixture
+observations. Its 206,540-byte small report has SHA-256
+`de158803069ca3a0de5673f8bdabe64532fb14b48c085bbbb5e8880e0b9bd611`.
+Input preservation, five filesystem checks and cleanup passed. All four
+branch/ABI provider prerequisites failed, and none supplied the unique liblog
+version gap required by the former fixture. ARM32 retained 482 strong and 111
+weak symbol gaps; ARM64 retained 150 and 90, per branch. No candidate was applied
+to an image, and actual SKU and required HAL root selection remain unknown.
 
-Status: **prepared source and hosted workflow; actual root selection and candidate
-compatibility remain blocked**. This work has not been dispatched. It changes no
-image, original config, ROM cache, live property, SELinux state or device file.
+Status: **local routing/control correction prepared; new hosted execution and
+candidate compatibility remain blocked**. The correction uses the already
+installed unwind bridge as an explicit first synthetic `DT_NEEDED`, justified
+by the actual private libc++ dependency in authenticated system-assembly report
+`48008314146`. It does not assume any liblog symbol/version gap. The runner must
+reobserve that caller edge and verify each config route before compiling.
 
-The first nine-file freeze `BpwHZM` was rejected by independent review for four
-concrete defects: aliased output paths, unverified final pairs, aggregate symbol
-scope/type/size acceptance, and generic negative-control acceptance. That freeze,
-its review and reproductions remain preserved. The current correction adds a
-separate owned output module and production-boundary regressions. It requires a
-new independent review; the historical parser and namespace helper provenance
-were verified by the reviewer and are unchanged.
+Pinned Q linker source also shows that a library already loaded in a linked
+namespace is considered before private search paths. The framework probe opens
+donor liblog first. The candidate therefore removes selected private names from
+the SP-HAL link to default, preventing that direct donor reuse. Framework
+default search and permitted paths stay intact. This is a new config hypothesis,
+not a claim that actual global load order or HAL binding is known.
+
+Earlier rejected freezes, output-bound corrections and historical results remain
+preserved. This successor changes only scoped routing source/tests/pins and this
+document. It requires independent review and the parent's exact integration
+suite before any hosted retry. No image, original config, ROM cache, live
+property, SELinux state or device file is changed.
 
 The successful predecessor is [relocated namespace run 48097663136](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48097663136)
 at `093186305049a5e0b0b369f49e9c137d76372330`. Its 579,433-byte report has SHA-256
@@ -106,6 +112,7 @@ Those names produce an explicit text candidate:
 additional.namespaces += vayu_sphal30
 namespace.sphal.links = vayu_sphal30,rs,default,vndk
 namespace.sphal.link.vayu_sphal30.shared_libs = <enumerated private names>
+namespace.sphal.link.default.shared_libs = <original list minus those private names>
 namespace.vayu_sphal30.isolated = true
 namespace.vayu_sphal30.visible = false
 namespace.vayu_sphal30.search.paths = /system_ext/${LIB}/vayu-vendor-runtime
@@ -118,8 +125,10 @@ The displayed placeholders are a design illustration, not an installable config.
 The runner emits complete candidate text files with original/candidate hashes
 only after inspecting the actual roots. Empty, unsafe, Bionic-private, unknown
 external or overlapping provider allowlists are rejected. Unsupported external
-dependencies stay recorded. No `allow_all_shared_libs` link is added. Framework
-`default`, existing `vndk` and other process sections remain unchanged.
+dependencies stay recorded. No `allow_all_shared_libs` link is added. The existing
+SP-HAL-to-default list retains its other names and order, including appended
+entries. Names removed from it are separately reported. Framework `default`,
+existing `vndk` and other process sections remain unchanged.
 
 Every root is then recomputed separately with the proposed config. A union of
 providers never satisfies another root's missing edge. The report compares
@@ -140,14 +149,22 @@ unknown actual SKU, and every ROM/package/flash/device/boot gate false.
 The runner compiles the new constructor-free
 [synthetic consumer](../compat/framework-sphal-routing/consumer.cpp) and
 [probe](../tests/framework-sphal-routing-probe.cpp) for both ABIs. The consumer
-contains relocated addresses for libc++/liblog/malloc. If an observed actual
-root needs a private versioned liblog function, a safe function-address request
-for that exact symbol/version is also linked; its observed consumer is recorded.
-The runner verifies the compiled consumer's ABI, exact dependency list, exact
-observed GLOBAL FUNC versioned import and its `liblog.so` provider, absence of
-undefined weak imports and absence of initializer dynamic tags. If no unique
-observed liblog version gap justifies this control, the fixture remains blocked
-instead of accepting an arbitrary identity failure as the original rejection.
+contains only relocated addresses for libc++/liblog/malloc. Its first direct
+dependency is explicitly `libvayu_unwind_compat.so`, retained with
+`--no-as-needed`. The installed provider map from run `48008314146` records that
+same first dependency on private libc++ for both ABIs; run `48437860535` records
+the matching relocated provider hashes in all four candidates. The new runner
+also requires the actual candidate root graph's private-libc++ caller edge and
+exact bridge provider identity, and a fresh bridge lookup under every config
+variant. Original, missing-search and removed-link must have no reachable bridge;
+candidate and mixing-canary must select its exact private namespace/path. Missing
+or contrary observations block the control.
+
+The compiled consumer must have exactly four ordered dependencies: bridge,
+libc++, liblog, libc. Its only imports are GLOBAL FUNC address requests for
+`__cxa_throw`, `__android_log_write` and `malloc`. GNU readelf independently
+cross-checks its tables; initializer tags, extra imports, weak requests, another
+ABI, dependency omission or reordering reject it. No bridge function is invoked.
 
 The executable loads donor `libdl_android.so`, obtains the existing exported
 `sphal` namespace, and uses `android_dlopen_ext` to load the synthetic consumer
@@ -155,21 +172,24 @@ from its staged vendor `hw` path. No namespace is created and no runtime link or
 LD path/config override is used. It checks the actual relocated addresses:
 private canonical libc++ and liblog, shared donor malloc, plus donor framework
 libc++ and liblog before and after SP-HAL load. Direct framework loading of the
-private provider must still be denied. An explicit versioned dependency, when
-present, must identify its private liblog provider.
+private provider must still be denied. The bridge edge is a synthetic diagnostic
+dependency, not proof of any actual HAL invocation or liblog version requirement.
 
 Per branch/ABI the controls are unchanged original config rejection, candidate
 success, missing private search path rejection, removed SP-HAL link rejection,
 and a deliberately mixed framework-search canary rejection. The first three
 negative modes require exit 12 at `synthetic-open`, correct donor framework and
 Bionic identities, an exported SP-HAL namespace, the exact requested synthetic
-object and staged-config hash, and a real linker missing-symbol/version error
-for the observed request and object. The Q bionic `cannot locate symbol`
-diagnostic is parsed as complete quoted tokens; an explicit symbol version must
-match, and the referenced object must be identical. The Q `DT_NEEDED` and
-version-metadata errors are recognized for diagnosis but do not prove this
-symbol-binding rejection. Generic ENOENT, an unsupported diagnostic or an
-unrelated library's error is insufficient. The mixing canary has its own exit 17 and exact marker,
+object and staged-config hash, and exactly Q's
+`library "libvayu_unwind_compat.so" not found` diagnostic. That Q diagnostic has
+no requester token: the exact requester is established separately by the verified
+first direct dependency, the compiled/staged SHA-256 (rechecked before every
+execution), the request marker and the per-mutation namespace lookup. The probe
+prints its SHA marker before the load, including negative outcomes. An arbitrary
+missing library, wrong object/hash/config, another phase, unrelated trace or
+generic ENOENT is insufficient. The existing versioned-symbol diagnostic parser
+remains strict for its separate controls; it does not turn a metadata error into
+a binding proof. The mixing canary has its own exit 17 and exact marker,
 requires both private framework identities plus donor Bionic and the exported
 namespace, and accepts no generic failure marker. Framework-open, wrong
 identity, arguments, missing namespace/export, signals and timeouts fail every
@@ -187,9 +207,13 @@ proc, chroot and UID/GID 65534. There are no host device bindings.
 
 ## Reference source and preservation
 
-[Source pins](../compat/framework-sphal-routing/pins.json) identify nine small
+[Source pins](../compat/framework-sphal-routing/pins.json) identify ten small
 AOSP Q files covering `libvndksupport`, HIDL passthrough loading, EGL/Vulkan,
-libhardware, mapper fallback and `libdl_android`. The workflow verifies their
+libhardware, mapper fallback, `libdl_android` and the relevant linker routing and
+missing-library diagnostic. `linker/linker.cpp` has SHA-256
+`d08cf923e13a0937d6218c1ba52287d9989df083401f9ba938ee87203d1fbcc5`;
+its loaded-library lookup and preserved missing-library error are explicit source
+evidence for this correction. The workflow verifies their
 full hashes and exact source anchors. Reference revision
 `android-10.0.0_r47` is not established as Xiaomi's donor build source. Actual
 import/string observations are kept separate from those reference behaviors.
@@ -263,10 +287,12 @@ separate GitHub evidence artifact. Local work uses small reports and source only
 
 ## Remaining evidence
 
-The new workflow has not run. No new actual HAL root inventory, candidate text
-from the five images, Android compilation or linker control is claimed by local
-tests. Local tests use temporary text projections and synthetic binary tables;
-the historical integration fixture authenticates only the existing small report.
+The corrected source has not run on GitHub. No new five-image scan, Android
+compilation or linker control is claimed by local tests. The previously prepared
+four texts and their failed provider prerequisites remain historical results.
+Local tests use temporary text projections and synthetic binary tables, including
+both ABIs and both hypothetical SKU branches with no liblog gap; the historical
+integration fixture authenticates only the existing small report.
 The worker handoff records its exact final focused/workspace results and frozen
 file hashes. That workspace run does not validate the parent's selected snapshot.
 

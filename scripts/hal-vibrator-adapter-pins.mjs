@@ -96,6 +96,7 @@ export const pins = Object.freeze({
   fr: { repository: 'platform/frameworks/base', revision: '34a1b9c951c38537ab96b69bc308f6e0884823f5', tree: '2b7738b532ff78a379dee164cccaf9d514953234' },
   nr: { repository: 'platform/frameworks/native', revision: 'b8293fd0e0fdf278b0adc7315bf04fafd48b9ca7', tree: '5bc4942b01f746a803ffe4019217cf97275caa3a' },
   hq: { repository: 'platform/system/libhidl', revision: '0a5a8e42404174e8e183957c4a51c4e611ad851d', tree: '3cdc09f9859f0f721e9fb431d45cfb13c8fc9bad' },
+  qLinker: { repository: 'platform/bionic', revision: '290c0cb5044b643e5d6cbcb1a5b275541ca3a89e', tree: 'e060019567adf0d4f64d6e60fbe6f82a5b715af4' },
   v: snapshotPin, qCxx, compilerRt, privateLoaderSource, qBuild, qCompiler, qLlvm,
 });
 export const aidlRoot = 'include/generated-headers/hardware/interfaces/vibrator/aidl/android.hardware.vibrator-ndk_platform-source/gen';
@@ -150,6 +151,10 @@ export const sourceFiles = Object.freeze([
   ['fq', 'services/core/jni/com_android_server_VibratorService.cpp', 'b4b738b0c3ade2d885f4d7fac394fbbd9073d372109da737daba3247c3a5d0a1'],
   ['fr', 'services/core/jni/com_android_server_VibratorService.cpp', '935b76d4f2dae10f0f3b33659d61b4f0905a74110b07415737a53690e134ae42'],
   ['hq', 'transport/base/1.0/IBase.hal', 'ec7fd79ed02dfa85bc499426adae3ebe23ef0524f3cd6957139324b83b18ca4c'],
+  // lookup_version_info explicitly maps raw request indices 0 and 1 to no version
+  // in both Q and the exact R bionic revision already used by the loader profile.
+  ['qLinker', 'linker/linker.cpp', 'd08cf923e13a0937d6218c1ba52287d9989df083401f9ba938ee87203d1fbcc5'],
+  ['privateLoaderSource', 'linker/linker.cpp', 'df9bbe818852308ffc941436023dd82a859d4d27424db8d6d543eaebb489b899'],
   ['nr', 'libs/binder/ProcessState.cpp', '32ab9883b81d55a899260f0acb922d2fc76cffd14870bfdb25ed3743384ae01d'],
   ['nr', 'libs/binder/ndk/service_manager.cpp', '1017af47620b03db27d30b601a59689de0bb0067cbbedf9c62c8c3657285d183'],
   ['nr', 'libs/binder/ndk/include_ndk/android/binder_ibinder.h', 'd42c9c0295d47a95d51b4e2b3ca34d06f21a58d3ec0fef1a71593580841f1b2f'],

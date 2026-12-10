@@ -177,8 +177,22 @@ export function configCandidate(original, privateNames, externalNames) {
   const start = original.indexOf('[system]'), end = original.indexOf('\n[vendor]', start);
   if (start < 0 || end < 0) throw new Error('Exact system/vendor section boundaries required');
   const before = original.slice(start, end);
+  // Q checks already-loaded libraries in linked namespaces before searching
+  // their paths. The probe (and a framework caller) can already have donor
+  // liblog loaded in default. Link order alone cannot select its private copy.
+  const defaultNames = properties['namespace.sphal.link.default.shared_libs'].split(':');
+  const removedDefaultNames = defaultNames.filter(name => names.includes(name));
+  const retainedDefaultNames = defaultNames.filter(name => !names.includes(name));
+  if (!retainedDefaultNames.length) throw new Error('SP-HAL default link must retain its external providers');
   let after = before.replace(/^(additional\.namespaces\s*=\s*)([^\n]*)$/m, `$1$2,${privateNamespace}`)
     .replace(/^(namespace\.sphal\.links\s*=\s*)rs,default,vndk\s*$/m, `$1${privateNamespace},rs,default,vndk`);
+  let replacedDefault = false;
+  after = after.replace(/^namespace\.sphal\.link\.default\.shared_libs\s*\+?=[^\n]*$/gm, () => {
+    if (replacedDefault) return '';
+    replacedDefault = true;
+    return `namespace.sphal.link.default.shared_libs = ${retainedDefaultNames.join(':')}`;
+  });
+  if (!replacedDefault) throw new Error('Exact SP-HAL default allowlist assignment required');
   if (after === before) throw new Error('Candidate substitutions absent');
   after += `\n# framework-sphal-routing: offline dependency hypothesis; not installed\n`
     + `namespace.sphal.link.${privateNamespace}.shared_libs = ${names.join(':')}\n`
@@ -189,10 +203,11 @@ export function configCandidate(original, privateNames, externalNames) {
   const compiled = parseLdConfig(text);
   if (compiled.warnings.length) throw new Error('Candidate configuration syntax warnings');
   for (const [key, value] of Object.entries(properties)) {
-    if (!['additional.namespaces', 'namespace.sphal.links'].includes(key) && compiled.sections.system[key] !== value) throw new Error(`Candidate altered original key: ${key}`);
+    if (!['additional.namespaces', 'namespace.sphal.links', 'namespace.sphal.link.default.shared_libs'].includes(key) && compiled.sections.system[key] !== value) throw new Error(`Candidate altered original key: ${key}`);
   }
   for (const section of Object.keys(config.sections).filter(name => name !== 'system')) if (JSON.stringify(config.sections[section]) !== JSON.stringify(compiled.sections[section])) throw new Error('Candidate changed another process section');
   return { text, sha256: digest(text), originalSha256: digest(original), privateNamespace, privateNames: names, externalNames: external,
+    removedSphalDefaultNames: [...new Set(removedDefaultNames)],
     configTextPrepared: true, appliedToStagedFixture: false, appliedToImage: false, candidateCompatible: false };
 }
 
@@ -376,6 +391,8 @@ export function linkerRejectionCause(diagnostic) {
   // Other linker dialects remain unrecognized until represented by real evidence.
   if (typeof diagnostic !== 'string' || diagnostic.length > 4096) return null;
   const text = diagnostic.replace(/^dlopen failed: /, '');
+  const needed = text.match(/^library "([^"\r\n]+)" not found$/);
+  if (needed) return { kind: 'needed', provider: needed[1] };
   let match = text.match(/^cannot locate symbol "([^"\r\n]+)" referenced by "([^"\r\n]+)"(?:\.\.\.|\.)?$/);
   if (match) {
     const symbol = match[1].match(/^([^@]+)(?:@{1,2}([^@]+))?$/);
@@ -387,7 +404,10 @@ export function linkerRejectionCause(diagnostic) {
   if (match) return { kind: 'version-metadata', versionIndex: Number(match[1]), symbol: match[2], object: match[3] };
   return null;
 }
-export function negativeFixturePassed(run, { mode, expected, object, mutationSha256, versionRequest, originalSha256, candidateSha256 } = {}) {
+export function fixtureRequestLabel({ versionRequest, neededRequest } = {}) {
+  return neededRequest ? `needed:${neededRequest.name}` : versionRequest?.version ?? 'none';
+}
+export function negativeFixturePassed(run, { mode, expected, object, mutationSha256, versionRequest, neededRequest, originalSha256, candidateSha256 } = {}) {
   if (run.error || run.signal || !expected || !/^\/[A-Za-z0-9_./+-]+\.so$/.test(object ?? '') || !/^[a-f0-9]{64}$/.test(mutationSha256 ?? '')
     || !/^[a-f0-9]{64}$/.test(originalSha256 ?? '') || !/^[a-f0-9]{64}$/.test(candidateSha256 ?? '') || originalSha256 === candidateSha256
     || !['original', 'private-search-missing', 'sphal-link-removed', 'framework-mixing-canary'].includes(mode)) return false;
@@ -403,15 +423,14 @@ export function negativeFixturePassed(run, { mode, expected, object, mutationSha
     return typeof value === 'string' && lines.length > 0 && lines.every(line => line === `SPHAL_ROUTING_IDENTITY ${label} ${value}`);
   };
   if (!exactMarker('SPHAL_ROUTING_CONTROL ', `SPHAL_ROUTING_CONTROL ${mode} ${mutationSha256}`)
-    || !exactMarker('SPHAL_ROUTING_REQUEST ', `SPHAL_ROUTING_REQUEST ${object} ${versionRequest?.version ?? 'none'}`)
+    || !exactMarker('SPHAL_ROUTING_REQUEST ', `SPHAL_ROUTING_REQUEST ${object} ${fixtureRequestLabel({ versionRequest, neededRequest })}`)
     || !marker('SPHAL_ROUTING_PREREQUISITE framework-identities') || !marker('SPHAL_ROUTING_PREREQUISITE exported-sphal')
     || !identity('framework-bionic', expected.bionic)) return false;
   if (mode === 'framework-mixing-canary') return run.status === 17
     && identity('framework-cxx', expected['sphal-cxx']) && identity('framework-log', expected['sphal-log'])
     && marker(`SPHAL_ROUTING_REJECTION framework-mixing-canary ${expected['sphal-cxx']} ${expected['sphal-log']}`)
     && !stdout.includes('SPHAL_ROUTING_FAIL ');
-  if (!identity('framework-cxx', expected['framework-cxx']) || !identity('framework-log', expected['framework-log'])
-    || run.status !== 12 || !versionRequest?.name || !versionRequest.version) return false;
+  if (!identity('framework-cxx', expected['framework-cxx']) || !identity('framework-log', expected['framework-log']) || run.status !== 12) return false;
   const lines = `${stdout}\n${stderr}`.split('\n');
   const failures = lines.filter(line => line.startsWith('SPHAL_ROUTING_FAIL '));
   if (failures.length !== 1 || !failures[0].startsWith('SPHAL_ROUTING_FAIL synthetic-open ')) return false;
@@ -419,6 +438,22 @@ export function negativeFixturePassed(run, { mode, expected, object, mutationSha
   // Q may omit the version from a missing-symbol diagnostic; an explicit
   // version must agree. The compiled request/version is independently pinned.
   const cause = linkerRejectionCause(failures[0].slice('SPHAL_ROUTING_FAIL synthetic-open '.length));
+  if (neededRequest) {
+    // Q's missing-library diagnostic has no requester token. Establish that
+    // separately with the verified first direct DT_NEEDED, exact staged object
+    // bytes and a fresh namespace lookup under this particular config mutation.
+    // An arbitrary missing file, transitive dependency or another failure phase
+    // cannot stand in for this explicitly prepared dependency control.
+    const route = neededRequest.routes?.filter(item => item.mode === mode) ?? [];
+    return !versionRequest && neededRequest.name === 'libvayu_unwind_compat.so'
+      && neededRequest.directNeededVerified === true && neededRequest.object === object
+      && neededRequest.firstNeeded === neededRequest.name && neededRequest.namespace === 'sphal'
+      && /^[a-f0-9]{64}$/.test(neededRequest.syntheticSha256 ?? '')
+      && exactMarker('SPHAL_ROUTING_SYNTHETIC_SHA256 ', `SPHAL_ROUTING_SYNTHETIC_SHA256 ${neededRequest.syntheticSha256}`)
+      && route.length === 1 && route[0].configSha256 === mutationSha256 && route[0].reachable === false
+      && cause?.kind === 'needed' && cause.provider === neededRequest.name;
+  }
+  if (!versionRequest?.name || !versionRequest.version) return false;
   if (!cause || cause.object !== object) return false;
   if (cause.kind === 'symbol') return cause.symbol === versionRequest.name && (cause.version === null || cause.version === versionRequest.version);
   return false;

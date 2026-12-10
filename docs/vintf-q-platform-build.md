@@ -1,7 +1,7 @@
 # Q0: unchanged Q full libvintf platform baseline
 
-Status: **first hosted Q0 baseline failed; harness corrections are prepared and
-unexecuted**. This implements Q0 from [the adaptation design](vintf-q-source-adaptation.md).
+Status: **Q0 run 48120970319 built both ABIs and passed all controls; its exact
+donor export baseline remains blocked**. This implements Q0 from [the adaptation design](vintf-q-source-adaptation.md).
 There are no AIDL semantic patches, public model changes, symbol aliases,
 replacement stubs or additional R translation units. The parent session owns
 review, publishing, dispatch and recording completed run IDs.
@@ -10,10 +10,81 @@ The original donor `libandroid_runtime.so` requires Q's real static
 `VintfObject::CheckCompatibility(vector<string> const&, string*, CheckFlags::Type)`.
 The historical full-R missing donor export-name counts remain **57 ARM32 / 44
 ARM64**, from runs 48041621348 / 48050021883. This diagnostic does not recompute
-those R counts. Consumer run 48082071939 at
-`343041294dfae8939e2269fcff291c3ce51e4b9b` passed the preceding libc version fix
-and failed at non-ARM RFSA classification. Its follow-up belongs to another
-worker; Q0 does not establish new consumer counts.
+those R counts. The latest consumer run 48439966900 parsed 5,983 ARM ELFs in
+25 declared trees. The R provider still lacks the real Q static package API on
+both ABIs and the const Q `HalManifest::getInstances` / `getTransport` APIs on
+ARM64. Its bounded scope and type/data-size obligations remain open; Q0 does
+not establish new consumer counts.
+
+## Prepared Q Soong emission experiment
+
+The latest actual Q0 run
+[48120970319](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48120970319)
+at `7461c0def5bed28ad346be0aa59f963ae8cce6cf` rebuilt all 22 original units per
+ABI, passed 33/33 injected and 13/13 public controls on donor and rebuild,
+and matched public statuses and full diagnostics. Its 151,058-byte report has
+SHA-256 `aa1d8d26038d0e29979da0171e459ad12ea832cfbb9a1d05e639abafae102c3f`.
+The export surface still has 24/11 missing donor names and 627 additional rows
+per ABI. This supersedes the first-run control failures described below.
+
+The optional workflow input `reference_profile: true` now prepares a separate,
+unchanged-Q full-library build using selected Q Soong emission flags:
+`gnu++17`, function/data sections, inline visibility, shared-library section
+garbage collection and the two named GCC archive exclusions. The exact small
+source anchors and SHA-256 values are in
+[reference-profile.mjs](../compat/vintf-q-platform-build/reference-profile.mjs).
+The runner fetches only the three pinned Gitiles source files, verifies their
+hashes/anchors, caps each encoded response at 128 KiB and includes their bytes
+in final input-integrity checks. No reference source is fetched if the frozen
+import guard or setup check fails.
+
+This measures a specific known difference between the diagnostic flags and
+the Q build source. It keeps the established API-29 NDK r30 clang 21, original
+Q headers, donor libraries and driver CRT/builtins selection. Q's reference
+compiler is clang-r353983c / 9.0.3. The experiment does not apply Q's `-nostdlib`
+or substitute CRT objects, archives or the compiler; it is a bounded flag
+experiment, not a complete Soong or MIUI build reconstruction.
+
+Both builds retain all 22 sources and strict linking. Each now records an
+effective compile-driver expansion, a link-driver expansion, a link map with
+cross references and each object's complete symbol table on the runner. The
+reference library, objects and evidence use separate directories. Independently
+compiled clients keep their original baseline flags and repeat all 13 public
+and 33 injected controls against the reference library. Full donor export-row
+comparison remains strict, including multiplicity, versions, binding, visibility,
+kind and data sizes. The small report identifies restored and regressed donor
+rows alongside the before/after extra counts; fewer extras cannot hide a lost
+donor symbol. Evidence filenames in each reference result are relative to its
+`evidenceDirectory`; command logs retain their reference directory prefix.
+
+The reference result cannot replace `baselinePassed`, and every integration
+and ROM gate remains false even if the reference surface happens to match.
+No new native build, export improvement or AIDL adaptation has been observed.
+The parent must review the exact source snapshot before any hosted execution.
+
+## Current importer review and execution block
+
+The successor reviewed the selected import graph transitively. The build's
+cache, runtime-input, VINTF-input and linker helpers reach `native-audit.mjs`,
+`stream-ota.mjs` and `cache.mjs`. The deferred consumer parser reaches those
+same modules and `vintf-q-integration.mjs`; the latter reaches `native-audit.mjs`.
+The two VINTF pin JSON files are read at module evaluation. Those eight
+external JavaScript modules plus two JSON files are exactly the ten existing
+`localModulePins` entries. The new reference helper imports only `node:crypto`.
+The CLI entry points of imported preparation/audit modules are not called.
+Only existing verified cache readers and the hosted linker helper are invoked
+by Q0; their other ROM extraction paths are not selected.
+
+Nine frozen inputs still match. The selected consumer source SHA-256 is
+`ae5aa63877f0b0ec34d42e8ccf3bc602befc543fca6ec80be0ab3d9b9e90ca0e`,
+but Q0 still requires
+`305f253dc366f50777c42a614eb720c645c89011ddb3e3d8ca8abae87e763d3d`.
+The guard therefore blocks before dynamic consumer import, cache ELF access,
+reference-source fetch or native work. The existing pin file was not edited.
+Adopting the new consumer requires a separate review of its exact source and
+importer semantics. The parent-reported ashmem helper manifest block remains
+unresolved; ashmem files are outside this assigned snapshot. This experiment
+does not approve either dependency upgrade.
 
 ## Actual baseline 48097756829 and bounded diagnosis
 
@@ -249,9 +320,10 @@ observations cannot satisfy the new detailed controls. A few regressions inject 
 boundaries into the same production finalizer to cover existing operational
 errors, write-then-throw recovery, final check/evidence failures and exhausted
 writes/removal diagnostics. The corrected harness, detailed export reporting,
-reviewed module-pin guard and link-driver diagnostic remain unexecuted on hosted
-inputs until the parent reviews the exact snapshot and dispatches. The failed
-first baseline remains the only actual Q0 native result.
+reviewed module-pin guard and link-driver diagnostic ran in 48120970319 with
+all 33 controls passing. The new reference-profile build, object symbol records
+and link maps remain unexecuted on hosted inputs until the parent reviews the
+exact snapshot and resolves its importer block.
 
 An AOSP Q rebuild is **not automatically Xiaomi's exact ABI**. Full donor
 layout/inline-access/vtable evidence, expanded consumer coverage and real

@@ -1,5 +1,57 @@
 # Power HIDL 1.0–1.3 to AIDL V1 diagnostic source
 
+## Stock provider collection follow-up
+
+Run `48465143271` retained a 241,915-byte partial report, SHA-256
+`6468c0f08f791597ca043df1bfd25fa26468ef816f34562d7e678b4f9a8344a7`.
+Both ABIs recorded translation/generated-binding compilation and linking; 998
+inputs remained intact. The gate stayed blocked, with ARM64 attempting the
+absent vendor extraction `stock-libxml2.so`. The original 7,407,083-byte
+diagnostic remains omitted; the partial report cannot establish strict closure.
+
+The small earlier report from `48338235315`, SHA-256
+`02a21dfb6ce2f6ad9d3b7ecee055c87c214237e233b03019d93a9fc436c61503`,
+records the unchanged `.compat-input/vndk30/lib64/libxml2.so`: 1,279,512 bytes,
+SHA-256 `a7a93d9315829167784f10ba43e119e54eda826e240bd99a7447ce220d1a8f58`.
+The reviewed collector derives it from the fixed vayu R VNDK30 APEX. Its Q donor
+VINTF cache contains `libtinyxml2.so`, a different library, and no `libxml2.so`.
+There is no measured Q donor XML provider identity to substitute here.
+
+The Power collector now consults the full verified runtime/donor candidate
+catalog for stock-service dependencies, preserving the existing provider
+selection order. Previously it consulted only the bridge's used providers and
+sent every remaining dependency directly to vendor extraction. The actual R
+XML member is additionally pinned to the recorded path, source, role, version,
+size and hash. Every new cached provider and extracted vendor member enters
+the input ledger and passes the same binary/GNU inspection. Cached input errors
+propagate; vendor extraction serves names absent from the catalog. Collection
+follows every added provider's dependencies, and the original strict audit
+still checks weak requests, kind, data size, versions and named providers.
+The bounded stock-service report retains the XML input's source identity.
+
+Independent review `PWR-REVIEW-1` reproduced a reporting defect in the first
+collector candidate: three valid failing OBJECT requests with 32-byte names
+filled the 8 KiB partial-stage budget before `provider` was added. XML was fourth
+in both input and library order, so its identity disappeared entirely. The old
+source, handoff, logs and review are preserved before this correction.
+
+Partial stages now reserve the provider's bounded 2 KiB projection immediately
+after recording collection counts, before optional scalar details and examples.
+Counts and exact XML ABI, hash, cache/member, source, role and ROM version survive
+the same failing production closure with symbol names from 16 through 512 bytes.
+The regression failed at 32 bytes on the reviewed source and passes after the
+priority change. Stage and aggregate caps, strict data-size rejection and the
+output descriptor/final-pair guards remain unchanged.
+
+The 64 focused Power JavaScript tests pass, including eight collector controls
+and the existing descriptor/final-pair and strict ELF controls. They use
+synthetic tables/text only. The corrected collector has
+not run on hosted ROM inputs. The worker performed no publication or dispatch;
+the parent still owes the selected full suite and source review. The existing
+descriptor continuity, final report-pair guards and `-Werror` are unchanged.
+Provider/static/stock-binding proof, Binder/namespace/SELinux, boot and hardware
+remain unresolved, and every ROM/device readiness gate remains false.
+
 ## Actual oversized-report observation
 
 Run `48346943044` produced `hal-power-adapter.json` of 36,672 bytes with

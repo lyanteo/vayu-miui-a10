@@ -8,6 +8,7 @@ import { fileHash } from './cache.mjs';
 import { runtimeRoot, verifiedRuntimeInputs } from './prepare-runtime-inputs.mjs';
 import { vintfRoot, verifiedVintfInputs } from './prepare-vintf-inputs.mjs';
 import { executableLinkerCopy } from './runtime-linker.mjs';
+import { REFERENCE_PROFILE, fetchReferenceSource, referenceExportEffects } from '../compat/vintf-q-platform-build/reference-profile.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const prefix = 'vintf-q-platform-build';
@@ -286,7 +287,17 @@ function recordFailure(report, phase, error) {
 }
 
 export function finalizeBaselineReport(report) {
-  return Object.assign(report, evaluateBaseline(report.results ?? [], report.inputIntegrity, report));
+  Object.assign(report, evaluateBaseline(report.results ?? [], report.inputIntegrity, report));
+  if (report.referenceProfile?.requested) {
+    const evaluation = evaluateBaseline((report.results ?? []).map(result => result.referenceProfile).filter(Boolean), report.inputIntegrity, report);
+    const { baselinePassed, status, ...gates } = evaluation;
+    const diagnosticCompleted = evaluation.operationalChecksPassed && evaluation.fullBuildPassed && evaluation.dependenciesPassed
+      && evaluation.controlsPassed && evaluation.inputIntegrityPassed && report.referenceProfile.sourcesVerified === true;
+    Object.assign(report.referenceProfile, gates, { diagnosticCompleted,
+      status: diagnosticCompleted ? 'reference-profile-recorded-review-required' : 'blocked-reference-profile',
+      referenceClangUsed: false, donorCompilerEquivalenceProven: false, replacesOriginalBaseline: false });
+  }
+  return report;
 }
 
 function baselineSummary(report) {
@@ -294,6 +305,7 @@ function baselineSummary(report) {
     + `Status: ${report.status}. Baseline passed: ${report.baselinePassed}.\n\n`
     + (report.results ?? []).map(result => `- ${result.abi}: full 22-unit build ${result.fullBuild?.built === true}; complete donor exports retained ${result.exportComparison?.donorExportsRetained ?? false}; exact surface ${result.exportComparison?.exactExportSurface ?? false}; Q-header controls ${result.qHeaderClient?.passed ?? false}.`).join('\n')
     + `\n\nHistorical full-R missing donor export names: 57 ARM32 / 44 ARM64. The original libandroid_runtime static package API remains required.\n\nInput integrity: ${report.inputIntegrity?.passed === true}. No AIDL adaptation, ROM installation/output image or device operations. All ROM readiness gates remain false.\n`
+    + (report.referenceProfile?.requested ? `\nQ Soong emission-flag experiment: ${report.referenceProfile.status}. Original Q0 baseline replaced: false. The established NDK compiler remains different from Q's reference clang.\n` : '')
     + (report.error ? `\nBlocked: ${report.error}\n` : '');
 }
 
@@ -345,7 +357,7 @@ function command(paths, commands, name, executable, args, options = {}) {
   const text = `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? `\n${run.error.message}` : ''}`;
   fs.writeFileSync(log, text);
   commands.push({ name, executable, args, cwd: options.cwd ?? project, status: run.status, signal: run.signal,
-    error: run.error?.message, log: path.basename(log), logSha256: hash(Buffer.from(text)) });
+    error: run.error?.message, log: path.posix.join(paths.evidencePrefix ?? '', path.basename(log)), logSha256: hash(Buffer.from(text)) });
   if (run.status !== 0 || run.signal || run.error) throw new Error(`${name} failed; see ${path.basename(log)}`);
   return text;
 }
@@ -453,14 +465,16 @@ function compilerInfo() {
     sysroot: path.join(ndk, 'toolchains/llvm/prebuilt/linux-x86_64/sysroot') };
 }
 
-export function compileFlags(paths, target, { client = false } = {}) {
+export function compileFlags(paths, target, { client = false, referenceProfile = false } = {}) {
+  if (client && referenceProfile) throw new Error('Independent Q-header clients must retain the original baseline compile flags');
   const source = id => path.join(paths.work, 'sources', id);
   const vintf = client ? path.join(paths.work, 'original-q-client-headers') : source('vintf-q');
   const includes = [path.join(source('libcxx-q'), 'include'), path.join(vintf, 'include'), path.join(vintf, 'include/vintf'), vintf,
     path.join(source('core-q'), 'base/include'), path.join(source('core-q'), 'libutils/include'),
     path.join(source('hidl-q'), 'utils/include'), source('tinyxml2-q'), path.join(source('selinux-q'), 'libselinux/include')];
-  return ['-target', target, '-std=c++17', '-nostdinc++', '-nostdlib++', '-unwindlib=none', '-fno-exceptions', '-fno-rtti',
-    '-fno-lto', '-DLIBVINTF_TARGET', `-D${LOCALE_FALLBACK_GUARD}=1`, '-O2', '-g', ...includes.map(dir => `-I${dir}`)];
+  return ['-target', target, referenceProfile ? REFERENCE_PROFILE.standard : '-std=c++17', '-nostdinc++', '-nostdlib++', '-unwindlib=none', '-fno-exceptions', '-fno-rtti',
+    '-fno-lto', '-DLIBVINTF_TARGET', `-D${LOCALE_FALLBACK_GUARD}=1`, '-O2', '-g',
+    ...(referenceProfile ? REFERENCE_PROFILE.compileFlags : []), ...includes.map(dir => `-I${dir}`)];
 }
 
 function linkFlags(directory) {
@@ -498,31 +512,45 @@ function donorProviders(paths, commands, pin, manifests) {
   return [...providers.values()];
 }
 
+export function fullLibraryLinkArgs(paths, pin, objects) {
+  const filename = path.join(paths.binaries, pin.directory, 'libvintf.so');
+  const map = path.join(paths.evidence, `${pin.directory}-q-full-link.map`);
+  return [...compileFlags(paths, pin.target, { referenceProfile: paths.referenceProfile === true }), '-shared', ...objects,
+    '-Wl,-soname,libvintf.so', ...linkFlags(pin.directory),
+    ...(paths.referenceProfile ? REFERENCE_PROFILE.linkFlags : []), `-Wl,-Map,${map}`, '-Wl,--cref', '-o', filename];
+}
+
 function buildFull(paths, commands, compiler, pin) {
-  const directory = path.join(paths.work, pin.directory, 'full');
+  const directory = path.join(paths.work, pin.directory, paths.referenceProfile ? 'reference-profile-full' : 'full');
   fs.mkdirSync(directory, { recursive: true });
-  const result = { built: false, sourceFiles: [...Q_SOURCES], sourcesPatched: [], compileResults: [] };
+  const result = { built: false, sourceFiles: [...Q_SOURCES], sourcesPatched: [], compileResults: [],
+    profile: paths.referenceProfile ? REFERENCE_PROFILE.id : 'original-q0' };
   for (const member of Q_SOURCES) {
     const object = path.join(directory, `${member}.o`);
     const layouts = ['HalManifest.cpp', 'CompatibilityMatrix.cpp', 'parse_xml.cpp', 'RuntimeInfo.cpp', 'RuntimeInfo-target.cpp', 'VintfObject.cpp'].includes(member)
       ? ['-Xclang', '-fdump-record-layouts', '-Xclang', '-fdump-vtable-layouts'] : [];
-    const args = [...compileFlags(paths, pin.target), ...layouts, '-fPIC', '-MMD', '-MF', `${object}.d`, '-c',
+    const args = [...compileFlags(paths, pin.target, { referenceProfile: paths.referenceProfile === true }), ...layouts, '-fPIC', '-MMD', '-MF', `${object}.d`, '-c',
       path.join(paths.work, 'sources/vintf-q', member), '-o', object];
     try {
+      if (member === 'VintfObject.cpp') command(paths, commands, `${pin.directory}-q-compile-driver`, compiler, [...args, '-###']);
       command(paths, commands, `${pin.directory}-q-${member}`, compiler, args);
-      result.compileResults.push({ source: member, passed: true, object, sha256: hash(fs.readFileSync(object)) });
+      command(paths, commands, `${pin.directory}-q-${member}-object-symbols`, 'readelf', ['--wide', '--symbols', object]);
+      result.compileResults.push({ source: member, passed: true, object, sha256: hash(fs.readFileSync(object)),
+        symbolEvidence: `${pin.directory}-q-${member}-object-symbols.txt` });
     } catch (error) { result.compileResults.push({ source: member, passed: false, error: error.message }); }
   }
   if (result.compileResults.some(item => !item.passed)) return result;
   const filename = path.join(paths.binaries, pin.directory, 'libvintf.so');
   try {
-    const args = [...compileFlags(paths, pin.target), '-shared', ...result.compileResults.map(item => item.object),
-      '-Wl,-soname,libvintf.so', ...linkFlags(pin.directory), '-o', filename];
+    const args = fullLibraryLinkArgs(paths, pin, result.compileResults.map(item => item.object));
     // Record the actual driver's implicit CRT/builtins/visibility link options
     // for the next hosted review. This diagnostic does not change link flags.
     command(paths, commands, `${pin.directory}-q-full-link-driver`, compiler, [...args, '-###']);
     command(paths, commands, `${pin.directory}-q-full-link`, compiler, args);
-    Object.assign(result, { built: true, filename, sha256: hash(fs.readFileSync(filename)) });
+    const map = path.join(paths.evidence, `${pin.directory}-q-full-link.map`);
+    if (!fs.statSync(map).size) throw new Error('Complete Q link map and cross references were not recorded');
+    Object.assign(result, { built: true, filename, sha256: hash(fs.readFileSync(filename)),
+      linkMap: { evidence: path.basename(map), sha256: hash(fs.readFileSync(map)), bytes: fs.statSync(map).size } });
   } catch (error) { result.error = error.message; }
   return result;
 }
@@ -532,7 +560,8 @@ export const PUBLIC_CONTROLS = ['all-four-compatible', 'duplicate-device-manifes
   'null-error', 'prefilled-error', 'incompatible-device-hal', 'incompatible-framework-hal'];
 
 function compileClient(paths, commands, compiler, pin, publicOnly) {
-  const filename = path.join(paths.work, pin.directory, publicOnly ? 'original-q-public-client.o' : 'original-q-injected-client.o');
+  const filename = path.join(paths.work, pin.directory,
+    `${paths.referenceProfile ? 'reference-profile-' : ''}${publicOnly ? 'original-q-public-client.o' : 'original-q-injected-client.o'}`);
   const args = [...compileFlags(paths, pin.target, { client: true }), '-Xclang', '-fdump-record-layouts', '-Xclang', '-fdump-vtable-layouts',
     ...(publicOnly ? ['-DVINTF_Q_PUBLIC_ONLY=1'] : []), '-MMD', '-MF', `${filename}.d`, '-c',
     path.join(project, `compat/${prefix}/q-header-client.cpp`), '-o', filename];
@@ -559,7 +588,7 @@ function executeControl(paths, commands, pin, linker, executable, libraryPath, n
   const log = `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? `\n${run.error.message}` : ''}`;
   fs.writeFileSync(path.join(paths.evidence, `${pin.directory}-${name}.txt`), log);
   commands.push({ name: `${pin.directory}-${name}`, executable: pin.qemu, args, status: run.status, signal: run.signal,
-    error: run.error?.message, log: `${pin.directory}-${name}.txt`, logSha256: hash(Buffer.from(log)) });
+    error: run.error?.message, log: path.posix.join(paths.evidencePrefix ?? '', `${pin.directory}-${name}.txt`), logSha256: hash(Buffer.from(log)) });
   return run;
 }
 
@@ -641,6 +670,40 @@ async function controlsForAbi(paths, commands, compiler, pin, result, providers,
   result.controlErrors = failures;
 }
 
+async function runReferenceProfile(paths, commands, compiler, pin, providers, donor, baselineComparison) {
+  const referencePaths = { ...paths, referenceProfile: true,
+    evidence: path.join(paths.evidence, 'reference-profile'), evidencePrefix: 'reference-profile',
+    binaries: path.join(paths.binaries, 'reference-profile') };
+  fs.mkdirSync(referencePaths.evidence, { recursive: true });
+  fs.mkdirSync(path.join(referencePaths.binaries, pin.directory), { recursive: true });
+  const result = { abi: pin.abi, evidenceDirectory: 'reference-profile', controlErrors: [], ...CLOSED_GATES };
+  try {
+    result.fullBuild = buildFull(referencePaths, commands, compiler, pin);
+    if (!result.fullBuild.built) throw new Error('Complete Q reference-profile compile/link failed');
+    const rebuilt = inspectElf(referencePaths, commands, result.fullBuild.filename, `${pin.directory}-q-full`);
+    if (rebuilt.abi !== pin.abi) throw new Error('Reference Q target ABI differs');
+    const comparison = compareExports(donor, rebuilt), { rows, additional, ...smallComparison } = comparison;
+    const evidence = `${pin.directory}-complete-export-comparison.json.gz`;
+    fs.writeFileSync(path.join(referencePaths.evidence, evidence), gzipSync(JSON.stringify({ donor, rebuilt, comparison }), { level: 9 }));
+    result.exportComparison = { ...smallComparison, evidence,
+      differences: exportDifferenceDetails(comparison),
+      mismatches: rows.filter(row => !row.passed).map(row => ({ name: row.original.name, version: row.original.version, reason: row.reason })) };
+    result.exportEffects = referenceExportEffects(baselineComparison, comparison);
+    const dependencies = auditClosure(rebuilt, providers.filter(item => item.name !== 'libvintf.so'));
+    const dependencyEvidence = `${pin.directory}-library-dependencies.json.gz`;
+    fs.writeFileSync(path.join(referencePaths.evidence, dependencyEvidence), gzipSync(JSON.stringify(dependencies), { level: 9 }));
+    result.libraryDependencies = { passed: dependencies.passed, libraries: dependencies.libraries.length,
+      strongSymbolGaps: dependencies.strongSymbolGaps.length, unresolvedWeakImports: dependencies.unresolvedWeakImports.length,
+      evidence: dependencyEvidence };
+    const donorDependencies = auditClosure(donor, providers.filter(item => item !== donor));
+    result.donorDependencies = { passed: donorDependencies.passed };
+    if (donorDependencies.passed && dependencies.passed) {
+      await controlsForAbi(referencePaths, commands, compiler, pin, result, providers, rebuilt);
+    } else result.controlErrors.push({ phase: 'dependency-gate', error: 'Reference profile dependency gaps; clients not executed' });
+  } catch (error) { result.error = failureMessage(error); }
+  return result;
+}
+
 export async function finishBaseline(report, { paths, commands, before, tracked, sourceStates }, {
   snapshotInputs = snapshotFiles, verifySource = pin => {
     const dirty = command(paths, commands, `${pin.id}-final-source-clean`, 'git', ['-C', pin.directory, 'status', '--porcelain', '--untracked-files=all']).trim();
@@ -685,7 +748,7 @@ export async function finishBaseline(report, { paths, commands, before, tracked,
     summaryPath: path.join(paths.reports, 'summary.md'), writeFileSync, removeFileSync, diagnostic });
 }
 
-export async function run({ setupFailure = false } = {}) {
+export async function run({ setupFailure = false, referenceProfile = false } = {}) {
   assertHostedWorkspace();
   const paths = runnerPaths();
   // Existing outputs are never overwritten or reused as evidence for this run.
@@ -695,17 +758,22 @@ export async function run({ setupFailure = false } = {}) {
     run: process.env.GITHUB_RUN_ID, revision: process.env.GITHUB_SHA, sources: [], semanticAdaptations: [], results: [],
     fullRHistoricalControl: { run: '48050021883', missingDonorExportNames: { 'ELF32-machine40': 57, 'ELF64-machine183': 44 },
       originalLibandroidRuntimeStaticApiRequired: true, countsRecomputedByThisDiagnostic: false },
-    consumerCoverage: { latestParentReportedRun: '48082071939', revision: '343041294dfae8939e2269fcff291c3ce51e4b9b',
-      status: 'failed-at-non-arm-rfsa-classification-follow-up-owned-elsewhere', countsEstablished: false },
+    consumerCoverage: { latestParentReportedRun: '48439966900', revision: '413ab4eaf329f9139013449fe365f61721c94de3',
+      status: 'bounded-static-audit-required-q-imports-missing', parsedArmElfFiles: 5983,
+      countsRecomputedByThisDiagnostic: false, consumerCoverageComplete: false },
+    referenceProfile: { requested: referenceProfile, id: REFERENCE_PROFILE.id, sourcesVerified: false,
+      sourceRevision: REFERENCE_PROFILE.revision, referenceClang: REFERENCE_PROFILE.referenceClang,
+      compileFlags: [REFERENCE_PROFILE.standard, ...REFERENCE_PROFILE.compileFlags], linkFlags: REFERENCE_PROFILE.linkFlags,
+      sourceAdaptations: [], replacesOriginalBaseline: false, ...CLOSED_GATES },
     baselinePassed: false, ...CLOSED_GATES };
   const trackBefore = async entries => {
     tracked.push(...entries);
     before.push(...await snapshotFiles(entries));
   };
   try {
-    await trackBefore(['scripts/vintf-q-platform-build.mjs', 'tests/vintf-q-platform-build.test.mjs',
+    await trackBefore(['scripts/vintf-q-platform-build.mjs', 'tests/vintf-q-platform-build.test.mjs', 'tests/vintf-q-platform-reference-profile.test.mjs',
       `.github/workflows/${prefix}.yml`, `compat/${prefix}/source-pins.json`, `compat/${prefix}/q-header-client.cpp`,
-      `compat/${prefix}/locale-control.cpp`, `docs/${prefix}.md`]
+      `compat/${prefix}/locale-control.cpp`, `compat/${prefix}/reference-profile.mjs`, `docs/${prefix}.md`]
       .map(member => ({ path: path.join(project, member) })));
     const moduleEntries = Object.entries(SOURCE_PINS.localModulePins.files)
       .map(([member, expectedSha256]) => ({ member, path: path.join(project, member), expectedSha256 }));
@@ -719,6 +787,19 @@ export async function run({ setupFailure = false } = {}) {
     const known = new Set(tracked.map(item => item.path));
     await trackBefore(inputEntries().filter(item => !known.has(item.path)));
     if (setupFailure) throw new Error('Workflow setup or required cache restore failed before Q0 build');
+    if (referenceProfile) {
+      const sources = [];
+      for (const pin of REFERENCE_PROFILE.sources) {
+        const { content, ...record } = await fetchReferenceSource(pin);
+        const filename = path.join(paths.evidence, 'q-soong-sources', pin.member);
+        fs.mkdirSync(path.dirname(filename), { recursive: true });
+        fs.writeFileSync(filename, content, { flag: 'wx' });
+        await trackBefore([{ path: filename, expectedSha256: pin.sha256, expectedBytes: pin.bytes }]);
+        sources.push({ ...record, evidence: path.relative(paths.evidence, filename) });
+      }
+      report.referenceProfile.sources = sources;
+      report.referenceProfile.sourcesVerified = sources.length === REFERENCE_PROFILE.sources.length;
+    }
     const runtime = await verifiedRuntimeInputs(), vintf = await verifiedVintfInputs();
     report.cacheInputs = { runtimeManifestVerified: true, vintfManifestVerified: true, source: runtime.source,
       runtimeFiles: runtime.files.length, vintfFiles: vintf.files.length, noRomArchiveOrImageOpened: true };
@@ -773,6 +854,12 @@ export async function run({ setupFailure = false } = {}) {
           // Export mismatches remain blocking while independent controls still run.
           await controlsForAbi(paths, commands, toolchain.compiler, pin, result, providers, rebuilt);
         } else result.controlErrors.push({ phase: 'dependency-gate', error: 'Actual donor/rebuild dependency closure failed; clients not executed' });
+        if (referenceProfile) {
+          result.referenceProfile = await runReferenceProfile(paths, commands, toolchain.compiler, pin, providers, donor, comparison);
+          if (result.referenceProfile.error || result.referenceProfile.controlErrors.length) {
+            recordFailure(report, `${pin.directory} reference profile`, result.referenceProfile.error ?? 'Reference native control setup failed');
+          }
+        }
       } catch (error) { result.error = error.message; }
       writeJson(path.join(paths.reports, `${pin.directory}-progress.json`), result);
     }
@@ -780,16 +867,18 @@ export async function run({ setupFailure = false } = {}) {
   finally {
     await finishBaseline(report, { paths, commands, before, tracked, sourceStates });
   }
-  process.exitCode = report.baselinePassed ? 0 : 1;
+  process.exitCode = report.baselinePassed && (!referenceProfile || report.referenceProfile.diagnosticCompleted) ? 0 : 1;
   return report;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const args = process.argv.slice(2);
-  if (args.length && !['--guard', '--setup-failure'].includes(args[0]) || args.length > 1) {
-    console.error('Usage: node scripts/vintf-q-platform-build.mjs [--guard|--setup-failure]');
+  if (new Set(args).size !== args.length || args.some(arg => !['--guard', '--setup-failure', '--reference-profile'].includes(arg))
+      || args.includes('--guard') && args.length !== 1) {
+    console.error('Usage: node scripts/vintf-q-platform-build.mjs [--guard | --setup-failure] [--reference-profile]');
     process.exitCode = 1;
   } else if (args[0] === '--guard') {
     try { assertHostedWorkspace(); } catch (error) { console.error(error.message); process.exitCode = 1; }
-  } else run({ setupFailure: args[0] === '--setup-failure' }).catch(error => { console.error(error.message); process.exitCode = 1; });
+  } else run({ setupFailure: args.includes('--setup-failure'), referenceProfile: args.includes('--reference-profile') })
+    .catch(error => { console.error(error.message); process.exitCode = 1; });
 }

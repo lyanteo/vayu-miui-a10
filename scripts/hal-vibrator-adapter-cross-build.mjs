@@ -271,14 +271,17 @@ export function parseElfMetadata(bytes, { table = 'dynamic', sourceRole, sourceP
       reject('invalid external symbol binding/visibility');
     const rawVersion = versym ? u16(versym.offset + index * 2) : 1, versionIndex = rawVersion & 0x7fff;
     if (rawVersion & 0x8000 && versionIndex <= 1) reject('hidden bit on reserved local/global version index');
-    let version = null, versionProvider = null, versionSource = 'reserved-global';
+    let version = null, versionProvider = null, versionSource = versionIndex === 0 ? 'reserved-local' : 'reserved-global';
     if (versionIndex > 1) {
       const entry = (undefinedSymbol ? needs : definitions).get(versionIndex);
       if (!entry) reject(undefinedSymbol ? 'undefined symbol lacks named VERNEED evidence' : 'defined symbol lacks VERDEF evidence');
       version = entry.name; versionProvider = undefinedSymbol ? entry.provider : null;
       versionSource = undefinedSymbol ? 'VERNEED' : 'VERDEF';
     }
-    if (undefinedSymbol && versionIndex === 0 && ['GLOBAL', 'WEAK'].includes(binding)) reject('external undefined symbol uses reserved local version');
+    // Q/R bionic lookup_version_info treats raw VERSYM 0 and 1 as no requested
+    // version. Keep index 0 distinct: it does not localize STB_GLOBAL/STB_WEAK
+    // requests, prove their kind/provider, or make index-0 definitions exports.
+    // Both exact linker.cpp sources are verified by the vibrator source catalog.
     if (elfType === 1 && rawName.includes('@')) reject('ET_REL symver requires a named final-provider proof; unsupported in this diagnostic');
     const symbol = { index, name: rawName, type, size: sizeValue(word(at + (wide ? 16 : 8))), value: sizeValue(word(at + (wide ? 8 : 4))), binding, weak: binding === 'WEAK',
       visibility, sectionIndex, version, versionProvider, versionSource, versionIndex, versionHidden: !!(rawVersion & 0x8000),
@@ -290,13 +293,136 @@ export function parseElfMetadata(bytes, { table = 'dynamic', sourceRole, sourceP
       if (['GLOBAL', 'WEAK', 'UNIQUE'].includes(binding) && [0, 3].includes(visibility) && versionIndex !== 0) strictExports.push(symbol);
     }
   }
-  return { metadataVersion: 1, elfType, abi: `ELF${wide ? 64 : 32}-machine${machine}`, needed, soname,
+  return { metadataVersion: 1, elfType, abi: `ELF${wide ? 64 : 32}-machine${machine}`, needed, soname, symbolCount: symbols.size / symbols.entrySize,
     metadataSha256: digest(bytes), symbolTable: symbols.type === 11 ? 'DYNSYM' : 'SYMTAB', strictImports, strictExports, strictDefinitions,
     programHeaders: programHeaders.map(entry => ({ ...entry, address: entry.address.toString(), memorySize: entry.memorySize.toString() })),
     gnuVersions: { versymPresent: !!versym, needs: [...needs.entries()], definitions: [...definitions.entries()], records: versionRecords,
       sections: [versym, verneed, verdef].filter(Boolean).map(section => ({ index: section.index, type: section.type,
         link: section.link, declaredCount: section.info, bytes: section.size, address: section.address.toString() })),
       reservedLocalIndex: 0, reservedGlobalIndex: 1, baseVerdefIsNotSymbolVersion: true } };
+}
+
+// Parse GNU readelf evidence independently of the binary reader. Never fill a
+// missing textual field from raw metadata: all full symbol keys must agree.
+export function parseReadelfSymbolMetadata(text, { table = 'dynamic' } = {}) {
+  const reject = message => fail(`Vibrator GNU symbol evidence: ${message}`);
+  if (typeof text !== 'string' || Buffer.byteLength(text) > 32 * 1024 * 1024) reject('missing or oversized output');
+  const bits = text.match(/^\s*Class:\s+ELF(32|64)\s*$/m)?.[1];
+  const machine = text.match(/^\s*Machine:\s+(ARM|AArch64)\s*$/m)?.[1];
+  const elfType = { REL: 1, EXEC: 2, DYN: 3 }[text.match(/^\s*Type:\s+(REL|EXEC|DYN)\b/m)?.[1]];
+  if (!elfType || !bits || machine !== (bits === '32' ? 'ARM' : 'AArch64')
+      || !/^\s*Data:\s+2's complement, little endian\s*$/m.test(text)) reject('missing or conflicting Android ELF header');
+  const symbolTable = table === 'static' || elfType === 1 ? 'SYMTAB' : 'DYNSYM';
+  const tableName = symbolTable === 'SYMTAB' ? '.symtab' : '.dynsym';
+  const rows = [], versions = [], needs = new Map(), definitions = new Map();
+  let mode, selectedTables = 0, symbolCount, versionCount, provider, versionSections = new Set();
+  for (const line of text.split('\n')) {
+    let match;
+    if ((match = line.match(/^Symbol table '([^']+)' contains (\d+) entr(?:y|ies):\s*$/))) {
+      mode = match[1] === tableName ? 'symbols' : null;
+      if (mode) { ++selectedTables; symbolCount = Number(match[2]); }
+      continue;
+    }
+    if ((match = line.match(/^Version (symbols|needs|definition) section '[^']+' contains (\d+) entr(?:y|ies):\s*$/))) {
+      mode = match[1]; provider = null;
+      if (versionSections.has(mode)) reject('duplicate GNU version section');
+      versionSections.add(mode);
+      if (mode === 'symbols') { mode = 'versions'; versionCount = Number(match[2]); }
+      continue;
+    }
+    if (mode === 'symbols' && /^\s*\d+:/.test(line)) {
+      match = line.match(/^\s*(\d+):\s+([\da-f]+)\s+(\d+|0x[\da-f]+)\s+(.+?)\s+(LOCAL|GLOBAL|WEAK|UNIQUE)\s+(DEFAULT|INTERNAL|HIDDEN|PROTECTED)\s+(UND|ABS|COM|\d+)\s*(.*?)\s*$/i);
+      if (!match || Number(match[1]) !== rows.length) reject('unparsed, repeated or missing symbol row');
+      const [, index, value, size, kind, binding, visibility, section, printedName] = match;
+      const type = kind === '<OS specific>: 10' || kind === 'IFUNC' ? 'GNU_IFUNC' : kind;
+      rows.push({ index: Number(index), value: BigInt(`0x${value}`).toString(), size: BigInt(size).toString(), type, binding,
+        visibility: { DEFAULT: 0, INTERNAL: 1, HIDDEN: 2, PROTECTED: 3 }[visibility],
+        sectionIndex: { UND: 0, ABS: 0xfff1, COM: 0xfff2 }[section] ?? Number(section), printedName });
+    } else if (mode === 'versions' && (match = line.match(/^\s*([\da-f]+):\s*(.*?)\s*$/i))) {
+      if (Number.parseInt(match[1], 16) !== versions.length) reject('noncontiguous VERSYM rows');
+      const fields = [...match[2].matchAll(/([\da-f]+)(h?)\s*\(([^)]+)\)/gi)];
+      if (!fields.length || match[2].replace(/([\da-f]+)(h?)\s*\(([^)]+)\)/gi, '').trim()) reject('unparsed VERSYM field');
+      for (const field of fields) versions.push({ index: Number.parseInt(field[1], 16), hidden: !!field[2], label: field[3] });
+    } else if (mode === 'needs' && (match = line.match(/^\s*(?:0x)?[\da-f]+:\s+Version:\s+1\s+File:\s+(\S+)\s+Cnt:\s+\d+\s*$/i))) provider = match[1];
+    else if (mode === 'needs' && (match = line.match(/^\s*(?:0x)?[\da-f]+:\s+Name:\s+(\S+)\s+Flags:.*?\s+Version:\s+(\d+)\s*$/i))) {
+      const index = Number(match[2]);
+      if (!provider || needs.has(index)) reject('missing provider or duplicate VERNEED index');
+      needs.set(index, { name: match[1], provider });
+    } else if (mode === 'definition' && (match = line.match(/^\s*(?:0x)?[\da-f]+:\s+Rev:\s+1\s+Flags:.*?\s+Index:\s+(\d+)\s+Cnt:\s+\d+\s+Name:\s+(\S+)\s*$/i))) {
+      const index = Number(match[1]);
+      if (definitions.has(index)) reject('duplicate VERDEF index');
+      definitions.set(index, { name: match[2] });
+    } else if (/^\S/.test(line) && !/^\s*(?:Num:|Addr:)/.test(line)) mode = null;
+  }
+  if (selectedTables !== 1 || rows.length !== symbolCount || !symbolCount) reject('missing, ambiguous or incomplete selected symbol table');
+  const dynamic = symbolTable === 'DYNSYM', versymPresent = dynamic && versionSections.has('symbols');
+  if (versymPresent && (versionCount !== symbolCount || versions.length !== symbolCount)) reject('VERSYM/symbol count mismatch');
+  const strictImports = [], strictDefinitions = [], strictExports = [];
+  for (const row of rows) {
+    const encoded = versymPresent ? versions[row.index] : { index: 1, hidden: false }, versionIndex = encoded.index;
+    const undefinedSymbol = row.sectionIndex === 0;
+    let version = null, versionProvider = null, versionSource = versionIndex === 0 ? 'reserved-local' : 'reserved-global';
+    if (versionIndex > 1) {
+      const entry = (undefinedSymbol ? needs : definitions).get(versionIndex);
+      if (!entry) reject('symbol lacks its own named VERNEED/VERDEF entry');
+      version = entry.name; versionProvider = undefinedSymbol ? entry.provider : null; versionSource = undefinedSymbol ? 'VERNEED' : 'VERDEF';
+    }
+    if (versymPresent && encoded.label !== (versionIndex === 0 ? '*local*' : versionIndex === 1 ? '*global*' : version)) reject('VERSYM label/role disagrees');
+    let name = row.printedName;
+    if (dynamic) {
+      const decorated = name.match(/^(\S+?)@@?(\S+?)(?:\s+\((\d+)\))?$/);
+      if (decorated) {
+        if (decorated[2] !== version || decorated[3] && Number(decorated[3]) !== versionIndex
+            || name.includes('@@') !== (!undefinedSymbol && !encoded.hidden)) reject('symbol suffix disagrees with its raw version role');
+        name = decorated[1];
+      }
+    }
+    if (/\s/.test(name)) reject('unparsed symbol name/version suffix');
+    const symbol = { ...row, name, weak: row.binding === 'WEAK', version, versionProvider, versionSource, versionIndex,
+      versionHidden: encoded.hidden, default: !version || !encoded.hidden };
+    if (!name) continue;
+    if (undefinedSymbol && ['GLOBAL', 'WEAK'].includes(row.binding)) strictImports.push(symbol);
+    else if (!undefinedSymbol) {
+      strictDefinitions.push(symbol);
+      if (['GLOBAL', 'WEAK', 'UNIQUE'].includes(row.binding) && [0, 3].includes(row.visibility) && versionIndex !== 0) strictExports.push(symbol);
+    }
+  }
+  return { abi: `ELF${bits}-machine${bits === '32' ? 40 : 183}`, elfType, symbolTable, symbolCount, strictImports, strictDefinitions, strictExports,
+    gnuVersions: { versymPresent, needs: dynamic ? [...needs] : [], definitions: dynamic ? [...definitions] : [] } };
+}
+const symbolKey = symbol => [symbol.index, symbol.name, symbol.binding, symbol.weak, symbol.type, String(symbol.size), String(symbol.value),
+  symbol.visibility, symbol.sectionIndex, symbol.version, symbol.versionProvider, symbol.versionSource, symbol.versionIndex, symbol.versionHidden, symbol.default];
+const sortedKeys = (items, key) => items.map(item => JSON.stringify(key(item))).sort(); // A multiset, never a Set.
+export function symbolReaderAgreement(metadata, independent, legacy) {
+  const gaps = [];
+  const equal = (label, left, right, key = value => value) => {
+    if (!Array.isArray(left) || !Array.isArray(right) || JSON.stringify(sortedKeys(left, key)) !== JSON.stringify(sortedKeys(right, key))) gaps.push(label);
+  };
+  if (!independent) return { passed: false, gaps: ['independent-symbol-evidence-missing'] };
+  for (const field of ['abi', 'elfType', 'symbolTable', 'symbolCount']) if (metadata[field] !== independent[field]) gaps.push(field);
+  if (metadata.gnuVersions?.versymPresent !== independent.gnuVersions?.versymPresent) gaps.push('versym-presence');
+  equal('imports-full-key', metadata.strictImports, independent.strictImports, symbolKey);
+  equal('definitions-full-key', metadata.strictDefinitions?.filter(symbol => symbol.binding !== 'LOCAL'), independent.strictDefinitions?.filter(symbol => symbol.binding !== 'LOCAL'), symbolKey);
+  const exports = metadata.symbolExportScope === 'linked-component' && metadata.elfType === 1
+    ? independent.strictDefinitions.filter(symbol => ['GLOBAL', 'WEAK', 'UNIQUE'].includes(symbol.binding)) : independent.strictExports;
+  equal('exports-full-key', metadata.strictExports, exports, symbolKey);
+  for (const role of ['needs', 'definitions']) equal(`GNU-${role}-identity`, metadata.gnuVersions?.[role], independent.gnuVersions?.[role],
+    ([index, entry]) => [index, entry.name, role === 'needs' ? entry.provider : null]);
+  if (legacy) {
+    equal('legacy-imports', legacy.allVersionedImports ?? legacy.versionedImports, metadata.strictImports, symbol => [symbol.name, symbol.version, symbol.weak === true]);
+    equal('legacy-exports', legacy.versionedExports, metadata.strictExports, symbol => [symbol.name, symbol.version, symbol.default === true]);
+    for (const [field, weak] of [['versionedImports', false], ['weakImports', true]])
+      if (legacy[field]) equal(`legacy-${field}`, legacy[field], metadata.strictImports.filter(symbol => symbol.weak === weak), symbol => [symbol.name, symbol.version]);
+    for (const [field, symbols] of [['imports', metadata.strictImports.filter(symbol => !symbol.weak)], ['exports', metadata.strictExports]])
+      if (legacy[field]) equal(`legacy-${field}-names`, legacy[field], [...new Set(symbols.map(symbol => symbol.name))]);
+  }
+  return { passed: !gaps.length, gaps, fullKeyMultiplicityCompared: true, rawReservedIndicesPreserved: true };
+}
+export function inspectSymbolReaders(bytes, text, options = {}) {
+  const metadata = parseElfMetadata(bytes, options), independentReadelfMetadata = parseReadelfSymbolMetadata(text, options);
+  const agreement = symbolReaderAgreement(metadata, independentReadelfMetadata);
+  if (!agreement.passed) fail(`Vibrator independent symbol-key disagreement: ${agreement.gaps.join(', ')}`);
+  return { ...metadata, independentReadelfMetadata, symbolReaderAgreement: agreement };
 }
 
 export function strictSymbolCompatibility(request, definition) {
@@ -350,8 +476,15 @@ export function auditStrictMetadata(roots, providers) {
       if (localVisibility && node.elfType !== 1) {
         gaps.push({ requester: node.path, ...request, reason: 'external-hidden-or-internal-undefined-request' }); continue;
       }
-      if (!Number.isInteger(request.versionIndex) || request.versionIndex < 1 || request.versionIndex > 0x7fff
-          || (request.version ? request.versionIndex <= 1 : request.versionIndex > 1)) {
+      const androidLocalIndexRequest = request.versionIndex === 0 && [2, 3].includes(node.elfType)
+        && node.symbolTable === 'DYNSYM' && node.gnuVersions?.versymPresent === true
+        && request.version === null && request.versionProvider === null && request.versionSource === 'reserved-local'
+        && request.versionHidden === false && request.sectionIndex === 0 && request.visibility === 0
+        && ['GLOBAL', 'WEAK'].includes(request.binding);
+      if (!Number.isInteger(request.versionIndex) || request.versionIndex < 0 || request.versionIndex > 0x7fff
+          || request.versionIndex === 0 && !androidLocalIndexRequest
+          || (request.version ? request.versionIndex <= 1 : request.versionIndex > 1
+            || request.versionSource !== (request.versionIndex === 0 ? 'reserved-local' : 'reserved-global'))) {
         gaps.push({ requester: node.path, ...request, reason: 'conflicting-reserved-version-evidence' }); continue;
       }
       if (request.version && (request.versionSource !== 'VERNEED' || !request.versionProvider)) {
@@ -470,22 +603,30 @@ function compile(compiler, args, directory, label) {
 function inspected(filename, target, tools, name, source, sourceRole, sourceRomVersion) {
   const bytes = fs.readFileSync(filename);
   inspectElfIdentity(bytes, target, 3);
-  const parsed = parsePlatformSymbols(execute(path.join(tools, 'llvm-readelf'), ['--wide', '--dynamic', '--dyn-syms', filename], { encoding: 'utf8' }));
-  const metadata = parseElfMetadata(bytes, { sourceRole: sourceRole ?? 'selected-ELF', sourcePath: source ?? filename,
+  const text = execute('/usr/bin/readelf', ['--wide', '--file-header', '--dynamic', '--dyn-syms', '--version-info', filename], { encoding: 'utf8' });
+  const parsed = parsePlatformSymbols(text);
+  const metadata = inspectSymbolReaders(bytes, text, { sourceRole: sourceRole ?? 'selected-ELF', sourcePath: source ?? filename,
     inputPath: filename, providerName: name, sourceRomVersion, abi: `ELF${target.class === 1 ? '32' : '64'}-machine${target.machine}` });
   if (JSON.stringify(parsed.needed) !== JSON.stringify(metadata.needed) || parsed.soname !== metadata.soname)
     fail('Readelf/binary dynamic provider metadata disagrees');
   if (name && name !== 'ld-android.so' && parsed.soname !== name) fail(`Provider SONAME differs: ${name}`);
+  const agreement = symbolReaderAgreement(metadata, metadata.independentReadelfMetadata, parsed);
+  if (!agreement.passed) fail(`Vibrator independent symbol-key disagreement: ${agreement.gaps.join(', ')}`);
   return { path: filename, name, source, sourceRole, sourceRomVersion, abi: `ELF${target.class === 1 ? '32' : '64'}-machine${target.machine}`,
     sha256: digest(bytes), bytes: bytes.length, ...parsed, ...metadata };
 }
 // The predecessor checks all strong imports and all Bionic weak imports. Add an
 // independent all-weak closure check for this adapter without changing its code.
 export function auditAllImports(roots, providers) {
+  const readerGaps = [...new Set([...roots, ...providers])].flatMap(node => {
+    const agreement = symbolReaderAgreement(node, node.independentReadelfMetadata, node);
+    return agreement.passed ? [] : [{ path: node.path, ...agreement }];
+  });
   const original = auditSelectedClosure(roots.map(node => ({ ...node, versionedImports: node.allVersionedImports ?? node.versionedImports })),
     providers.map(node => ({ ...node, versionedImports: node.allVersionedImports ?? node.versionedImports })));
   const strictMetadata = auditStrictMetadata(roots, providers);
-  return { ...original, strictMetadata, passed: original.passed && strictMetadata.passed };
+  return { ...original, strictMetadata, independentSymbolReaders: { passed: !readerGaps.length, gaps: readerGaps },
+    passed: original.passed && strictMetadata.passed && !readerGaps.length };
 }
 function dependencyEvidence(filename, roots, ndk) {
   const canonical = fs.realpathSync(filename), bytes = fs.readFileSync(canonical);
@@ -503,12 +644,12 @@ function dependencyEvidence(filename, roots, ndk) {
   fail('Compiler dependency escaped the pinned/project/NDK roots');
 }
 function staticEvidence({ tools, directory, extraction, target, inputs, executable }) {
-  const symbols = filename => execute(path.join(tools, 'llvm-readelf'), ['--wide', '--symbols', filename], { encoding: 'utf8' });
+  const symbols = filename => execute('/usr/bin/readelf', ['--wide', '--file-header', '--symbols', filename], { encoding: 'utf8' });
   const inputsEvidence = inputs.filter(input => input.role !== 'builtins').map(input => {
     const text = symbols(input.filename);
     inspectElfIdentity(fs.readFileSync(input.filename), target, 1);
     return { ...input, member: input.filename, abi: target.abi, definitions: parseDefinedSymbols(text), imports: parsePlatformSymbols(text).allVersionedImports,
-      binaryMetadata: parseElfMetadata(fs.readFileSync(input.filename), { table: 'static', sourceRole: input.role,
+      binaryMetadata: inspectSymbolReaders(fs.readFileSync(input.filename), text, { table: 'static', sourceRole: input.role,
         sourcePath: input.member ?? input.filename, inputPath: input.filename, abi: target.abi }) };
   });
   const records = parseArchiveExtractions(fs.readFileSync(extraction, 'utf8'));
@@ -527,12 +668,13 @@ function staticEvidence({ tools, directory, extraction, target, inputs, executab
       fail('Extracted member does not define its actual LLD trigger');
     inputsEvidence.push({ role: 'extracted-builtins', member: `${builtins.filename}(${member})`, sha256: digest(bytes), archiveSha256: builtins.sha256,
       verified: builtins.verified, abi: target.abi, definitions, imports: parsePlatformSymbols(text).allVersionedImports, references,
-      binaryMetadata: parseElfMetadata(bytes, { table: 'static', sourceRole: 'extracted-builtins',
+      binaryMetadata: inspectSymbolReaders(bytes, text, { table: 'static', sourceRole: 'extracted-builtins',
         sourcePath: `${builtins.filename}(${member})`, inputPath: output, abi: target.abi }) });
   }
+  const finalText = symbols(executable);
   return { allInputsVerified: inputs.every(input => input.verified), inputs: inputsEvidence,
-    extractionSha256: hashFile(extraction), finalDefinitions: parseDefinedSymbols(symbols(executable)),
-    finalBinaryMetadata: parseElfMetadata(fs.readFileSync(executable), { table: 'static', sourceRole: 'final-static-ELF',
+    extractionSha256: hashFile(extraction), finalDefinitions: parseDefinedSymbols(finalText),
+    finalBinaryMetadata: inspectSymbolReaders(fs.readFileSync(executable), finalText, { table: 'static', sourceRole: 'final-static-ELF',
       sourcePath: executable, inputPath: executable, abi: target.abi }) };
 }
 
@@ -694,8 +836,9 @@ export async function crossBuild({ evidence }) {
         if (!attempt.passed) continue;
         compiled.abi = inspectElfIdentity(fs.readFileSync(object), target, 1);
         compiled.sha256 = hashFile(object);
-        compiled.symbols = parsePlatformSymbols(execute(path.join(tools, 'llvm-readelf'), ['--wide', '--symbols', object], { encoding: 'utf8' }));
-        compiled.binaryMetadata = parseElfMetadata(fs.readFileSync(object), { table: 'static',
+        const text = execute('/usr/bin/readelf', ['--wide', '--file-header', '--symbols', object], { encoding: 'utf8' });
+        compiled.symbols = parsePlatformSymbols(text);
+        compiled.binaryMetadata = inspectSymbolReaders(fs.readFileSync(object), text, { table: 'static',
           sourceRole: unit.generated ? 'generated-object' : 'adapter-object', sourcePath: object, inputPath: object, abi: target.abi });
         if ([...compiled.symbols.imports, ...compiled.symbols.exports].some(name => name.includes('__ndk1'))) fail('Vibrator object used NDK libc++ ABI');
         if (target.arch === 'arm64' && compiled.symbols.allVersionedImports.some(imported => outline(imported.name))) fail('Vibrator baseline retained an outlined atomic helper');
@@ -752,7 +895,7 @@ export async function crossBuild({ evidence }) {
       item.finalClosure = auditAllImports([item.executable], [...selected.values()]);
       item.staticInputs = staticEvidence({ tools, directory, extraction, target, inputs, executable });
       const staticObjects = item.staticInputs.inputs.map(input => ({ path: `object:static:${input.member}`, abi: target.abi,
-        ...input.binaryMetadata, needed: roots, allVersionedImports: input.imports,
+        ...input.binaryMetadata, symbolExportScope: 'linked-component', needed: roots, allVersionedImports: input.imports,
         strictExports: input.binaryMetadata.strictDefinitions.filter(definition => ['GLOBAL', 'WEAK'].includes(definition.binding)),
         versionedExports: input.definitions.filter(definition => ['GLOBAL', 'WEAK'].includes(definition.binding))
           .map(definition => ({ name: definition.name, version: null, default: true })) }));
