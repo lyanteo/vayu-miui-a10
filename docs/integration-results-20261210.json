@@ -5641,5 +5641,318 @@
       "ashmemPinUnchanged": true,
       "implementationOrProviderValidated": false
     }
+  },
+  "finalContinuation": {
+    "recordedAt": "2026-12-10T08:35:00.291Z",
+    "integrator": "ses_da21aa3d4ffetb392eGyy4Dy9s",
+    "testedCodeCommit": "887b36010a65e5fd8d9f31732cd2e6f2c6726d89",
+    "suite": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-batch-FfJQwj.selected-suite.json",
+      "bytes": 1333,
+      "sha256": "94f1ee3ed81831311d1e854f4bb312a2baf89b5a36d1414e7f2f223d8c256d87"
+    },
+    "tests": {
+      "total": 1111,
+      "pass": 1101,
+      "fail": 0,
+      "skip": 10,
+      "pythonPass": 14
+    },
+    "sourceReview": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-next-source-review-da21.json",
+      "bytes": 6508,
+      "sha256": "6461b53e06619d19bc0d51753d956c5b14837187d30ee3c17dc9a4fea13a91a7"
+    },
+    "priorAttempts": {
+      "fstab": {
+        "historyFile": "docs/continuity-history-20261209.json",
+        "status": "hosted-compile-failed-missing-readfiletostring-declaration",
+        "workflow": "first-stage-fstab-native-audit.yml",
+        "freezeManifestSha256": "f837d4aa21dcaff1c876824b93ea54b933dcf1609b6cd95c720dab4407038df3",
+        "sealSha256": "6e49fb87a75d2c164675794136924601b083c09d64cbaaf44a729e9cf57786a5",
+        "independentReviewSha256": "60ef9aa22327b06d335dd1f9bdaa7c0f33faf3c3413109d898022f5278037725",
+        "sourceFiles": 7,
+        "focusedTests": {
+          "total": 14,
+          "passed": 14,
+          "failed": 0,
+          "skipped": 0
+        },
+        "parserVariants": 1,
+        "serializedProjectionOnly": true,
+        "workflowFinalPairMarkerVerified": true,
+        "sourceIntegrationApproved": true,
+        "nativeAuditDispatched": true,
+        "nativeBuildExecuted": true,
+        "actualXiaomiSelectionProven": false,
+        "bootValidated": false,
+        "selectedFilesIncludingEmbeddedManifest": 8,
+        "syntheticFixtures": 6,
+        "negativeOpenatControls": 1,
+        "hostedRun": "48463416593",
+        "publishedCommit": "f8aeb592e394d3085f44efb8f2e6421754099bd7",
+        "reportAvailable": false,
+        "jobLogSha256": "bf56772d6807376c1efa597f23921a1868af227cad8495623f4fc6df4a5bfd02",
+        "finalPairMarkerObserved": true,
+        "nativeBuildExecutionKnown": true,
+        "nativeParserCompleted": false,
+        "specificFailureCauseKnown": true,
+        "nativeSuccessEstablished": false,
+        "failureDiagnosticCorrection": {
+          "status": "four-file-failure-only-diagnostic-source-reviewed",
+          "reviewSha256": "fa46ddfda8aa0d72999c2263041829fec36b16c0f91817d765d1910a2f951a2c",
+          "sourceFiles": 4,
+          "focusedTests": 20,
+          "focusedPassed": 20,
+          "newReporterControls": 6,
+          "nativeFailureCauseResolved": false,
+          "hostedCorrectionExecuted": true,
+          "manifestSha256": "d6f91a2aed8548f9ebee26f46df53b16d30929437cd210f91ab0b5008a7170d2",
+          "scriptSha256": "f7a70126c469eef96b793c53abfd15107f69752e8f6d80ef61cdecae4cd3c569",
+          "outputWithholdingPreserved": true
+        },
+        "previousHostedAttempt": {
+          "run": "48349146300",
+          "commit": "3cbd9885475b5227a2a081406642fc1014bc31ba",
+          "status": "hosted-exit-one-verified-pair-marker-report-withheld-cause-unobserved",
+          "jobLogSha256": "a74ee75455d1595b3040f9718cdfcea9b08147c8d79612db68ee0c3a3c38baf6"
+        },
+        "nativeHarnessBuilt": false,
+        "compilerDiagnosticCorrection": {
+          "status": "executed-actual-compiler-diagnostic-recorded",
+          "reviewSha256": "b87ccbdc4c8933776d6de3a559fa31d9393da1e8dd19dfd84443ca09ece3a640",
+          "files": {
+            "scripts/first-stage-fstab-native-audit.mjs": "b8f2c04a8b6b0804c4077757682ef1e2cc327276f4d6f0c4a6e9ab3bbf54d058",
+            "tests/first-stage-fstab-native-audit.test.mjs": "6d4db903311b5b45953dcb4c425db21f52c63f125725bae55e20d4324c42b841",
+            "docs/first-stage-fstab-native-audit.md": "f61e868dfcf8f9c09de145d3ff9bd1efe707d2da6b0876b93a9deb0df76ce632",
+            "compat/first-stage-fstab-native-audit/freeze-manifest.json": "b7dd60e00b548bddfc9518f0f670a61e600dd6558100f2826357d7e7f26b9224"
+          },
+          "focusedTests": 23,
+          "focusedPassed": 23,
+          "outputBytesCap": 4096,
+          "projectedCompilerLinesCap": 4,
+          "projectedCompilerSerializedBytesCap": 900,
+          "harnessAndCompileFlagsUnchanged": true,
+          "hostedValidationCompleted": true,
+          "actualCompilerCauseKnown": true
+        },
+        "jobLogBytes": 508137,
+        "jobLogContentType": "plain-text",
+        "compilerFailure": {
+          "exitCode": 1,
+          "signal": null,
+          "spawnErrorCode": null,
+          "lines": [
+            "parser-projection.inc:46:24: error: 'ReadFileToString' is not a member of 'android::base'"
+          ],
+          "truncated": false
+        },
+        "headerCorrection": {
+          "status": "source-prepared-native-build-unvalidated",
+          "originalPinnedHeaders": 4,
+          "parserRangesChanged": false,
+          "compilerFlagsChanged": false
+        }
+      },
+      "selinux": {
+        "run": "48439976531",
+        "commit": "413ab4eaf329f9139013449fe365f61721c94de3",
+        "status": "failed-hosted-build-with-incomplete-final-report",
+        "reportSha256": "0d801a393a76babfd1aca19a81c7b8952736670d7e49f6e15a093dcf792f6d1b",
+        "reportBytes": 20499,
+        "reportStatus": "complete-pinned-q-source-prepared-native-work-not-executed",
+        "nativeBuildExecuted": true,
+        "libraryBuiltBothAbis": false,
+        "dynamicAbiChecksPassedBothAbis": false,
+        "completionReportAvailable": false,
+        "failureEvidence": {
+          "classification": "native-output-ownership-guard-exception",
+          "message": "Compiler output ownership changed before commit: /home/runner/work/_temp/selinux-q-platform-build-48439976531/objects/arm64-v8a/original/src/booleans.c.o",
+          "successfulTranslationUnitsValidated": 0,
+          "compilerDiagnosticCause": null,
+          "sealedCompletionValidated": false,
+          "donorClosureGapCount": {
+            "ELF64-machine183": 16,
+            "ELF32-machine40": 57
+          },
+          "diagnosticRecordSha256": "876067e5e886099773d92ea09d7f3624eb49b40761a9266f138e28079e70f6d2"
+        },
+        "policyLoadValidated": false,
+        "historicalNeverallowSolved": false,
+        "readyToPackage": false,
+        "readyToFlash": false,
+        "deviceBootTested": false
+      }
+    },
+    "completedRuns": {
+      "fstab": {
+        "schema": 1,
+        "run": "48505296367",
+        "expectedHead": "887b36010a65e5fd8d9f31732cd2e6f2c6726d89",
+        "state": "completed-small-evidence-collected",
+        "startedAt": "2026-12-10T08:31:42.238Z",
+        "files": [
+          {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48505296367-artifact-16382592214.zip",
+            "bytes": 289,
+            "sha256": "3b13dd0c84edd80e96f571bac42c8dbb408ed273befb3c23f2e736cea170ce17"
+          },
+          {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48505296367-job-149009551794.log",
+            "bytes": 512823,
+            "sha256": "48153d140a7296580cd9115d93adceffc0ce7a3bf8ce2e6461195440f40d3e90"
+          }
+        ],
+        "phoneOperations": false,
+        "largePhoneDownloads": false,
+        "readyToPackage": false,
+        "readyToFlash": false,
+        "deviceBootTested": false,
+        "conclusion": "failure",
+        "artifacts": [
+          {
+            "id": 16382592214,
+            "name": "vayu-a10-first-stage-fstab-native-audit-error",
+            "size_in_bytes": 289,
+            "digest": "sha256:3b13dd0c84edd80e96f571bac42c8dbb408ed273befb3c23f2e736cea170ce17",
+            "expired": false
+          }
+        ],
+        "jobs": [
+          {
+            "id": 149009551794,
+            "name": "parser-audit",
+            "conclusion": "failure",
+            "failedSteps": [
+              {
+                "name": "Execute authenticated AOSP parser projection against synthetic memory fixtures",
+                "number": 8
+              }
+            ]
+          }
+        ],
+        "failureDiagnostics": [
+          {
+            "schema": 1,
+            "event": "first-stage-fstab-native-audit-failure",
+            "failureOnly": true,
+            "auditSucceeded": false,
+            "finalPairReadbackVerified": true,
+            "readinessEstablished": false,
+            "stageFacts": {
+              "nativeHarnessBuilt": false,
+              "nativeHarnessExecuted": false,
+              "parserExecuted": false,
+              "controlsRecorded": 0
+            },
+            "errors": [
+              "Pinned source request failed: 503"
+            ],
+            "errorsOmitted": 0,
+            "errorTextTruncated": false
+          }
+        ],
+        "completedAt": "2026-12-10T08:32:35.513Z"
+      },
+      "selinux": {
+        "schema": 1,
+        "run": "48505305767",
+        "expectedHead": "887b36010a65e5fd8d9f31732cd2e6f2c6726d89",
+        "state": "completed-small-evidence-collected",
+        "startedAt": "2026-12-10T08:31:42.406Z",
+        "files": [
+          {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48505305767-artifact-16382687150.zip",
+            "bytes": 89927,
+            "sha256": "a37205a437dc895365bdafa387984280e84ab4aa09f5ab4ccbd537834b56b209"
+          },
+          {
+            "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48505305767-job-149009552963.log",
+            "bytes": 569757,
+            "sha256": "ccb8c4cec154d9b50a1176ee9724f5dee8bd4e2cb0229d214bda5b6243a1f964"
+          }
+        ],
+        "phoneOperations": false,
+        "largePhoneDownloads": false,
+        "readyToPackage": false,
+        "readyToFlash": false,
+        "deviceBootTested": false,
+        "conclusion": "failure",
+        "artifacts": [
+          {
+            "id": 16383360375,
+            "name": "vayu-a10-selinux-q-platform-build-evidence",
+            "size_in_bytes": 1437744,
+            "digest": "sha256:5404a0324f476241a2d28d66a03ccfb492ba6a8d2a3b896220402aced07e5ccb",
+            "expired": false
+          },
+          {
+            "id": 16382687150,
+            "name": "vayu-a10-selinux-q-platform-build-reports",
+            "size_in_bytes": 89927,
+            "digest": "sha256:a37205a437dc895365bdafa387984280e84ab4aa09f5ab4ccbd537834b56b209",
+            "expired": false
+          }
+        ],
+        "jobs": [
+          {
+            "id": 149009552963,
+            "name": "build",
+            "conclusion": "failure",
+            "failedSteps": [
+              {
+                "name": "Build all original and patched Q libselinux sources for both ABIs",
+                "number": 14
+              }
+            ]
+          }
+        ],
+        "failureDiagnostics": [],
+        "completedAt": "2026-12-10T08:32:36.348Z",
+        "report": {
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-selinux-actual-da21.json",
+          "bytes": 24069,
+          "sha256": "bd69ef82e44baf2474c07214c865fef13391ff502118b00e743bacedd8c6c991"
+        },
+        "observed": {
+          "run": "48505305767",
+          "commit": "887b36010a65e5fd8d9f31732cd2e6f2c6726d89",
+          "status": "blocked-output-invalid-incomplete",
+          "reportSha256": "bd69ef82e44baf2474c07214c865fef13391ff502118b00e743bacedd8c6c991",
+          "reportBytes": 24069,
+          "nativeBuildExecuted": true,
+          "libraryBuiltBothAbis": false,
+          "dynamicAbiChecksPassedBothAbis": false,
+          "completionReportAvailable": false,
+          "failureDiagnosticReportAvailable": true,
+          "completionState": "incomplete-unsealed",
+          "inputIntegrityChecked": 889,
+          "inputIntegrityUnchanged": true,
+          "failureEvidence": {
+            "classification": "native-output-ownership-guard-exception",
+            "translationUnit": "arm64-v8a/original/src/booleans.c",
+            "childExit": 0,
+            "childSignal": null,
+            "childError": null,
+            "stderrBytes": 0,
+            "stdoutBytes": 0,
+            "outputOwnershipValidated": false,
+            "successfulTranslationUnitsValidated": 0,
+            "objectReplacementMechanismProven": false,
+            "sealedCompletionValidated": false
+          }
+        }
+      }
+    },
+    "limits": [
+      "Fstab request503 occurred before build; header correction is not native-validated",
+      "SELinux compiler exit0 is one child result; output inode mismatch remains fatal, zero translation units accepted",
+      "Compiler replacement mechanism is unproved; use private staging/descriptor ownership design before any guard change",
+      "Power/Vibrator/namespace/VINTF and historical neverallow5350/16/8 remain blocked",
+      "No phone partition or runtime state changed"
+    ],
+    "metadataOnlyUpdate": true,
+    "executableSourceChangedAfterSuite": false,
+    "readinessAllFalse": true
   }
 }

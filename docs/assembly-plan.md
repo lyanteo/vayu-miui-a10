@@ -1,5 +1,28 @@
 # Rancangan paket MIUI Android 10 untuk vayu
 
+Hasil terakhir pada source `887b36010a65e5fd8d9f31732cd2e6f2c6726d89`:
+snapshot 349 file/15 perubahan lulus **1.111 tes: 1.101 pass, nol fail,
+sepuluh skip**, serta Python14/14. Kedua koreksi didispatch sekali dan selesai:
+
+- [Fstab48505296367](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48505296367)
+  gagal pada pengambilan source AOSP HTTP503 sebelum compiler. Header baru belum
+  tervalidasi native; kegagalan ini tidak membuktikan header salah. Log SHA-256
+  `48153d140a7296580cd9115d93adceffc0ce7a3bf8ce2e6461195440f40d3e90`.
+- [SELinux48505305767](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48505305767)
+  berhasil mempertahankan laporan kegagalan: compiler ARM64 original
+  `booleans.c` exit0, tanpa signal/error/stdout/stderr, kemudian output ditolak
+  karena identitas inode berubah. **Nol translation unit diterima**; library kedua
+  ABI dan provider tetap false. Laporan `blocked-output-invalid-incomplete`,
+  tanpa seal sukses; 889 input utuh. Report SHA-256
+  `bd69ef82e44baf2474c07214c865fef13391ff502118b00e743bacedd8c6c991`.
+
+Mekanisme penggantian inode belum dibuktikan. Follow-up perlu desain staging
+compiler privat dengan verifikasi descriptor/path dan commit output eksklusif;
+jangan mengadopsi inode baru tanpa bukti atau menonaktifkan guard. Fstab memerlukan
+pengambilan source pinned yang tahan kegagalan HTTP sementara, lalu build ulang
+yang berubah/direview. Catatan hasil ini hanya metadata; tidak mengubah source
+yang lulus suite di atas. Seluruh gate ROM/perangkat tetap false.
+
 Checkpoint pemulihan 10 Desember 2026: batch `f8aeb592e394d3085f44efb8f2e6421754099bd7`
 memuat 349 file terikat hash, 1.100 tes (1.090 pass, nol fail, sepuluh skip) dan
 Python restore 14/14. Suite yang tersimpan digunakan kembali sesudah hash diperiksa.

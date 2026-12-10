@@ -4,16 +4,17 @@ Checkpoint aktif 10 Desember 2026; integrator mengikuti continuity registry. Sta
 
 | Lane | Hasil terbaru | Langkah berikut |
 | --- | --- | --- |
-| Fstab | 48463416593 merekam `ReadFileToString` undeclared, harness belum dibangun | Tambah empat header asli terikat pin; satu suite tepat lalu satu run koreksi |
+| Fstab | Header asli ditambahkan;48505296367 berhenti source HTTP503 sebelum build | Tahan error HTTP sementara dengan pengambilan pinned yang tetap terautentikasi; hasil native header belum ada |
 | VINTF | 48439966900 audit statis5983 ELF/25tree; strong gap1/3 dan type-size2/4 | Pertahankan real Q API dan telaah getInstances/getTransport; full ABI/coverage belum terbukti |
-| SELinux | 48439976531 native build dimulai, final report incomplete, kedua ABI false | Koreksi pelaporan empat file; child facts disimpan sebelum ownership fatal. Sintetis15/15, suite tepat/build baru menunggu; neverallow5350/16/8 unresolved |
+| SELinux | 48505305767 menyimpan child exit0/no-stderr lalu output-inode guard fatal;889 input utuh, nol unit diterima | Desain staging output compiler privat dan validasi descriptor/path sebelum commit; jangan abaikan guard. Kedua ABI/provider serta5350/16/8 unresolved |
 | Routing | 48437860535 empat candidate texts/nol fixture; provider unresolved | Tentukan kewajiban provider dan kontrol negatif dari bukti aktual, tanpa asumsi liblog gap unik |
 
 Power48465143271 dan Vibrator48465150379 sudah didispatch paralel sekali pada f8aeb592.
 Power compile/link kedua ABI tercatat tetapi provider/stock-service audit tetap blocked,
 dengan `stock-libxml2.so` tidak ditemukan pada ARM64. Vibrator gagal parsing libc
 donor sebelum Android build. Keduanya memerlukan koreksi tersendiri; source yang
-sama tidak diulang. Batch berikut memilih hanya koreksi fstab/SELinux. Stock
+sama tidak diulang. Batch koreksi fstab/SELinux887b360 lulus1111/1101/0/10 dan
+Python14/14; kedua run selesai gagal dengan bukti di atas. Stock
 geometry, init, audio, Q0 dan ashmem mempertahankan blocker historis. Seluruh
 pekerjaan offline; ROM besar di Actions; gate paket/flash/boot false.
 
