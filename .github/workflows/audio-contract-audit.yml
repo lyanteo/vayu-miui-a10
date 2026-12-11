@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      AUDIO_CONTRACT_AUDIT_SCRIPT_SHA256: 386cee8793b76334ef37417e9e4f967166d55f9d81dcf68e2ee484880d282b21
+      AUDIO_CONTRACT_AUDIT_SCRIPT_SHA256: 10d00a9153bf4645e55f6c83d9d5f901f122ceb28af6e8c0b10f0c48b22b10cd
       AUDIO_VENDOR_REPORT: ${{ github.workspace }}/audio-contract-input/audio-hal-audit.json
     steps:
       - uses: actions/checkout@v4

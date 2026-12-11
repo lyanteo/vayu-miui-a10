@@ -1,52 +1,53 @@
-# Serah terima aktif
+# Serah terima aktif d9cace
 
-Integrator aktif ses_d9daebcb8ffePNdnGeRJlcAXLI, registry continuity tetap sumber
-ownership resmi. Parent lama ses_d9df33101ffeWvaY3tjRLj2a4c tidak diresume.
+Integrator/publisher/dispatcher aktif `ses_d9cace177ffelr9UBQyVUr4YEP`; ownership resmi mengikuti
+continuity registry. Sesi parent lama hanya dibaca untuk bukti, tidak diresume.
 
-Core b2fad930b45b80fc51819bd6f181effc2c59bbe1 sudah published, enam workflow
-didispatch sekali, ditemukan dan20file diterapkan lokal. Snapshot0pqgXE367record/
-20selected lulus1196/1185/0/11 danPython14/14. ManifestSHA256
-8c2032d95e15baa26e9a8b8435424e305ab9c32539ebb35bd38b77d57a8528a5.
-Jangan ulang snapshot/suite/receipt/publish/dispatch/discovery/apply core.
+R1 commit `2062bfe1febef07412c407bc4c6b4c363d70663d`, snapshot `6ecDsL`,
+386 record/26 file, **1283/1269 pass/0 fail/14 skip**, Python **14/14**.
+Manifest `e582a7c8a7e92afc15bc0e07ca55d76bbcad5ebc66fe634f9feb661b5a29253a`.
+Jangan ulang snapshot/suite/receipt/publish/empat dispatch/discovery/apply R1.
 
-Semua enam run sudah selesai: stock48671451052 gagal tes accounting inode vibrator
-sebelum download; Power48671458787 compile/link lolos keduaABI/providerblocked;
-routing48671464978 fixture20/20/providerblocked; Q0/reference48671472402 seluruh
-22unit/profile/ABI serta13public+33injected lolos, export24/11missing tetapblocked;
-audio48671478644 tertahan symlink/default.prop; init-source48671484301 sukses
-506source/35tree, generator/fullinit belum dibangun. Baca hasil/hash lengkap di
-[ledger](integration-results-core-b2fad93.json) dan [assembly](assembly-plan.md).
-GitHub10Des23:33:58UTC HEAD cocok/nol runaktif. Tidak ada observer/dispatch duplikat.
+- Stock48694509159 attempt1 selesai success; native liblp/arsip/inventaris lolos.
+  Report28.246byte SHA6bdfd403ecd1a07f0c0cf68b33b774c63b34bcc514c8f7c020e2a78aa2c1c7a1.
+  Geometry arsip64KiB/2slot/4096, raw super9.126.805.504byte; delapan copy lolos.
+  Empat komponen OTA cocok, tetapi selectedRecoveryOtaGeometryLinked/hardware/
+  final allocation tetap false. ZIP laporan7.676byte cocok digestGitHub.
+  Observer lama exitECONNABORTED tetap dipreservasi; hasil diambil run sama,
+  tanpa observer/dispatch baru. Jangan ulang run stock identik.
+- Firststage48694513495 selesai sukses offline; CPIO/metadata/input/source lolos,
+  candidateContractSatisfied/handoff false. DT/fstab/Xiaomi dan /apex belum terikat.
+- Policy48694518525 selesai sukses 19 strict controls/enam partisi; VPS/perf,
+  overlay dan policy load tetap blocked. Neverallow **5350/16/8** unresolved.
+- APEX48694524136 gagal HTTP503 sebelum proyeksi/build/native, 0/23 kontrol.
+  Perbaikan fetch transient disiapkan eksklusif `vayu-apex-fetch-d9d209`;
+  perlu review exact dan satu suite tepat sebelum satu run baru.
+- Audio final4file review BLOCKED: Fragment Size debugfs valid dianggap duplikat;
+  trailing junk/newline Size diterima. Review vayu-audio-integration-review-d9d209.json
+  SHAd1ed9003888c00c2e345436e79dae1a6b85beaded4ed739550a9bb660f14bdde.
+  Koreksi eksklusif vayu-audio-size-r2-d9d209 sudah mendapat review source
+  final; hanya byte/hash review final yang boleh diseleksi untuk suite baru.
+- Ashmem R1 zero-budget fixed; review tetap HOLD failed root ledger/descriptor dan
+  failed child budget. Review vayu-ashmem-C2-r1-review-d9d209.json
+  SHA1e36e6a4a28dde5ea86ba8d0a4d89878e6d6aecc6587c1a28717041e17e66374.
+  Koreksi R2 selesai73/73fokus; review tetap HOLD karena ledger kegagalan root
+  pertama belum dipersistenkan. R3 eksklusif di vayu-ashmem-persistence-r3-d9cace;
+  tidak termasuk seleksi audio/APEX dan pin/hosted tetap HOLD.
+- APEX correction vayu-apex-fetch-d9d209/handoff.md33/33 fokus, independent
+  review vayu-apex-fetch-review-d9d209.json approved; jangan dispatch sebelum
+  source review/snapshot/suite/final review diterima.
+- Preservasi audio/ashmem lengkap: `vayu-adoption-d9d209/preservation.json`
+  SHA-256 `99cfaf42eb3a7cae10410ee557d5680109baedd788df4168d03d1a590c301f56`.
+- Ledger hasil [R1](integration-results-r1-2062bfe.json),
+  [assembly](assembly-plan.md), [antrean](work-queue.md). Detail eksternal di
+  temporary OpenCode; seluruh receipt/snapshot immutable dipertahankan.
 
-- Checkpoint: vayu-session-d9dc-current.json; agents: vayu-workers-d9dc.json,
-  seluruhnya di temporary OpenCode. Handoff lama serta helper/review sebelum
-  succession tersimpan di vayu-adoption-d9dc/preservation.json.
-- Core immutable receipts: vayu-reviewed-d9df-0pqgXE.{receipt,published,dispatch,applied}.json;
-  runledger vayu-hosted-runs-d9df.json, satu observer journal/run.
-- Helper core vayu-integrate-d9df.mjs memisahkan owneraktif dari evidenceSession
-  historis. ReviewhelperSHA2560b0a3592b1ff1012ca8afd3517c716e2c5fd23a75fe740441715c3a38641e7e9;
-  reviewSHA256fe24ee1671816067e98a32876110afb8e87d0f10f38c8a14cb33980836f44b70.
-- Batch berikut vayu-next-selection-d9dc.json masih perencanaan; helper/selection
-  final dan satu exact suite baru hanya untuk source yang berbeda dan direview.
-- FirststageR3 sourceapproved41/41F1F2F3, handoff
-  vayu-next-blockers-d9ecb/first-stage/revision3-handoff.json; review
-  vayu-first-stage-revision3-review-d9dc.json SHA2562e5dabe9a30c93a464785987df398318b3bbf3b7a88bb8ff654da2d660a2cd2f.
-- Policy lima file sourceapproved42/42; vayu-policy-rereview-d9df.json
-  SHA25691405139df08e9cae7433763c9acc0c015593661de44856b27cd3b2a32b4ce1f.
-- Ashmem sourceR1/R2 approved BLOCKED pin14files,98/98fokus, C2cleanup tetapHOLD;
-  vayu-ashmem-rereview-d9df.json SHA2563d73c812f454b6cdb1438bc50203ea544450a446d082184babb54819414322ad.
-  Aktivasi dan hosted audit tidak approved. Workcopy baru vayu-ashmem-completion-d9dc
-  dipisahkan dari approved source; jangan menyalin proposed activation pins.
-- APEXsourceprobe9files di vayu-apex-source-probe-d9df; review source/native pending.
-- Koreksi test accounting di vayu-vibrator-prerequisite-d9dc; audio optional-link
-  dan partialevidence di vayu-audio-symlink-d9dc. Masing-masing perlu exact review.
-- Init generator proof baru disiapkan vayu-init-generator-d9dc di luar batch ini;
-  source lengkap tetap GitHub. Jangan membangun init/ELFAndroid di HP.
+GitHub 2026-12-11T04:20:49.490Z: HEAD2062bfe cocok, nol run aktif.
 
-Semua gate paket/flash/deviceboot false;5350/16/8neverallow tetap unresolved.
-Jangan flash,format,erase,tulispartisi,reboot,driver,initROM,data/SELinuxHP.
-ROM/image/inventaris native penuh tetap GitHub; hanya laporan kecil di HP.
+Langkah berikut: selesaikan pencatatan/review metadata hasil stock tanpa mengulang
+run itu. Selesaikan koreksi dan review audio/APEX, pilih source berubah yang diterima pada baseline R1, satu exact suite,
+review final dan hanya satu dispatch per workflow terkait. Ashmem terpisah.
 
-## Penerus d9da
-
-Pemeriksaan GitHub read-only mengikat HEAD `b2fad930b45b80fc51819bd6f181effc2c59bbe1` dan nol run aktif. Helper baru belum dijalankan dan suite baru belum dimulai. Koreksi tes prasyarat stock, audio symlink, first-stage R3, policy R1/R2 dan APEX source hanya dapat dipilih setelah review exact; C2 ashmem dan generator init tetap terpisah/HOLD. Semua gate paket/flash/deviceboot false; tidak ada operasi HP.
+Jangan flash, format, erase, tulis partisi, reboot, buka driver, jalankan initROM,
+dekripsi data atau ubah SELinux HP. ROM/image besar tetap GitHub; gate
+readyToPackage/readyToFlash/deviceBootTested false. Tidak ada operasi HP.

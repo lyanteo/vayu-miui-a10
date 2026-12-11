@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { authenticate, blobId, CLOSED_GATES, digest, fetchPinnedSource, makeProjection, projectRange }
+import { authenticate, blobId, CLOSED_GATES, digest, fetchPinnedSource, makeProjection, projectRange, SOURCE_FETCH_BUDGET }
   from '../scripts/apex-namespace-source-probe-source.mjs';
 import { CASES, caseArgs, expectedResult, validateResult } from '../scripts/apex-namespace-source-probe-cases.mjs';
 import { parseDepfile, PROJECT_FILES, readOrdinary, requireHosted, run, validatePins, validateProject,
@@ -17,6 +17,15 @@ const env = { GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'lyanteo/vayu-miui-a10'
   RUNNER_OS: 'Linux', RUNNER_ARCH: 'X64', GITHUB_WORKSPACE: '/home/runner/work/vayu-miui-a10/vayu-miui-a10',
   RUNNER_TEMP: '/home/runner/work/_temp', GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1', GITHUB_SHA: 'a'.repeat(40) };
 const pinFor = (bytes, extra = {}) => ({ bytes: bytes.length, sha256: digest(bytes), gitBlob: blobId(bytes), ...extra });
+function sourceClock() {
+  let milliseconds = 0; const waits = [];
+  return { now: () => milliseconds, waits, advance: value => { milliseconds += value; },
+    wait: async value => { waits.push(value); milliseconds += value; } };
+}
+function failedHttp(status, discarded) {
+  return { status, body: { cancel: async () => { discarded.push(status); },
+    values: () => assert.fail('HTTP error bodies must not be read') } };
+}
 const temporary = fn => {
   const directory = fs.mkdtempSync(path.join(root, '.apex-source-js-'));
   try { return fn(directory); } finally { fs.rmSync(directory, { recursive: true }); }
@@ -127,22 +136,199 @@ test('source transport rejects wrong endpoints and budgets before fetching', asy
     await assert.rejects(fetchPinnedSource(pins.files[0], changed, noFetch), /endpoint/);
   }
   for (const pin of [{ ...pins.files[0], member: '../init.cpp' }, { ...pins.files[0], bytes: 65537 },
-    { ...pins.files[0], bytes: 0 }, { ...pins.files[0], bytes: 0.1 }]) await assert.rejects(fetchPinnedSource(pin, pins, noFetch), /budget/);
+    { ...pins.files[0], bytes: 0 }, { ...pins.files[0], bytes: 0.1 },
+    { ...pins.files[0], sha256: undefined }, { ...pins.files[0], gitBlob: undefined },
+    { ...pins.files[0], sha256: 'x'.repeat(64) }, { ...pins.files[0], gitBlob: 'x'.repeat(40) }]) {
+    await assert.rejects(fetchPinnedSource(pin, pins, noFetch), /budget/);
+  }
 });
 
-test('source transport never projects failed, oversized, malformed or changed source responses', async () => {
-  const bytes = Buffer.from('synthetic\n'), pin = { ...pins.files[0], ...pinFor(bytes) };
-  for (const response of [new Response('bad', { status: 503 }), new Response(null, { status: 204 }),
-    new Response(bytes.toString('base64') + '\n'), new Response('!'.repeat(16)),
-    new Response(Buffer.from('Synthetic\n').toString('base64')),
-    new Response(Buffer.from(bytes.toString('base64')).map(c => c | 128))]) {
-    await assert.rejects(fetchPinnedSource(pin, pins, async () => response));
+test('transient HTTP statuses retry only the fixed source and preserve complete authentication', async () => {
+  const bytes = Buffer.from('synthetic raw source\n'), pin = { ...pins.files[0], ...pinFor(bytes) };
+  const statuses = [408, 429, 500, 502, 503, 504];
+  assert.deepEqual(SOURCE_FETCH_BUDGET.retryStatuses, statuses);
+  for (const status of statuses) {
+    const clock = sourceClock(), discarded = [], signals = []; let calls = 0;
+    const raw = await fetchPinnedSource(pin, pins, async (url, options) => {
+      assert.equal(url, `${pins.repository}/+/${pins.revision}/${pin.member}?format=TEXT`);
+      assert.equal(options.redirect, 'error'); assert.ok(options.signal instanceof AbortSignal);
+      assert.equal(options.signal.aborted, false); signals.push(options.signal);
+      return ++calls === 1 ? failedHttp(status, discarded) : new Response(bytes.toString('base64'));
+    }, clock);
+    assert.deepEqual(raw, bytes); assert.equal(calls, 2);
+    assert.deepEqual(clock.waits, [1000]); assert.deepEqual(discarded, [status]);
+    assert.notEqual(signals[0], signals[1]);
   }
-  let cancelled = false;
+});
+
+test('two transient responses may recover on attempt three with bounded waits and no header override', async () => {
+  const bytes = Buffer.from('small source\n'), pin = { ...pins.files[0], ...pinFor(bytes) };
+  const clock = sourceClock(), discarded = []; let calls = 0;
+  const raw = await fetchPinnedSource(pin, pins, async () => {
+    calls++;
+    if (calls === 3) return new Response(bytes.toString('base64'));
+    return { ...failedHttp(calls === 1 ? 503 : 429, discarded),
+      headers: { get: () => assert.fail('response headers cannot expand a fixed retry budget') } };
+  }, clock);
+  assert.deepEqual(raw, bytes); assert.equal(calls, 3);
+  assert.deepEqual(clock.waits, [1000, 2000]); assert.deepEqual(discarded, [503, 429]);
+});
+
+test('repeated transient statuses exhaust exactly three requests, discarding all error bodies', async () => {
+  const bytes = Buffer.from('small\n'), pin = { ...pins.files[0], ...pinFor(bytes) };
+  for (const status of [408, 429, 500, 502, 503, 504]) {
+    const clock = sourceClock(), discarded = []; let calls = 0;
+    await assert.rejects(fetchPinnedSource(pin, pins, async () => {
+      assert.ok(++calls <= 3); return failedHttp(status, discarded);
+    }, clock), new RegExp(`Source HTTP failure: ${status} \\(attempt 3/3\\)`));
+    assert.equal(calls, 3); assert.deepEqual(clock.waits, [1000, 2000]);
+    assert.deepEqual(discarded, [status, status, status]);
+  }
+});
+
+test('nontransient HTTP statuses, missing 200 bodies and transport errors fail without retry', async () => {
+  const bytes = Buffer.from('small\n'), pin = { ...pins.files[0], ...pinFor(bytes) };
+  for (const status of [204, 301, 302, 307, 308, 400, 401, 403, 404, 409, 418, 501, 505]) {
+    const clock = sourceClock(), discarded = []; let calls = 0;
+    await assert.rejects(fetchPinnedSource(pin, pins, async () => {
+      calls++; return failedHttp(status, discarded);
+    }, clock), new RegExp(`Source HTTP failure: ${status}`));
+    assert.equal(calls, 1); assert.deepEqual(clock.waits, []); assert.deepEqual(discarded, [status]);
+  }
+  const clock = sourceClock(); let calls = 0;
+  await assert.rejects(fetchPinnedSource(pin, pins, async () => {
+    calls++; return { status: 200, body: null };
+  }, clock), /Source HTTP failure: 200/);
+  assert.equal(calls, 1); assert.deepEqual(clock.waits, []);
+  for (const error of [new TypeError('synthetic transport failure'), new DOMException('synthetic timeout', 'TimeoutError')]) {
+    const timer = sourceClock(); let attempts = 0;
+    await assert.rejects(fetchPinnedSource(pin, pins, async () => { attempts++; throw error; }, timer),
+      caught => caught === error);
+    assert.equal(attempts, 1); assert.deepEqual(timer.waits, []);
+  }
+});
+
+test('transport and partial-stream failures after an HTTP retry never trigger another request', async () => {
+  const bytes = Buffer.from('synthetic\n'), pin = { ...pins.files[0], ...pinFor(bytes) };
+  for (const stream of [false, true]) {
+    const clock = sourceClock(), discarded = [], error = new TypeError('synthetic transport cut');
+    let calls = 0, cancelled = 0;
+    await assert.rejects(fetchPinnedSource(pin, pins, async () => {
+      if (++calls === 1) return failedHttp(503, discarded);
+      if (!stream) throw error;
+      return { status: 200, body: { values: async function* () { yield Buffer.from('c3lu'); throw error; },
+        cancel: async () => { cancelled++; } } };
+    }, clock), caught => caught === error);
+    assert.equal(calls, 2); assert.deepEqual(clock.waits, [1000]);
+    assert.equal(cancelled, +stream); assert.deepEqual(discarded, [503]);
+  }
+});
+
+test('source time budget covers requests and waits and shrinks the third timeout', async t => {
+  const bytes = Buffer.from('synthetic\n'), pin = { ...pins.files[0], ...pinFor(bytes) };
+  assert.equal(SOURCE_FETCH_BUDGET.attempts, 3); assert.equal(SOURCE_FETCH_BUDGET.totalMilliseconds, 45000);
+  assert.equal(SOURCE_FETCH_BUDGET.requestMilliseconds, 20000);
+  assert.deepEqual(SOURCE_FETCH_BUDGET.retryMilliseconds, [1000, 2000]);
+  const timeouts = [];
+  t.mock.method(AbortSignal, 'timeout', milliseconds => { timeouts.push(milliseconds); return new AbortController().signal; });
+  const clock = sourceClock(), discarded = []; let calls = 0;
+  const raw = await fetchPinnedSource(pin, pins, async () => {
+    if (++calls === 3) { clock.advance(5999); return new Response(bytes.toString('base64')); }
+    clock.advance(18000); return failedHttp(503, discarded);
+  }, clock);
+  assert.deepEqual(raw, bytes); assert.equal(calls, 3);
+  assert.deepEqual(timeouts, [20000, 20000, 6000]); assert.equal(clock.now(), 44999);
+  assert.deepEqual(clock.waits, [1000, 2000]); assert.deepEqual(discarded, [503, 503]);
+});
+
+test('exhausted total budget forbids waits, requests, or source acceptance at the deadline', async t => {
+  const bytes = Buffer.from('synthetic\n'), pin = { ...pins.files[0], ...pinFor(bytes) };
+  t.mock.method(AbortSignal, 'timeout', () => new AbortController().signal);
+  for (const mode of ['request', 'wait', 'insufficient-wait', 'deadline-body']) {
+    const clock = sourceClock(), discarded = []; let calls = 0;
+    if (mode === 'wait') clock.wait = async pause => { clock.waits.push(pause); clock.advance(45000); };
+    if (mode === 'insufficient-wait') clock.wait = async pause => { clock.waits.push(pause); clock.advance(43000); };
+    await assert.rejects(fetchPinnedSource(pin, pins, async () => {
+      calls++;
+      if (mode === 'request') { clock.advance(45000); return failedHttp(503, discarded); }
+      if (mode === 'deadline-body' && calls === 3) {
+        return { status: 200, body: { values: async function* () {
+          yield Buffer.from(bytes.toString('base64')); clock.advance(6000);
+        }, cancel: async () => { discarded.push(200); } } };
+      }
+      if (mode === 'deadline-body') clock.advance(18000);
+      return failedHttp(503, discarded);
+    }, clock), /total time budget/);
+    assert.equal(calls, mode === 'insufficient-wait' ? 2 : mode === 'deadline-body' ? 3 : 1);
+    assert.deepEqual(clock.waits, mode === 'request' ? [] : mode === 'deadline-body' ? [1000, 2000] : [1000]);
+    assert.equal(discarded.length, calls);
+  }
+});
+
+test('request timeout rejects slow headers, bodies, and an aborted signal without retry', async t => {
+  const bytes = Buffer.from('synthetic\n'), pin = { ...pins.files[0], ...pinFor(bytes) };
+  let controller;
+  t.mock.method(AbortSignal, 'timeout', () => { controller = new AbortController(); return controller.signal; });
+  for (const mode of ['headers', 'body', 'aborted']) {
+    const clock = sourceClock(); let calls = 0, cancelled = false;
+    await assert.rejects(fetchPinnedSource(pin, pins, async () => {
+      calls++;
+      if (mode === 'headers') clock.advance(20000);
+      if (mode === 'aborted') controller.abort(new DOMException('synthetic abort', 'TimeoutError'));
+      return { status: 200, body: { values: async function* () {
+        if (mode === 'body') clock.advance(20000);
+        yield Buffer.from(bytes.toString('base64'));
+      }, cancel: async () => { cancelled = true; } } };
+    }, clock), mode === 'aborted' ? /synthetic abort/ : /request time budget/);
+    assert.equal(calls, 1); assert.deepEqual(clock.waits, []); assert.equal(cancelled, true);
+  }
+});
+
+test('source transport never retries oversized, malformed, noncanonical or unauthenticated 200 bodies', async () => {
+  const bytes = Buffer.from('synthetic\n'), pin = { ...pins.files[0], ...pinFor(bytes) };
+  for (const [encoded, actualPin] of [
+    [bytes.toString('base64') + '\n', pin], ['!'.repeat(16), pin], [bytes.toString('base64').slice(0, -4), pin],
+    [Buffer.from('Synthetic\n').toString('base64'), pin],
+    [Buffer.from(bytes.toString('base64')).map(c => c | 128), pin],
+    ['YR==', { ...pins.files[0], ...pinFor(Buffer.from('a')) }],
+    [Buffer.from('x').toString('base64'), { ...pins.files[0], ...pinFor(Buffer.from('xx')) }],
+    [bytes.toString('base64'), { ...pin, sha256: '0'.repeat(64) }],
+    [bytes.toString('base64'), { ...pin, gitBlob: '0'.repeat(40) }],
+  ]) {
+    for (const afterRetry of [false, true]) {
+      const clock = sourceClock(), discarded = []; let calls = 0;
+      await assert.rejects(fetchPinnedSource(actualPin, pins, async () => {
+        if (++calls === 1 && afterRetry) return failedHttp(503, discarded);
+        return new Response(encoded);
+      }, clock));
+      assert.equal(calls, afterRetry ? 2 : 1); assert.deepEqual(clock.waits, afterRetry ? [1000] : []);
+    }
+  }
+  let cancelled = false, calls = 0; const clock = sourceClock();
   await assert.rejects(fetchPinnedSource(pin, pins, async () => new Response(new ReadableStream({
-    start(controller) { controller.enqueue(Buffer.alloc(1024)); }, cancel() { cancelled = true; },
-  }))), /budget/);
-  assert.equal(cancelled, true);
+    start(controller) { calls++; controller.enqueue(Buffer.alloc(1024)); }, cancel() { cancelled = true; },
+  })), clock), /budget/);
+  assert.equal(cancelled, true); assert.equal(calls, 1); assert.deepEqual(clock.waits, []);
+});
+
+test('chunked 200 body shares one exact byte budget after two discarded failures', async () => {
+  const bytes = Buffer.from('synthetic\n'), encoded = Buffer.from(bytes.toString('base64'));
+  const pin = { ...pins.files[0], ...pinFor(bytes) };
+  for (const oversized of [false, true]) {
+    const clock = sourceClock(), discarded = []; let calls = 0, cancelled = false;
+    const result = fetchPinnedSource(pin, pins, async () => {
+      if (++calls < 3) return failedHttp(503, discarded);
+      return new Response(new ReadableStream({ start(controller) {
+        controller.enqueue(encoded.subarray(0, 3)); controller.enqueue(encoded.subarray(3));
+        if (oversized) controller.enqueue(Buffer.from('x'));
+        else controller.close();
+      }, cancel() { cancelled = true; } }));
+    }, clock);
+    if (oversized) await assert.rejects(result, /response budget/);
+    else assert.deepEqual(await result, bytes);
+    assert.equal(calls, 3); assert.deepEqual(clock.waits, [1000, 2000]);
+    assert.deepEqual(discarded, [503, 503]); assert.equal(cancelled, oversized);
+  }
 });
 
 test('native entry rejects local, Android, ARM, self-hosted and foreign contexts', async t => {

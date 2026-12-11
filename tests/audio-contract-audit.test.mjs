@@ -9,11 +9,11 @@ import {brotliCompressSync} from 'node:zlib';
 import {parseReadelf} from '../scripts/native-audit.mjs';
 import {parseListing} from '../scripts/audio-hal-audit.mjs';
 import {
-  BASELINE,SOURCE_PINS,DONOR,BASE_VENDOR,VENDOR_REPORT,CLOSED_GATES,sha256,
+  BASELINE,SOURCE_PINS,DONOR,BASE_VENDOR,VENDOR_REPORT,CLOSED_GATES,OPTIONAL_PROPERTY_PATHS,sha256,
   assertHosted,verifyPinnedSource,verifyCollectorSelf,verifyVendorReport,implementation,
   vendorContractObservations,includeHint,dynamicSymbols,parseElfEvidence,
   compareFrameworkContracts,collectFrameworkSurface,collectVendorContractTargets,
-  decodeDebugfs,validatePlan,reconstructFromChild,evidenceWriter,commitReport,
+  decodeDebugfs,validatePlan,reconstructFromChild,evidenceWriter,commitReport,collectRole,captureInput,rehashInputs,
 } from '../scripts/audio-contract-audit.mjs';
 
 const root=new URL('..',import.meta.url).pathname;
@@ -60,11 +60,11 @@ function adapters(members){
     let bytes;
     if(operation==='stat'){
       if(item)bytes=Buffer.from(`Inode: ${item.inode} Type: ${item.type??'regular'} Size: ${item.bytes.length}`);
-      else if([...members.keys()].some(name=>name.startsWith(target+'/')))bytes=Buffer.from('Inode: 2 Type: directory Size: 4096');
+      else if(target==='/'||[...members.keys()].some(name=>name.startsWith(target+'/')))bytes=Buffer.from('Inode: 2 Type: directory Size: 4096');
       else return null;
     }else if(operation==='ls'){
       bytes=Buffer.from('/2/040755/0/0/./4096/\n'+[...members].filter(([name])=>path.posix.dirname(name)===target)
-        .map(([name,row])=>`/${row.inode}/100644/0/0/${path.posix.basename(name)}/${row.bytes.length}/`).join('\n')+'\n');
+        .map(([name,row])=>`/${row.inode}/${row.type==='symlink'?'120777':'100644'}/0/0/${path.posix.basename(name)}/${row.bytes.length}/`).join('\n')+'\n');
     }else{assert.equal(operation,'cat');assert.ok(item);bytes=item.bytes;}
     assert.ok(bytes.length<=limit);return bytes;
   };
@@ -160,6 +160,222 @@ test('framework collector exercises listings, actual-byte ABI checks and complet
   assert.ok(adapter.requests.every(row=>['stat','ls','cat'].includes(row.operation)));
 });
 
+function frameworkFixture(change=()=>{}){
+  let inode=80;const members=new Map([
+    ['/system/bin/audioserver',elf()],['/system/lib/libaudiohal@5.0.so',elf()],
+    ['/system/lib64/libaudiohal@5.0.so',elf('ARM64')],
+    ['/system/etc/init/audioserver.rc',Buffer.from('service audioserver /system/bin/audioserver\n')],
+    ['/system/etc/ld.config.29.txt',Buffer.from('namespace.default.search.paths = /system/${LIB}\n')],
+    ['/system/build.prop',Buffer.from('ro.build.version.release=10\n')],
+  ].map(([name,bytes])=>[name,{bytes,inode:inode++}]));
+  change(members);const adapter=adapters(members);
+  const options={...adapter,parseListing,parseReadelf,inspect:(raw,bytes)=>readelf(bytes[4]===2?'ARM64':'ARM32')};
+  return {...adapter,options,run:()=>collectFrameworkSurface(options)};
+}
+function assertNoLinkedReads(requests,linked){
+  const forbidden=requests.filter(row=>linked.some(target=>row.target.startsWith(target+'/')
+    ||row.target===target&&row.operation!=='stat'));
+  assert.deepEqual(forbidden,[],'No linked target content, listing or descendant lookup is allowed');
+}
+
+test('every selected optional property symlink is stat-only unresolved evidence while other collection continues',()=>{
+  const expected=['/system/default.prop','/default.prop','/prop.default','/system/product/build.prop',
+    '/system/product/etc/prop.default','/system/etc/prop.default'];
+  assert.deepEqual(OPTIONAL_PROPERTY_PATHS,expected);
+  const fixture=frameworkFixture(members=>{for(const [index,target] of expected.entries())members.set(target,
+    {inode:100+index,type:'symlink',bytes:Buffer.from('fixture-only-unknown-target')});});
+  const roles=[],observed=collectRole(roles,collectFrameworkSurface,fixture.options);
+  assert.equal(roles[0],observed);assert.equal(observed.collectionComplete,true);assert.equal(observed.surfaceComplete,true);
+  assert.equal(observed.unresolved.length,expected.length);assert.equal(observed.elf.length,3);
+  assertNoLinkedReads(fixture.requests,expected);
+  for(const target of expected){
+    const row=observed.unresolved.find(item=>item.path===target);assert.ok(row);
+    assert.equal(row.kind,'symlink');assert.equal(row.scope,'selected-file');assert.equal(row.observedAt,target);
+    assert.equal(row.required,false);assert.equal(row.linkTarget,null);assert.equal(row.linkTargetResolved,false);
+    assert.equal(row.contentRead,false);assert.equal(row.selectionProven,false);
+    assert.ok(row.stat.bytes<=64*1024);assert.equal(sha256(fixture.retained.get(row.stat.file)),row.stat.sha256);
+    assert.equal(observed.text.some(item=>item.path===target),false);assert.equal(observed.missing.some(item=>item.path===target),false);
+  }
+  assert.equal(observed.optionalPropertiesResolved,false);assert.equal(observed.selectionProven,false);
+  assert.equal(observed.namespaceValidated,false);assert.equal(observed.providerClosureValidated,false);
+  for(const target of expected){const at=fixture.requests.findIndex(row=>row.operation==='stat'&&row.target===target);
+    assert.deepEqual(fixture.requests.slice(at-1,at+1).map(row=>row.target),[path.posix.dirname(target),target]);}
+  assert.ok(fixture.requests.some(row=>row.operation==='cat'&&row.target==='/system/etc/ld.config.29.txt'));
+});
+
+test('optional property symlink stat without Size fails closed before content reads',()=>{
+  const fixture=frameworkFixture(members=>members.set('/default.prop',
+    {inode:190,type:'symlink',bytes:Buffer.alloc(0)}));
+  const baseRead=fixture.options.read;
+  fixture.options.read=(operation,target,limit)=>{
+    if(operation==='stat'&&target==='/default.prop'){
+      fixture.requests.push({operation,target});return Buffer.from('Inode: 190 Type: symlink');
+    }
+    return baseRead(operation,target,limit);
+  };
+  const roles=[];
+  assert.throws(()=>collectRole(roles,collectFrameworkSurface,fixture.options),/Unrecognized image stat/);
+  assert.equal(roles.length,1);assert.equal(roles[0].collectionComplete,false);assert.equal(roles[0].surfaceComplete,false);
+  assertNoLinkedReads(fixture.requests,['/default.prop']);
+  assert.equal(fixture.requests.some(row=>row.operation==='cat'&&row.target==='/default.prop'),false);
+});
+
+// Verbatim donor /system/bin/perfservice sourceInode, binaries[1], from saved
+// policy-service-audit run 48029499436 (report SHA-256
+// 6d6788e37bf5165245ee6b707f96e8492b0cdae9054651b0fa888ca7a9c6a938).
+const savedFileStat=Buffer.from(`Inode: 871   Type: regular    Mode:  0755   Flags: 0x80000
+Generation: 0    Version: 0x00000000:00000000
+User:     0   Group:  2000   Project:     0   Size: 35512
+File ACL: 0
+Links: 1   Blockcount: 72
+Fragment:  Address: 0    Number: 0    Size: 0
+ ctime: 0x495c0780:00000000 -- Thu Jan  1 00:00:00 2009
+ atime: 0x495c0780:00000000 -- Thu Jan  1 00:00:00 2009
+ mtime: 0x495c0780:00000000 -- Thu Jan  1 00:00:00 2009
+crtime: 0x495c0780:00000000 -- Thu Jan  1 00:00:00 2009
+Size of extra inode fields: 32
+Extended attributes:
+  security.selinux (31) = "u:object_r:perfservice_exec:s0\\000"
+EXTENTS:
+(0-8):139465-139473
+`);
+
+test('saved complete debugfs stat uses file Size independently of Fragment Size',()=>{
+  assert.equal(savedFileStat.length,615);
+  assert.equal(sha256(savedFileStat),'5c400b7fbe376b86fb2e0810f829f226caafdc29e1d236a25e2dc0b4e9f9e568');
+  const target='/system/build.prop',content=Buffer.alloc(35512,0x20);
+  const fixture=frameworkFixture(members=>members.set(target,{inode:871,bytes:content})),baseRead=fixture.options.read;
+  fixture.options.read=(operation,name,limit)=>{
+    if(operation==='stat'&&name===target){fixture.requests.push({operation,target:name});return savedFileStat;}
+    return baseRead(operation,name,limit);
+  };
+  const roles=[],observed=collectRole(roles,collectFrameworkSurface,fixture.options);
+  assert.equal(observed.collectionComplete,true);assert.equal(observed.surfaceComplete,true);
+  const row=observed.text.find(item=>item.path===target);assert.equal(row.bytes,35512);assert.equal(row.sha256,sha256(content));
+  assert.deepEqual(fixture.retained.get(`${sha256(target)}-stat.txt`),savedFileStat);
+  assert.ok(fixture.requests.some(item=>item.operation==='cat'&&item.target===target));
+  assert.equal(observed.namespaceValidated,false);assert.equal(observed.providerClosureValidated,false);
+});
+
+test('complete optional symlink stat retains file Size with Fragment Size and never follows the link',()=>{
+  for(const bytes of [0,8])for(const ending of ['\n','\r\n']){
+    const raw=Buffer.from(savedFileStat.toString().replace('Type: regular','Type: symlink')
+      .replace('Size: 35512',`Size: ${bytes}\t `).replaceAll('\n',ending));
+    const fixture=frameworkFixture(members=>members.set('/default.prop',{inode:871,type:'symlink',bytes:Buffer.alloc(bytes)}));
+    const baseRead=fixture.options.read;
+    fixture.options.read=(operation,target,limit)=>{
+      if(operation==='stat'&&target==='/default.prop'){fixture.requests.push({operation,target});return raw;}
+      return baseRead(operation,target,limit);
+    };
+    const observed=fixture.run(),row=observed.unresolved.find(item=>item.path==='/default.prop');
+    assert.equal(observed.collectionComplete,true);assert.equal(observed.surfaceComplete,true);
+    assert.equal(row.inode,871);assert.equal(row.bytes,bytes);assert.equal(row.required,false);
+    assert.equal(row.linkTarget,null);assert.equal(row.linkTargetResolved,false);
+    assert.equal(row.contentRead,false);assert.equal(row.selectionProven,false);
+    assert.deepEqual(fixture.retained.get(row.stat.file),raw);assert.equal(row.stat.sha256,sha256(raw));
+    assert.equal(observed.optionalPropertiesResolved,false);assertNoLinkedReads(fixture.requests,['/default.prop']);
+  }
+});
+
+test('malformed file Size fails closed before optional symlink content or descendants are read',()=>{
+  const fields=['Size: 8 junk','Size:\n8','Size:\r\n8','Size: 8x','Size: -8','Size: 8.0',
+    'Size: 8e0','Size: 0x8','Size: 9007199254740992','Size: 8 Size: 8','Size: 8\nSize: 8',
+    'Size: 8\nSize:\n8','Size:',''];
+  const fragment='Fragment:  Address: 0    Number: 0    Size: 0';
+  for(const field of fields)for(const full of [false,true]){
+    const raw=Buffer.from(full?`Inode: 190 Type: symlink\nUser: 0 Group: 0 Project: 0 ${field}\n${fragment}\n`
+      :`Inode: 190 Type: symlink ${field}`);
+    const fixture=frameworkFixture(members=>members.set('/default.prop',{inode:190,type:'symlink',bytes:Buffer.alloc(8)}));
+    const baseRead=fixture.options.read;
+    fixture.options.read=(operation,target,limit)=>{
+      if(operation==='stat'&&target==='/default.prop'){fixture.requests.push({operation,target});return raw;}
+      return baseRead(operation,target,limit);
+    };
+    const roles=[];
+    assert.throws(()=>collectRole(roles,collectFrameworkSurface,fixture.options),/Unrecognized image stat|Unsafe image stat integer/,
+      `Must reject ${JSON.stringify(raw.toString())}`);
+    assert.equal(roles.length,1);assert.equal(roles[0].collectionComplete,false);assert.equal(roles[0].surfaceComplete,false);
+    assert.equal(roles[0].unresolved.some(row=>row.path==='/default.prop'),false);
+    assertNoLinkedReads(fixture.requests,['/default.prop']);
+  }
+});
+
+test('optional properties under linked ancestors stop before descendant stat and share exact bounded provenance',()=>{
+  for(const ancestor of ['/system/product','/system/product/etc']){
+    const fixture=frameworkFixture(members=>members.set(ancestor,{inode:140,type:'symlink',bytes:Buffer.alloc(0)}));
+    const observed=fixture.run();assert.equal(observed.collectionComplete,true);assertNoLinkedReads(fixture.requests,[ancestor]);
+    const affected=OPTIONAL_PROPERTY_PATHS.filter(target=>target.startsWith(ancestor+'/'));
+    const observations=observed.unresolved.filter(row=>row.observedAt===ancestor);
+    assert.deepEqual(observations.map(row=>row.path),affected);
+    assert.ok(observations.every(row=>row.scope==='ancestor'&&row.linkTarget===null&&row.required===false));
+    assert.equal(new Set(observations.map(row=>row.stat.file)).size,1);
+    assert.equal(observed.optionalPropertiesResolved,false);
+  }
+});
+
+test('optional ordinary properties are still collected and optional directories or malformed stats fail closed',()=>{
+  const ordinary=frameworkFixture(members=>{for(const [index,target] of OPTIONAL_PROPERTY_PATHS.entries())members.set(target,
+    {inode:150+index,bytes:Buffer.from('ro.build.fixture=unselected\n')});}).run();
+  assert.equal(ordinary.unresolved.length,0);
+  assert.ok(OPTIONAL_PROPERTY_PATHS.every(target=>ordinary.text.some(row=>row.path===target)));
+  const directory=frameworkFixture(members=>members.set('/default.prop',{inode:170,type:'directory',bytes:Buffer.alloc(0)}));
+  assert.throws(directory.run,/nonregular/);assert.equal(directory.requests.some(row=>row.operation==='cat'&&row.target==='/default.prop'),false);
+  const malformed=frameworkFixture(),baseRead=malformed.options.read;
+  malformed.options.read=(operation,target,limit)=>operation==='stat'&&target==='/default.prop'
+    ?Buffer.from('Inode: NaN Type: symlink Size: 8'):baseRead(operation,target,limit);
+  assert.throws(malformed.run,/Unrecognized image stat/);
+  const oversized=frameworkFixture(),ordinaryRead=oversized.options.read;
+  oversized.options.read=(operation,target,limit)=>operation==='stat'&&target==='/default.prop'
+    ?Buffer.alloc(64*1024+1):ordinaryRead(operation,target,limit);
+  assert.throws(oversized.run,/read bound/);
+  assert.equal(oversized.requests.some(row=>row.operation==='cat'&&row.target==='/default.prop'),false);
+  const missing=frameworkFixture().run();
+  for(const target of OPTIONAL_PROPERTY_PATHS.filter(target=>target!=='/system/etc/prop.default'))
+    assert.ok(missing.missing.some(row=>row.path===target&&row.required===false));
+});
+
+test('required framework targets and directories stay strict without following final or ancestor symlinks',()=>{
+  for(const target of ['/system/bin/audioserver','/system/lib/libaudiohal@5.0.so','/system/lib64/libaudiohal@5.0.so','/system/build.prop',
+    '/system/etc/init/audioserver.rc','/system/etc/ld.config.29.txt','/system/etc/audio_policy_configuration.xml','/system','/system/bin','/system/etc']){
+    const fixture=frameworkFixture(members=>{const before=members.get(target);members.set(target,
+      {inode:before?.inode??180,type:'symlink',bytes:Buffer.alloc(0)});});
+    const roles=[];assert.throws(()=>collectRole(roles,collectFrameworkSurface,fixture.options),/symlink\/nonregular/);
+    assertNoLinkedReads(fixture.requests,[target]);assert.equal(roles.length,1);
+    assert.equal(roles[0].collectionComplete,false);assert.equal(roles[0].surfaceComplete,false);
+    const failure=roles[0].unresolved.find(row=>row.observedAt===target);assert.equal(failure.required,true);
+    assert.equal(failure.linkTarget,null);assert.equal(failure.contentRead,false);
+  }
+});
+
+test('collection failure retains completed role objects through input rehash and authenticated completion',async()=>{
+  const fixture=frameworkFixture(members=>{
+    members.set('/default.prop',{inode:190,type:'symlink',bytes:Buffer.alloc(0)});
+    members.get('/system/etc/ld.config.29.txt').type='symlink';
+  });
+  const report={status:'collecting',roles:[],inputIntegrity:[],errors:[],omissions:[],gates:{...CLOSED_GATES}};
+  try{collectRole(report.roles,collectFrameworkSurface,fixture.options);assert.fail('Required linked linker text must fail');}
+  catch(error){report.errors.push(error.message);report.status='blocked-audio-contract-collection';}
+  assert.equal(report.roles[0].elf.length,3);assert.equal(report.roles[0].text.length,2);
+  assert.equal(report.roles[0].collectionComplete,false);assert.equal(report.roles[0].unresolved.length,2);
+  assertNoLinkedReads(fixture.requests,['/default.prop','/system/etc/ld.config.29.txt']);
+  const directory=temporary();try{
+    const inputs=['stable','changed','removed'].map(name=>path.join(directory,name)),ledger=[];
+    for(const file of inputs){fs.writeFileSync(file,'original fixture');await captureInput(file,null,1024,ledger);}
+    fs.writeFileSync(inputs[1],'changed fixture');fs.unlinkSync(inputs[2]);
+    await rehashInputs(ledger,report);
+    assert.deepEqual(report.inputIntegrity.map(row=>row.unchanged),[true,false,false]);
+    assert.ok(report.errors.some(row=>row.startsWith('Input drift:')));assert.ok(report.errors.some(row=>row.startsWith('Input recheck failed:')));
+    const stage=path.join(directory,'stage'),out=path.join(directory,'out');fs.mkdirSync(stage);
+    commitReport(stage,out,report);
+    const completion=JSON.parse(fs.readFileSync(path.join(out,'completion.json')));
+    for(const row of completion.outputs){const bytes=fs.readFileSync(path.join(out,row.file));assert.equal(bytes.length,row.bytes);assert.equal(sha256(bytes),row.sha256);}
+    const saved=JSON.parse(fs.readFileSync(path.join(out,'audio-contract-audit.json')));
+    assert.equal(saved.status,'blocked-audio-contract-collection');assert.equal(saved.roles[0].elf.length,3);
+    assert.equal(saved.roles[0].unresolved[0].linkTarget,null);assert.ok(Object.values(saved.gates).every(value=>value===false));
+    assert.equal(completion.compatibilityValidated,false);
+  }finally{fs.rmSync(directory,{recursive:true,force:true});}
+});
+
 function vendorFixture(change=()=>{}){
   const report=reportFixture(),contract=vendorContractObservations(report),members=new Map();let inode=20;
   for(const row of report.roles[0].elf)members.set(row.path.slice('/vendor'.length),{inode:inode++,bytes:elf(row.abi)});
@@ -168,7 +384,8 @@ function vendorFixture(change=()=>{}){
   members.set('/etc/default_volume_tables.xml',{inode:inode++,bytes:Buffer.from('<volumes/>')});
   for(const row of contract.policyRoots)row.sha256=sha256(members.get(row.path.slice('/vendor'.length)).bytes);
   change(members,contract);const adapter=adapters(members);
-  return {...adapter,run:()=>collectVendorContractTargets({...adapter,contract,parseReadelf,inspect:()=>readelf()})};
+  const options={...adapter,contract,parseReadelf,inspect:()=>readelf()};
+  return {...adapter,options,run:()=>collectVendorContractTargets(options)};
 }
 test('vendor collector binds accepted ELF hashes/dependencies and follows include bytes outside the old filename filter',()=>{
   const fixture=vendorFixture(),observed=fixture.run();assert.equal(observed.elf.length,2);
@@ -185,6 +402,20 @@ test('missing include bytes, selected symlinks, hash drift and entity declaratio
   assert.throws(()=>vendorFixture(members=>{members.get('/lib/hw/android.hardware.audio@5.0-impl.so').type='symlink';}).run(),/regular/);
   assert.throws(()=>vendorFixture((members,contract)=>{contract.services[0].sha256='0'.repeat(64);}).run(),/accepted run/);
   assert.throws(()=>vendorFixture(members=>{members.get('/etc/default_volume_tables.xml').bytes=Buffer.from('<!DOCTYPE x><volumes/>');}).run(),/entity/);
+});
+
+test('vendor required targets keep prior completed objects and never look beneath linked directories',()=>{
+  for(const target of ['/bin/hw/android.hardware.audio.service','/lib/hw/android.hardware.audio@5.0-impl.so',
+    '/etc/audio_policy_configuration.xml','/etc/audio','/lib','/etc']){
+    const fixture=vendorFixture(members=>{const before=members.get(target);members.set(target,
+      {inode:before?.inode??210,type:'symlink',bytes:Buffer.alloc(0)});});
+    const roles=[];assert.throws(()=>collectRole(roles,collectVendorContractTargets,fixture.options),/symlink\/nonregular/);
+    assertNoLinkedReads(fixture.requests,[target]);assert.equal(roles.length,1);assert.equal(roles[0].collectionComplete,false);
+    assert.equal(roles[0].surfaceComplete,false);assert.ok(roles[0].readOperations>0);
+    assert.ok(roles[0].unresolved.some(row=>row.required&&row.observedAt===target&&row.linkTarget===null));
+    if(target==='/lib/hw/android.hardware.audio@5.0-impl.so')assert.equal(roles[0].elf.length,1);
+    if(target==='/etc/audio')assert.equal(roles[0].text.length,1);
+  }
 });
 
 test('debugfs diagnostic and output failures cannot masquerade as file data',()=>{

@@ -1,0 +1,568 @@
+{
+  "schema": 1,
+  "integratorSession": "ses_d9d209084ffetVfAUR39KCRba6",
+  "evidenceSession": "ses_d9d862448ffekR8JDn1EdM8ICx",
+  "publishedCommit": "2062bfe1febef07412c407bc4c6b4c363d70663d",
+  "checkedAt": "2026-12-11T04:20:49.490Z",
+  "currentGithub": {
+    "schema": 1,
+    "session": "ses_d9cace177ffelr9UBQyVUr4YEP",
+    "checkedAt": "2026-12-11T04:20:49.490Z",
+    "head": "2062bfe1febef07412c407bc4c6b4c363d70663d",
+    "expectedHead": "2062bfe1febef07412c407bc4c6b4c363d70663d",
+    "matchesExpectedHead": true,
+    "activeRuns": [],
+    "phoneOperations": false,
+    "largePhoneDownloads": false,
+    "readyToPackage": false,
+    "readyToFlash": false,
+    "deviceBootTested": false,
+    "evidence": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-github-check-2026-12-11T04-20-49-490Z-d9cace.json",
+      "bytes": 416,
+      "sha256": "355a817ac3a36678483bb507fd7d8f79c8c9d9811b10a49b9686bd2dae17da1f"
+    }
+  },
+  "latestStockInspection": {
+    "schema": 1,
+    "session": "ses_d9d209084ffetVfAUR39KCRba6",
+    "checkedAt": "2026-12-11T03:55:47.173Z",
+    "id": "48694509159",
+    "headSha": "2062bfe1febef07412c407bc4c6b4c363d70663d",
+    "workflow": ".github/workflows/stock-liblp-geometry-audit.yml",
+    "attempt": 1,
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/lyanteo/vayu-miui-a10/actions/runs/48694509159",
+    "jobs": [
+      {
+        "id": "149678112348",
+        "name": "audit",
+        "status": "completed",
+        "conclusion": "success",
+        "startedAt": "2026-12-11T01:59:08Z",
+        "completedAt": "2026-12-11T03:51:50Z",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Guard repository hosted Linux and canonical scratch before checkout or outputs",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Verify bounded archive image and provenance rejection fixtures",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Install unchanged AOSP host build dependencies",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Authenticate whole archive inventory safely extract exact candidates and read with actual pinned liblp",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Show bounded result and unresolved gates",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Retain small report eligible for parent review",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Retain bounded inventories source identities decoded tables controls and logs only in GitHub",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ],
+    "artifacts": [
+      {
+        "id": "16485092922",
+        "name": "vayu-stock-liblp-geometry-audit-evidence",
+        "bytes": 51163,
+        "digest": "sha256:9b18814ff1597516adb7728d1868c234368549b49a61ec12e5fe220c3e8f7e7b",
+        "expired": false
+      },
+      {
+        "id": "16484727622",
+        "name": "vayu-stock-liblp-geometry-audit-reports",
+        "bytes": 7676,
+        "digest": "sha256:e4f9de791c9bffecf7aafcbb5a6b04915c7e2d23da2dab59ac7465103ce7ac5f",
+        "expired": false
+      }
+    ],
+    "phoneOperations": false,
+    "largePhoneDownloads": false,
+    "newObserver": false,
+    "redispatched": false,
+    "readyToPackage": false,
+    "readyToFlash": false,
+    "deviceBootTested": false
+  },
+  "publishedSnapshot": {
+    "snapshot": "vayu-reviewed-next-d9da-r1-6ecDsL",
+    "manifest": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-next-d9da-r1-6ecDsL.json",
+      "bytes": 114236,
+      "sha256": "e582a7c8a7e92afc15bc0e07ca55d76bbcad5ebc66fe634f9feb661b5a29253a"
+    },
+    "suite": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-next-d9da-r1-6ecDsL.suite.json",
+      "bytes": 1237,
+      "sha256": "a051b61c981ddee4d42ade361c080bc38e535ac9e37349dcbba5836d1dc1d95c"
+    },
+    "tests": 1283,
+    "pass": 1269,
+    "fail": 0,
+    "skipped": 14,
+    "python": 14,
+    "sourceRecords": 386,
+    "selectedFiles": 26,
+    "allRecordsUnchanged": true,
+    "publishedDispatchedApplied": true,
+    "exactSuiteRepeated": false
+  },
+  "runs": [
+    {
+      "id": "48694513495",
+      "workflow": "first-stage-candidate-contract.yml",
+      "conclusion": "success",
+      "watcher": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-watch-48694513495-d9da.json",
+        "bytes": 1426,
+        "sha256": "9ac9a185c73d0ec4e8dfb84732332a4d97e27cfbe49c478bf21a6bce7b4e750b"
+      },
+      "artifact": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48694513495-artifact-16478790515-d9da.zip",
+        "bytes": 9250,
+        "sha256": "80068c216ddc5a2cfef07131e02c218ac20bbd3d36e41601c3ff71962f77daa7"
+      },
+      "report": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-report-48694513495-d9da/first-stage-candidate-contract.json",
+        "bytes": 49141,
+        "sha256": "ab155488dff06912d558310ea475b86df62c036e017a24c4d55d2c77216ea98a"
+      },
+      "summary": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-report-48694513495-d9da/summary.md",
+        "bytes": 935,
+        "sha256": "1a4d741a96d677560a20fc626bafd741d6686d9d1968d135be5216f9a2fd8c1a"
+      },
+      "actualContractSatisfied": false,
+      "bootReadiness": false,
+      "url": "https://github.com/lyanteo/vayu-miui-a10/actions/runs/48694513495",
+      "commit": "2062bfe1febef07412c407bc4c6b4c363d70663d",
+      "attempt": 1,
+      "status": "completed"
+    },
+    {
+      "id": "48694524136",
+      "workflow": "apex-namespace-source-probe.yml",
+      "conclusion": "failure",
+      "watcher": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-watch-48694524136-d9da.json",
+        "bytes": 1554,
+        "sha256": "65d4b0a30e96650f7d424fee09ddc3931f61d226652f1452aa2a5242cc6da6af"
+      },
+      "artifact": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48694524136-artifact-16478107000-d9da.zip",
+        "bytes": 2541,
+        "sha256": "fd8c2c1f606ceefd724c8f2f8ae718c3973488e79704ffd0a70798285f1589c0"
+      },
+      "report": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-report-48694524136-d9da/apex-namespace-source-probe.json",
+        "bytes": 2772,
+        "sha256": "4e89d5279f4404eda2da151879ae1217b880b559f76519a9c1566a638c514022"
+      },
+      "completion": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-report-48694524136-d9da/completion.json",
+        "bytes": 1540,
+        "sha256": "ece5898798faf65cb61aaa5c06fd183e7e6255ff1cab1fdf68b8b47d1adfbdbb"
+      },
+      "summary": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-report-48694524136-d9da/summary.md",
+        "bytes": 302,
+        "sha256": "d8c61fd416e2758f703c9e0aef14cef06852b2df7dfa6e52ecc52e160230ef7f"
+      },
+      "reason": "Source HTTP 503; sourceProjectionCompleted=false; 0/23 controls",
+      "nativeOrBootReadiness": false,
+      "url": "https://github.com/lyanteo/vayu-miui-a10/actions/runs/48694524136",
+      "commit": "2062bfe1febef07412c407bc4c6b4c363d70663d",
+      "attempt": 1,
+      "status": "completed"
+    },
+    {
+      "id": "48694509159",
+      "workflow": "stock-liblp-geometry-audit.yml",
+      "status": "completed",
+      "url": "https://github.com/lyanteo/vayu-miui-a10/actions/runs/48694509159",
+      "commit": "2062bfe1febef07412c407bc4c6b4c363d70663d",
+      "attempt": 1,
+      "conclusion": "success",
+      "latestInspection": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-stock-inspection-2026-12-11T03-55-47-173Z-d9d209.json",
+        "bytes": 3353,
+        "sha256": "7aa083fff53b6690e47e58828ae7f7566fd6d32ae817fb651ee9b891c57a9ae5"
+      },
+      "reportAvailable": true,
+      "observer": {
+        "state": "disconnected-read-ECONNABORTED",
+        "originalJournal": {
+          "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-watch-48694509159-d9da.json",
+          "bytes": 491,
+          "sha256": "a92fc6ccee6f79c7c2f1b3090aabc694edc9d583900d15934e475a1bf79d72e6"
+        },
+        "recoveredFromPreviousSession": true,
+        "observerRestarted": false,
+        "runRedispatched": false,
+        "reportRecoveredByActiveIntegrator": true,
+        "reportRecoveryCreatedObserver": false
+      },
+      "report": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-stock-report-48694509159-d9d209/stock-liblp-geometry-audit.json",
+        "bytes": 28246,
+        "sha256": "6bdfd403ecd1a07f0c0cf68b33b774c63b34bcc514c8f7c020e2a78aa2c1c7a1"
+      },
+      "summary": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-stock-report-48694509159-d9d209/summary.md",
+        "bytes": 1149,
+        "sha256": "0ae7fcc9359aef445bfb91c8a30fcb3c83be267dc6bbcfc162729a5d538179e2"
+      },
+      "artifact": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-stock-report-48694509159-16484727622-d9d209.zip",
+        "bytes": 7676,
+        "sha256": "e4f9de791c9bffecf7aafcbb5a6b04915c7e2d23da2dab59ac7465103ce7ac5f"
+      },
+      "artifactId": "16484727622",
+      "reportConclusion": "archive-defined-geometry-read-selected-ota-and-hardware-unvalidated"
+    },
+    {
+      "id": "48694518525",
+      "workflow": "policy-domain-adaptation.yml",
+      "status": "completed",
+      "conclusion": "success",
+      "watcher": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-watch-48694518525-d9da.json",
+        "bytes": 1409,
+        "sha256": "2023416735f21a814e50a7284570643c24dbe4049d962b36f080d03b005da40e"
+      },
+      "artifact": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48694518525-artifact-16478162442-d9da.zip",
+        "bytes": 37172,
+        "sha256": "9fa13111cbb695d90787672a23c440ddb92807421abc4a338586db046bc91b88"
+      },
+      "report": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-report-48694518525-d9da/policy-domain-adaptation.json",
+        "bytes": 301065,
+        "sha256": "f5ace698895c5566460bbe345ada938311f31856fa10a9a3a1411eabdfba5b61"
+      },
+      "summary": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-report-48694518525-d9da/summary.md",
+        "bytes": 2409,
+        "sha256": "521602f3c85c790e72e2bffe3e213a19ba53dce4a08799f3dc70ed371ddcaa4d"
+      },
+      "policyStatus": "blocked-implementation-and-effective-obligations-review",
+      "strictControlsCompleted": true,
+      "stockStrictContractCompiled": true,
+      "vpsImplementationIdentified": false,
+      "perfQREquivalent": false,
+      "migrationOverlayEmitted": false,
+      "neverallow": {
+        "checks": 5350,
+        "conflicts": 16,
+        "allows": 8
+      },
+      "readiness": false,
+      "url": "https://github.com/lyanteo/vayu-miui-a10/actions/runs/48694518525",
+      "commit": "2062bfe1febef07412c407bc4c6b4c363d70663d",
+      "attempt": 1
+    }
+  ],
+  "firstStage": {
+    "status": "completed-offline-check-candidate-contract-unresolved",
+    "cpioCompared": true,
+    "memberMetadataPreserved": true,
+    "sourceContractChecked": true,
+    "allInputsUnchanged": true,
+    "inputCount": 30,
+    "cleanupPassed": true,
+    "candidateContractSatisfied": false,
+    "candidateReadyForHandoff": false,
+    "actualDtFstabSelectionKnown": false,
+    "xiaomiBinaryEquivalenceProven": false,
+    "apexMountProvidedAtPinnedCreationSites": false,
+    "initOrAndroidMountExecuted": false,
+    "candidateCorrected": false,
+    "deviceBootTested": false
+  },
+  "policy": {
+    "status": "blocked-implementation-and-effective-obligations-review",
+    "strictControls": 19,
+    "strictControlsComplete": true,
+    "sourcePartitions": 6,
+    "all4CachesUnchanged": true,
+    "vpsImplementationIdentified": false,
+    "perfQREquivalent": false,
+    "migrationOverlayEmitted": false,
+    "policyLoadValidated": false,
+    "neverallow": [
+      5350,
+      16,
+      8
+    ]
+  },
+  "apex": {
+    "status": "blocked-source-probe-incomplete",
+    "errors": [
+      "Source HTTP failure: 503"
+    ],
+    "controlsPassed": 0,
+    "controlsPrepared": 23,
+    "sourceProjectionCompleted": false,
+    "nativeHarnessBuilt": false,
+    "nativeHarnessExecuted": false,
+    "inputsTracked": 11,
+    "inputsUnchanged": true,
+    "sameSourceRunRepeated": false,
+    "fetchCorrection": {
+      "workcopy": "/data/data/com.termux/files/usr/tmp/opencode/vayu-apex-fetch-d9d209/workcopy",
+      "handoff": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-apex-fetch-d9d209/handoff.md",
+        "bytes": 2750,
+        "sha256": "072d120509fdcf7cef83249dc9fe39bef222e03212c63fbb5471fdabce698854"
+      },
+      "focusedTests": 33,
+      "pass": 33,
+      "fail": 0,
+      "exactReviewPending": false,
+      "sourceIntegrated": false,
+      "nativeExecuted": false,
+      "dispatched": false,
+      "exactReview": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-apex-fetch-review-d9d209.json",
+        "bytes": 7483,
+        "sha256": "2054abede663b1ddc212bd7f578b97b906e040b149614244cac3925c6cbecdd8"
+      },
+      "exactReviewVerdict": "APPROVE_SOURCE_ONLY"
+    }
+  },
+  "audio": {
+    "correctionReview": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-audio-review-d9d862.json",
+      "bytes": 1857,
+      "sha256": "73774e40d1080946c69836ad15229463b6bcc0faf84471e164748b07d88ebc09"
+    },
+    "focusedTests": 24,
+    "passed": 24,
+    "collectorSha256": "10d00a9153bf4645e55f6c83d9d5f901f122ceb28af6e8c0b10f0c48b22b10cd",
+    "integratedIntoR1": false,
+    "hostedCorrectionExecuted": false,
+    "compatibilityValidated": false,
+    "fullIntegrationReview": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-audio-integration-review-d9d209.json",
+      "bytes": 9793,
+      "sha256": "d1ed9003888c00c2e345436e79dae1a6b85beaded4ed739550a9bb660f14bdde"
+    },
+    "fullIntegrationVerdict": "BLOCKED",
+    "fullIntegrationFindings": [
+      "Valid debugfs fragment Size must not count as a second file Size",
+      "Reject trailing junk and newline continuation file Size"
+    ],
+    "R2Correction": {
+      "workcopy": "/data/data/com.termux/files/usr/tmp/opencode/vayu-audio-size-r2-d9d209",
+      "status": "source-reviewed-for-selected-integration-suite",
+      "sourceIntegrated": false,
+      "hostedExecuted": false
+    },
+    "correctionFinalReview": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-audio-size-r2-review-d9d209.json",
+      "bytes": 4718,
+      "sha256": "5be47a8f5ed635cd65ea95255053c9d65687326b7fbf9061be1f141ca1ec3828"
+    },
+    "correctionFinalVerdict": "PASS",
+    "historicalR1CollectorSha256": "56b4315dd3edda568344b22df280ed0333689ca272e125982eb7b7cdb76719f3",
+    "historicalR1FocusedTests": {
+      "tests": 21,
+      "pass": 21
+    }
+  },
+  "ashmem": {
+    "priorC2Review": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-ashmem-C2-review-d9da.json",
+      "bytes": 11990,
+      "sha256": "7a8a02106625022334a434f3a8d387bc108278fe909f1db8082e892a59f8d576"
+    },
+    "correctedHandoff": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-ashmem-completion-d9da-r1/evidence/r1/handoff.json",
+      "bytes": 3534,
+      "sha256": "fe08ac28558ce534751276278697eb6e4cb38a1dccbc81f8a8ff303616bbbbdd"
+    },
+    "workerCompleted": true,
+    "focusedRootBudgetTests": 55,
+    "passed": 55,
+    "exactReviewPending": false,
+    "productionPinActivation": "HOLD",
+    "hostedAudit": "HOLD",
+    "nativeControlsExecuted": 0,
+    "nativeControlsPrepared": 47,
+    "exactReview": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-ashmem-C2-r1-review-d9d209.json",
+      "bytes": 14178,
+      "sha256": "1e36e6a4a28dde5ea86ba8d0a4d89878e6d6aecc6587c1a28717041e17e66374"
+    },
+    "exactReviewVerdict": "HOLD",
+    "zeroBudgetBeforeMkdirResolved": true,
+    "remaining": [
+      "failed root construction absent from shared attempt ledger",
+      "failed child construction not charged at cap"
+    ],
+    "R2Correction": {
+      "workcopy": "/data/data/com.termux/files/usr/tmp/opencode/vayu-ashmem-construction-r2-d9d209",
+      "status": "reviewed-HOLD-first-root-failure-attempt-ledger-not-persisted",
+      "focusedTests": 73,
+      "pass": 73,
+      "review": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-ashmem-construction-r2-review-d9d209.json",
+        "bytes": 18965,
+        "sha256": "82ad0a2f393abca70870b8199bd450d47904ff7e88c5b143ae7648f00f0a116a"
+      },
+      "sourceApproved": false,
+      "pinActivation": false,
+      "hostedAuditApproved": false
+    }
+  },
+  "gates": {
+    "readyToPackage": false,
+    "readyToFlash": false,
+    "deviceBootTested": false,
+    "phoneOperations": false,
+    "largePhoneDownloads": false,
+    "neverallow": [
+      5350,
+      16,
+      8
+    ]
+  },
+  "stock": {
+    "status": "archive-defined-geometry-read-selected-ota-and-hardware-unvalidated",
+    "archiveAuthenticated": true,
+    "archiveDefinedGeometryKnown": true,
+    "nativeReaderBuilt": true,
+    "nativeReaderExecuted": true,
+    "inventoryEntries": 91,
+    "inventorySha256": "da132c7fd403f890ed6ae12c9c6c5c64ca50e123c923f8d0ffb07e2fca25c71e",
+    "archiveBytes": 4886405744,
+    "archiveSha256": "b791ff88f16dd3731717701728ffc54555cecd81a3b9e5c45e14c422c8b5010b",
+    "transfer": {
+      "requests": 293,
+      "retries": 0,
+      "receivedBytes": 4886405744,
+      "committedBytes": 4886405744,
+      "elapsedMs": 6477977
+    },
+    "nativeBinarySha256": "f32eff7821ff63cad82fca0d92298ce8b56e50cb3ccba3cc838ebfe5f5733135",
+    "sourceFilesUnchanged": true,
+    "archiveAndMembersUnchanged": true,
+    "candidate": {
+      "member": "vayu_global_images_V12.0.6.0.RJUMIXM_20210416.0000.00_11.0_global/images/super.img",
+      "sparseBytes": 6048620712,
+      "sparseSha256": "bb76b9c9dd0bc35ea2664c8a7c639ad517be683f41236827c02627ad74c31111",
+      "normalizedBytes": 9126805504,
+      "normalizedSha256": "6ab53087ac006c8667f561a1d07b2b09f1aed1e28c446fe763877ddb25484f17",
+      "geometry": {
+        "metadataMaxBytes": 65536,
+        "metadataSlots": 2,
+        "logicalBlockBytes": 4096
+      },
+      "geometryCopiesAccepted": 2,
+      "metadataCopiesAccepted": 8,
+      "copyControlsPassed": true,
+      "corruptionControlsPassed": 4,
+      "topology": {
+        "partitions": [
+          {
+            "name": "system",
+            "bytes": "2658725888"
+          },
+          {
+            "name": "system_ext",
+            "bytes": "320176128"
+          },
+          {
+            "name": "product",
+            "bytes": "1457647616"
+          },
+          {
+            "name": "vendor",
+            "bytes": "1610612736"
+          },
+          {
+            "name": "odm",
+            "bytes": "1179648"
+          }
+        ],
+        "groups": [
+          {
+            "name": "default",
+            "usedBytes": "0",
+            "maximumBytes": "0"
+          },
+          {
+            "name": "qti_dynamic_partitions",
+            "usedBytes": "6048342016",
+            "maximumBytes": "9126805504"
+          }
+        ]
+      }
+    },
+    "fourSelectedOtaComponentBytesMatched": true,
+    "selectedRecoveryOtaGeometryLinked": false,
+    "stockMetadataGeometryKnown": false,
+    "hardwareGeometryValidated": false,
+    "finalPartitionAllocationValidated": false,
+    "readiness": false,
+    "conclusionScope": "Native offline archive geometry only; no phone metadata or final-image allocation proof"
+  },
+  "successorAdoption": {
+    "session": "ses_d9cace177ffelr9UBQyVUr4YEP",
+    "previous": "ses_d9d209084ffetVfAUR39KCRba6",
+    "parentInterruptedToPreventTwoIntegrators": true,
+    "sourceAudioApexBytesUnchanged": true,
+    "ashmemSourceExcluded": true
+  }
+}

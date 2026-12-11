@@ -1,5 +1,38 @@
 # Rancangan paket MIUI Android 10 untuk vayu
 
+## Checkpoint R1 2062bfe, penerus d9cace
+
+R1 terbit pada `2062bfe1febef07412c407bc4c6b4c363d70663d`; 26 file/386 record snapshot
+`6ecDsL` lulus **1.283 tes / 1.269 pass / 0 fail / 14 skip** dan Python restore
+**14/14**. Manifest SHA-256
+`e582a7c8a7e92afc15bc0e07ca55d76bbcad5ebc66fe634f9feb661b5a29253a`;
+log suite `1d0d3fd1593c8946bc2f01019147b61f40670d1ac9e6182bb5c2baa55964bcaf`.
+Receipt, publikasi, empat dispatch tunggal attempt 1 dan penerapan lokal selesai;
+snapshot/receipt immutable serta suite tidak diulang. Audio dan ashmem C2 tidak masuk R1.
+
+| Run R1 | Hasil aktual | Batas hasil |
+| --- | --- | --- |
+| [Stock 48694509159](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48694509159) | Sukses offline: arsip 4.886.405.744 byte MD5/SHA-256 cocok; 91 inventory entries lengkap. Native liblp membaca dua geometry copy dan delapan metadata copy, empat kontrol korupsi lolos; source/arsip/member utuh. Report 28.246 byte SHA-256 `6bdfd403ecd1a07f0c0cf68b33b774c63b34bcc514c8f7c020e2a78aa2c1c7a1`. | Geometry arsip: metadata64KiB/2slot/block4096, raw super9.126.805.504byte. Empat komponen boot/DTBO/vbmeta cocok dengan hash OTA, tetapi selectedRecoveryOtaGeometryLinked, stockMetadataGeometryKnown, hardwareGeometryValidated dan finalPartitionAllocationValidated tetap false. Tidak ada partisi HP dibaca/ditulis. |
+| [First-stage 48694513495](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48694513495) | Sukses pemeriksaan offline; CPIO/metadata, source contract, input rehash dan cleanup lolos. Report 49.141 byte SHA-256 `ab155488dff06912d558310ea475b86df62c036e017a24c4d55d2c77216ea98a`. | `candidateContractSatisfied=false`; DT/fstab/Xiaomi, tmpfs /apex, handoff, permissive/plaintext boot belum terbukti. Tidak ada koreksi kandidat, init atau mount Android dijalankan. |
+| [Policy 48694518525](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48694518525) | Sukses 19 kontrol strict dan evidence enam partisi; empat cache utuh. Report 301.065 byte SHA-256 `f5ace698895c5566460bbe345ada938311f31856fa10a9a3a1411eabdfba5b61`. | Tetap `blocked-implementation-and-effective-obligations-review`. VPS belum teridentifikasi; perf Q/R/protokol, overlay migrasi dan policy load belum tervalidasi. Historical neverallow **5350/16/8** tetap unresolved. |
+| [APEX 48694524136](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48694524136) | Failure `Source HTTP failure: 503`; 11 input tetap utuh. Report 2.772 byte SHA-256 `4e89d5279f4404eda2da151879ae1217b880b559f76519a9c1566a638c514022`. | Proyeksi/build/native belum berjalan; **0/23** kontrol. Source yang sama tidak diulang. Model mock tidak membuktikan perilaku mount kernel atau binary Xiaomi. |
+
+Ledger hash/identitas: [integration-results-r1-2062bfe.json](integration-results-r1-2062bfe.json).
+Audio Size mendapat PASS review sempit21/21, lalu review empat file menemukan
+penolakan Fragment Size debugfs valid dan penerimaan trailing junk/newline.
+Audio R1 tetap ditahan; koreksi R2 mendapat source review independen untuk
+seleksi suite integrasi berikutnya. Hasil image/native baru belum ada. Ashmem root-budget R1
+55/55 memperbaiki zero-budget, tetapi review baru menahan failed-root ledger dan
+failed-child budget; R2 selesai73/73fokus tetapi review independen tetap HOLD: ledger kegagalan root pertama belum dipersistenkan. Pin/hosted ashmem HOLD.
+APEX bounded-fetch33/33 fokus mendapat source review independen;
+satu suite snapshot tepat dan review final masih wajib sebelum publikasi/dispatch. Preservasi worker
+selesai sebelum penerus. GitHub 2026-12-11T04:20:49.490Z
+HEAD2062bfe cocok dan nol run aktif; runstock tidak diulang.
+ROM/image dan evidence native penuh tetap di GitHub. Seluruh gate paket/flash/boot
+false; tidak ada operasi HP.
+
+## Checkpoint historis sebelum R1
+
 ## Checkpoint successor d9da
 
 HEAD `b2fad930b45b80fc51819bd6f181effc2c59bbe1` telah diverifikasi read-only dengan nol run aktif. Core enam run tidak diulang. Batch kandidat berikut masih menunggu review exact dan satu suite baru; helper belum dijalankan. Audio, stock-prerequisite, first-stage, policy dan APEX tetap bukti source/sintetis terbatas, bukan bukti native, ROM, boot atau hardware. Ashmem C2 dan generator init tidak dipilih. Gate `readyToPackage`, `readyToFlash` dan `deviceBootTested` tetap false.

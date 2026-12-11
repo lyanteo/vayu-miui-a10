@@ -50,6 +50,10 @@ export const CLOSED_GATES = Object.freeze({
   routingValidated:false, audioServiceExecuted:false, audioHardwareTested:false,
   installedInRom:false, readyToPackage:false, readyToFlash:false, deviceBootTested:false,
 });
+export const OPTIONAL_PROPERTY_PATHS = Object.freeze([
+  '/system/default.prop','/default.prop','/prop.default',
+  '/system/product/build.prop','/system/product/etc/prop.default','/system/etc/prop.default',
+]);
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const diagnostic = error => String(error?.message ?? error).slice(0, 1500);
 const tools = Object.freeze({debugfs:'/usr/sbin/debugfs', readelf:'/usr/bin/readelf', unzip:'/usr/bin/unzip'});
@@ -218,9 +222,58 @@ export function compareFrameworkContracts(framework,vendor) {
     note:'Client and remote service may have different ELF ABIs; implementation must match service ABI. Availability is not registration or Binder proof.'};
 }
 export function safePath(value) {
-  assert.ok(typeof value === 'string' && /^\/[A-Za-z0-9_.@+/-]+$/.test(value)
+  assert.ok(typeof value === 'string' && (value==='/'||/^\/[A-Za-z0-9_.@+/-]+$/.test(value))
     && !value.includes('//') && !value.split('/').some(part => part === '.' || part === '..'), 'Unsafe system image path');
   return value;
+}
+// debugfs may traverse intermediate links in a path. Inspect each prefix only
+// after its parent was observed as a directory; never request a descendant of
+// a symlink. The fixed image is also authenticated before/after collection.
+function imagePathInspector(read,retain,result,prefix='') {
+  const provenance=new Map();
+  return (target,optionalProperty=false)=>{
+    safePath(target);const ancestors=['/'];
+    for(const part of target.split('/').filter(Boolean))ancestors.push(path.posix.join(ancestors.at(-1),part));
+    for(const component of ancestors) {
+      const raw=read('stat',component,64*1024);if(raw===null)return null;
+      const text=raw.toString(),match=text.match(/Inode:\s*(\d+)\s+Type:\s*(directory|regular|symlink)\b/);
+      // Fragment Size is separate metadata. Require exactly one file Size field
+      // with a complete numeric value on the same line, using horizontal space.
+      const sizeLines=text.split(/\r?\n/).filter(line=>/\bSize[ \t]*:/.test(line)
+        && !/^[ \t]*Fragment:[ \t]+Address:[ \t]*\d+[ \t]+Number:[ \t]*\d+[ \t]+Size:[ \t]*\d+[ \t]*$/.test(line));
+      const sizeFields=sizeLines.flatMap(line=>[...line.matchAll(/\bSize[ \t]*:/g)]);
+      const size=sizeLines.length===1?sizeLines[0].match(/\bSize[ \t]*:[ \t]*(\d+)[ \t]*$/):null;
+      assert.ok(match&&sizeFields.length===1&&size,`Unrecognized image stat: ${component}`);
+      const metadata={inode:Number(match[1]),type:match[2],bytes:Number(size[1]),raw};
+      assert.ok(Number.isSafeInteger(metadata.inode)&&metadata.inode>0
+        &&Number.isSafeInteger(metadata.bytes)&&metadata.bytes>=0,'Unsafe image stat integer');
+      if(metadata.type==='symlink') {
+        let stat=provenance.get(component);
+        if(stat)assert.equal(stat.sha256,sha256(raw),'Symlink stat changed within collection');
+        else {stat=retain(`${prefix}${sha256(component)}-stat.txt`,raw);provenance.set(component,stat);}
+        result.unresolved.push({path:target,required:!optionalProperty,kind:'symlink',
+          observedAt:component,scope:component===target?'selected-file':'ancestor',
+          inode:metadata.inode,bytes:metadata.bytes,stat,linkTarget:null,linkTargetResolved:false,
+          contentRead:false,selectionProven:false});
+        assert.ok(optionalProperty,`Selected symlink/nonregular file unresolved: ${target} (symlink at ${component})`);
+        return undefined;
+      }
+      if(component===target)return metadata;
+      assert.equal(metadata.type,'directory',`Selected image ancestor is not a directory: ${component}`);
+    }
+  };
+}
+export function collectRole(roles,collector,options) {
+  let partial;
+  try {
+    const result=collector({...options,onStart:role=>{assert.ok(!partial,'Role already registered');
+      partial=role;roles.push(role);}});
+    assert.equal(result,partial,'Collector did not return its registered role');
+    result.collectionComplete=true;return result;
+  } catch(error) {
+    if(partial){partial.collectionComplete=false;partial.surfaceComplete=false;partial.collectionError=diagnostic(error);}
+    throw error;
+  }
 }
 function command(tool, args, maxBuffer) {
   assert.ok(Object.hasOwn(tools,tool));
@@ -341,10 +394,12 @@ export function parseElfEvidence(bytes, output, parseReadelf) {
     providerClosureValidated:false,selectionProven:false};
 }
 
-export function collectFrameworkSurface({read,inspect,retain,parseListing,parseReadelf}) {
-  const result={role:'donor',device:DONOR.device,version:DONOR.version,elf:[],text:[],missing:[],
+export function collectFrameworkSurface({read,inspect,retain,parseListing,parseReadelf,onStart=()=>{}}) {
+  const result={role:'donor',device:DONOR.device,version:DONOR.version,elf:[],text:[],missing:[],unresolved:[],
+    collectionComplete:false,surfaceComplete:false,optionalPropertiesResolved:false,
     coverage:{audioserver:false,libaudiohal32:false,libaudiohal64:false,init:false,linkerText:false,properties:false},
     readOperations:0,readBytes:0,selectionProven:false,namespaceValidated:false,providerClosureValidated:false};
+  onStart(result);
   const readImage=(operation,target,limit)=>{
     safePath(target); assert.ok(++result.readOperations<=LIMITS.imageOperations,'Image operation bound');
     const bytes=read(operation,target,limit);
@@ -353,21 +408,15 @@ export function collectFrameworkSurface({read,inspect,retain,parseListing,parseR
     result.readBytes+=bytes.length; assert.ok(result.readBytes<=LIMITS.readBytes,'Aggregate image read bound');
     return bytes;
   };
-  const stat=target=>{
-    const bytes=readImage('stat',target,64*1024); if(bytes===null)return null;
-    const text=bytes.toString(),m=text.match(/Inode:\s*(\d+)\s+Type:\s*(directory|regular|symlink)\b/);
-    assert.ok(m,'Unrecognized image stat');
-    const size=text.match(/\bSize:\s*(\d+)/);
-    return {inode:Number(m[1]),type:m[2],bytes:size?Number(size[1]):null,raw:bytes};
-  };
+  const stat=imagePathInspector(readImage,retain,result);
   const list=target=>{
     const metadata=stat(target);assert.equal(metadata?.type,'directory',`Required directory missing: ${target}`);
     const bytes=readImage('ls',target,LIMITS.listingBytes),rows=parseListing(bytes.toString());
     assert.equal(new Set(rows.map(row=>row.name)).size,rows.length,'Duplicate directory member');
     retain(`${sha256(target)}-listing.txt`,bytes);return rows;
   };
-  const member=(target,limit,listing)=>{
-    const metadata=stat(target);if(!metadata)return null;
+  const member=(target,limit,listing,optionalProperty=false)=>{
+    const metadata=stat(target,optionalProperty);if(!metadata)return metadata;
     assert.equal(metadata.type,'regular',`Selected symlink/nonregular file unresolved: ${target}`);
     assert.ok(Number.isSafeInteger(metadata.bytes)&&metadata.bytes>0&&metadata.bytes<=limit,'Selected member size bound');
     if(listing){assert.equal(metadata.inode,listing.inode);assert.equal(metadata.bytes,listing.bytes);assert.equal(listing.mode&0xf000,0x8000);}
@@ -398,15 +447,15 @@ export function collectFrameworkSurface({read,inspect,retain,parseListing,parseR
   const required=new Set(['/system/build.prop','/system/etc/init/audioserver.rc']);
   const textNames=new Map([
     ['/system/build.prop',null],['/system/etc/init/audioserver.rc',init.find(row=>row.name==='audioserver.rc')],
-    ['/system/default.prop',null],['/default.prop',null],['/prop.default',null],
-    ['/system/product/build.prop',null],['/system/product/etc/prop.default',null],
+    ...OPTIONAL_PROPERTY_PATHS.filter(target=>target!=='/system/etc/prop.default').map(target=>[target,null]),
   ]);
   for(const row of etc)if(/^(?:ld\.config.*\.txt|linker\.config\.json|prop\.default)$/.test(row.name))textNames.set(`/system/etc/${row.name}`,row);
   for(const row of etc)if(/^audio_(?:policy|effects).*\.(?:xml|conf)$/.test(row.name))textNames.set(`/system/etc/${row.name}`,row);
   for(const row of init)if(/\.rc$/.test(row.name)&&/audio|media|sound/i.test(row.name))textNames.set(`/system/etc/init/${row.name}`,row);
   assert.ok(textNames.size<=LIMITS.selectedTextFiles,'Selected text count bound');
   for(const [target,listing]of textNames) {
-    const bytes=member(target,LIMITS.textBytes,listing);
+    const bytes=member(target,LIMITS.textBytes,listing,OPTIONAL_PROPERTY_PATHS.includes(target));
+    if(bytes===undefined)continue;
     if(!bytes){result.missing.push({path:target,required:required.has(target)});continue;}
     result.text.push({path:target,...textEvidence(bytes),raw:retain(`${sha256(target)}-text.txt`,bytes)});
   }
@@ -417,29 +466,32 @@ export function collectFrameworkSurface({read,inspect,retain,parseListing,parseR
     linkerText:result.text.some(row=>/\/ld\.config.*\.txt$|\/linker\.config\.json$/.test(row.path)),
     properties:result.text.some(row=>row.path==='/system/build.prop')};
   result.surfaceComplete=Object.values(result.coverage).every(Boolean)&&!result.missing.some(row=>row.required);
+  result.collectionComplete=true;
   return result;
 }
 
-export function collectVendorContractTargets({read,inspect,retain,parseReadelf,contract}) {
+export function collectVendorContractTargets({read,inspect,retain,parseReadelf,contract,onStart=()=>{}}) {
   const result={role:'base',device:BASE_VENDOR.device,version:BASE_VENDOR.version,
-    vendorSha256:BASE_VENDOR.vendorSha256,elf:[],text:[],missing:[],includeHints:[],
+    vendorSha256:BASE_VENDOR.vendorSha256,elf:[],text:[],missing:[],includeHints:[],unresolved:[],
+    collectionComplete:false,readOperations:0,readBytes:0,
     xmlParsed:false,includeGraphValidated:false,policyRootSelected:false,providerClosureValidated:false};
-  let operations=0,readBytes=0;
+  onStart(result);
   const fetch=(operation,target,limit)=>{
-    safePath(target);assert.ok(++operations<=LIMITS.imageOperations,'Vendor operation bound');
+    safePath(target);assert.ok(++result.readOperations<=LIMITS.imageOperations,'Vendor operation bound');
     const bytes=read(operation,target,limit);
     if(bytes===null){assert.equal(operation,'stat');return null;}
     assert.ok(Buffer.isBuffer(bytes)&&bytes.length<=limit,'Vendor read bound');
-    readBytes+=bytes.length;assert.ok(readBytes<=LIMITS.readBytes,'Vendor aggregate read bound');return bytes;
+    result.readBytes+=bytes.length;assert.ok(result.readBytes<=LIMITS.readBytes,'Vendor aggregate read bound');return bytes;
   };
+  const stat=imagePathInspector(fetch,retain,result,'base-');
   const member=(logical,limit)=>{
     assert.ok(logical.startsWith('/vendor/'));const target=logical.slice('/vendor'.length);
-    const stat=fetch('stat',target,64*1024);if(stat===null)return null;
-    assert.match(stat.toString(),/Inode:\s*\d+\s+Type:\s*regular\b/,'Selected vendor target must be regular');
-    const size=Number(stat.toString().match(/\bSize:\s*(\d+)/)?.[1]);
+    const metadata=stat(target);if(metadata===null)return null;
+    assert.equal(metadata.type,'regular','Selected vendor target must be regular');
+    const size=metadata.bytes;
     assert.ok(Number.isSafeInteger(size)&&size>0&&size<=limit,'Vendor member size bound');
     const bytes=fetch('cat',target,limit+1);assert.equal(bytes.length,size,'Vendor member length differs');
-    retain(`base-${sha256(logical)}-stat.txt`,stat);return bytes;
+    retain(`base-${sha256(logical)}-stat.txt`,metadata.raw);return bytes;
   };
   assert.ok(contract.services.length>0,'Audio service evidence missing');
   const serviceAbis=new Set(contract.services.map(row=>row.abi));
@@ -475,7 +527,7 @@ export function collectVendorContractTargets({read,inspect,retain,parseReadelf,c
       result.includeHints.push({source:item.path,...hint,xmlParsed:false});
       assert.ok(result.includeHints.length<=128,'Aggregate include hint bound');queue.push({path:hint.target});}
   }
-  result.readOperations=operations;result.readBytes=readBytes;return result;
+  result.collectionComplete=true;return result;
 }
 
 export function validatePlan(plan) {
@@ -540,7 +592,8 @@ export function commitReport(stage, destination, report, {io=fs}={}) {
   const write=(name,bytes,limit)=>{check();assert.ok(bytes.length<=limit,'Report output bound');
     io.writeFileSync(path.join(stage,name),bytes,{flag:'wx',mode:0o600});return{file:name,bytes:bytes.length,sha256:sha256(bytes)};};
   const elfCount=report.roles.reduce((sum,role)=>sum+role.elf.length,0),textCount=report.roles.reduce((sum,role)=>sum+role.text.length,0);
-  const summary=Buffer.from(`Audio contract audit: ${report.status}\nFramework/vendor ELF: ${elfCount}; text files: ${textCount}; interface dependency rows: ${report.interfaceContract?.rows.length??0}; errors: ${report.errors.length}; omissions: ${report.omissions.length}.\nStatic observations only. All compatibility, selection, closure, runtime, hardware and readiness gates remain false.\n`);
+  const unresolved=report.roles.reduce((sum,role)=>sum+(role.unresolved?.length??0),0);
+  const summary=Buffer.from(`Audio contract audit: ${report.status}\nFramework/vendor ELF: ${elfCount}; text files: ${textCount}; unresolved symlink observations: ${unresolved}; interface dependency rows: ${report.interfaceContract?.rows.length??0}; errors: ${report.errors.length}; omissions: ${report.omissions.length}.\nStatic observations only. All compatibility, selection, closure, runtime, hardware and readiness gates remain false.\n`);
   const outputs=[write('audio-contract-audit.json',Buffer.from(JSON.stringify(report,null,2)+'\n'),LIMITS.outputBytes),
     write('summary.md',summary,LIMITS.summaryBytes)];
   const completion={schema:1,status:report.status,outputs:outputs.map(row=>({...row})),compatibilityValidated:false};
@@ -551,6 +604,12 @@ export function commitReport(stage, destination, report, {io=fs}={}) {
   check();io.renameSync(stage,destination);
   for(const row of outputs)assert.equal(sha256(io.readFileSync(path.join(destination,row.file))),row.sha256,'Published output readback differs');
   return outputs;
+}
+export async function rehashInputs(ledger,report) {
+  for(const before of ledger){try{const after=await captureInput(before.path,null,before.limit);
+    const unchanged=before.bytes===after.bytes&&before.sha256===after.sha256;
+    report.inputIntegrity.push({...before,unchanged});if(!unchanged)report.errors.push(`Input drift: ${before.path}`);
+  }catch(error){report.inputIntegrity.push({...before,unchanged:false,error:diagnostic(error)});report.errors.push(`Input recheck failed: ${before.path}`);}}
 }
 
 export async function collectStatic() {
@@ -575,6 +634,7 @@ export async function collectStatic() {
     limitations:['Stock donor framework and stock vayu vendor inputs; candidate namespaces and properties are not resolved.',
       'DT_NEEDED and full dynsym/version tables, including weak imports, are retained; providers and transitive closure are not resolved.',
       'Compiled interface candidates and literal include targets do not prove factory registration, effective policy selection or Q schema.',
+      'Optional property symlinks or linked ancestors are stat-only unresolved observations; no link target or effective property selection is established.',
       'No Android ELF, service, linker, init, Binder/HIDL call, audio driver, XML/schema validator or hardware executes.']};
   try {
     try {
@@ -589,9 +649,8 @@ export async function collectStatic() {
       report.extraction=await reconstructFromChild(child,plan,image,helpers.reconstructStream);
       const derived=await captureInput(image,{sha256:DONOR.systemSha256,bytes:plan.imageBytes},LIMITS.imageBytes,ledger);
       report.systemImage={...derived,provenance:'pinned donor ZIP reconstructed by pinned full-OTA helper'};
-      const role=collectFrameworkSurface({read:imageAdapter(image),...helpers,retain,
+      const role=collectRole(report.roles,collectFrameworkSurface,{read:imageAdapter(image),...helpers,retain,
         inspect:(raw)=>command('readelf',['--wide','--file-header','--dynamic','--dyn-syms','--version-info',path.join(evidence,raw.file)],LIMITS.readelfBytes)});
-      report.roles.push(role);
       for(const[key,seen]of Object.entries(role.coverage))if(!seen)report.omissions.push({reason:`required observation missing: ${key}`});
       for(const missing of role.missing)if(missing.required)report.omissions.push({...missing,reason:'required framework text missing'});
       const extractor=sha256(Buffer.concat([fs.readFileSync(path.join(project,'scripts/audit.mjs')),
@@ -607,20 +666,17 @@ export async function collectStatic() {
         md5:BASE_VENDOR.md5,sha256:BASE_VENDOR.archiveSha256}))assert.equal(provenance[key],value,'Vayu source pin differs');
       const vendorImage=path.join(cache,'vendor.img');
       report.vendorImage=await captureInput(vendorImage,{sha256:BASE_VENDOR.vendorSha256},4*1024**3,ledger);
-      const targets=collectVendorContractTargets({read:imageAdapter(vendorImage),retain,parseReadelf:helpers.parseReadelf,
+      const targets=collectRole(report.roles,collectVendorContractTargets,{read:imageAdapter(vendorImage),retain,parseReadelf:helpers.parseReadelf,
         contract:vendor.contract,inspect:raw=>command('readelf',['--wide','--file-header','--dynamic','--dyn-syms','--version-info',
           path.join(evidence,raw.file)],LIMITS.readelfBytes)});
-      report.roles.push(targets);report.interfaceContract=compareFrameworkContracts(role,targets);
+      report.interfaceContract=compareFrameworkContracts(role,targets);
       if(!report.interfaceContract.frameworkInterfaceDependencyObserved)report.omissions.push({reason:'No direct donor audio HIDL dependency observed; dlopen/loader implementation must be inspected'});
       for(const row of report.interfaceContract.rows)if(!row.serviceCandidates.some(service=>service.implementations.length))
         report.omissions.push({client:row.client.path,dependency:row.dependency,reason:'No matching compiled implementation observed in service ABI'});
       report.omissions.push(...targets.missing);
       report.status=report.omissions.length?'blocked-audio-contract-observations-incomplete':'audio-contract-candidates-collected-runtime-unproved';
     } catch(error){report.errors.push(diagnostic(error));report.status='blocked-audio-contract-collection';}
-    for(const before of ledger){try{const after=await captureInput(before.path,null,before.limit);
-      const unchanged=before.bytes===after.bytes&&before.sha256===after.sha256;
-      report.inputIntegrity.push({...before,unchanged});if(!unchanged)report.errors.push(`Input drift: ${before.path}`);
-    }catch(error){report.inputIntegrity.push({...before,unchanged:false,error:diagnostic(error)});report.errors.push(`Input recheck failed: ${before.path}`);}}
+    await rehashInputs(ledger,report);
     // Cleanup failure is part of collection failure and occurs before report publication.
     try{fs.rmSync(work,{recursive:true});}catch(error){report.errors.push(`Private runner work cleanup failed: ${diagnostic(error)}`);}
     if(report.errors.length)report.status='blocked-audio-contract-collection';

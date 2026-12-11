@@ -215,7 +215,7 @@ export async function run() {
     for (const file of checked.files) capture(path.join(root, file.relative), 'project');
     capture(path.join(root, 'port-plan.json'), 'closed-gates', 2 * MiB);
     const pins = checked.pins, sources = {};
-    // Just two small pinned source requests; no checkout, ROM, image or archive fetch.
+    // Two small fixed members, at most three bounded HTTP attempts each; no archive fetch.
     const fetched = await Promise.allSettled(pins.files.map(pin => fetchPinnedSource(pin, pins)));
     let fetchFailure;
     for (const [index, result] of fetched.entries()) {

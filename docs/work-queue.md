@@ -1,3 +1,23 @@
+Checkpoint penerus `ses_d9cace177ffelr9UBQyVUr4YEP`: ashmem R2 selesai73/73fokus, review HOLD first-root failure ledger persistence; R3 eksklusif terpisah, pin/hosted HOLD. Audio/APEX source tetap sama dengan approval.
+
+# Antrean kerja aktif d9d209
+
+R1 `2062bfe1febef07412c407bc4c6b4c363d70663d` sudah terbit; satu dispatch per empat workflow.
+Lihat [ledger hasil R1](integration-results-r1-2062bfe.json).
+
+| Pekerjaan | Bukti sekarang | Berikutnya |
+| --- | --- | --- |
+| Stock/liblp | 48694509159 success native/archive;64KiB/2slot/4096, delapan metadata copy lolos | Selected-OTA geometry binding dan final allocation belum terbukti; jangan ulang run identik |
+| First-stage | 48694513495 sukses offline CPIO/metadata/input; kontrak kandidat false | Ikat DT/fstab/Xiaomi dan /apex source/mount; tanpa init/mount Android HP |
+| Policy | 48694518525 strict19/enam partisi selesai, tetap migration blocked | Implementasi/protokol VPS/perf dan load; neverallow5350/16/8 belum selesai |
+| Audio | R1 review BLOCKED; R2 parser24/24 dan source review diterima | R2 source-reviewed; satu exact suite snapshot dan final review |
+| APEX | 48694524136 HTTP503; fetch bounded33/33 fokus, source review diterima | Integrasi/suite/review final sebelum23nativecontrols baru |
+| Ashmem C2 | Zero-budget R1 fixed, failed-root ledger/child-budget HOLD | R2 construction terpisah; pin/native47/hosted tetap HOLD |
+| Provider/VINTF/Binder | Hasil parsial historis tetap berlaku | Tuntaskan kind/size/IFUNC/binding/layout/protokol/kernel stock/namespace |
+| Final images/AVB/boot | Belum ada layout/geometri/ROM/hardware final terverifikasi | Semua gate paket/flash/boot false, seluruh operasi HP dilarang |
+
+## Antrean historis sebelum hasil R1
+
 # Antrean kerja aktif
 
 Core b2fad93 selesai dan keenam hasil ada pada [ledger](integration-results-core-b2fad93.json).

@@ -1,8 +1,11 @@
 # Pinned Q APEX namespace source probe
 
-This is a separate, prepared source candidate. No native result or workflow run
-is claimed. It has no dependency on the frozen first-stage, fstab or init audit
-helpers, workflows or candidate files. It does not patch a ROM or choose an
+This is a separate source probe. Baseline run `48694524136` at commit
+`2062bfe1febef07412c407bc4c6b4c363d70663d` stopped with `Source HTTP failure: 503`
+before source projection, native build or native execution. The fetch retry
+correction is an offline source candidate; no rerun or native result is claimed.
+It has no dependency on the frozen first-stage, fstab or init audit helpers,
+workflows or candidate files. It does not patch a ROM or choose an
 installation transaction. All binary equivalence, handoff, boot and readiness
 gates stay false. Historical neverallow counts remain 5350 checks, 16 failures
 and 8 conflicting allows; this probe neither loads policy nor resolves them.
@@ -20,9 +23,28 @@ node scripts/apex-namespace-source-probe.mjs preflight
 
 Repository: `https://android.googlesource.com/platform/system/core`, revision
 `5aa0e4241029c80617a8e98b07f7f48ab6b3a3d7`. The collector fetches only these
-two small Gitiles `?format=TEXT` members, once each, with a 20-second timeout and
-an exact encoded-byte budget. Redirects, noncanonical base64, extra bytes,
-different raw length, SHA-256 or Git blob are rejected before projection.
+two small Gitiles `?format=TEXT` members from that same endpoint and revision.
+Per member, the fixed budget is three HTTP attempts, 20 seconds per attempt
+(headers and body combined), and 45 seconds total including waits and validation.
+Both members run concurrently: at most six requests, without a fallback endpoint.
+
+Only HTTP 408 (server request timeout), 429 (rate limit), 500, 502, 503 and 504
+(server/gateway failures) may retry, after fixed waits of one then two seconds.
+A wait must fit inside the remaining total budget; each request timeout is capped
+by that remainder. Redirects and transport errors, including timeouts and failed
+body streams, are terminal. Other HTTP statuses are terminal. `Retry-After` cannot
+extend the fixed budgets. Non-200 bodies are cancelled without being read; a
+retry never follows any 200-body or authentication failure.
+
+The collector retains at most `4 * ceil(rawBytes / 3)` encoded bytes per member
+across all attempts: 7,324 and 37,776 bytes (45,100 combined). An overflowing
+stream chunk is rejected before retention and the stream is cancelled. This is
+an application body/retention budget, not a measurement of HTTP headers or
+transport buffering. A raw pin above 64 KiB or a missing SHA-256/Git blob pin is
+rejected before fetching. Redirects, noncanonical base64, extra bytes, different
+raw length, SHA-256 or Git blob are rejected before projection, without retry.
+The pure JavaScript tests use inert fetch, clock and wait adapters; retry limits
+are fixed constants and are not supplied by workflow inputs or response headers.
 
 | Member | Raw bytes | Raw SHA-256 |
 | --- | ---: | --- |
@@ -114,5 +136,5 @@ Outputs belong to an exclusive run/attempt directory under `$RUNNER_TEMP`.
 The bounded JSON report, summary and completion hashes must pass readback before
 the workflow uploads reports or evidence. A failed source control leaves the
 job failed while retaining a verified report marked incomplete. Small review
-reports are separate from full evidence. This prepared candidate has not been
+reports are separate from full evidence. The fetch retry correction has not been
 published, dispatched, natively compiled or natively executed.
