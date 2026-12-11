@@ -9,6 +9,7 @@ import { parseCil, donorPolicyCandidate } from './policy-backport.mjs';
 import { requireHostedPolicyRunner as requireBaseHostedPolicyRunner, verifyHistory, debugfsReadRequest } from './policy-service-audit.mjs';
 import { checkChecksum, fileHash, extractorKey, readVendorCache, vendorCacheDirectory } from './cache.mjs';
 import { extractMember } from './native-audit.mjs';
+import { collectServiceFileEvidence } from './policy-domain-file-evidence.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PINS = JSON.parse(fs.readFileSync(path.join(project, 'compat/policy-domain-adaptation/pins.json')));
@@ -548,6 +549,7 @@ export function writeInvestigation(report, output, evidence) {
   const summary = '# Bounded vps/perf domain migration investigation\n\n'
     + `Status: ${report.status}. Source runs: policy 47886464839, historical candidate 47925278802, service audit 48029499436.\n\n`
     + `The original 5,350 neverallows / 16 failures / eight conflicting allows are retained. Native strict controls executed: ${report.strictControls.executed}. Complete donor vendor text coverage: ${report.policyCoverage.donorVendorCoverageComplete}.\n\n`
+    + (report.romSourceComparison?.fileEntryEvidence ? `Scoped file-entry probes retained for ${report.romSourceComparison.fileEntryEvidence.length} source partitions; see romSourceComparison.fileEntryEvidence and the compressed runner transcripts. These classify path entries and persisted labels, not service registration or effective startup.\n\n` : '')
     + report.subjects.map(subject => `- ${subject.id}: ${subject.blockers.join(' ')}`).join('\n')
     + '\n\nNo executable relabel, service stub, domain alias or startup/context overlay is emitted. The stock contract and Q ashmem-grant preservation counterexamples are compile controls, not a runnable migration. Strict candidate eligibility, policy load, functionality, packaging, flashing and boot gates remain false.\n';
   writeBoundedReportFile(output, 'summary.md', summary);
@@ -579,21 +581,29 @@ function debugfsRead(image, operation, member, work, attribute) {
 export function compareNativeIdentity(expected, actual) {
   if (!expected) {
     if (actual.regular) throw new Error('Previously unidentified service is now a regular executable');
-    return { matchedPriorAbsenceObservation: true, implementationIdentified: false };
+    return { matchedPriorAbsenceObservation: actual.fileEntryStatus === 'final-entry-absent' && actual.finalEntryExamined === true,
+      implementationIdentified: false };
   }
   if (!actual.regular || actual.sha256 !== expected.sha256 || actual.bytes !== expected.bytes
     || actual.sourceInodeSha256 !== sha256(expected.sourceInode)) throw new Error(`Actual pinned executable identity differs: ${expected.path}`);
+  const securityAttributesUnknown = [];
   for (const attribute of ['security.selinux', 'security.capability']) {
-    const before = expected.sourceSecurity.attributes[attribute];
-    if (actual.attributes[attribute].hex !== before.hex || actual.attributes[attribute].bytes !== before.bytes) throw new Error(`Pinned service xattr differs: ${attribute}`);
+    const before = expected.sourceSecurity.attributes[attribute], current = actual.attributes[attribute];
+    if (current?.observation === 'unlisted-unknown') { securityAttributesUnknown.push(attribute); continue; }
+    if (!current || !before || current.hex !== before.hex || current.bytes !== before.bytes) throw new Error(`Pinned service xattr differs: ${attribute}`);
+    // The pinned audit represents unobserved attributes as zero bytes. That
+    // convention and an unvalidated empty buffer cannot prove metadata identity.
+    if (current.observed !== true || before.observed === false) securityAttributesUnknown.push(attribute);
   }
-  return { pinnedBinaryAndMetadataMatched: true, implementationIdentified: true, protocolCompatibilityProven: false };
+  return { pinnedBinaryMatched: true, pinnedBinaryAndMetadataMatched: securityAttributesUnknown.length === 0,
+    metadataComparisonComplete: securityAttributesUnknown.length === 0, securityAttributesUnknown,
+    implementationIdentified: true, protocolCompatibilityProven: false };
 }
 
-async function inspectFixedRomSources(policyRoot, reports, work, tracker) {
+async function inspectFixedRomSources(policyRoot, reports, work, tracker, evidence) {
   requireHostedPolicyRunner();
   const roms = JSON.parse(fs.readFileSync(path.join(project, 'roms.json')));
-  const result = { policyFiles: [], executables: [], sources: [], noRomCodeExecuted: true };
+  const result = { policyFiles: [], executables: [], fileEntryEvidence: [], sources: [], noRomCodeExecuted: true };
   const allChecks = loadPinnedTexts(policyRoot, reports).checks;
   const key = extractorKey();
   for (const rom of roms) {
@@ -609,6 +619,11 @@ async function inspectFixedRomSources(policyRoot, reports, work, tracker) {
     if (!cached || await fileHash(cached.image) !== pin.vendorSha256) throw new Error('Pinned vendor cache differs');
     function readPartition(image, partition, physicalRoot) {
       const logicalRoot = `/${partition}`;
+      // The retained directory/inode evidence gates every later executable read.
+      const fileEvidence = collectServiceFileEvidence({ image, role: rom.role, partition, physicalRoot, work, evidence,
+        source: { auditRun: PINS.runs.audit.id, auditReportSha256: PINS.runs.audit.sha256,
+          rom: pin.rom, zipSha256: pin.checksum.sha256, vendorSha256: pin.vendorSha256 } });
+      result.fileEntryEvidence.push(fileEvidence);
       const entries = allChecks.filter(check => check.path.startsWith(`${rom.role === 'donor' ? 'donor' : 'vayu'}/`)
         && policyLogical(check.path).startsWith(`${logicalRoot}/`));
       const donorVendor = [...Object.entries(PINS.donorAdditionalPolicy).filter(([name]) => name.startsWith('donor/vendor/')),
@@ -639,15 +654,23 @@ async function inspectFixedRomSources(policyRoot, reports, work, tracker) {
         ? [subject.stockPath, '/system_ext/bin/vpsservice'] : [subject.stockPath]);
       for (const logical of logicalPaths.filter(name => name.startsWith(`${logicalRoot}/`))) {
         const member = `${physicalRoot}${logical.slice(logicalRoot.length)}`;
-        const inode = debugfsRead(image, 'stat', member, work);
-        const regular = /Inode:\s+\d+\s+Type:\s+regular\b/.test(inode);
-        const actual = { regular, sourceInodeSha256: sha256(inode), attributes: {} };
-        if (regular) {
+        const observations = fileEvidence.observations.filter(item => item.logicalPath === logical);
+        if (!fileEvidence.complete || observations.length !== 1 || observations[0].role !== rom.role
+          || observations[0].partition !== partition || observations[0].imagePath !== member) throw new Error('Executable lacks its exact collected file evidence');
+        const observation = observations[0];
+        const actual = { regular: observation.status === 'regular-file', fileEntryStatus: observation.status,
+          finalEntryExamined: observation.finalEntryExamined, attributes: {} };
+        if (actual.regular) {
+          if (!observation.finalEntryExamined || observation.inode?.type !== 'regular' || !observation.trace.length
+            || observation.trace.slice(0, -1).some(step => step.entry?.type !== 0x4000)) throw new Error('Executable path lacks verified directory ancestors');
           const bytes = debugfsRead(image, 'dump', member, work);
+          if (bytes.length !== observation.inode.size) throw new Error('Executable dump differs from collected inode size');
+          actual.sourceInodeSha256 = observation.inode.sourceInodeSha256;
           actual.bytes = bytes.length; actual.sha256 = sha256(bytes);
           for (const attribute of ['security.selinux', 'security.capability']) {
-            const value = debugfsRead(image, 'xattr', member, work, attribute);
-            actual.attributes[attribute] = { bytes: value.length, hex: value.toString('hex') };
+            const value = observation.security.find(item => item.name === attribute);
+            actual.attributes[attribute] = value ? { observed: true, bytes: value.bytes, hex: value.hex }
+              : { observed: false, observation: 'unlisted-unknown', absenceProven: false };
           }
         }
         const expected = reports.audit.binaries.find(item => item.role === rom.role && item.logicalPath === logical);
@@ -865,7 +888,7 @@ async function main() {
     const completed = await withCacheIntegrity(tracker, async () => {
       const root = path.join(work, 'policy');
       unpackPinnedTexts(path.join(project, 'policy-domain-platform-input/policy-text-inputs.tar.gz'), root, reports.platform, reports.audit);
-      const romSources = await inspectFixedRomSources(root, reports, work, tracker);
+      const romSources = await inspectFixedRomSources(root, reports, work, tracker, evidence);
       const loaded = loadPinnedTexts(root, reports);
       if (loaded.donorMissingInputs.length || loaded.donorMissingContextInputs.length) throw new Error('Hosted Q policy/context coverage is incomplete');
       const report = createInvestigation(loaded, reports);

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "repository": "https://android.googlesource.com/platform/system/core",
+  "revision": "5aa0e4241029c80617a8e98b07f7f48ab6b3a3d7",
+  "files": [
+    {
+      "id": "namespace", "member": "init/mount_namespace.cpp", "bytes": 5493,
+      "sha256": "8bbc7633fb38a328172366e0a9327cc266588434b90ed18c77f313341d80e1e6",
+      "gitBlob": "5305dc7ef9489b0a1328914516e9a2447d5cd974",
+      "ranges": [
+        { "id": "MakeShared", "firstLine": 36, "lastLine": 46, "bytes": 380, "sha256": "e68a2fa3ef95cd1e47bfbdce30bd89fca3d270715ecb307d5d5ee7cd6c8f9d36" },
+        { "id": "MakePrivate", "firstLine": 48, "lastLine": 58, "bytes": 383, "sha256": "167014d20293feb0e88594fbfa86b65cf9be96b84a96fd83b597ebf84ed77325" },
+        { "id": "OpenMountNamespace", "firstLine": 60, "lastLine": 66, "bytes": 206, "sha256": "44c3bdbcfa21f25edeefb431f8827947f5acf032cd78bf0a842942ba53cd77cd" },
+        { "id": "GetMountNamespaceId", "firstLine": 68, "lastLine": 75, "bytes": 224, "sha256": "32892c05498216667e97b5ec8dc880033c29ae033206c6be1f306a34f2b855b9" },
+        { "id": "IsApexUpdatable", "firstLine": 77, "lastLine": 80, "bytes": 147, "sha256": "ceb221bf543789087b1ef3875efb4b13d1f3b71ab7c563ae04c366f9d4da6679" },
+        { "id": "namespace-state", "firstLine": 82, "lastLine": 86, "bytes": 167, "sha256": "89dc1a466f86f5fc96d71174df715268c14d5449dffac7cdef1bf415ba07d03f" },
+        { "id": "SetupMountNamespaces", "firstLine": 90, "lastLine": 134, "bytes": 2011, "sha256": "a58bb7ef61bf89a949ce46af885f3b6865732fb71d9fc9081db857259cf73029" }
+      ]
+    },
+    {
+      "id": "init-ordering", "member": "init/init.cpp", "bytes": 28332,
+      "sha256": "6b63a57a736a6f586fbc990fc978b4e5156eddafeb2e7f73765cc9d4a9c264f8",
+      "gitBlob": "6b03bc94d6c70f92917e224e1b71650ba81c445c",
+      "ranges": [
+        { "id": "fatal-before-rc", "firstLine": 697, "lastLine": 706, "bytes": 274, "sha256": "5a12793f15e8567209809b4fb2941b5358c45c5d7ac4b41c6b1adfd8d7a94381" }
+      ]
+    }
+  ]
+}

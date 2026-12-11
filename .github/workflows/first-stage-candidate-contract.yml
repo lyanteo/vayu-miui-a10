@@ -1,0 +1,128 @@
+name: Offline R-first Q-next candidate ramdisk contract
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: first-stage-candidate-contract-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  contract:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Require the fixed GitHub hosted repository and workspace before checkout
+        id: hostguard
+        shell: bash
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          test "$GITHUB_REPOSITORY" = lyanteo/vayu-miui-a10
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          test "$GITHUB_WORKSPACE" = /home/runner/work/vayu-miui-a10/vayu-miui-a10
+          test "$RUNNER_TEMP" = /home/runner/work/_temp
+          test "$(pwd -P)" = "$GITHUB_WORKSPACE"
+          for contract_guard_path in "$GITHUB_WORKSPACE" "$RUNNER_TEMP"; do
+            while [ -n "$contract_guard_path" ]; do
+              test -d "$contract_guard_path"
+              test ! -L "$contract_guard_path"
+              contract_guard_path="${contract_guard_path%/*}"
+            done
+          done
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check selected sources and closed gates
+        id: preflight
+        run: node scripts/first-stage-candidate-contract.mjs preflight
+      # The integrator runs one exact integration suite before publication/dispatch.
+      - name: Focused synthetic CPIO, memory integrity and contract tests
+        id: tests
+        run: node --test tests/first-stage-candidate-contract.test.mjs
+      - name: Restore the existing immutable stock vayu ZIP; no replacement download or cache save
+        uses: actions/cache/restore@v4
+        with:
+          path: .rom-cache/roms/eccd7da42b35f027c314b508d4675e31.zip
+          key: Linux-miui-rom-v1-eccd7da42b35f027c314b508d4675e31
+          fail-on-cache-miss: true
+      # Historical run 47998854348 has one combined artifact (16139054313), including candidate/.
+      - name: Read pinned profile and candidate together on the runner
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-experimental-profile
+          run-id: '47998854348'
+          path: first-stage-candidate-contract-input/profile/
+          github-token: ${{ github.token }}
+      - name: Read pinned boot report only; no diagnostic image download
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-boot-candidate-reports
+          run-id: '48000222985'
+          path: first-stage-candidate-contract-input/boot/
+          github-token: ${{ github.token }}
+      - name: Read completed DT report only
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-first-stage-dt-audit-reports
+          run-id: '48108421719'
+          path: first-stage-candidate-contract-input/dt/
+          github-token: ${{ github.token }}
+      - name: Bind the completed synthetic native parser result
+        uses: actions/download-artifact@v4
+        with:
+          name: vayu-a10-first-stage-fstab-native-audit-reports
+          run-id: '48617029200'
+          path: first-stage-candidate-contract-input/fstabNative/
+          github-token: ${{ github.token }}
+      # Always register each restored candidate input before analysis, even after a later artifact failure.
+      - name: Register required baselines, compare CPIO and finalize integrity coverage
+        id: audit
+        if: always() && steps.hostguard.outcome == 'success' && steps.checkout.outcome == 'success' && steps.preflight.outcome == 'success'
+        env:
+          FIRST_STAGE_CANDIDATE_CONTRACT_TESTS: ${{ steps.tests.outcome }}
+        run: node scripts/first-stage-candidate-contract.mjs
+      - name: Publish bounded summary for the verified report pair
+        if: always() && steps.audit.outputs.pair_verified == 'true'
+        run: cat first-stage-candidate-contract-reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Small review reports only
+        if: always() && steps.audit.outputs.pair_verified == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-first-stage-candidate-contract-reports
+          path: |
+            first-stage-candidate-contract-reports/first-stage-candidate-contract.json
+            first-stage-candidate-contract-reports/summary.md
+          if-no-files-found: error
+          retention-days: 7
+      - name: Keep authenticated source text in the separate runner artifact
+        if: always() && steps.audit.outputs.pair_verified == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-first-stage-candidate-contract-evidence
+          path: first-stage-candidate-contract-evidence/*.cpp
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Preserve a small notice when no verified pair could be written
+        if: always() && steps.checkout.outcome == 'success' && steps.audit.outputs.pair_verified != 'true'
+        run: |
+          cat > first-stage-candidate-contract-error.txt <<'EOF'
+          The offline contract check produced no readback-verified report pair. No candidate output was made; readiness remains false. Required artifacts/cache are never replaced with alternate runs.
+          EOF
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.checkout.outcome == 'success' && steps.audit.outputs.pair_verified != 'true'
+        with:
+          name: vayu-a10-first-stage-candidate-contract-error
+          path: first-stage-candidate-contract-error.txt
+          if-no-files-found: error
+          retention-days: 7

@@ -1,5 +1,49 @@
 # Rancangan paket MIUI Android 10 untuk vayu
 
+## Checkpoint successor d9da
+
+HEAD `b2fad930b45b80fc51819bd6f181effc2c59bbe1` telah diverifikasi read-only dengan nol run aktif. Core enam run tidak diulang. Batch kandidat berikut masih menunggu review exact dan satu suite baru; helper belum dijalankan. Audio, stock-prerequisite, first-stage, policy dan APEX tetap bukti source/sintetis terbatas, bukan bukti native, ROM, boot atau hardware. Ashmem C2 dan generator init tidak dipilih. Gate `readyToPackage`, `readyToFlash` dan `deviceBootTested` tetap false.
+
+
+Batch core terbit pada `b2fad930b45b80fc51819bd6f181effc2c59bbe1` dari snapshot
+tepat `0pqgXE`: **1.196 tes / 1.185 pass / 0 fail / 11 skip**, Python restore
+**14/14**, 367 record/20 file terpilih. Manifest SHA-256
+`8c2032d95e15baa26e9a8b8435424e305ab9c32539ebb35bd38b77d57a8528a5`;
+log suite `c91ab79a84714b2c97d3b506b1375c1ce559e43a584babc4ae0fcf534bed5b9e`.
+Review pengambilalihan memisahkan sesi owner aktif dari sesi bukti historis;
+source/manifest/suite tidak diubah atau diulang. Receipt, publikasi, enam dispatch
+tunggal, discovery dan penerapan lokal 20 file sudah selesai.
+
+| Run selesai pada commit core | Hasil aktual | Batas hasil |
+| --- | --- | --- |
+| [Stock 48671451052](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48671451052) | Failure prasyarat1196/1131pass/1fail/64skip pada tes pemeliharaan output vibrator: `hal-vibrator-adapter-contract.test.mjs:1500`. Log SHA-256 `82ae1fe78bd41d97a38766242545df15fdf25d265c55d6c3c8559997ddf6e4d4`. | Belum mengunduh arsip. Budget150menit/job240menit belum diuji pada transfer; autentikasi/inventaris/native reader tetap belum ada. Nomor inode historis pada accounting tes sedang diselidiki; assertion pelestarian file sebelumnya lolos. |
+| [Power 48671458787](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48671458787) | Source/core host/generated AIDL dan compile/link kedua ABI lolos;999input utuh. Report249.389byte SHA-256 `c068421916015761781d781847dd23a292b06b8772b945b7071ac78e04e33937`. | Provider137/47, stock93/26, final138/48 dan strictstatic318/228 kewajiban ARM32/ARM64 tetap blocked. Report adalah proyeksi gagal bounded; detail7.494.633byte tetap di GitHub. Layanan/hardware tidak dijalankan. |
+| [Routing 48671464978](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48671464978) | Empat teks kandidat dan20/20observasi fixture namespace sintetis lolos pada dua branch SKU/kedua ABI.13input,5fsck dan cleanup lolos. Report274.997byte SHA-256 `9963ef6bfc15f6587cb913ae86f04db459a466f2554697de9ee7324f479853f5`. | Workflow failure dan auditCompleted=false karena provider prerequisites empat branch/ABI belum selesai. Caller/rootHAL, SKU aktual, binding dan namespaceROM tetap belum terbukti; kandidat tidak dipasang ke image. |
+| [VINTF Q0/reference 48671472402](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48671472402) |22unit asliQ perABI/profile dibangun;13kontrol publik dan33injected perABI/profile lolos.776input/source utuh. Report306.934byte SHA-256 `aec721869a203bafe73a8fd079a834fc0214daed882c1848d8b1f90c74fa2003`. | Baseline tetap730/711donor versus1333/1327rebuild,24/11nama hilang dan627tambahan/ABI. FlagSoong mengurangi rebuild menjadi735/727 dan tambahan29/27, tetapi nama hilang tetap24/11. Weak baseline9/1, reference9/0, donor9/0; compilerQ asli belum dipakai. Bukan drop-in atau izin patchAIDL. |
+| [Audio contract 48671478644](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48671478644) | Cache donor/image dan13input utuh; failure collector karena `/default.prop` bertipe symlink. Report30.141byte SHA-256 `a262c1fee8a5ea2c7017599bfda0e44c48ceb163f91fae06872cb466e192a90f`. | Target symlink tidak tercatat, roles[]kosong; pengumpulan framework/provider/config belum lengkap. Koreksi klasifikasi properti opsional dan pelestarian partial evidence disiapkan terpisah. |
+| [Init source 48671484301](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48671484301) | Sukses mengumpulkan506file/35tree,37sourceC++libinit,2proto dan143sourceaprotoc. Report2.638byte SHA-256 `17bb1b605f016448726be180d46dad1235223a2ff9218b0991cf94f7a64e6591`; manifestsource `0d21ba8945d1dba8f609b63f13a89cb8b077117f3f701417f7cc5b25a8ae95ee`. | Generator belum dibangun/dijalankan; pb.h/pb.cc belum dibuat; syntax/fullinit/policyload belum diuji. Tidak ada rebuild libselinux identik. |
+
+Pemeriksaan GitHub10Desember23:33:58UTC mengikat HEAD tersebut dan nol run aktif.
+Seluruh laporan diambil dari run yang sama dengan satu observer/run; ROM/image,
+inventaris native penuh dan source tree lengkap tetap di GitHub. Ledger hasil
+terbaru: [integration-results-core-b2fad93.json](integration-results-core-b2fad93.json).
+
+First-stageR3 mendapat persetujuan source independen: F1/F2/F3 selesai,41/41fokus;
+workflow memakai artifact historis gabungan dan jalur `profile/candidate/`.
+Lima file policyR1/R2 juga approved source dengan42/42fokus; metadata capability
+yang belum diamati tetap unknown. Hasil CPIO/image/strictcompiler baru untuk
+keduanya masih memerlukan batch tepat dan runner. APEX probe merupakan kandidat
+source terpisah yang belum direview/native; mock mount tidak membuktikan kernel.
+
+Ashmem R1/R2 dan header per-variant disetujui untuk integrasi source dengan pin
+produksi tetap blocked. C2 cleanup/completion tetap HOLD dan memblokir aktivasi
+pin serta approval audit hosted; koreksi baru disiapkan di workcopy eksklusif.
+Native47kontrol dan policy load belum terbukti. Historical neverallow
+**5350/16/8** tetap unresolved. Gate paket/flash/deviceboot tetap false;
+tidak ada operasi partisi, format/erase/reboot, driver, initROM, data atau SELinuxHP.
+
+## Catatan sebelum batch core b2fad93
+
 Batch routing/SELinux/Power/vibrator/VINTF sudah terbit pada
 `e4c1b258b11a2e8cfa558125963697a3e465aba1`. Snapshot tepat `EMY6W1` memuat
 356 record/31 file terpilih dan lulus **1.172 tes / 1.161 pass / 0 fail / 11 skip**,

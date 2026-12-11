@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "repository": "lyanteo/vayu-miui-a10",
+  "reports": [
+    { "id": "profile", "run": "47998854348", "file": "experimental-profile.json", "bytes": 20353, "sha256": "0599a170a15a4dac71bad2432a53a6caa394b6fdac4a0b13706e790fb3f32ecd" },
+    { "id": "boot", "run": "48000222985", "file": "boot-candidate.json", "bytes": 4971, "sha256": "4a780168acb42efcbc9cde6c2cddab08ff59a5b67b2a8f1c073d25a5a5410ae9" },
+    { "id": "dt", "run": "48108421719", "file": "first-stage-dt-audit.json", "bytes": 143942, "sha256": "6531d9406beb9bc0f037dad6eda75e4df5ed8ac133293c9c6116c183fa6e35aa" },
+    { "id": "fstabNative", "run": "48617029200", "file": "first-stage-fstab-native-audit.json", "bytes": 41856, "sha256": "0f80949c0a773aabac6cc33c96f165a84c8b45905ec286a9ba3853548e61be24" }
+  ],
+  "candidate": {
+    "gzipBytes": 826466,
+    "gzipSha256": "199fc915e93ce70168fb7f2c6ac60582f5c88be1c3c37c4a9bf9900c3613da72",
+    "stockCpioSha256": "c7cfc3a1528a2b9825bb7fcbc6b594f7362a6498367a2848bff3523dcd524e73",
+    "candidateCpioSha256": "0673fb377cecb97cf4b384d31e32cd7bc4e8a74e31f4d793ac88dd1686fbf0e5",
+    "bootSha256": "b9d93709445c8b39bb86267973c388e435239f96151952c669484a2dc0776b00"
+  },
+  "coreRepository": "https://android.googlesource.com/platform/system/core",
+  "revisions": { "q": "5aa0e4241029c80617a8e98b07f7f48ab6b3a3d7", "r": "6072de17cd812daf238092695f26a552d3122f8c" },
+  "sources": [
+    { "id": "q-first", "role": "q", "member": "init/first_stage_init.cpp", "sha256": "6431c82fd0aa5bdec517b9872a368ce0b93c76ceca3471c4ac1716be2815e4ff" },
+    { "id": "q-init", "role": "q", "member": "init/init.cpp", "sha256": "6b63a57a736a6f586fbc990fc978b4e5156eddafeb2e7f73765cc9d4a9c264f8" },
+    { "id": "q-ns", "role": "q", "member": "init/mount_namespace.cpp", "sha256": "8bbc7633fb38a328172366e0a9327cc266588434b90ed18c77f313341d80e1e6" },
+    { "id": "r-first", "role": "r", "member": "init/first_stage_init.cpp", "sha256": "ec2f56c1c0a89630adc33a094604b9d33850b11d03e9ade48af89197ce71877e" },
+    { "id": "r-init", "role": "r", "member": "init/init.cpp", "sha256": "da8e5d17f075cddae4adb32b0ace7effb478a49eb6a97aaa0cf1a7b2d921aca4" },
+    { "id": "r-mount", "role": "r", "member": "init/first_stage_mount.cpp", "sha256": "242f5d5138b3a5cc66cd637990610208bedc7a85269f8bd97df0a38637b37bc9" },
+    { "id": "r-switch", "role": "r", "member": "init/switch_root.cpp", "sha256": "ccb59f87ecb6f06abdb2a4a0f620cadc79bb19d2f033919c5d9699da32bd92ce" }
+  ]
+}

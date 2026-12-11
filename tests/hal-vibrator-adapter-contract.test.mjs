@@ -1451,6 +1451,37 @@ test('persistent later-writer interference exhausts bounded retries and post-log
   assert.equal(readCompletedPair(logged).status, afterLog.status);
 });
 
+function assertForeignRemovalsRefused(attemptedRemovals, substituted, context) {
+  const removals = attemptedRemovals.slice(substituted.removalStart).filter(entry => entry.name === substituted.name
+    && entry.before?.dev === substituted.identity.dev && entry.before?.ino === substituted.identity.ino);
+  const detail = `${context}: ${JSON.stringify({ name: substituted.name, removalStart: substituted.removalStart,
+    identity: substituted.identity, removals })}`;
+  assert.ok(removals.length > 0, `Foreign replacement removal must be attempted; ${detail}`);
+  assert.ok(removals.every(entry => entry.error && !entry.result), `Every foreign replacement removal must fail; ${detail}`);
+}
+
+test('foreign-removal accounting distinguishes earlier reused inodes and rejects successful post-substitution events', () => {
+  const identity = { dev: '7', ino: '91', kind: 'regular', ctimeNs: '200', mtimeNs: '200' };
+  const substituted = { name: 'summary.md', removalStart: 2, identity };
+  const prior = [
+    { name: substituted.name, before: { ...identity, ctimeNs: '100', mtimeNs: '100' }, result: { removed: true } },
+    { name: 'hal-vibrator-adapter.json', before: { ...identity, ino: '92' }, result: { removed: true } },
+  ];
+  const refused = { name: substituted.name, before: { ...identity }, error: 'Foreign or substituted output preserved' };
+  const unrelated = { name: substituted.name, before: { ...identity, dev: '8' }, result: { removed: true } };
+  const history = [...prior, unrelated, refused];
+  assert.doesNotThrow(() => assertForeignRemovalsRefused(history, substituted, 'reused-inode/retry'));
+  for (const event of [
+    { ...refused, error: undefined, result: { removed: true } },
+    { ...refused, result: { removed: false } },
+    { ...refused, before: { ...identity, ctimeNs: '300' }, error: undefined, result: { removed: true } },
+  ]) for (const later of [[event, refused], [refused, event]])
+    assert.throws(() => assertForeignRemovalsRefused([...prior, ...later], substituted, 'injected-foreign-removal'),
+      /Every foreign replacement removal must fail; injected-foreign-removal/);
+  assert.throws(() => assertForeignRemovalsRefused([...prior, unrelated], substituted, 'missing-foreign-attempt'),
+    /Foreign replacement removal must be attempted; missing-foreign-attempt/);
+});
+
 test('production recovery preserves foreign replacements and external inode metadata through both orders, initial/retry commits and last logging', async () => {
   const inode = filename => {
     const stat = fs.lstatSync(filename, { bigint: true });
@@ -1459,6 +1490,7 @@ test('production recovery preserves foreign replacements and external inode meta
   };
   for (const firstOutput of ['hal-vibrator-adapter.json', 'summary.md']) for (const stage of ['initial', 'retry', 'last-log'])
     for (const alias of ['symlink', 'hardlink', 'ordinary-corrupt', 'ordinary-identical']) {
+    const context = `${firstOutput}/${stage}/${alias}`;
     const directory = fs.mkdtempSync(path.join(tmpdir(), 'hal-vibrator-adapter-pair-'));
     const reports = path.join(directory, 'reports'); fs.mkdirSync(reports);
     const external = path.join(directory, 'external.txt'); fs.writeFileSync(external, 'external alias bytes stay unchanged');
@@ -1472,7 +1504,9 @@ test('production recovery preserves foreign replacements and external inode meta
         if (alias === 'symlink') fs.symlinkSync(external, earlier);
         else if (alias === 'hardlink') fs.linkSync(external, earlier);
         else fs.writeFileSync(earlier, alias === 'ordinary-identical' ? original : 'foreign corrupt replacement must remain');
-        substituted = { name, path: earlier, identity: inode(earlier), external: inode(external),
+        // Earlier retries may have removed an owned inode whose number is now
+        // reused by this replacement. Only later removals can target it.
+        substituted = { name, path: earlier, removalStart: attemptedRemovals.length, identity: inode(earlier), external: inode(external),
           bytes: alias === 'symlink' ? null : fs.readFileSync(earlier, 'utf8') };
       }
       io.write = (name, text) => {
@@ -1488,17 +1522,17 @@ test('production recovery preserves foreign replacements and external inode meta
       io.log = () => { if (stage === 'last-log' && !substituted) substitute(firstOutput); };
       const boundary = pureBoundary(io); boundary.outputOptions = { firstOutput };
       const result = await orchestrateDiagnostic(boundary);
-      assert.equal(result.complete, false); assert.match(result.status, /blocked/);
-      assert.equal(result.report.outputFinalization.exhausted, true);
-      assert.deepEqual(inode(substituted.path), substituted.identity);
-      assert.deepEqual(inode(external), substituted.external);
-      assert.equal(fs.lstatSync(external).nlink, alias === 'hardlink' ? 2 : 1);
-      if (alias !== 'symlink') assert.equal(fs.readFileSync(substituted.path, 'utf8'), substituted.bytes);
-      else assert.equal(fs.readlinkSync(substituted.path), external);
-      assert.equal(fs.readFileSync(external, 'utf8'), 'external alias bytes stay unchanged');
-      assert.ok(result.report.diagnostics.some(entry => /Foreign or substituted/.test(entry.error)));
-      assert.ok(attemptedRemovals.filter(entry => entry.name === substituted.name && entry.before?.ino === substituted.identity.ino).every(entry => entry.error && !entry.result));
-      assert.equal(result.report.inputIntegrity.passed, true);
+      assert.equal(result.complete, false, context); assert.match(result.status, /blocked/, context);
+      assert.equal(result.report.outputFinalization.exhausted, true, context);
+      assert.deepEqual(inode(substituted.path), substituted.identity, context);
+      assert.deepEqual(inode(external), substituted.external, context);
+      assert.equal(fs.lstatSync(external).nlink, alias === 'hardlink' ? 2 : 1, context);
+      if (alias !== 'symlink') assert.equal(fs.readFileSync(substituted.path, 'utf8'), substituted.bytes, context);
+      else assert.equal(fs.readlinkSync(substituted.path), external, context);
+      assert.equal(fs.readFileSync(external, 'utf8'), 'external alias bytes stay unchanged', context);
+      assert.ok(result.report.diagnostics.some(entry => /Foreign or substituted/.test(entry.error)), context);
+      assertForeignRemovalsRefused(attemptedRemovals, substituted, context);
+      assert.equal(result.report.inputIntegrity.passed, true, context);
     } finally { fs.rmSync(directory, { recursive: true, force: true }); }
   }
 });

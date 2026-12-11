@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "status": "proposed-not-built-not-dispatched",
+  "executionScope": "New separately reviewed GitHub-hosted source projection with memory-only syscall/config backends; never execute ROM init",
+  "apexNamespaceProof": {
+    "repository": "https://android.googlesource.com/platform/system/core",
+    "revision": "5aa0e4241029c80617a8e98b07f7f48ab6b3a3d7",
+    "member": "init/mount_namespace.cpp",
+    "sha256": "8bbc7633fb38a328172366e0a9327cc266588434b90ed18c77f313341d80e1e6",
+    "functions": [
+      { "name": "MakeShared", "firstLine": 36, "lastLine": 46 },
+      { "name": "MakePrivate", "firstLine": 48, "lastLine": 58 },
+      { "name": "SetupMountNamespaces", "firstLine": 90, "lastLine": 134 }
+    ],
+    "preserve": "Keep extracted function bodies and originals byte-bound; report all adapter changes and hashes. Stub namespace handles/IDs, properties, recovery status and all syscall/logging backends with recorders.",
+    "controls": [
+      "Mock shared-root success and /apex propagation failure: SetupMountNamespaces must return false before opening namespace handles",
+      "Mock shared-root failure: no /apex or later calls may occur",
+      "Absent /apex and ordinary-directory-only cases both fail in a backend requiring an independent mountpoint; label this a modeled prerequisite, not observed kernel behavior",
+      "Preexisting independent /apex mountpoint with propagation success and non-updatable APEX mode reaches the ordinary namespace-handle branch",
+      "No case may issue a real mount, unshare, setns, /proc open, exec, policy operation or device access"
+    ],
+    "orderingBinding": {
+      "member": "init/init.cpp",
+      "sha256": "6b63a57a736a6f586fbc990fc978b4e5156eddafeb2e7f73765cc9d4a9c264f8",
+      "firstLine": 697,
+      "lastLine": 706,
+      "requirement": "Namespace failure is fatal before LoadBootScripts; a later RC action cannot satisfy this pinned-source prerequisite"
+    }
+  },
+  "candidateFstabProof": {
+    "knownControlRun": "48617029200",
+    "knownReportSha256": "0f80949c0a773aabac6cc33c96f165a84c8b45905ec286a9ba3853548e61be24",
+    "knownScope": "Seven synthetic ReadFstabFile parser controls only; no actual candidate or DT selection proof",
+    "nextInput": "Actual candidate fstab.qcom bytes with SHA-256 dd863280d5efc5ede94abda7d7af1589aef39e83fa1e30b69b218282ff7143ca, kept on runner",
+    "selectionFunction": {
+      "revision": "6072de17cd812daf238092695f26a552d3122f8c",
+      "member": "init/first_stage_mount.cpp",
+      "sha256": "242f5d5138b3a5cc66cd637990610208bedc7a85269f8bd97df0a38637b37bc9",
+      "firstLine": 159,
+      "lastLine": 172,
+      "requirement": "Replay unchanged ReadFirstStageFstab with memory backends: accepted vendor-only DT must not append the ramdisk; rejected DT uses the exact candidate file then the first_stage_mount filter. Keep initial and force-normal-boot visibility separate."
+    },
+    "ownership": "Implement in a new lane or hand to the integrator; do not alter the frozen first-stage-fstab-native-audit files from this worker"
+  },
+  "actualXiaomiProofStillRequired": "Static proof on the pinned Xiaomi /init and donor init must establish effective DT/file selection, mount success and an independent /apex mount before donor namespace setup. Source projection success does not prove binary equivalence or boot.",
+  "candidateReadyForHandoff": false,
+  "firstStageHandoffProven": false,
+  "permissiveBootValidated": false,
+  "readyToPackage": false,
+  "readyToFlash": false,
+  "deviceBootTested": false
+}

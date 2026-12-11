@@ -1,0 +1,87 @@
+name: Offline pinned Q APEX namespace source probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apex-namespace-source-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  source-probe:
+    if: github.repository == 'lyanteo/vayu-miui-a10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Require the canonical GitHub hosted workspace
+        id: hostguard
+        shell: bash
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          test "$GITHUB_REPOSITORY" = lyanteo/vayu-miui-a10
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          test "$GITHUB_WORKSPACE" = /home/runner/work/vayu-miui-a10/vayu-miui-a10
+          test "$(pwd -P)" = "$GITHUB_WORKSPACE"
+          test "$RUNNER_TEMP" = /home/runner/work/_temp
+          for apex_probe_guard_path in "$GITHUB_WORKSPACE" "$RUNNER_TEMP"; do
+            while [ -n "$apex_probe_guard_path" ]; do
+              test -d "$apex_probe_guard_path"
+              test ! -L "$apex_probe_guard_path"
+              apex_probe_guard_path="${apex_probe_guard_path%/*}"
+            done
+          done
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check source pins and closed project readiness gates
+        id: preflight
+        run: node scripts/apex-namespace-source-probe.mjs preflight
+      - name: Focused pure JavaScript and synthetic text controls
+        id: tests
+        run: node --test tests/apex-namespace-source-probe.test.mjs
+      - name: Install host compiler and ELF tools
+        id: tools
+        if: steps.preflight.outcome == 'success' && steps.tests.outcome == 'success'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-13 libc6-dev binutils
+      - name: Execute source projection with memory backends and syscall sandbox
+        id: probe
+        if: always() && steps.hostguard.outcome == 'success' && steps.checkout.outcome == 'success'
+        env:
+          APEX_NAMESPACE_SOURCE_PROBE_TESTS: ${{ steps.tests.outcome }}
+          APEX_NAMESPACE_SOURCE_PROBE_TOOLS: ${{ steps.tools.outcome }}
+        run: node scripts/apex-namespace-source-probe.mjs
+      - name: Verify bounded reports and completion hashes
+        id: verify
+        if: always() && steps.hostguard.outcome == 'success' && steps.checkout.outcome == 'success'
+        run: node scripts/apex-namespace-source-probe.mjs verify-reports
+      - name: Summarize the recorded model result
+        if: always() && steps.verify.outcome == 'success'
+        shell: bash
+        run: cat "$RUNNER_TEMP/apex-namespace-source-probe-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/reports/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain small review reports
+        if: always() && steps.verify.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-apex-namespace-source-probe-reports
+          path: ${{ runner.temp }}/apex-namespace-source-probe-${{ github.run_id }}-${{ github.run_attempt }}/reports/*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain source bytes, full dependency manifest and native logs on the runner artifact
+        if: always() && steps.verify.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vayu-a10-apex-namespace-source-probe-evidence
+          path: ${{ runner.temp }}/apex-namespace-source-probe-${{ github.run_id }}-${{ github.run_attempt }}/evidence/*
+          if-no-files-found: error
+          retention-days: 7

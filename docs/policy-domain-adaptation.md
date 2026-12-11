@@ -1,10 +1,27 @@
 # Investigasi migrasi domain VPS dan perf
 
-Status: **dua migrasi executable belum terbukti; source kontrol strict sudah
-disiapkan, belum dijalankan di Actions**. Scope hanya `vpsservice` →
+Status: **dua migrasi executable belum terbukti; 19 kontrol strict selesai pada
+run [48071517506](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48071517506)**.
+Report run 261.858 byte, SHA-256
+`25513386fe49ba342be9132b86bf4c4515725cf9998e8f57229a8f073e10473d`,
+tetap `blocked-implementation-and-effective-obligations-review`; keempat cache
+direhash dan unchanged. Scope migrasi tetap `vpsservice` →
 `vendor_vpsservice` dan `perfservice` → `vendor_perfservice`, memakai policy dan
 audit layanan ROM yang tetap. Tidak ada file dari pekerjaan
 `selinux-system-ext-backport` atau plan bersama diubah.
+
+Follow-up [file-entry evidence](policy-domain-file-evidence.md) menambahkan
+collector statis runner untuk membedakan entry hilang, symlink, special file dan
+error pembaca pada path VPS/perf/recovery yang dibatasi. Klasifikasi ini membatasi
+pembacaan executable berikutnya: hanya regular file dengan ancestor directory
+terverifikasi yang boleh didump. Inode dan xattr positif dipakai ulang dari
+collector, tanpa stat/xattr kedua. Capability yang tidak terdaftar tetap unknown;
+konvensi audit `observed=false, bytes=0, hex=''` tidak mengizinkan klaim metadata
+cocok lengkap. Collector baru **belum
+dijalankan pada image aktual**. Bukti file bukan proof registrasi, assignment
+domain runtime, pemilihan file-context atau kebutuhan capability. Bagian kontrol
+yang menyebut belum dijalankan di bawah adalah catatan source historis sebelum
+hasil run 48071517506.
 
 Review parent menambahkan pengikatan guard baru ke repository
 `lyanteo/vayu-miui-a10`, run numerik dan arsitektur host x64. Preflight workflow
@@ -170,8 +187,12 @@ installable yang diterbitkan tanpa proof implementasi di atas.
 manual memakai cache ROM/vendor lama, checksum lengkap, ekstraksi satu partisi
 pada satu waktu, dan `debugfs` read-only tanpa mount/chroot/eksekusi ROM. Ia
 membandingkan ulang semua CIL/context yang dimodelkan, kedua init source perf,
-byte ELF perf, seluruh output stat inode serta kedua security xattr dengan audit
-tetap. Tambahan CIL/context vendor Q diambil dan dihash dari cache di runner;
+byte ELF perf, hash output stat inode serta security xattr positif dengan audit
+tetap. Perbandingan byte ELF dapat cocok ketika metadata masih incomplete;
+`pinnedBinaryAndMetadataMatched` hanya true bila kedua xattr memiliki bukti positif
+tervalidasi dan cocok dengan observasi audit. Entry akhir hilang, symlink, special
+file dan ancestor terblokir tetap terpisah tanpa stat/dump/xattr lanjutan.
+Tambahan CIL/context vendor Q diambil dan dihash dari cache di runner;
 file versi vendor Q `29.0` dan R `30.0` juga dibaca dan dihash, tidak disintesis.
 
 Sembilan belas invocation secilc memakai `-m -M true -G -c 30`, **tanpa `-N`**:

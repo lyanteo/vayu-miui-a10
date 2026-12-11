@@ -1,3 +1,26 @@
+# Antrean kerja aktif
+
+Core b2fad93 selesai dan keenam hasil ada pada [ledger](integration-results-core-b2fad93.json).
+
+| Prioritas berikut | Status/bukti | Gate yang masih ditutup |
+| --- | --- | --- |
+| Tes accounting inode vibrator | Failure stock48671451052 pada1196/1131/1/64, koreksi eksklusif disiapkan | Belum retry stock; transfer150menit belum diuji |
+| Firststage kandidat | SourceR3approved41/41F1F2F3 | ActualCPIO/DT/Xiaomi/mount/boot belum diuji |
+| Policy file evidence | SourceR1/R2approved42/42, capabilityunknown tetapunknown | Strictcandidate/load/5350-16-8 tetapunresolved |
+| Audio collector | Failure/default.propsymlink,13inpututuh; koreksi klasifikasi dan partialevidence terpisah | Selection/schema/provider/driver/hardware belumterbukti |
+| APEX memory-source probe | Kandidat9files/24JSchecks; review/nativepending | Mock tidak membuktikan mountkernel atau binaryXiaomi |
+| AshmemC2 | R1/R2approved blockedsource; retention/completionbaru eksklusif | Pinactivation dan hosted auditHOLD,47nativecontrol belumjalan |
+| Init generated source | Source506file/35tree terkumpul; preparer generatorproof terpisah | aprotoc,pb.h,pb.cc,syntax/fullinit/policyboot belumada |
+| Provider Power/routing/SELinux/vibrator | Build/fixture parsial terpisah dari metadata/provider obligations | Kind/size/IFUNC/binding/weak/namespace belumselesai |
+| VINTFQ | Reference flags menurunkan tambahan29/27 tetapi24/11missing tetap | ExactABI/drop-in/AIDL/frameworkHAL belumapproved |
+
+Satu integratoraktif, satu exact suite per seleksi final, satu dispatch/workflow
+setelah source/review/hash cocok. Jangan ulang suite/core atau rebuildSELinux/
+vibrator identik. Hasil review bukan hasil runner; hasil runner bukan boot.
+Seluruhgatepaket/flash/devicebootfalse; laranganoperasiHP tetapberlaku.
+
+## Antrean historis sebelum core b2fad93
+
 # Antrean integrasi dan bukti
 
 Checkpoint aktif: `e4c1b258b11a2e8cfa558125963697a3e465aba1`, snapshotEMY6W1
