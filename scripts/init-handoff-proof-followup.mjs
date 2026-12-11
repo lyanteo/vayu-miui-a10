@@ -460,6 +460,48 @@ export function stringObservation(elf, bytes, marker) {
   }), exactBytesFound: addresses.length > 0 };
 }
 
+export function collectApexReferences(elf, frames) {
+  const markers = ['/apex', 'tmpfs'].map(marker => stringObservation(elf, elf.bytes, marker));
+  const targets = new Map(markers.flatMap(item => item.occurrences.map(found =>
+    [Number.parseInt(found.address, 16), item.marker])));
+  const references = [], windows = [];
+  let scanInstructions = 0;
+  for (const section of elf.executable) {
+    const end = section.address + section.size;
+    for (let address = section.address; address + 4 <= end; address += 4) {
+      if (++scanInstructions > 512 * 1024) throw new Error('APEX instruction scan budget exceeded');
+      const offset = elf.offsetFor(address, 4);
+      if (!elf.isCode(address) || offset === null) throw new Error('Expected mapped executable APEX scan word');
+      const word = elf.bytes.readUInt32LE(offset), instruction = elf.decodeWord(word, address);
+      let target = null, register = instruction.rd, last = address;
+      const rawWords = [word.toString(16).padStart(8, '0')];
+      if (instruction.kind === 'constant' && instruction.addressing === 'adr' && register !== 31) {
+        target = instruction.value;
+      } else if (instruction.kind === 'constant' && instruction.addressing === 'adrp'
+        && register !== 31 && address + 8 <= end) {
+        const nextOffset = elf.offsetFor(address + 4, 4);
+        if (nextOffset === null || !elf.isCode(address + 4)) throw new Error('Expected mapped executable APEX ADD word');
+        const nextWord = elf.bytes.readUInt32LE(nextOffset), next = elf.decodeWord(nextWord, address + 4);
+        if (next.kind === 'add' && next.wide && next.rn === register && next.rd !== 31) {
+          target = instruction.value + next.value;
+          register = next.rd;
+          last += 4;
+          rawWords.push(nextWord.toString(16).padStart(8, '0'));
+        }
+      }
+      if (!targets.has(target)) continue;
+      if (references.length >= 64) throw new Error('APEX reference budget exceeded');
+      references.push({ marker: targets.get(target), address: hex(address), target: hex(target), register, rawWords });
+      windows.push(collectExactWindow(elf, frames, Math.max(section.address, address - 32),
+        Math.min(end, last + 36), `apex-string-reference-${references.length}`));
+    }
+  }
+  return { markers, scanInstructions, references, windows,
+    coverage: 'Direct ADR and adjacent 64-bit ADRP+ADD only; no cross-instruction or call argument dataflow.',
+    completeReferenceCoverage: false, mountArgumentsProven: false, preRcOrderingProven: false,
+    patchLocationSelected: false };
+}
+
 const ordinaryFile = info => info.isFile() && !info.isSymbolicLink() && info.nlink === 1
   && Number.isSafeInteger(info.dev) && Number.isSafeInteger(info.ino) && info.ino > 0;
 const sameIdentity = (left, right) => left.dev === right.dev && left.ino === right.ino;
@@ -808,9 +850,12 @@ export async function runHosted() {
       const markers = name === 'donor' ? ['selinux_setup', '/proc/cmdline', 'androidboot.selinux', 'permissive'] : [];
       const stringBytes = markers.map(marker => stringObservation(elf, bytes, marker));
       const plt = captureReferencedPlt(elf, helper.decodeAarch64, helper.mapPlt, windows);
+      const apexReferences = collectApexReferences(elf, frames);
+      apexReferences.referencedPltAndGot = captureReferencedPlt(elf, helper.decodeAarch64, helper.mapPlt,
+        apexReferences.windows);
       report.inits[name] = { bytes: bytes.length, sha256: sha256(bytes), entry: hex(elf.entry),
-        acceptedFdeCount: frames.length, rejectedFdeRanges: frameReview.rejected,
-        windows, pointers, stringBytes, referencedPltAndGot: plt,
+         acceptedFdeCount: frames.length, rejectedFdeRanges: frameReview.rejected,
+         windows, pointers, stringBytes, referencedPltAndGot: plt, apexReferences,
         completeRequestedWindows: windows.every(window => window.completeRequestedWindow),
         functionIdentityProven: false, importedImplementationSemanticsProven: false };
     }

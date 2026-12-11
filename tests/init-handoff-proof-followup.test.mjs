@@ -12,7 +12,58 @@ import { assertHosted, authenticatePreviousReport, captureReferencedPlt, collect
   observePointer, requireClosedPlan, validatePortPlan, verifyInitialSourceInputs, verifyFinalPlanSource,
   stringObservation, authenticateSourceClosure, copyAuthenticatedSourceClosure,
   verifySourceClosure, importAuthenticatedSourceClosure, extractDonorSystem, writeHostedResult, SOURCE_CLOSURE_PINS,
-  DONOR_WINDOW_REQUESTS, EXTRACTION_COMPRESSED_OVERHEAD_BYTES, OUTPUT_MAX_BYTES, PORT_PLAN_MAX_BYTES, PINS } from '../scripts/init-handoff-proof-followup.mjs';
+  DONOR_WINDOW_REQUESTS, EXTRACTION_COMPRESSED_OVERHEAD_BYTES, OUTPUT_MAX_BYTES, PORT_PLAN_MAX_BYTES, PINS,
+  collectApexReferences } from '../scripts/init-handoff-proof-followup.mjs';
+import { decodeAarch64 } from '../scripts/init-permissive-audit.mjs';
+
+function apexElf(words = [0x10008200, 0xb0000003, 0x91018061]) {
+  const bytes = Buffer.alloc(0x300);
+  for (let offset = 0; offset < 0x180; offset += 4) bytes.writeUInt32LE(0xd503201f, offset);
+  words.forEach((word, index) => bytes.writeUInt32LE(word, index * 4));
+  Buffer.from('/apex\0').copy(bytes, 0x240);
+  Buffer.from('tmpfs\0').copy(bytes, 0x260);
+  const offsetFor = (address, length = 1) => {
+    if (address >= 0x1000 && address + length <= 0x1180) return address - 0x1000;
+    if (address >= 0x2000 && address + length <= 0x2100) return 0x200 + address - 0x2000;
+    return null;
+  };
+  return { bytes, segments: [{ type: 1, address: 0x1000, offset: 0, fileSize: 0x180 },
+    { type: 1, address: 0x2000, offset: 0x200, fileSize: 0x100 }],
+    executable: [{ address: 0x1000, size: 0x180 }], offsetFor,
+    isCode: address => address >= 0x1000 && address < 0x1180, decodeWord: decodeAarch64 };
+}
+
+test('APEX collection preserves real ADR and adjacent ADRP ADD bytes without claiming a mount or ordering', () => {
+  const result = collectApexReferences(apexElf(), [{ start: 0x1000, end: 0x1180 }]);
+  assert.deepEqual(result.references.map(item => [item.marker, item.target]), [['/apex', '0x2040'], ['tmpfs', '0x2060']]);
+  assert.deepEqual(result.references[1].rawWords, ['b0000003', '91018061']);
+  assert.equal(result.windows.length, 2);
+  assert.ok(result.windows.every(item => item.completeRequestedWindow));
+  assert.equal(result.scanInstructions, 96);
+  for (const field of ['completeReferenceCoverage', 'mountArgumentsProven', 'preRcOrderingProven', 'patchLocationSelected']) {
+    assert.equal(result[field], false, field);
+  }
+});
+
+test('APEX collection does not bind a nonadjacent, wrong-register or 32-bit ADD to an ADRP', () => {
+  for (const words of [[0xb0000003, 0xd503201f, 0x91018061],
+    [0xb0000003, 0x91018081], [0xb0000003, 0x11018061]]) {
+    const result = collectApexReferences(apexElf(words), []);
+    assert.deepEqual(result.references, []);
+    assert.equal(result.completeReferenceCoverage, false);
+  }
+});
+
+test('APEX collection rejects unmapped code and an observation-budget overflow instead of hiding omissions', () => {
+  const elf = apexElf([0xd503201f]), offsetFor = elf.offsetFor;
+  elf.offsetFor = (address, length) => address === 0x1004 ? null : offsetFor(address, length);
+  assert.throws(() => collectApexReferences(elf, []), /mapped executable/);
+  const repeated = Array.from({ length: 65 }, (_, index) => {
+    const displacement = 0x2040 - (0x1000 + index * 4);
+    return (0x10000000 | ((displacement & 3) << 29) | ((displacement >>> 2) << 5)) >>> 0;
+  });
+  assert.throws(() => collectApexReferences(apexElf(repeated), []), /APEX reference budget/);
+});
 
 function syntheticElf() {
   const bytes = Buffer.alloc(0x200);

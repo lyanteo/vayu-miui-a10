@@ -204,3 +204,17 @@ No hosted result is claimed for this revision. Exact source review and the
 parent's full integration suite must precede one useful hosted collection. The
 new report will still need a separate raw-word/dataflow interpretation before
 any status-preservation premise can be discharged.
+# Bounded APEX address references
+
+The collector now retains `/apex` and `tmpfs` string observations from both pinned
+Xiaomi init ELFs. It scans existing executable sections for direct ADR and adjacent
+64-bit ADRP+ADD address materialization, using the existing decoder and raw-window
+collector. It allows at most 512K instruction slots and 64 observations per ELF;
+unmapped code or overflow fails collection rather than hiding omitted results.
+
+Each match keeps raw instruction words, a bounded code window, available FDE
+coverage, and any independently matched PLT/GOT binding in that window. These
+limited patterns do not cover every reference or prove mount arguments, branch
+conditions, pre-RC execution order, function identity, or a safe patch location.
+Those fields remain false, as do the existing boot and readiness gates. Original
+handoff/callback windows and all ROM/source/cache checks remain unchanged.
