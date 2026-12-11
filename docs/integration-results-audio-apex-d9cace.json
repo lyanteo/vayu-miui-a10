@@ -1,0 +1,1685 @@
+{
+  "schema": 2,
+  "session": "ses_d9c970c32ffe7zJVKwJ3OxJP2G",
+  "evidenceSession": "ses_d9cace177ffelr9UBQyVUr4YEP",
+  "checkedAt": "2026-12-11T04:55:41.727Z",
+  "sourceCommit": "0e49173a382cba726025bef2306424e3dfadec55",
+  "integration": {
+    "pointer": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-active-d9cace.json",
+      "bytes": 534,
+      "sha256": "643602b5ec0f2b50cf452b16c459839cde08cc6748a874393e50fa70e40133a6"
+    },
+    "manifest": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-d9cace-hUCSLf.json",
+      "bytes": 113970,
+      "sha256": "c49d7135891ea7af088049de9d8239a45d63944dddd8fc77030b27090de2f55f"
+    },
+    "suite": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-d9cace-hUCSLf.suite.json",
+      "bytes": 1213,
+      "sha256": "329e2860f3c97b23e9eec6481f301651a95724563000faddcf6e69fc8e8b7afc"
+    },
+    "review": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-d9cace-hUCSLf.review.json",
+      "bytes": 9882,
+      "sha256": "5dd9a94eec25d20734c9bb55261f61f0d0b268f9f2e552d1eab97cef7e6261f7"
+    },
+    "receipt": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-d9cace-hUCSLf.receipt.json",
+      "bytes": 1718,
+      "sha256": "0d0a59eaf411465d6c65f680c4822c3152c3d3600e4bdd057ca73810b5bef30c"
+    },
+    "publication": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-d9cace-hUCSLf.published.json",
+      "bytes": 530,
+      "sha256": "02f02ab9e301853d05217525737fd0b4b44e2f57160c21e1e1c026cc8fdb8d15"
+    },
+    "suiteJournal": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-d9cace-hUCSLf.suite-state.json",
+      "bytes": 245,
+      "sha256": "ebf0a65cb66b1ffe3d39b455793ac6352e1c59facc406a3138f48a30315948ea"
+    },
+    "localApply": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-d9cace-hUCSLf.applied.json",
+      "bytes": 1492,
+      "sha256": "89b7052b89b8daa8b1de55b46902a1479aa05a62f237f403ccf700c82573f8b2"
+    },
+    "continuationReview": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-continuation-review-d9c970.json",
+      "bytes": 11743,
+      "sha256": "d7c8adaf4937f511137148e174bd54321cf56e0cedd3ba64296f6c6d29e1c6d5"
+    },
+    "continuationHelper": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-continue-d9c970.mjs",
+      "bytes": 12695,
+      "sha256": "30dbbbb8a339d62858cbdaab9f2724a36fd028733eec3bbe815b7acbd48b0fc2"
+    },
+    "retirementPreservation": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-adoption-d9c970/preservation.json",
+      "bytes": 8357,
+      "sha256": "de5d37abfd2a904e7356ad2e3133885e122eacc0314366b7ea8aca3fc7915a9f"
+    },
+    "records": 387,
+    "selected": 13,
+    "tests": 1302,
+    "pass": 1288,
+    "fail": 0,
+    "skipped": 14,
+    "python": 14
+  },
+  "validation": {
+    "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-results-metadata-d9c970/evidence.json",
+    "bytes": 125669,
+    "sha256": "977829fb9076e86627885a4d90664634e051dc3362bd91f5e9c0c47cd1e01e10"
+  },
+  "dispatchLineage": {
+    "journal": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-d9cace-hUCSLf.dispatch.json",
+      "bytes": 1422,
+      "sha256": "967fa950e762f0fc0c5e345ed20906561b11926402de86040c6a7347e57c4f6a"
+    },
+    "resume": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-d9cace-hUCSLf.dispatch-resume.json",
+      "bytes": 653,
+      "sha256": "a285f5e602357df5dba4ca3948204fc79e9d633ae1d78c9d3fb79ceb4951c62b"
+    },
+    "review": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-dispatch-resume-review-d9cace.json",
+      "bytes": 4047,
+      "sha256": "b3feb822c8926840063c8f4fe38b8e1d742d22f71c5b4605c195ce15aaf28a43"
+    },
+    "inspection": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-dispatch-stop-inspection-d9cace.json",
+      "bytes": 995,
+      "sha256": "eebb2cf127857eb83d6c090c11f421d59f5e5a78c9e0bc336b7b1f6693739350"
+    },
+    "helper": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-resume-selected-dispatch-d9cace.mjs",
+      "bytes": 6269,
+      "sha256": "ffa1bbff68227d98863ebe19e13896f52883d9177f8d0663c2708c3f4f2278cb"
+    },
+    "reconstructedPreResumeJournal": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-reviewed-d9cace-hUCSLf.dispatch.json",
+      "bytes": 1198,
+      "sha256": "993910366f15d0889c0a622f9dd416ad4b396f0b5c2e331bde69fdfd831b86a8",
+      "derivation": "Two-row final journal with dispatches restricted to first row; JSON.stringify(value,null,2) plus newline; originals never mutated"
+    },
+    "sent": [
+      {
+        "workflow": "audio-contract-audit.yml",
+        "sends": 1,
+        "status": "sent"
+      },
+      {
+        "workflow": "apex-namespace-source-probe.yml",
+        "sends": 1,
+        "status": "sent"
+      }
+    ]
+  },
+  "github": {
+    "schema": 1,
+    "session": "ses_d9c970c32ffe7zJVKwJ3OxJP2G",
+    "evidenceSession": "ses_d9cace177ffelr9UBQyVUr4YEP",
+    "checkedAt": "2026-12-11T04:55:41.727Z",
+    "head": "0e49173a382cba726025bef2306424e3dfadec55",
+    "activeRuns": [],
+    "selectedRuns": [
+      {
+        "id": "48714527205",
+        "workflow": "audio-contract-audit.yml",
+        "head": "0e49173a382cba726025bef2306424e3dfadec55",
+        "attempt": 1,
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/lyanteo/vayu-miui-a10/actions/runs/48714527205"
+      },
+      {
+        "id": "48715117586",
+        "workflow": "apex-namespace-source-probe.yml",
+        "head": "0e49173a382cba726025bef2306424e3dfadec55",
+        "attempt": 1,
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "failure",
+        "url": "https://github.com/lyanteo/vayu-miui-a10/actions/runs/48715117586"
+      }
+    ],
+    "readOnly": true,
+    "redispatched": false,
+    "phoneOperations": false,
+    "largePhoneDownloads": false,
+    "evidence": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-github-check-2026-12-11T04-55-41-727Z-d9c970.json",
+      "bytes": 1055,
+      "sha256": "e88ec8ada373a4b57841813a294e0f6b9023aa83e8264606d4fab0b67d085e21"
+    }
+  },
+  "runs": [
+    {
+      "kind": "audio",
+      "id": "48714527205",
+      "workflow": "audio-contract-audit.yml",
+      "commit": "0e49173a382cba726025bef2306424e3dfadec55",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "event": "workflow_dispatch",
+      "path": ".github/workflows/audio-contract-audit.yml",
+      "reportsOnly": true,
+      "observer": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-observer-48714527205-d9cace.json",
+        "bytes": 780,
+        "sha256": "00b9a6902dd40e465a630005db1a17d1028a6ad8888b4cd1def81ecf5f0fda9d"
+      },
+      "inspection": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48714527205-inspection-2026-12-11T04-54-40-222Z-d9c970.json",
+        "bytes": 4024,
+        "sha256": "eeeee6dce4c700cc8300b5d68b8cdc7cfb65aa3b127ed21a9547ff01e9cc4325"
+      },
+      "inspectionLog": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-observer-48714527205-inspection-d9cace.log",
+        "bytes": 840,
+        "sha256": "f174a66fe94945d803710ba7af109b7ef808e499c552545778974f5c8e85e5d8"
+      },
+      "receipt": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48714527205-artifact-16487498583-d9cace.zip.json",
+        "bytes": 1058,
+        "sha256": "6f01b237b588f300ac66a835c0c0223d31f191233325396ccbcc20f3ee6207cd"
+      },
+      "archive": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48714527205-artifact-16487498583-d9cace.zip",
+        "bytes": 136548,
+        "sha256": "50bdd31c4acb6909bc1050a5de1f3ce7279322f8e375eec8dc51dc912acf0e54"
+      },
+      "assessmentRecord": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-audio-assessment-48714527205-d9cace.json",
+        "bytes": 51609,
+        "sha256": "3e0f9a702884bafadd27838dca33ff408d1518909748acc70c1c81d8dd7b1318"
+      },
+      "pairVerified": true,
+      "zipMembersVerified": true,
+      "dispatchedOnce": true
+    },
+    {
+      "kind": "apex",
+      "id": "48715117586",
+      "workflow": "apex-namespace-source-probe.yml",
+      "commit": "0e49173a382cba726025bef2306424e3dfadec55",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "failure",
+      "event": "workflow_dispatch",
+      "path": ".github/workflows/apex-namespace-source-probe.yml",
+      "reportsOnly": true,
+      "observer": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-observer-48715117586-d9cace.json",
+        "bytes": 787,
+        "sha256": "8067a70a220a7629982e5d1bcc1a2c86d2821b3b7bc3535b5647852a5fcbd912"
+      },
+      "inspection": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48715117586-inspection-2026-12-11T04-54-40-725Z-d9c970.json",
+        "bytes": 3544,
+        "sha256": "26deb55ac1afe5e75280b5296153bc3f90edb1a3f664b2ce86e0736c3e4b11d5"
+      },
+      "inspectionLog": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-observer-48715117586-inspection-d9cace.log",
+        "bytes": 959,
+        "sha256": "5c86f0a0f5614fbe2db9c9a48f6a53d105282c6ddc4ae08de034991c7b0ee6d8"
+      },
+      "receipt": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48715117586-artifact-16488205482-d9cace.zip.json",
+        "bytes": 1063,
+        "sha256": "179bdc148eee25916a5e00a1c70f1e8d7c5a5d8088055305f5e918c6e38d5d2a"
+      },
+      "archive": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48715117586-artifact-16488205482-d9cace.zip",
+        "bytes": 2553,
+        "sha256": "1b2621c9a6c8515ad614319bad3c23a5bce2af56bbc959875e0b26b68933eb18"
+      },
+      "assessmentRecord": {
+        "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-apex-assessment-48715117586-d9cace.json",
+        "bytes": 1680,
+        "sha256": "e5b007dcf38170295a7b1462524dfbb4d25bbb8b5b8aae1401f6ca940b5cf3af"
+      },
+      "pairVerified": true,
+      "zipMembersVerified": true,
+      "dispatchedOnce": true
+    }
+  ],
+  "audio": {
+    "schema": 1,
+    "kind": "audio",
+    "run": "48714527205",
+    "commit": "0e49173a382cba726025bef2306424e3dfadec55",
+    "status": "audio-contract-candidates-collected-runtime-unproved",
+    "report": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48714527205-reports-d9cace/audio-contract-audit.json",
+      "bytes": 1250194,
+      "sha256": "050f9195265c9f451c82ed161310d18ca5a2fd3c9f6ca3699811c23929d5140f"
+    },
+    "summary": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48714527205-reports-d9cace/summary.md",
+      "bytes": 326,
+      "sha256": "3eaa9efae5946cdf5554f070826a91c549ce7482c630008d68eba264f00bff65"
+    },
+    "completion": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48714527205-reports-d9cace/completion.json",
+      "bytes": 359,
+      "sha256": "6a0eb2d78ccd516ccc8148f00e83f807ef186c2ad85026611050b77a3b8f8375"
+    },
+    "errors": [],
+    "gatesFalse": true,
+    "readyToPackage": false,
+    "readyToFlash": false,
+    "deviceBootTested": false,
+    "phoneOperations": false,
+    "largePhoneDownloads": false,
+    "omissions": [],
+    "inputFiles": 16,
+    "allInputsUnchanged": true,
+    "roles": [
+      {
+        "role": "donor",
+        "elf": 12,
+        "text": 10,
+        "unresolved": [
+          {
+            "path": "/default.prop",
+            "required": false,
+            "kind": "symlink",
+            "observedAt": "/default.prop",
+            "scope": "selected-file",
+            "inode": 23,
+            "bytes": 23,
+            "stat": {
+              "file": "a1e7722e0fe3c95822c1ca9cd26b5aa3be26f3252562146230a7e75e5903e1d2-stat.txt",
+              "bytes": 609,
+              "sha256": "33291e86b19cddd1a1e44cb639ed3507a63637f7537531d288544e7cdbd2d40e"
+            },
+            "linkTarget": null,
+            "linkTargetResolved": false,
+            "contentRead": false,
+            "selectionProven": false
+          }
+        ],
+        "collectionComplete": true,
+        "coverage": {
+          "audioserver": true,
+          "libaudiohal32": true,
+          "libaudiohal64": true,
+          "init": true,
+          "linkerText": true,
+          "properties": true
+        },
+        "missing": [
+          {
+            "path": "/system/default.prop",
+            "required": false
+          },
+          {
+            "path": "/prop.default",
+            "required": false
+          },
+          {
+            "path": "/system/product/etc/prop.default",
+            "required": false
+          }
+        ]
+      },
+      {
+        "role": "base",
+        "elf": 9,
+        "text": 5,
+        "unresolved": [],
+        "collectionComplete": true,
+        "missing": []
+      }
+    ],
+    "interfaceContract": {
+      "kind": "direct-framework-interface-dependencies-vs-compiled-vendor-candidates",
+      "rows": [
+        {
+          "client": {
+            "path": "/system/lib/libaudiohal.so",
+            "sha256": "c13294f72abccf2a980d3d695d4cc70cd280b51f180376ca7c111145d1524517",
+            "abi": "ARM32"
+          },
+          "family": "android.hardware.audio.effect",
+          "version": "2.0",
+          "dependency": "android.hardware.audio.effect@2.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio.effect@2.0-impl.so",
+                  "sha256": "9207dd9990c0fe2b9445ef3f78ec3922274f14ded64cd614b9694d27b0542854",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio.effect",
+                  "version": "2.0",
+                  "dependency": "android.hardware.audio.effect@2.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libeffects.so",
+                    "libfmq.so",
+                    "libhidlbase.so",
+                    "libhidlmemory.so",
+                    "liblog.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hidl.memory@1.0.so",
+                    "android.hardware.audio.common@2.0.so",
+                    "android.hardware.audio.common@2.0-util.so",
+                    "android.hardware.audio.effect@2.0.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib/libaudiohal.so",
+            "sha256": "c13294f72abccf2a980d3d695d4cc70cd280b51f180376ca7c111145d1524517",
+            "abi": "ARM32"
+          },
+          "family": "android.hardware.audio.effect",
+          "version": "4.0",
+          "dependency": "android.hardware.audio.effect@4.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio.effect@4.0-impl.so",
+                  "sha256": "69cbcf0737b0b91ca1fcfffa2f3b90b505594f715fe73eda1e05e94f9b597408",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio.effect",
+                  "version": "4.0",
+                  "dependency": "android.hardware.audio.effect@4.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libeffects.so",
+                    "libfmq.so",
+                    "libhidlbase.so",
+                    "libhidlmemory.so",
+                    "liblog.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hidl.memory@1.0.so",
+                    "android.hardware.audio.common@4.0.so",
+                    "android.hardware.audio.common@4.0-util.so",
+                    "android.hardware.audio.effect@4.0.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib/libaudiohal.so",
+            "sha256": "c13294f72abccf2a980d3d695d4cc70cd280b51f180376ca7c111145d1524517",
+            "abi": "ARM32"
+          },
+          "family": "android.hardware.audio.effect",
+          "version": "5.0",
+          "dependency": "android.hardware.audio.effect@5.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio.effect@5.0-impl.so",
+                  "sha256": "4b1c8a14b03fc28522116b39567f32c5218ca70f6aa1c84a245a94928909d225",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio.effect",
+                  "version": "5.0",
+                  "dependency": "android.hardware.audio.effect@5.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libeffects.so",
+                    "libfmq.so",
+                    "libhidlbase.so",
+                    "libhidlmemory.so",
+                    "liblog.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hidl.memory@1.0.so",
+                    "android.hardware.audio.common@5.0.so",
+                    "android.hardware.audio.common@5.0-util.so",
+                    "android.hardware.audio.effect@5.0.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib/libaudiohal.so",
+            "sha256": "c13294f72abccf2a980d3d695d4cc70cd280b51f180376ca7c111145d1524517",
+            "abi": "ARM32"
+          },
+          "family": "android.hardware.audio",
+          "version": "2.0",
+          "dependency": "android.hardware.audio@2.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio@2.0-impl.so",
+                  "sha256": "57ca12f6049afeba840bc2d714947a3b194029f5feb997deb947f5ad5d4857e4",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio",
+                  "version": "2.0",
+                  "dependency": "android.hardware.audio@2.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libfmq.so",
+                    "libhardware.so",
+                    "libhidlbase.so",
+                    "liblog.so",
+                    "libmedia_helper.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hardware.audio@2.0.so",
+                    "android.hardware.audio.common@2.0.so",
+                    "android.hardware.audio.common@2.0-util.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib/libaudiohal.so",
+            "sha256": "c13294f72abccf2a980d3d695d4cc70cd280b51f180376ca7c111145d1524517",
+            "abi": "ARM32"
+          },
+          "family": "android.hardware.audio",
+          "version": "4.0",
+          "dependency": "android.hardware.audio@4.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio@4.0-impl.so",
+                  "sha256": "e9b851437eaee571bc27b77e03c1d441bd42ac587adf9944b8c6510efd7d0927",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio",
+                  "version": "4.0",
+                  "dependency": "android.hardware.audio@4.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libfmq.so",
+                    "libhardware.so",
+                    "libhidlbase.so",
+                    "liblog.so",
+                    "libmedia_helper.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hardware.audio@4.0.so",
+                    "android.hardware.audio.common@4.0.so",
+                    "android.hardware.audio.common@4.0-util.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib/libaudiohal.so",
+            "sha256": "c13294f72abccf2a980d3d695d4cc70cd280b51f180376ca7c111145d1524517",
+            "abi": "ARM32"
+          },
+          "family": "android.hardware.audio",
+          "version": "5.0",
+          "dependency": "android.hardware.audio@5.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio@5.0-impl.so",
+                  "sha256": "40392c6bd3a0bfee4b57167c92d87e4dd5426fe52fc297964bd7986a51748ce3",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio",
+                  "version": "5.0",
+                  "dependency": "android.hardware.audio@5.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libfmq.so",
+                    "libhardware.so",
+                    "libhidlbase.so",
+                    "liblog.so",
+                    "libmedia_helper.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hardware.audio@5.0.so",
+                    "android.hardware.audio.common@5.0.so",
+                    "android.hardware.audio.common@5.0-util.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib/libaudiohal@2.0.so",
+            "sha256": "1cd8e84289d2561e4beec3d06293d869d8a8c3df4c524d5622c83588c0d890be",
+            "abi": "ARM32"
+          },
+          "family": "android.hardware.audio.effect",
+          "version": "2.0",
+          "dependency": "android.hardware.audio.effect@2.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio.effect@2.0-impl.so",
+                  "sha256": "9207dd9990c0fe2b9445ef3f78ec3922274f14ded64cd614b9694d27b0542854",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio.effect",
+                  "version": "2.0",
+                  "dependency": "android.hardware.audio.effect@2.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libeffects.so",
+                    "libfmq.so",
+                    "libhidlbase.so",
+                    "libhidlmemory.so",
+                    "liblog.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hidl.memory@1.0.so",
+                    "android.hardware.audio.common@2.0.so",
+                    "android.hardware.audio.common@2.0-util.so",
+                    "android.hardware.audio.effect@2.0.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib/libaudiohal@2.0.so",
+            "sha256": "1cd8e84289d2561e4beec3d06293d869d8a8c3df4c524d5622c83588c0d890be",
+            "abi": "ARM32"
+          },
+          "family": "android.hardware.audio",
+          "version": "2.0",
+          "dependency": "android.hardware.audio@2.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio@2.0-impl.so",
+                  "sha256": "57ca12f6049afeba840bc2d714947a3b194029f5feb997deb947f5ad5d4857e4",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio",
+                  "version": "2.0",
+                  "dependency": "android.hardware.audio@2.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libfmq.so",
+                    "libhardware.so",
+                    "libhidlbase.so",
+                    "liblog.so",
+                    "libmedia_helper.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hardware.audio@2.0.so",
+                    "android.hardware.audio.common@2.0.so",
+                    "android.hardware.audio.common@2.0-util.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib/libaudiohal@4.0.so",
+            "sha256": "7deaebfb78c8051b473e04dffe47d1ccecb4173a65931e1038b5a45fed284af4",
+            "abi": "ARM32"
+          },
+          "family": "android.hardware.audio.effect",
+          "version": "4.0",
+          "dependency": "android.hardware.audio.effect@4.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio.effect@4.0-impl.so",
+                  "sha256": "69cbcf0737b0b91ca1fcfffa2f3b90b505594f715fe73eda1e05e94f9b597408",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio.effect",
+                  "version": "4.0",
+                  "dependency": "android.hardware.audio.effect@4.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libeffects.so",
+                    "libfmq.so",
+                    "libhidlbase.so",
+                    "libhidlmemory.so",
+                    "liblog.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hidl.memory@1.0.so",
+                    "android.hardware.audio.common@4.0.so",
+                    "android.hardware.audio.common@4.0-util.so",
+                    "android.hardware.audio.effect@4.0.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib/libaudiohal@4.0.so",
+            "sha256": "7deaebfb78c8051b473e04dffe47d1ccecb4173a65931e1038b5a45fed284af4",
+            "abi": "ARM32"
+          },
+          "family": "android.hardware.audio",
+          "version": "4.0",
+          "dependency": "android.hardware.audio@4.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio@4.0-impl.so",
+                  "sha256": "e9b851437eaee571bc27b77e03c1d441bd42ac587adf9944b8c6510efd7d0927",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio",
+                  "version": "4.0",
+                  "dependency": "android.hardware.audio@4.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libfmq.so",
+                    "libhardware.so",
+                    "libhidlbase.so",
+                    "liblog.so",
+                    "libmedia_helper.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hardware.audio@4.0.so",
+                    "android.hardware.audio.common@4.0.so",
+                    "android.hardware.audio.common@4.0-util.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib/libaudiohal@5.0.so",
+            "sha256": "452999a14b8677ddacc17ecd4725c243f5e2242460b0f25aa8d90c49f84a361c",
+            "abi": "ARM32"
+          },
+          "family": "android.hardware.audio.effect",
+          "version": "5.0",
+          "dependency": "android.hardware.audio.effect@5.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio.effect@5.0-impl.so",
+                  "sha256": "4b1c8a14b03fc28522116b39567f32c5218ca70f6aa1c84a245a94928909d225",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio.effect",
+                  "version": "5.0",
+                  "dependency": "android.hardware.audio.effect@5.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libeffects.so",
+                    "libfmq.so",
+                    "libhidlbase.so",
+                    "libhidlmemory.so",
+                    "liblog.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hidl.memory@1.0.so",
+                    "android.hardware.audio.common@5.0.so",
+                    "android.hardware.audio.common@5.0-util.so",
+                    "android.hardware.audio.effect@5.0.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib/libaudiohal@5.0.so",
+            "sha256": "452999a14b8677ddacc17ecd4725c243f5e2242460b0f25aa8d90c49f84a361c",
+            "abi": "ARM32"
+          },
+          "family": "android.hardware.audio",
+          "version": "5.0",
+          "dependency": "android.hardware.audio@5.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio@5.0-impl.so",
+                  "sha256": "40392c6bd3a0bfee4b57167c92d87e4dd5426fe52fc297964bd7986a51748ce3",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio",
+                  "version": "5.0",
+                  "dependency": "android.hardware.audio@5.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libfmq.so",
+                    "libhardware.so",
+                    "libhidlbase.so",
+                    "liblog.so",
+                    "libmedia_helper.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hardware.audio@5.0.so",
+                    "android.hardware.audio.common@5.0.so",
+                    "android.hardware.audio.common@5.0-util.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib64/libaudiohal.so",
+            "sha256": "6f3522e4c40f272d573c0f54eaae556cdd4b93969c2962c51e51b94ea6dece98",
+            "abi": "ARM64"
+          },
+          "family": "android.hardware.audio.effect",
+          "version": "2.0",
+          "dependency": "android.hardware.audio.effect@2.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio.effect@2.0-impl.so",
+                  "sha256": "9207dd9990c0fe2b9445ef3f78ec3922274f14ded64cd614b9694d27b0542854",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio.effect",
+                  "version": "2.0",
+                  "dependency": "android.hardware.audio.effect@2.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libeffects.so",
+                    "libfmq.so",
+                    "libhidlbase.so",
+                    "libhidlmemory.so",
+                    "liblog.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hidl.memory@1.0.so",
+                    "android.hardware.audio.common@2.0.so",
+                    "android.hardware.audio.common@2.0-util.so",
+                    "android.hardware.audio.effect@2.0.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib64/libaudiohal.so",
+            "sha256": "6f3522e4c40f272d573c0f54eaae556cdd4b93969c2962c51e51b94ea6dece98",
+            "abi": "ARM64"
+          },
+          "family": "android.hardware.audio.effect",
+          "version": "4.0",
+          "dependency": "android.hardware.audio.effect@4.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio.effect@4.0-impl.so",
+                  "sha256": "69cbcf0737b0b91ca1fcfffa2f3b90b505594f715fe73eda1e05e94f9b597408",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio.effect",
+                  "version": "4.0",
+                  "dependency": "android.hardware.audio.effect@4.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libeffects.so",
+                    "libfmq.so",
+                    "libhidlbase.so",
+                    "libhidlmemory.so",
+                    "liblog.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hidl.memory@1.0.so",
+                    "android.hardware.audio.common@4.0.so",
+                    "android.hardware.audio.common@4.0-util.so",
+                    "android.hardware.audio.effect@4.0.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib64/libaudiohal.so",
+            "sha256": "6f3522e4c40f272d573c0f54eaae556cdd4b93969c2962c51e51b94ea6dece98",
+            "abi": "ARM64"
+          },
+          "family": "android.hardware.audio.effect",
+          "version": "5.0",
+          "dependency": "android.hardware.audio.effect@5.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio.effect@5.0-impl.so",
+                  "sha256": "4b1c8a14b03fc28522116b39567f32c5218ca70f6aa1c84a245a94928909d225",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio.effect",
+                  "version": "5.0",
+                  "dependency": "android.hardware.audio.effect@5.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libeffects.so",
+                    "libfmq.so",
+                    "libhidlbase.so",
+                    "libhidlmemory.so",
+                    "liblog.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hidl.memory@1.0.so",
+                    "android.hardware.audio.common@5.0.so",
+                    "android.hardware.audio.common@5.0-util.so",
+                    "android.hardware.audio.effect@5.0.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib64/libaudiohal.so",
+            "sha256": "6f3522e4c40f272d573c0f54eaae556cdd4b93969c2962c51e51b94ea6dece98",
+            "abi": "ARM64"
+          },
+          "family": "android.hardware.audio",
+          "version": "2.0",
+          "dependency": "android.hardware.audio@2.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio@2.0-impl.so",
+                  "sha256": "57ca12f6049afeba840bc2d714947a3b194029f5feb997deb947f5ad5d4857e4",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio",
+                  "version": "2.0",
+                  "dependency": "android.hardware.audio@2.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libfmq.so",
+                    "libhardware.so",
+                    "libhidlbase.so",
+                    "liblog.so",
+                    "libmedia_helper.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hardware.audio@2.0.so",
+                    "android.hardware.audio.common@2.0.so",
+                    "android.hardware.audio.common@2.0-util.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib64/libaudiohal.so",
+            "sha256": "6f3522e4c40f272d573c0f54eaae556cdd4b93969c2962c51e51b94ea6dece98",
+            "abi": "ARM64"
+          },
+          "family": "android.hardware.audio",
+          "version": "4.0",
+          "dependency": "android.hardware.audio@4.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio@4.0-impl.so",
+                  "sha256": "e9b851437eaee571bc27b77e03c1d441bd42ac587adf9944b8c6510efd7d0927",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio",
+                  "version": "4.0",
+                  "dependency": "android.hardware.audio@4.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libfmq.so",
+                    "libhardware.so",
+                    "libhidlbase.so",
+                    "liblog.so",
+                    "libmedia_helper.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hardware.audio@4.0.so",
+                    "android.hardware.audio.common@4.0.so",
+                    "android.hardware.audio.common@4.0-util.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib64/libaudiohal.so",
+            "sha256": "6f3522e4c40f272d573c0f54eaae556cdd4b93969c2962c51e51b94ea6dece98",
+            "abi": "ARM64"
+          },
+          "family": "android.hardware.audio",
+          "version": "5.0",
+          "dependency": "android.hardware.audio@5.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio@5.0-impl.so",
+                  "sha256": "40392c6bd3a0bfee4b57167c92d87e4dd5426fe52fc297964bd7986a51748ce3",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio",
+                  "version": "5.0",
+                  "dependency": "android.hardware.audio@5.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libfmq.so",
+                    "libhardware.so",
+                    "libhidlbase.so",
+                    "liblog.so",
+                    "libmedia_helper.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hardware.audio@5.0.so",
+                    "android.hardware.audio.common@5.0.so",
+                    "android.hardware.audio.common@5.0-util.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib64/libaudiohal@2.0.so",
+            "sha256": "5e365f9338a981123456cbfdb151b21429b72d9543f78f2b801a167a3b65cd01",
+            "abi": "ARM64"
+          },
+          "family": "android.hardware.audio.effect",
+          "version": "2.0",
+          "dependency": "android.hardware.audio.effect@2.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio.effect@2.0-impl.so",
+                  "sha256": "9207dd9990c0fe2b9445ef3f78ec3922274f14ded64cd614b9694d27b0542854",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio.effect",
+                  "version": "2.0",
+                  "dependency": "android.hardware.audio.effect@2.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libeffects.so",
+                    "libfmq.so",
+                    "libhidlbase.so",
+                    "libhidlmemory.so",
+                    "liblog.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hidl.memory@1.0.so",
+                    "android.hardware.audio.common@2.0.so",
+                    "android.hardware.audio.common@2.0-util.so",
+                    "android.hardware.audio.effect@2.0.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib64/libaudiohal@2.0.so",
+            "sha256": "5e365f9338a981123456cbfdb151b21429b72d9543f78f2b801a167a3b65cd01",
+            "abi": "ARM64"
+          },
+          "family": "android.hardware.audio",
+          "version": "2.0",
+          "dependency": "android.hardware.audio@2.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio@2.0-impl.so",
+                  "sha256": "57ca12f6049afeba840bc2d714947a3b194029f5feb997deb947f5ad5d4857e4",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio",
+                  "version": "2.0",
+                  "dependency": "android.hardware.audio@2.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libfmq.so",
+                    "libhardware.so",
+                    "libhidlbase.so",
+                    "liblog.so",
+                    "libmedia_helper.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hardware.audio@2.0.so",
+                    "android.hardware.audio.common@2.0.so",
+                    "android.hardware.audio.common@2.0-util.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib64/libaudiohal@4.0.so",
+            "sha256": "756a1f386f1ec03207c82c83a846ce482f8857f7158672fa048ae24433486b6c",
+            "abi": "ARM64"
+          },
+          "family": "android.hardware.audio.effect",
+          "version": "4.0",
+          "dependency": "android.hardware.audio.effect@4.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio.effect@4.0-impl.so",
+                  "sha256": "69cbcf0737b0b91ca1fcfffa2f3b90b505594f715fe73eda1e05e94f9b597408",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio.effect",
+                  "version": "4.0",
+                  "dependency": "android.hardware.audio.effect@4.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libeffects.so",
+                    "libfmq.so",
+                    "libhidlbase.so",
+                    "libhidlmemory.so",
+                    "liblog.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hidl.memory@1.0.so",
+                    "android.hardware.audio.common@4.0.so",
+                    "android.hardware.audio.common@4.0-util.so",
+                    "android.hardware.audio.effect@4.0.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib64/libaudiohal@4.0.so",
+            "sha256": "756a1f386f1ec03207c82c83a846ce482f8857f7158672fa048ae24433486b6c",
+            "abi": "ARM64"
+          },
+          "family": "android.hardware.audio",
+          "version": "4.0",
+          "dependency": "android.hardware.audio@4.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio@4.0-impl.so",
+                  "sha256": "e9b851437eaee571bc27b77e03c1d441bd42ac587adf9944b8c6510efd7d0927",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio",
+                  "version": "4.0",
+                  "dependency": "android.hardware.audio@4.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libfmq.so",
+                    "libhardware.so",
+                    "libhidlbase.so",
+                    "liblog.so",
+                    "libmedia_helper.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hardware.audio@4.0.so",
+                    "android.hardware.audio.common@4.0.so",
+                    "android.hardware.audio.common@4.0-util.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib64/libaudiohal@5.0.so",
+            "sha256": "c8ccaed4847921145bc2f34d12a44703243db279004847a4de91948681344652",
+            "abi": "ARM64"
+          },
+          "family": "android.hardware.audio.effect",
+          "version": "5.0",
+          "dependency": "android.hardware.audio.effect@5.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio.effect@5.0-impl.so",
+                  "sha256": "4b1c8a14b03fc28522116b39567f32c5218ca70f6aa1c84a245a94928909d225",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio.effect",
+                  "version": "5.0",
+                  "dependency": "android.hardware.audio.effect@5.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libeffects.so",
+                    "libfmq.so",
+                    "libhidlbase.so",
+                    "libhidlmemory.so",
+                    "liblog.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hidl.memory@1.0.so",
+                    "android.hardware.audio.common@5.0.so",
+                    "android.hardware.audio.common@5.0-util.so",
+                    "android.hardware.audio.effect@5.0.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        },
+        {
+          "client": {
+            "path": "/system/lib64/libaudiohal@5.0.so",
+            "sha256": "c8ccaed4847921145bc2f34d12a44703243db279004847a4de91948681344652",
+            "abi": "ARM64"
+          },
+          "family": "android.hardware.audio",
+          "version": "5.0",
+          "dependency": "android.hardware.audio@5.0.so",
+          "serviceCandidates": [
+            {
+              "path": "/vendor/bin/hw/android.hardware.audio.service",
+              "sha256": "af35019bde141011d9a816372aabfaa4b1cae1e9fef6d65c7dfce64c2f41761f",
+              "abi": "ARM32",
+              "implementations": [
+                {
+                  "path": "/vendor/lib/hw/android.hardware.audio@5.0-impl.so",
+                  "sha256": "40392c6bd3a0bfee4b57167c92d87e4dd5426fe52fc297964bd7986a51748ce3",
+                  "abi": "ARM32",
+                  "family": "android.hardware.audio",
+                  "version": "5.0",
+                  "dependency": "android.hardware.audio@5.0.so",
+                  "ownInterfaceDependencyObserved": true,
+                  "needed": [
+                    "libbase.so",
+                    "libcutils.so",
+                    "libfmq.so",
+                    "libhardware.so",
+                    "libhidlbase.so",
+                    "liblog.so",
+                    "libmedia_helper.so",
+                    "libutils.so",
+                    "android.hardware.audio.common-util.so",
+                    "android.hardware.audio@5.0.so",
+                    "android.hardware.audio.common@5.0.so",
+                    "android.hardware.audio.common@5.0-util.so",
+                    "libc++.so",
+                    "libc.so",
+                    "libm.so",
+                    "libdl.so"
+                  ],
+                  "registrationProven": false,
+                  "providerClosureValidated": false
+                }
+              ],
+              "registrationProven": false
+            }
+          ],
+          "binderCrossAbiValidated": false,
+          "compatibilityValidated": false
+        }
+      ],
+      "frameworkInterfaceDependencyObserved": true,
+      "manifestUsedAsImplementation": false,
+      "effectiveFactorySelected": false,
+      "providerClosureValidated": false,
+      "hidlWireCompatibilityValidated": false,
+      "note": "Client and remote service may have different ELF ABIs; implementation must match service ABI. Availability is not registration or Binder proof."
+    },
+    "collector": {
+      "path": "/home/runner/work/vayu-miui-a10/vayu-miui-a10/scripts/audio-contract-audit.mjs",
+      "limit": 524288,
+      "bytes": 50963,
+      "sha256": "10d00a9153bf4645e55f6c83d9d5f901f122ceb28af6e8c0b10f0c48b22b10cd",
+      "md5": "2a2cdb136f642b4ae169b73b9997b442"
+    },
+    "selectionAndClosureValidated": false,
+    "runtimeAndHardwareValidated": false,
+    "assessment": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-audio-assessment-48714527205-d9cace.json",
+      "bytes": 51609,
+      "sha256": "3e0f9a702884bafadd27838dca33ff408d1518909748acc70c1c81d8dd7b1318"
+    }
+  },
+  "apex": {
+    "schema": 1,
+    "kind": "apex",
+    "run": "48715117586",
+    "commit": "0e49173a382cba726025bef2306424e3dfadec55",
+    "status": "blocked-source-probe-incomplete",
+    "report": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48715117586-reports-d9cace/apex-namespace-source-probe.json",
+      "bytes": 2786,
+      "sha256": "c3036aca484e0c684fbd4a4f53d5eb43bf289b34f80383f4b1de446bc1a055c6"
+    },
+    "summary": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48715117586-reports-d9cace/summary.md",
+      "bytes": 302,
+      "sha256": "d8c61fd416e2758f703c9e0aef14cef06852b2df7dfa6e52ecc52e160230ef7f"
+    },
+    "completion": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-run-48715117586-reports-d9cace/completion.json",
+      "bytes": 1540,
+      "sha256": "f9846e926e6981e19afa914b17a17806072f5cf93a7939d27e11a6a5f0fcdddd"
+    },
+    "errors": [
+      "Source HTTP failure: 503 (attempt 3/3)"
+    ],
+    "gatesFalse": true,
+    "readyToPackage": false,
+    "readyToFlash": false,
+    "deviceBootTested": false,
+    "phoneOperations": false,
+    "largePhoneDownloads": false,
+    "controls": 0,
+    "passedControls": 0,
+    "sourceProjectionCompleted": false,
+    "nativeHarnessBuilt": false,
+    "nativeHarnessExecuted": false,
+    "inputIntegrity": {
+      "tracked": 11,
+      "unchanged": true,
+      "manifestSha256": "62f06a95cac4169b041f3f5c38de0352a5974dddc8447c597c6e8714171fe94d"
+    },
+    "backendAssumption": "Absent /apex and a directory without an independent mount both reject modeled private propagation; no observed kernel behavior.",
+    "actualKernelMountBehaviorObserved": false,
+    "independentApexMountEstablished": false,
+    "firstStageHandoffProven": false,
+    "assessment": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-apex-assessment-48715117586-d9cace.json",
+      "bytes": 1680,
+      "sha256": "e5b007dcf38170295a7b1462524dfbb4d25bbb8b5b8aae1401f6ca940b5cf3af"
+    }
+  },
+  "ashmemLatestSourceReview": {
+    "record": {
+      "path": "/data/data/com.termux/files/usr/tmp/opencode/vayu-ashmem-persistence-r3-review-d9cace.json",
+      "bytes": 17559,
+      "sha256": "d0c5f3cd6c900596e87e40d4ed6f6393bba8ee432ef8b4be333c078d84ffc9e5"
+    },
+    "verdict": "APPROVE_EXACT_C2_R3_FIRST_ROOT_FAILURE_PERSISTENCE_SOURCE_DELTA_ONLY",
+    "sourceDeltaApproved": true,
+    "integration": "HOLD",
+    "productionPinActivation": "HOLD",
+    "hostedAudit": "HOLD",
+    "nativeOrRomApproval": false
+  },
+  "remaining": [
+    "Audio effective factory/config selection, transitive providers, namespaces, IPC and hardware",
+    "APEX independent mount, actual DT/fstab/Xiaomi/first-stage handoff; report fields describe only the measured source probe",
+    "Ashmem exact C2 R3 source delta approved; full integration, production pin, hosted and native/ROM remain HOLD",
+    "SELinux mapping/implementation/policy load and historical neverallow5350/16/8",
+    "Stock vayu Binder, VINTF/HAL, final AVB/liblp allocation, complete ROM integration and boot"
+  ],
+  "gates": {
+    "readyToPackage": false,
+    "readyToFlash": false,
+    "deviceBootTested": false,
+    "phoneOperations": false,
+    "neverallow": [
+      5350,
+      16,
+      8
+    ],
+    "largePhoneDownloads": false
+  }
+}

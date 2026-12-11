@@ -1,3 +1,31 @@
+# Antrean kerja aktif d9c970
+
+Commit source `0e49173a382cba726025bef2306424e3dfadec55`; laporan audio/APEX yang benar-benar selesai:
+
+| Run | Hasil report yang diverifikasi | Batas bukti |
+| --- | --- | --- |
+| [Audio 48714527205](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48714527205) | success; `audio-contract-candidates-collected-runtime-unproved`. Errors0: []. Omissions0; donor:12ELF/10text/1unresolved; base:9ELF/5text/0unresolved; unresolved observations1; input16, unchanged=true. Report1250194byte SHA-256 `050f9195265c9f451c82ed161310d18ca5a2fd3c9f6ca3699811c23929d5140f`. | Observasi statis sesuai report; pemilihan factory/config, provider transitif, namespace, IPC dan hardware belum terbukti. |
+| [APEX 48715117586](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48715117586) | failure; `blocked-source-probe-incomplete`. Errors1: "Source HTTP failure: 503 (attempt 3/3)". Kontrol report0, passed0; source menyiapkan23kontrol. Projection=false, build=false, harness=false; input11, unchanged=true. Report2786byte SHA-256 `c3036aca484e0c684fbd4a4f53d5eb43bf289b34f80383f4b1de446bc1a055c6`. | Report tidak menyatakan eksekusi harness. Jumlah kontrol, projection dan build di kolom hasil mengikuti report; tidak ada klaim bahwa seluruh kontrol atau build berhasil. Mount/first-stage/ROM/boot belum terbukti. |
+
+Kedua report/summary/completion cocok dengan assessment dan anggota ZIP kecil yang diikat digest GitHub; observer/inspection/receipt cocok pada run, workflow, commit dan attempt. Journal dua send, rekonstruksi journal sebelum recovery dan review recovery mengikat masing-masing satu dispatch. Listing GitHub lengkap yang diperiksa helper successor mengidentifikasi tepat satu run attempt1 per workflow pada commit ini. Check 2026-12-11T04:55:41.727Z: HEAD cocok dan nol run aktif.
+
+Snapshot `vayu-reviewed-d9cace-hUCSLf`: **1302 tes / 1288 pass / 0 fail / 14 skip**, Python **14/14**; 387record/13file. Manifest `c49d7135891ea7af088049de9d8239a45d63944dddd8fc77030b27090de2f55f`; log `43d827c50c6da123d6a23055c5076f1a57e87614adfc974af6812ecbf5e5b814`. Suite tersimpan dipakai ulang sebagai bukti; tidak ada suite/dispatch baru untuk metadata ini. ROM/image/inventaris native penuh tetap GitHub.
+
+Ashmem C2 R3: **APPROVE exact SOURCE delta only**, review `d0c5f3cd6c900596e87e40d4ed6f6393bba8ee432ef8b4be333c078d84ffc9e5`. Persetujuan dua-file first-root-failure persistence menggantikan status review C2 lama dalam fakta saat ini; full integration, production pin, hosted, native/ROM tetap **HOLD**, tanpa aktivasi. Review lama dan kegagalan historis tetap dipreservasi.
+
+Gate paket/flash/deviceboot tetap **false**; historical neverallow **5350/16/8** belum terselesaikan. Tidak ada bukti boot/hardware. [Ledger hasil](integration-results-audio-apex-d9cace.json) mengikat bukti lengkap; stock48694509159 tidak diulang. Tidak ada operasi partisi, format/erase, reboot, driver, initROM, dekripsi data atau perubahan SELinux HP.
+
+Integrator aktif `ses_d9c970c32ffe7zJVKwJ3OxJP2G`, evidence/source historis `ses_d9cace177ffelr9UBQyVUr4YEP`. Parent `ses_d9cace177ffelr9UBQyVUr4YEP` telah retired dan harus tetap berhenti; jangan diresume. Registry continuity menetapkan ownership aktif. Preservasi handoff parent: vayu-adoption-d9c970/preservation.json.
+
+| Pekerjaan | Bukti saat ini | Tindak lanjut |
+| --- | --- | --- |
+| Audio | audio-contract-candidates-collected-runtime-unproved; errors0, omissions0 | Ikuti error/omission report; factory/config/provider/namespace/IPC/hardware |
+| APEX | blocked-source-probe-incomplete; errors1, kontrol report0/passed0, build=false | Ikuti error aktual sebelum klaim build/kontrol; mount independen dan DT/fstab/Xiaomi/first-stage tetap terbuka |
+| Ashmem | Exact C2 R3 persistence source delta APPROVED | Full integration/pin/hosted/native/ROM HOLD; tanpa aktivasi |
+| Boot/SELinux/ROM | Gate false; neverallow5350/16/8 | Mapping/load, plaintext/permissive boot, Binder/VINTF/HAL, AVB/liblp dan hardware |
+
+## Antrean historis sebelum metadata hasil ini
+
 Checkpoint penerus `ses_d9cace177ffelr9UBQyVUr4YEP`: ashmem R2 selesai73/73fokus, review HOLD first-root failure ledger persistence; R3 eksklusif terpisah, pin/hosted HOLD. Audio/APEX source tetap sama dengan approval.
 
 # Antrean kerja aktif d9d209
