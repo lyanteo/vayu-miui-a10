@@ -14,7 +14,8 @@ import { assertHosted, authenticatePreviousReport, captureReferencedPlt, collect
   verifySourceClosure, importAuthenticatedSourceClosure, extractDonorSystem, writeHostedResult, SOURCE_CLOSURE_PINS,
   DONOR_WINDOW_REQUESTS, EXTRACTION_COMPRESSED_OVERHEAD_BYTES, OUTPUT_MAX_BYTES, PORT_PLAN_MAX_BYTES, PINS,
   collectApexReferences, collectMountCallSites } from '../scripts/init-handoff-proof-followup.mjs';
-import { decodeAarch64 } from '../scripts/init-permissive-audit.mjs';
+import * as followup from '../scripts/init-handoff-proof-followup.mjs';
+import { decodeAarch64, mapPlt } from '../scripts/init-permissive-audit.mjs';
 
 function apexElf(words = [0x10008200, 0xb0000003, 0x91018061], codeSize = 0x180) {
   const dataOffset = Math.max(0x200, codeSize + 0x100), bytes = Buffer.alloc(dataOffset + 0x100);
@@ -127,6 +128,27 @@ test('mount-call collection distinguishes PLT mount calls from restorecon and ke
   assert.equal(result.mountArgumentsProven, false);
   assert.equal(result.preRcOrderingProven, false);
   assert.equal(result.patchLocationSelected, false);
+});
+
+test('real PLT mapper connects mount-call collection to raw PLT/GOT reread and rejects a mismatched ADD', () => {
+  const elf = apexElf([encodeBl(0x1000, 0x1100)]);
+  const words = [0xb0000010, 0xf9400211, 0x91000210, 0xd61f0220];
+  words.forEach((word, index) => elf.bytes.writeUInt32LE(word, 0x100 + index * 4));
+  elf.bytes.fill(0, elf.offsetFor(0x2000, 8), elf.offsetFor(0x2000, 8) + 8);
+  elf.relocationAt = address => address === 0x2000
+    ? { address, type: 1026, symbol: 'mount', addend: '0', pointer: 0, format: 'rela' } : null;
+  const result = collectMountCallSites(elf, [{ start: 0x1000, end: 0x1004 }], mapPlt);
+  assert.deepEqual(result.pltCalls.map(item => [item.callAddress, item.target, item.got]),
+    [['0x1000', '0x1100', '0x2000']]);
+  const bindings = captureReferencedPlt(elf, decodeAarch64, mapPlt, result.callWindows);
+  assert.equal(bindings.entries.length, 1);
+  assert.deepEqual(bindings.entries[0].instructions.map(item => item.rawWord),
+    words.map(word => word.toString(16)));
+  assert.equal(bindings.entries[0].gotBytes, '0000000000000000');
+  assert.equal(bindings.entries[0].importedImplementationSemanticsProven, false);
+  elf.bytes.writeUInt32LE(encodeAdd(16, 16, 8), 0x108);
+  assert.deepEqual(collectMountCallSites(elf, [], mapPlt).pltCalls, []);
+  assert.deepEqual(captureReferencedPlt(elf, decodeAarch64, mapPlt, result.callWindows).entries, []);
 });
 
 test('mount-call collection fails closed above 64 matched call sites', () => {
@@ -287,15 +309,26 @@ function syntheticDonorWindows() {
   for (let offset = 0; offset < bytes.length; offset += 4) bytes.writeUInt32LE(0xd503201f, offset);
   bytes.writeUInt32LE(0xd65f03c0, offsetFor(0x24210, 4));
   bytes.writeUInt32LE(0x94000001, offsetFor(0x752c4, 4));
+  if (offsetFor(0x40b48, 4) !== null) bytes.writeUInt32LE(0x9401c232, offsetFor(0x40b48, 4));
   return { bytes, offsetFor, isCode: address => offsetFor(address, 4) !== null,
     decodeWord: word => ({ kind: 'synthetic-inert-word', word }) };
 }
 
-test('donor collection includes the missing callback and cleanup bytes within eight exact windows', () => {
+test('donor collection preserves eight windows and adds the exact mount owner without claiming function identity', () => {
+  assert.deepEqual(DONOR_WINDOW_REQUESTS.slice(0, 8), [
+    { reason: 'first-stage-reader', start: 0x9ba24, end: 0x9bc5c },
+    { reason: 'donor-setup', start: 0x72690, end: 0x72bd0 },
+    { reason: 'donor-startup-entry', start: 0x24000, end: 0x2405c },
+    { reason: 'donor-dispatch-fde', start: 0x2405c, end: 0x24210 },
+    { reason: 'alternate-destructor-thunk', start: 0x24214, end: 0x24218 },
+    { reason: 'donor-policy-helper-full-fde', start: 0x7358c, end: 0x75178 },
+    { reason: 'cleanup-word', start: 0x24210, end: 0x24214 },
+    { reason: 'cmdline-callback-full-fde', start: 0x752c4, end: 0x75364 },
+  ]);
   const elf = syntheticDonorWindows();
-  const windows = collectDonorWindows(elf, [{ start: 0x752c4, end: 0x75364 }]);
-  assert.equal(windows.length, 8);
-  assert.equal(windows.reduce((total, window) => total + window.rows.length, 0), 2439);
+  const windows = collectDonorWindows(elf, [{ start: 0x752c4, end: 0x75364 }, { start: 0x3ffa4, end: 0x415b0 }]);
+  assert.equal(windows.length, 9);
+  assert.equal(windows.reduce((total, window) => total + window.rows.length, 0), 3850);
   const callback = windows.find(window => window.reason === 'cmdline-callback-full-fde');
   assert.equal(callback.start, '0x752c4');
   assert.equal(callback.end, '0x75364');
@@ -311,8 +344,133 @@ test('donor collection includes the missing callback and cleanup bytes within ei
   assert.equal(cleanup.rows[0].rawWord, 'd65f03c0');
   assert.equal(cleanup.completeRequestedWindow, true);
   assert.equal(cleanup.completeAcceptedFunction, false);
-  assert.equal(new Set(windows.flatMap(window => window.rows.map(row => row.address))).size, 2439);
+  const owner = windows.find(window => window.reason === 'donor-mount-owner-full-fde');
+  assert.equal(owner.start, '0x3ffa4');
+  assert.equal(owner.end, '0x415b0');
+  assert.equal(owner.rows.length, 1411);
+  assert.equal(owner.rows.at(-1).address, '0x415ac');
+  assert.equal(owner.rows.find(row => row.address === '0x40b48').rawWord, '9401c232');
+  assert.equal(owner.completeRequestedWindow, true);
+  assert.equal(owner.completeAcceptedFunction, true);
+  assert.equal(new Set(windows.flatMap(window => window.rows.map(row => row.address))).size, 3850);
   assert.ok(collectDonorWindows(elf, []).every(window => window.completeAcceptedFunction === false));
+});
+
+function syntheticFirstStageOwner() {
+  const start = 0x2644dc, end = 0x265c2c, bytes = Buffer.alloc(end - start);
+  for (let offset = 0; offset < bytes.length; offset += 4) bytes.writeUInt32LE(0xd503201f, offset);
+  bytes.writeUInt32LE(0x9403b5a1, 0x2645fc - start);
+  return { bytes, offsetFor: (address, length = 1) => address >= start && address + length <= end ? address - start : null,
+    isCode: address => address >= start && address < end, decodeWord: decodeAarch64 };
+}
+
+test('first-stage collection retains only the exact 1492-word owner and distinguishes byte and FDE coverage', () => {
+  assert.equal(typeof followup.collectFirstStageWindows, 'function');
+  assert.deepEqual(followup.FIRST_STAGE_WINDOW_REQUESTS,
+    [{ reason: 'first-stage-mount-caller-full-fde', start: 0x2644dc, end: 0x265c2c }]);
+  const elf = syntheticFirstStageOwner(), frames = [{ start: 0x2644dc, end: 0x265c2c }];
+  const windows = followup.collectFirstStageWindows(elf, frames);
+  assert.equal(windows.length, 1);
+  assert.equal(windows[0].start, '0x2644dc');
+  assert.equal(windows[0].end, '0x265c2c');
+  assert.equal(windows[0].rows.length, 1492);
+  assert.equal(windows[0].rows.at(-1).address, '0x265c28');
+  assert.equal(windows[0].rows.find(row => row.address === '0x2645fc').rawWord, '9403b5a1');
+  assert.equal(windows[0].completeRequestedWindow, true);
+  assert.equal(windows[0].completeAcceptedFunction, true);
+  for (const coverage of [[], [{ start: 0x2644dc, end: 0x265c28 }], [...frames, ...frames]]) {
+    assert.equal(followup.collectFirstStageWindows(elf, coverage)[0].completeAcceptedFunction, false);
+  }
+  const offsetFor = elf.offsetFor;
+  elf.offsetFor = (address, length) => address === 0x265c28 ? null : offsetFor(address, length);
+  assert.throws(() => followup.collectFirstStageWindows(elf, frames), /unique file mapping: 0x265c28/);
+  const donor = syntheticDonorWindows(), isCode = donor.isCode;
+  donor.isCode = address => address !== 0x415ac && isCode(address);
+  assert.throws(() => collectDonorWindows(donor, []), /not executable: 0x415ac/);
+});
+
+test('pointed string observation keeps exact NUL bytes and never treats the address as a pointer slot or runtime argument', () => {
+  assert.equal(typeof followup.observePointedString, 'function');
+  const elf = syntheticElf(), content = Buffer.from('fixture options\0');
+  content.copy(elf.bytes, 0x41);
+  elf.relocationAt = () => { throw new Error('Pointed bytes must not be read as a relocation slot'); };
+  const result = followup.observePointedString(elf, 0x1041, 'synthetic-pointed-data');
+  assert.equal(result.address, '0x1041');
+  assert.equal(result.fileOffset, 0x41);
+  assert.equal(result.reason, 'synthetic-pointed-data');
+  assert.equal(result.rawHex, content.toString('hex'));
+  assert.equal(result.bytesIncludingNul, content.length);
+  assert.equal(result.nulTerminated, true);
+  assert.equal(result.maxBytes, 256);
+  assert.equal(result.runtimeUseProven, false);
+  const boundary = syntheticElf();
+  boundary.bytes.fill(0x61, 0, 256); boundary.bytes[255] = 0;
+  assert.equal(followup.observePointedString(boundary, 0x1000, 'boundary').bytesIncludingNul, 256);
+});
+
+test('pointed strings fail closed on invalid address, missing or discontinuous mapping and absent bounded NUL', () => {
+  assert.equal(typeof followup.observePointedString, 'function');
+  for (const address of [-1, 0.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => followup.observePointedString(syntheticElf(), address, 'invalid'), /Invalid pointed string address/);
+  }
+  assert.throws(() => followup.observePointedString(syntheticElf(), 0x1200, 'absent'), /mapped pointed string/);
+  const unterminated = syntheticElf(); unterminated.bytes.fill(0x61);
+  assert.throws(() => followup.observePointedString(unterminated, 0x1000, 'over-bound'), /256 byte bound/);
+  assert.throws(() => followup.observePointedString(unterminated, 0x11fe, 'segment-end'), /mapped pointed string/);
+  for (const mismatch of [null, 0x20]) {
+    const missing = syntheticElf(), offsetFor = missing.offsetFor;
+    missing.bytes.fill(0x61, 0x40, 0x44); missing.bytes[0x44] = 0;
+    missing.offsetFor = (address, length) => address === 0x1040 && length === 3 ? mismatch : offsetFor(address, length);
+    assert.throws(() => followup.observePointedString(missing, 0x1040, 'mapping-hole'), /mapped pointed string/);
+  }
+});
+
+test('handoff strings preserve legacy markers, collect dispatch markers for both roles and retain five exact donor targets', () => {
+  assert.equal(typeof followup.collectHandoffStrings, 'function');
+  const bytes = Buffer.alloc(0x18000), segments = [{ type: 1, address: 0, offset: 0, fileSize: bytes.length }];
+  const targets = [0xb48b, 0xc2f2, 0xe1f4, 0xd2c3, 0xca12];
+  ['synthetic mount data', 'ueventd', 'subcontext', 'selinux_setup', 'second_stage']
+    .forEach((text, index) => Buffer.from(`${text}\0`).copy(bytes, targets[index]));
+  ['/system/bin/init', '/proc/cmdline', 'androidboot.selinux', 'permissive']
+    .forEach((text, index) => Buffer.from(`${text}\0`).copy(bytes, 0x16000 + index * 64));
+  const elf = { bytes, segments,
+    offsetFor: (address, length = 1) => address >= 0 && address + length <= bytes.length ? address : null };
+  const donor = followup.collectHandoffStrings(elf, 'donor');
+  assert.deepEqual(donor.stringBytes.slice(0, 4).map(item => item.marker),
+    ['selinux_setup', '/proc/cmdline', 'androidboot.selinux', 'permissive']);
+  assert.ok(donor.stringBytes.some(item => item.marker === 'second_stage' && item.exactBytesFound));
+  assert.deepEqual(donor.pointedStrings.map(item => Number.parseInt(item.address, 16)), targets);
+  assert.equal(donor.pointedStrings[0].rawHex, Buffer.from('synthetic mount data\0').toString('hex'));
+  assert.ok(donor.pointedStrings.every(item => item.nulTerminated && item.runtimeUseProven === false && item.maxBytes === 256));
+  const first = followup.collectHandoffStrings(elf, 'firstStage');
+  assert.deepEqual(first.stringBytes.map(item => item.marker), ['selinux_setup', 'second_stage', '/system/bin/init']);
+  assert.ok(first.stringBytes.every(item => item.exactBytesFound));
+  assert.deepEqual(first.pointedStrings, []);
+  assert.throws(() => followup.collectHandoffStrings(elf, 'unknown-role'), /Unknown init role/);
+  bytes.fill(0, 0xd2c3, 0xd2c3 + 14);
+  assert.equal(followup.collectHandoffStrings(elf, 'firstStage').stringBytes[0].exactBytesFound, false);
+  const offsetFor = elf.offsetFor;
+  elf.offsetFor = (address, length) => address === 0xb48b ? null : offsetFor(address, length);
+  assert.throws(() => followup.collectHandoffStrings(elf, 'donor'), /mapped pointed string: 0xb48b/);
+});
+
+test('added raw owner and string observations cannot open any global proof, execution or readiness gate', () => {
+  const fields = ['argvEnvpNoClobberProven', 'firstStageHandoffProven', 'donorEntryDispatchProven',
+    'cmdlineToEnforcementArgumentProven', 'kernelAndPolicyAcceptanceProven', 'permissiveControlFlowProven',
+    'permissiveBootValidated', 'firstStageMountsValidated', 'policyLoadValidated', 'completeRomAssembled',
+    'installable', 'namespaceValidated', 'binderDriverIpcTested', 'fullVintfCompatibilityValidated',
+    'safeBootPathValidated', 'readyToPackage', 'readyToFlash', 'deviceBootTested', 'initExecuted',
+    'kernelExecuted', 'phonePartitionsWritten', 'currentPhoneSelinuxChanged'];
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'init-followup-owner-gates-'));
+  try {
+    const result = writeHostedResult({ status: 'static-evidence-collected-global-proof-obligations-still-blocked', errors: [],
+      ...Object.fromEntries(fields.map(field => [field, true])), boundedRelations: {
+        donorMountOwnerWindowCollected: true, firstStageMountCallerWindowCollected: true, donorPointedStringsCollected: true } },
+    { project: root, output: path.join(root, 'init-handoff-proof-followup-reports') });
+    assert.equal(result.committed, true);
+    for (const field of fields) assert.equal(result.report[field], false, field);
+    assert.equal(OUTPUT_MAX_BYTES, 2 * 1024 * 1024);
+  } finally { removeTestTree(root); }
 });
 
 test('donor collection rejects an unmapped cleanup word or missing final callback instruction', () => {

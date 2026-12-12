@@ -49,6 +49,19 @@ export const DONOR_WINDOW_REQUESTS = Object.freeze([
   { reason: 'donor-policy-helper-full-fde', start: 0x7358c, end: 0x75178 },
   { reason: 'cleanup-word', start: 0x24210, end: 0x24214 },
   { reason: 'cmdline-callback-full-fde', start: 0x752c4, end: 0x75364 },
+  { reason: 'donor-mount-owner-full-fde', start: 0x3ffa4, end: 0x415b0 },
+].map(request => Object.freeze(request)));
+
+export const FIRST_STAGE_WINDOW_REQUESTS = Object.freeze([
+  Object.freeze({ reason: 'first-stage-mount-caller-full-fde', start: 0x2644dc, end: 0x265c2c }),
+]);
+
+const DONOR_POINTED_STRING_REQUESTS = Object.freeze([
+  { reason: 'mount-data-candidate-at-0x40b48', address: 0xb48b },
+  { reason: 'dispatch-compare-at-0x24098', address: 0xc2f2 },
+  { reason: 'dispatch-compare-at-0x240b8', address: 0xe1f4 },
+  { reason: 'dispatch-compare-at-0x240cc', address: 0xd2c3 },
+  { reason: 'dispatch-compare-at-0x240e0', address: 0xca12 },
 ].map(request => Object.freeze(request)));
 
 const closed = () => ({
@@ -390,6 +403,10 @@ export function collectDonorWindows(elf, frames) {
   return DONOR_WINDOW_REQUESTS.map(({ reason, start, end }) => collectExactWindow(elf, frames, start, end, reason));
 }
 
+export function collectFirstStageWindows(elf, frames) {
+  return FIRST_STAGE_WINDOW_REQUESTS.map(({ reason, start, end }) => collectExactWindow(elf, frames, start, end, reason));
+}
+
 export function observePointer(elf, address) {
   if (!Number.isSafeInteger(address) || address < 0 || address % 8) throw new Error('Unaligned pointer slot');
   const offset = elf.offsetFor(address, 8);
@@ -458,6 +475,33 @@ export function stringObservation(elf, bytes, marker) {
     const fileOffset = elf.offsetFor(address, expected.length);
     return { address: hex(address), fileOffset, rawHex: expected.toString('hex') };
   }), exactBytesFound: addresses.length > 0 };
+}
+
+export function observePointedString(elf, address, reason) {
+  if (!Number.isSafeInteger(address) || address < 0) throw new Error('Invalid pointed string address');
+  const maxBytes = 256, fileOffset = elf.offsetFor(address, 1);
+  for (let length = 1; length <= maxBytes; length++) {
+    if (!Number.isSafeInteger(address + length) || !Number.isSafeInteger(fileOffset) || fileOffset < 0
+      || fileOffset + length > elf.bytes.length || elf.offsetFor(address, length) !== fileOffset) {
+      throw new Error(`Expected uniquely mapped pointed string: ${hex(address)}`);
+    }
+    if (elf.bytes[fileOffset + length - 1] === 0) {
+      return { reason, address: hex(address), fileOffset, bytesIncludingNul: length,
+        rawHex: elf.bytes.subarray(fileOffset, fileOffset + length).toString('hex'),
+        nulTerminated: true, maxBytes, runtimeUseProven: false };
+    }
+  }
+  throw new Error(`Pointed string exceeds the ${maxBytes} byte bound: ${hex(address)}`);
+}
+
+export function collectHandoffStrings(elf, name) {
+  if (!['donor', 'firstStage'].includes(name)) throw new Error('Unknown init role for handoff strings');
+  const markers = name === 'donor'
+    ? ['selinux_setup', '/proc/cmdline', 'androidboot.selinux', 'permissive', 'ueventd', 'subcontext', 'second_stage', '/system/bin/init']
+    : ['selinux_setup', 'second_stage', '/system/bin/init'];
+  return { stringBytes: markers.map(marker => stringObservation(elf, elf.bytes, marker)),
+    pointedStrings: name === 'donor'
+      ? DONOR_POINTED_STRING_REQUESTS.map(({ address, reason }) => observePointedString(elf, address, reason)) : [] };
 }
 
 export function collectApexReferences(elf, frames) {
@@ -886,6 +930,8 @@ export async function runHosted() {
       alternateDestructorSlotObserved: false, donorStartupAndDispatchWindowsCollected: false,
       cleanupWordCollected: false, cmdlineCallbackSlotObserved: false,
       cmdlineCallbackWindowCollected: false, cmdlineCallbackAcceptedFdeMatched: false,
+      donorMountOwnerWindowCollected: false, firstStageMountCallerWindowCollected: false,
+      donorPointedStringsCollected: false,
       helperTailCollected: false, argvEnvpNoClobberProven: false, donorEntryDispatchProven: false,
       cmdlineToEnforcementArgumentProven: false, kernelAndPolicyAcceptanceProven: false,
       unknowns: ['No register or memory no-clobber summary is inferred from code-window collection.',
@@ -955,10 +1001,9 @@ export async function runHosted() {
       const frameReview = helper.reviewFrameRanges(child('readelf', ['--wide', '--debug-dump=frames', elfPath], 24 * 1024 * 1024), elf);
       const frames = frameReview.ranges;
       elf.decodeWord = helper.decodeAarch64;
-      const windows = name === 'donor' ? collectDonorWindows(elf, frames) : [];
+      const windows = name === 'donor' ? collectDonorWindows(elf, frames) : collectFirstStageWindows(elf, frames);
       const pointers = name === 'donor' ? Array.from({ length: 10 }, (_, index) => observePointer(elf, 0xb5210 + index * 8)) : [];
-      const markers = name === 'donor' ? ['selinux_setup', '/proc/cmdline', 'androidboot.selinux', 'permissive'] : [];
-      const stringBytes = markers.map(marker => stringObservation(elf, bytes, marker));
+      const { stringBytes, pointedStrings } = collectHandoffStrings(elf, name);
       const plt = captureReferencedPlt(elf, helper.decodeAarch64, helper.mapPlt, windows);
       const apexReferences = collectApexReferences(elf, frames);
       apexReferences.referencedPltAndGot = captureReferencedPlt(elf, helper.decodeAarch64, helper.mapPlt,
@@ -968,7 +1013,7 @@ export async function runHosted() {
         mountCallSites.callWindows);
       report.inits[name] = { bytes: bytes.length, sha256: sha256(bytes), entry: hex(elf.entry),
          acceptedFdeCount: frames.length, rejectedFdeRanges: frameReview.rejected,
-         windows, pointers, stringBytes, referencedPltAndGot: plt, apexReferences, mountCallSites,
+         windows, pointers, stringBytes, pointedStrings, referencedPltAndGot: plt, apexReferences, mountCallSites,
         completeRequestedWindows: windows.every(window => window.completeRequestedWindow),
         functionIdentityProven: false, importedImplementationSemanticsProven: false };
     }
@@ -985,6 +1030,11 @@ export async function runHosted() {
       cmdlineCallbackSlotObserved: donorEvidence.pointers.find(pointer => pointer.address === '0xb5250')?.relativeTarget === '0x752c4',
       cmdlineCallbackWindowCollected: window('cmdline-callback-full-fde')?.completeRequestedWindow === true,
       cmdlineCallbackAcceptedFdeMatched: window('cmdline-callback-full-fde')?.completeAcceptedFunction === true,
+      donorMountOwnerWindowCollected: window('donor-mount-owner-full-fde')?.completeRequestedWindow === true,
+      firstStageMountCallerWindowCollected: report.inits.firstStage.windows
+        .find(item => item.reason === 'first-stage-mount-caller-full-fde')?.completeRequestedWindow === true,
+      donorPointedStringsCollected: donorEvidence.pointedStrings.length === DONOR_POINTED_STRING_REQUESTS.length
+        && donorEvidence.pointedStrings.every(item => item.nulTerminated),
       helperTailCollected: window('donor-policy-helper-full-fde')?.completeRequestedWindow === true,
       argvEnvpNoClobberProven: false, firstStageHandoffProven: false, donorEntryDispatchProven: false,
       cmdlineToEnforcementArgumentProven: false, kernelAndPolicyAcceptanceProven: false,
@@ -992,10 +1042,14 @@ export async function runHosted() {
          'The donor actual entry and dispatch FDE are adjacent evidence windows; dynamic startup behavior and full entry reachability remain unresolved.',
          'The alternate destructor slot preserves its raw bytes and RELR observation; destructor lifetime and effects remain unresolved.',
          'The callback and cleanup windows retain raw bytes only; capture aliasing, invocation, status preservation and destructor effects remain unproved.',
-         'The policy helper FDE is retained through its accepted end, but its complete control-flow, call semantics, and policy identity are not established.',
+          'The policy helper FDE is retained through its accepted end, but its complete control-flow, call semantics, and policy identity are not established.',
+          'The fixed mount-owner windows and pointed/dispatch bytes are partial raw coverage only; unsupported words, branch premises, actual handoff, mount dataflow, pre-RC ordering and patch selection remain unresolved.',
          'No kernel implementation, policy load, setenforce result, boot, or device behavior is evaluated.'] };
     if (donorEvidence.windows.length !== DONOR_WINDOW_REQUESTS.length
-      || DONOR_WINDOW_REQUESTS.some(({ reason, start, end }) => window(reason)?.rows.length !== (end - start) / 4)) {
+      || DONOR_WINDOW_REQUESTS.some(({ reason, start, end }) => window(reason)?.rows.length !== (end - start) / 4)
+      || report.inits.firstStage.windows.length !== FIRST_STAGE_WINDOW_REQUESTS.length
+      || FIRST_STAGE_WINDOW_REQUESTS.some(({ reason, start, end }) => report.inits.firstStage.windows
+        .find(item => item.reason === reason)?.rows.length !== (end - start) / 4)) {
       throw new Error('One or more exact bounded window lengths differ');
     }
     if (donorEvidence.pointers.length !== 10 || donorEvidence.pointers.find(item => item.address === '0xb5248')?.relativeTarget !== '0x24214'

@@ -1,9 +1,10 @@
 # Init handoff proof follow-up
 
-Status: **hosted static evidence collected; global proof obligations blocked**.
-Run `48338263677` completed on commit `8a7d35d9da20498fde8a077eef9a5dc8367388b5`.
-The prepared source adds the missing 40-word callback and one cleanup word;
-these additions have not been collected on a runner yet.
+Status: **last hosted static collection complete; next owner/string collection not run; global proof obligations blocked**.
+Run `48946615386` completed on commit `a4c8e7c7763ed9508f9107e3483acb078bb44644`.
+That report includes the callback, cleanup word, APEX references and mount-call
+candidates. The prepared source adds two fixed owner windows and pointed/dispatch
+string observations. These new additions have not been collected on a runner yet.
 This separate follow-up owns only the four paths with the
 `init-handoff-proof-followup` prefix. The previous analyzer and report remain
 historical evidence; readiness flags remain false.
@@ -21,8 +22,10 @@ bounded observations for the unresolved relations recorded after run
 | Alternate destructor slot | donor `0xb5248` relocation target `0x24214`, one-word thunk `0x24214..0x24218`, direct PLT target `0xb10d0` | Raw slot, relocation, thunk/PLT bytes and load/RELRO metadata are retained; destructor identity/effects are not inferred. |
 | Donor startup/dispatch | `0x24000..0x2405c`, `0x2405c..0x24210` | Entry and dispatch bytes/FDE observations are adjacent evidence, not entry reachability or dispatch proof. |
 | Helper tail | donor accepted helper `0x7358c..0x75178` (1,787 words) | Full accepted bound is collected; unsupported instructions, calls and imported semantics remain barriers. |
-| Cleanup word (pending collection) | donor `0x24210..0x24214` (one word) | The old dispatch window ended just before this address. Raw bytes do not prove cleanup or preservation effects. |
-| Cmdline callback (pending collection) | donor `0x752c4..0x75364` (40 words) | Bound comes from the historical accepted callback FDE. Bytes, FDE overlap and slot `0xb5250` are recorded separately from capture aliasing, compare semantics and invocation. |
+| Cleanup word | donor `0x24210..0x24214` (one word) | The old dispatch window ended just before this address. Raw bytes do not prove cleanup or preservation effects. |
+| Cmdline callback | donor `0x752c4..0x75364` (40 words) | Bound comes from the historical accepted callback FDE. Bytes, FDE overlap and slot `0xb5250` are recorded separately from capture aliasing, compare semantics and invocation. |
+| Mount owner (pending collection) | donor `0x3ffa4..0x415b0` (1,411 words) | Fixed accepted owner bound from run `48946615386`, including `0x40b48`; complete requested bytes do not prove CFG, argument flow, reachability or function identity. |
+| Mount caller owner (pending collection) | first-stage `0x2644dc..0x265c2c` (1,492 words) | Fixed accepted owner bound from run `48946615386`; imported semantics, actual first-stage handoff and pre-RC ordering remain unresolved. |
 | Referenced PLT/GOT | direct call/branch targets in those windows | Only raw PLT instructions, GOT slot bytes and relocation identity are recorded. Dynamic implementation semantics remain unknown. |
 
 The report also keeps all ten donor slots `0xb5210..0xb5258`, marker-byte
@@ -137,10 +140,15 @@ runner guard. The Actions workflow runs that suite, then
 `node --test tests/*.test.mjs`, before downloading the previous report or
 restoring ROM caches.
 
-The new inert ELF fixtures check all eight requested windows (2,439 words), the
-callback's final word, the separate cleanup word, and rejection of missing code
-or file mapping. FDE absence remains explicit even when all requested bytes are
-present. These are collector regressions, not execution or dataflow proofs.
+The inert ELF fixtures preserve the eight previous donor requests (2,439 words)
+and check the new donor owner (1,411 words) and first-stage owner (1,492 words).
+They check final words, exact bounds, absent/overlapping FDE coverage, unmapped
+code, NUL termination within 256 bytes and missing/discontinuous string mappings.
+A small fixture uses the real pinned PLT mapper through mount-call collection
+and independent raw PLT/GOT reread, including rejection of a mismatched ADD.
+Output regressions force all 22 global proof/execution/readiness gates closed.
+These are collector regressions, not execution or dataflow proofs. Local Bun
+validation does not replace the workflow's Node 22 focused and full-suite gates.
 
 ## Hosted observations, 9 December 2026
 
@@ -186,32 +194,34 @@ saved slots, return paths and cleanup callees still require preservation proof.
 The observed normal epilogue yields W20=G only under those explicit premises.
 With subsequent preservation, the earlier predicate permits substituting S=G;
 final R remains unconstrained. No zero argument, cmdline provenance or global
-reachability is established. Raw callback body `0x752c4` and cleanup word
-`0x24210` are absent from every collected donor window. Result SHA-256:
+reachability is established. In that historical report, raw callback body
+`0x752c4` and cleanup word `0x24210` were absent from every donor window. Result SHA-256:
 `fa153633a151979ecd5f70218a3c7783093a1d2aaec72f5293c3a94644ffa6e8`. Init and kernel were not executed.
 
-## Pending callback and cleanup collection
+## Historical callback and cleanup extension
 
-The next source revision requests only those 41 missing words in addition to the
-six existing donor windows. It preserves the pinned ROM/ELF/helper identities,
+The source revision after run `48338263677` requested those 41 missing words in
+addition to the six existing donor windows. It preserved the pinned ROM/ELF/helper identities,
 the ten pointer slots and the existing report budget. Named window lookups keep
 the helper-tail observation bound to `0x7358c..0x75178` after the new windows are
 appended. New relation flags describe collection, callback-slot relocation and
 accepted-FDE overlap only. Every no-clobber, handoff, enforcement, policy, boot
 and readiness proof remains false.
 
-No hosted result is claimed for this revision. Exact source review and the
-parent's full integration suite must precede one useful hosted collection. The
-new report will still need a separate raw-word/dataflow interpretation before
-any status-preservation premise can be discharged.
-# Bounded APEX address references
+Run `48946615386` includes these callback and cleanup bytes. Their separate
+raw-word/dataflow interpretation remains necessary before any status-preservation
+premise can be discharged. The owner/string additions below are the pending
+revision, not a request to repeat that completed run.
+
+## Bounded APEX address references
 
 The collector now retains `/apex` and `tmpfs` string observations from both pinned
 Xiaomi init ELFs. It scans existing executable sections for direct ADR and adjacent
 64-bit ADRP+ADD address materialization, plus bounded non-adjacent ADRP+ADD syntax
 candidates. The existing decoder and raw-window collector preserve evidence. It
-allows at most 512K instruction slots and 64 observations per ELF; unmapped code or
-overflow fails collection rather than hiding omitted results.
+allows at most 512K executable instruction slots per ELF, with separate 64-entry
+budgets for retained direct/adjacent references and non-adjacent candidates.
+Unmapped code or overflow fails collection rather than hiding omitted results.
 
 Each match keeps raw instruction words, a bounded code window, available FDE
 coverage, and any independently matched PLT/GOT binding in that window. These
@@ -222,8 +232,9 @@ handoff/callback windows and all ROM/source/cache checks remain unchanged.
 
 ## Mount-call-site candidates
 
-The collector also scans authenticated executable sections for direct PLT calls
-whose relocation names contain `mount`, `umount`, `setns`, or `unshare`. It retains
+The collector also scans authenticated executable sections for direct PLT transfers.
+Mount matching uses `/(?:^|_)mount(?:_|$)|umount/i`; namespace matching uses
+`/setns|unshare/i`. It retains
 each bounded call-site window, raw call word, PLT/GOT relocation evidence, and direct
 transfers that target a uniquely covering accepted FDE start containing one of
 those candidates. Absent or overlapping FDE coverage remains explicit and does not
@@ -244,9 +255,11 @@ Non-adjacent ADRP+ADD candidates allow up to seven intervening instructions. The
 raw intervening words are retained, but register clobbers are not analyzed and
 `defUseProven` stays false. A syntactic candidate is not a confirmed string use.
 Direct transfers to FDE starts do not prove caller reachability or execution order.
-Non-adjacent references, mount-related PLT transfers, SVC sites and direct FDE-entry
-transfers each have a 64-observation budget; overflow or unmapped code blocks
-collection. The existing 2 MiB output bound remains active.
+Direct/adjacent references, non-adjacent candidates, mount/namespace PLT transfers,
+retained relevant SVC candidates and direct FDE-entry transfers each have a separate
+64-observation budget per ELF. Excluded SVC sites are counted but do not spend the
+retained-candidate budget. Overflow or unmapped code blocks collection. The existing
+2 MiB output bound remains active.
 
 PLT/GOT evidence is also collected from the non-adjacent string candidate windows.
 Inert tests cover the syscall filter, raw X8 pair, direct inbound transfer, ambiguous
@@ -256,3 +269,55 @@ These observations do not prove mount arguments, that `/apex` is created, pre-RC
 ordering, kernel behavior, or a safe patch location. The `restorecon` binding stays
 distinct from mount-related PLT calls. All such proof fields and every package,
 flash, boot and device-readiness gate remain false.
+
+## Pending exact owner and pointed-byte collection
+
+The reviewed local copy of [run 48946615386](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48946615386)
+is 1,129,945 bytes, SHA-256
+`af63147b1480d80482603721242d6799fb6b373698427cf4e1ee00eb72d20e9a`.
+It completed without collection errors. Its conditional local interpretation
+reaches the `mount` binding at donor `0x40b48` only under a stated local-fallthrough
+premise. X4 is then an ELF pointer to `0xb48b`; the report does not contain the
+pointed bytes. The `selinux_setup` dispatch interpretation conditionally skips
+the call to owner `0x3ffa4`; it does not prove actual entry or handoff.
+
+The next source retains every existing window and adds exactly 2,903 words:
+donor `0x3ffa4..0x415b0` and first-stage `0x2644dc..0x265c2c`. There are nine donor
+windows (3,850 words) and one first-stage window (1,492 words). Each still uses
+the existing 4,096-word per-window bound and records fresh accepted-FDE overlap
+separately from complete requested bytes. Referenced bindings use the unchanged
+512-entry PLT/GOT bound. The actual serialized report must fit the unchanged
+2 MiB output limit; overflow blocks collection rather than truncating evidence.
+
+Five fixed donor targets receive `pointedStrings` observations:
+
+| Raw target | Reason for collecting bytes |
+| --- | --- |
+| `0xb48b` | Conditional mount-data pointer candidate at `0x40b48`. |
+| `0xc2f2` | Raw ADRP/ADD target before dispatch comparison at `0x24098`. |
+| `0xe1f4` | Raw ADRP/ADD target before dispatch comparison at `0x240b8`. |
+| `0xd2c3` | Raw ADRP/ADD target before dispatch comparison at `0x240cc`. |
+| `0xca12` | Raw ADRP/ADD target before dispatch comparison at `0x240e0`. |
+
+Each request reads at most 256 bytes including the required NUL. Every prefix
+must have one complete, contiguous file-backed ELF mapping. Missing or ambiguous
+mapping, a segment boundary before NUL, or missing bounded NUL blocks collection.
+The report retains the exact raw hex, address, file offset and byte count; no
+literal content is assumed and `runtimeUseProven` remains false. These addresses
+are pointed bytes, not aligned relocation slots. The ten existing slots remain
+unchanged.
+
+The donor retains its four original marker observations and adds `ueventd`,
+`subcontext`, `second_stage` and `/system/bin/init`. First-stage marker observations
+cover `selinux_setup`, `second_stage` and `/system/bin/init`. Marker-byte matches
+retain loaded addresses and raw NUL bytes; absent markers remain explicit. A
+marker match does not establish a compare argument or an executed dispatch.
+
+All observations still come after authenticated ELF/ROM/helper checks on the
+runner. No helper pin, cache behavior, extraction bound, readiness field or
+historical policy count changes. Source review and the coordinator's integration
+gate must precede one useful changed-source collection. Only that authentic new
+report can establish the missing bytes and its actual size. Separate raw-word
+analysis must then resolve branch premises, unsupported instructions, imported
+semantics and argv/envp preservation before claiming mount argument flow or pre-RC
+ordering. No safe patch location, package, flash, boot or device result is claimed.
