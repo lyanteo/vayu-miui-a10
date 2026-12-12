@@ -890,7 +890,6 @@ test('production replay boundary checks every actual output byte and records nat
   const wrongName = structuredClone(result); wrongName.replays[0].output.filename = 'reallocated-1-primary-primary-0.img';
   await assert.rejects(stockAudit.replayStockReallocation('/invented-binary', `${root}/inputs/source.img`, decoded, root, evidence, 0,
     { ...operations, native: () => wrongName }), /filename.*identity/);
-  await assert.rejects(stockAudit.replayStockReallocation('/never-open', '/never-open', decoded, '/never-create', '/never-create', 0), /GitHub-hosted/);
 });
 
 test('native harness pins read APIs denies default opener preserves raw flags and actually defines negative controls', () => {
@@ -1158,7 +1157,10 @@ test('hosted guard rejects Android self-hosted repository/path/input drift and l
     `import { auditStockInputs, initialStockReport } from ${JSON.stringify(moduleUrl)};
      auditStockInputs(initialStockReport(process.env), {}).catch(error => { console.error(error.message); process.exitCode = 1; });`],
     ['--input-type=module', '-e', `import { downloadStockArchiveFile } from ${JSON.stringify(moduleUrl)};
-     downloadStockArchiveFile('/unselected-local-file', '').catch(error => { console.error(error.message); process.exitCode = 1; });`]]) {
+     downloadStockArchiveFile('/unselected-local-file', '').catch(error => { console.error(error.message); process.exitCode = 1; });`],
+    ['--input-type=module', '-e', `import { replayStockReallocation } from ${JSON.stringify(moduleUrl)};
+     replayStockReallocation('/never-open', '/never-open', {}, '/never-create', '/never-create', 0)
+       .catch(error => { console.error(error.message); process.exitCode = 1; });`]]) {
     const result = spawnSync(process.execPath, args, { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'false' }, timeout: 10000 });
     assert.equal(result.status, 1); assert.match(result.stderr, /GitHub-hosted/);
   }
