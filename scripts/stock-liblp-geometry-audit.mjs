@@ -868,7 +868,9 @@ export function validateReallocationOutput(bytes, replay) {
 
 function reallocationAuditControls(metadata) {
   const overlap = structuredClone(metadata), overflow = structuredClone(metadata);
-  overlap.partitions.push({ ...overlap.partitions[0], name: 'overlap_control', firstExtentIndex: overlap.extents.length, numExtents: 1 });
+  const duplicate = { ...overlap.partitions[0], name: 'overlap_control', firstExtentIndex: overlap.extents.length, numExtents: 1 };
+  if (duplicate.nameHex !== undefined) duplicate.nameHex = Buffer.from(duplicate.name.padEnd(36, '\0'), 'ascii').toString('hex');
+  overlap.partitions.push(duplicate);
   overlap.extents.push({ ...overlap.extents[overlap.partitions[0].firstExtentIndex] });
   overflow.extents[0].numSectors = '18446744073709551615';
   for (const [m, expected] of [[overlap, /Overlapping extents/], [overflow, /size overflow\/alignment/]]) {

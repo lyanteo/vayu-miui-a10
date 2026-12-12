@@ -1,5 +1,32 @@
 # Bounded stock archive liblp geometry audit
 
+## Hosted reallocation blocker, 2026-12-12
+
+Run `48958855827`, attempt 1, failed on commit
+`8e11d4ecc5fe244dd95cdab867fbb8eb4c2f7a94` after archive authentication and
+native execution, not during transfer or compilation. The archive was
+4,886,405,744 bytes with SHA-256
+`b791ff88f16dd3731717701728ffc54555cecd81a3b9e5c45e14c422c8b5010b`.
+Both geometry copies and all eight metadata-copy observations were accepted.
+The final report still correctly closes geometry/reallocation/readiness claims
+because the independent overlap control failed.
+
+Native decoded names include both `name` and exact fixed-array `nameHex`.
+The synthetic overlap control renamed a cloned partition but retained its old
+`nameHex`. Validation therefore rejected name padding before testing overlap.
+The correction updates only that synthetic duplicate's fixed-name bytes;
+production name-padding, overlap, overflow and output checks remain unchanged.
+The regression uses native-shaped names through the real replay boundary and
+also requires invalid original name bytes to fail without confirmed output.
+
+Targeted inert tests pass 7/7, including a RED reproduction before the fix.
+Existing native metadata from all eight identities reproduces the stale-name
+failure and reaches the intended overlap/overflow rejections after correction.
+These JSON checks do not reexecute liblp, verify missing compact output bytes or
+turn the failed hosted run into a validated reallocation result. Fresh reviewed
+source and actual-commit Node/native checks remain required. Do not rerun the
+failed commit or repeat completed APEX/fstab workflows for this narrow change.
+
 ## Authentic-stock candidate reallocation source, 2026-12-12
 
 The latest adopted stock result is run `48694509159`, report SHA-256

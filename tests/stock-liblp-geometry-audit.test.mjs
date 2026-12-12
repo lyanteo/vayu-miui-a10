@@ -865,6 +865,13 @@ test('native reallocation uses retained authentic Copy metadata nullptr import e
 
 test('production replay boundary checks every actual output byte and records native versus independent controls separately', async () => {
   const { decoded, result, bytes } = reallocationFixture(true), opened = [], closed = [], writes = [];
+  for (const metadata of [...decoded.geometryViews.flatMap(view => view.copies.map(copy => copy.metadata)),
+    ...result.replays.map(replay => replay.metadata)]) {
+    for (const rows of [metadata.partitions, metadata.groups, metadata.blockDevices]) {
+      for (const row of rows) row.nameHex = Buffer.concat([Buffer.from(row.name, 'ascii'), Buffer.alloc(36 - row.name.length)]).toString('hex');
+    }
+  }
+  const originalResult = structuredClone(result);
   const root = '/invented-exclusive-root', evidence = `${root}/evidence`;
   const operations = { native(binary, args) {
     assert.deepEqual(args, ['reallocate', `${root}/inputs/source.img`, `${root}/inputs/reallocated-0`]);
@@ -880,6 +887,11 @@ test('production replay boundary checks every actual output byte and records nat
   assert.equal(detail.replays[0].auditControls.uint64OverflowRejectedByIndependentAudit, true);
   assert.equal(detail.replays[0].capacityControls.physicalCapacityOverflowRejected, true);
   assert.equal(detail.replays[0].outputIndependentlyVerified, true);
+  assert.deepEqual(result, originalResult, 'audit controls must not mutate the native replay metadata or fixed-name evidence');
+  const wrongNamePadding = structuredClone(result); wrongNamePadding.replays[0].metadata.partitions[0].nameHex = '00'.repeat(36);
+  await assert.rejects(stockAudit.replayStockReallocation('/invented-binary', `${root}/inputs/source.img`, decoded, root, evidence, 0,
+    { ...operations, native: () => wrongNamePadding }), /fixed-array table name padding/);
+  assert.equal(writes.length, 1, 'invalid native name bytes must not acquire confirmed replay evidence');
   const bad = Buffer.from(bytes); bad[bad.length - 1] ^= 0x40;
   await assert.rejects(stockAudit.replayStockReallocation('/invented-binary', `${root}/inputs/source.img`, decoded, root, evidence, 0,
     { ...operations, at: () => bad }), /SHA-256/);
