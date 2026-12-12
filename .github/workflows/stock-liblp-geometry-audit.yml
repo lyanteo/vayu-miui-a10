@@ -1,4 +1,4 @@
-name: Read stock archive liblp geometry on a bounded hosted runner
+name: Read stock liblp geometry and replay candidate allocation offline
 
 on:
   workflow_dispatch:
@@ -47,7 +47,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends git clang cmake ninja-build zlib1g-dev
-      - name: Authenticate whole archive inventory safely extract exact candidates and read with actual pinned liblp
+      - name: Authenticate archive read original copies and replay candidate allocation in exclusive ordinary files
         run: node scripts/stock-liblp-geometry-audit.mjs
       - name: Show bounded result and unresolved gates
         if: always() && steps.guard.outcome == 'success'

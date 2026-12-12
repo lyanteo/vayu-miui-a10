@@ -24,6 +24,7 @@ export const STOCK_LIMITS = Object.freeze({
   extractedBytes: 32 * GiB, normalizedBytes: 16 * GiB, members: 4096, nameBytes: 512,
   extensionBytes: 16 * 1024, inventoryBytes: 4 * MiB, trailingTarBytes: MiB,
   metadataBytes: 16 * MiB, metadataMaxBytes: MiB, metadataSlots: 8,
+  reallocationCopies: 32, reallocationBytes: 16 * MiB,
   candidates: 4, sparseChunks: 100000, nativeOutputBytes: 8 * MiB,
   logBytes: 8 * MiB, evidenceBytes: 96 * MiB, reportBytes: 256 * 1024,
   diskMarginBytes: 2 * GiB,
@@ -32,6 +33,14 @@ export const STOCK_TRANSFER = Object.freeze({ rangeBytes: 16 * MiB, attemptsPerR
   requests: 2048, wholeMs: 150 * 60 * 1000, requestMs: 3 * 60 * 1000,
   headersMs: 30000, idleMs: 60000, cleanupMs: 1000, retryDelayMs: 1000 });
 export const STOCK_PINS = Object.freeze(JSON.parse(fs.readFileSync(path.join(harness, 'pins.json'))));
+// Exact remove/add/resize order from the reviewed AVB-complete candidate plan.
+// These are numeric inputs only; this audit never reads the logical payloads.
+export const STOCK_REALLOCATION = Object.freeze({ group: 'qti_dynamic_partitions', groupMaximumBytes: '9122611200',
+  totalPartitionBytes: '7488376832', partitions: Object.freeze([
+    { name: 'system', bytes: '4464414720' }, { name: 'vendor', bytes: '1610612736' },
+    { name: 'product', bytes: '1225023488' }, { name: 'odm', bytes: '1179648' },
+    { name: 'system_ext', bytes: '187146240' },
+  ].map(Object.freeze)) });
 export const STOCK_CLOSED_GATES = Object.freeze({
   stockMetadataGeometryKnown: false, hardwareGeometryValidated: false, liblpGeometryValidated: false,
   finalAllocation: false, finalPartitionAllocationValidated: false, readyToPackage: false,
@@ -805,6 +814,71 @@ export function validateDecodedReport(report) {
   return report;
 }
 
+export function validateReallocationReport(result, decoded) {
+  validateDecodedReport(decoded);
+  const originals = decoded.geometryViews.flatMap(view => view.copies.filter(c => c.liblpAccepted).map(copy => ({ view, copy })));
+  if (result?.schema !== 1 || result.readerRevision !== STOCK_PINS.core.revision || result.defaultPartitionOpenerUsed !== false
+    || result.inputDescriptorsReadOnly !== true || result.kind !== 'ordinary-file-candidate-reallocation'
+    || result.importedWithNullOpener !== true || result.partitionTableWriterUsed !== false || result.logicalImagePayloadsRead !== false
+    || !originals.length || originals.length > STOCK_LIMITS.reallocationCopies || !Array.isArray(result.replays)
+    || result.replays.length !== originals.length) throw new Error('Complete ordinary-file reallocation of every accepted original copy required');
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), files = new Set();
+  const memory = ['corruptHeaderChecksumRejected', 'corruptTablesChecksumRejected', 'truncatedMetadataRejected', 'corruptGeometryChecksumRejected'];
+  const capacity = ['groupCapacityOverflowRejected', 'physicalCapacityOverflowRejected'];
+  let totalBytes = 0;
+  for (const [index, replay] of result.replays.entries()) {
+    const { view, copy } = originals[index], original = copy.metadata, m = replay.metadata, output = replay.output;
+    validateTopology(original);
+    if (replay.geometryCopy !== view.copy || replay.copy !== copy.copy || replay.slot !== copy.slot
+      || replay.originalSerializedSha256 !== copy.serializedSha256 || replay.importedGeometryAndBackingPreserved !== true
+      || replay.geometryAndBackingPreserved !== true || replay.readbackVerified !== true
+      || !m || !same(m.geometry, original.geometry) || !same(m.geometry, view.geometry) || !same(m.blockDevices, original.blockDevices)
+      || original.blockDevices.length !== 1 || original.blockDevices[0].name !== 'super' || original.blockDevices[0].flags !== 0
+      || original.groups.some(g => g.flags !== 0) || original.partitions.some(p => (p.attributes & ~1) !== 0)) {
+      throw new Error('Original copy identity, null-opener import or authentic geometry/backing preservation differs; suffixed/alternate topology is unsupported');
+    }
+    const topology = validateTopology(m), group = m.groups.findIndex(g => g.name === STOCK_REALLOCATION.group);
+    if (m.groups.length !== 2 || group < 0 || m.groups[group].maximumBytes !== STOCK_REALLOCATION.groupMaximumBytes
+      || m.groups.some(g => g.flags !== 0 || g.name !== STOCK_REALLOCATION.group && (g.name !== 'default' || g.maximumBytes !== '0'))
+      || !same(topology.partitions, STOCK_REALLOCATION.partitions) || m.partitions.some(p => p.attributes !== 1 || p.groupIndex !== group || !p.numExtents)
+      || m.extents.some(e => e.targetType !== 0)) throw new Error('Exact five AVB-complete sizes, linear extents and reviewed group/readonly policy required');
+    for (const [controls, keys] of [[replay.memoryControls, memory], [replay.capacityControls, capacity]]) {
+      if (!controls || Object.keys(controls).length !== keys.length || keys.some(key => controls[key] !== true)) throw new Error('Every native replay corruption and capacity control must pass');
+    }
+    if (!output || !/^reallocated-[0-3]-(primary|backup|compact)-(primary|backup|compact)-[0-7]\.img$/.test(output.filename ?? '')
+      || files.has(output.filename) || !uint(output.bytes) || output.bytes < 4224 || output.bytes > 4096 + m.geometry.metadataMaxBytes
+      || !/^[a-f0-9]{64}$/.test(output.sha256 ?? '') || !/^[a-f0-9]{64}$/.test(output.serializedSha256 ?? '')) throw new Error('Bounded independent exclusive compact output identity required');
+    files.add(output.filename); totalBytes += output.bytes;
+    if (totalBytes > STOCK_LIMITS.reallocationBytes) throw new Error('Resource blocker: aggregate compact reallocation outputs exceed bound');
+  }
+  return result;
+}
+
+export function validateReallocationOutput(bytes, replay) {
+  if (!Buffer.isBuffer(bytes) || bytes.length !== replay.output.bytes || bytes.length > 4096 + STOCK_LIMITS.metadataMaxBytes
+    || sha(bytes) !== replay.output.sha256) throw new Error('Actual ordinary compact output length/SHA-256 differs');
+  const g = bytes.subarray(0, 4096), bounds = geometryBounds(g, true), blob = bytes.subarray(4096);
+  const parsed = metadataBounds(blob, bounds.maximum), independent = verifySerializedChecksums(g, blob), m = replay.metadata;
+  if (4096 + parsed.serializedBytes !== bytes.length || independent.serializedSha256 !== replay.output.serializedSha256
+    || bounds.maximum !== m.geometry.metadataMaxBytes || bounds.slots !== m.geometry.metadataSlots
+    || bounds.logicalBlockBytes !== m.geometry.logicalBlockBytes || parsed.headerBytes !== m.header?.headerBytes
+    || parsed.tablesBytes !== m.header?.tablesBytes) throw new Error('Actual compact serialization/readback geometry, tables or exact end differs');
+  return independent;
+}
+
+function reallocationAuditControls(metadata) {
+  const overlap = structuredClone(metadata), overflow = structuredClone(metadata);
+  overlap.partitions.push({ ...overlap.partitions[0], name: 'overlap_control', firstExtentIndex: overlap.extents.length, numExtents: 1 });
+  overlap.extents.push({ ...overlap.extents[overlap.partitions[0].firstExtentIndex] });
+  overflow.extents[0].numSectors = '18446744073709551615';
+  for (const [m, expected] of [[overlap, /Overlapping extents/], [overflow, /size overflow\/alignment/]]) {
+    let failure;
+    try { validateTopology(m); } catch (error) { failure = error; }
+    if (!failure || !expected.test(failure.message)) throw new Error('Independent replay overlap/uint64-overflow negative control failed');
+  }
+  return { overlapRejectedByIndependentAudit: true, uint64OverflowRejectedByIndependentAudit: true };
+}
+
 function command(program, args, root, evidence, label, timeout = 600000) {
   requireStockRunner();
   const result = spawnSync(program, args, { cwd: root, encoding: 'utf8', timeout,
@@ -847,6 +921,33 @@ function native(binary, args, root, evidence, label) {
   if (result.schema !== 1 || result.readerRevision !== STOCK_PINS.core.revision || result.defaultPartitionOpenerUsed !== false
     || result.inputDescriptorsReadOnly !== true) throw new Error('Native pinned reader/scope contract differs');
   return result;
+}
+
+export async function replayStockReallocation(binary, filename, decoded, root, evidence, index, overrides = {}) {
+  if (!Object.keys(overrides).length) requireStockRunner();
+  if (!uint(index) || index >= STOCK_LIMITS.candidates) throw new Error('Bounded fixed member index required for replay');
+  const ops = { native, readOnly, ordinary, at, io: fs, write, ...overrides };
+  const prefix = `reallocated-${index}`;
+  const result = validateReallocationReport(ops.native(binary, ['reallocate', filename, path.join(root, 'inputs', prefix)],
+    root, evidence, `reallocate-${index}`), decoded);
+  let ordinaryFileBytes = 0;
+  for (const replay of result.replays) {
+    if (replay.output.filename !== `${prefix}-${replay.geometryCopy}-${replay.copy}-${replay.slot ?? 0}.img`) throw new Error('Native output filename differs from its original copy identity');
+    const fd = ops.readOnly(path.join(root, 'inputs', replay.output.filename), 4096 + STOCK_LIMITS.metadataMaxBytes);
+    try {
+      if (ops.ordinary(fd, 4096 + STOCK_LIMITS.metadataMaxBytes).size !== replay.output.bytes) throw new Error('Ordinary replay output length differs');
+      validateReallocationOutput(ops.at(fd, 0, replay.output.bytes, 4096 + STOCK_LIMITS.metadataMaxBytes), replay);
+    } finally { ops.io.closeSync(fd); }
+    replay.auditControls = reallocationAuditControls(replay.metadata);
+    replay.outputIndependentlyVerified = true; ordinaryFileBytes += replay.output.bytes;
+  }
+  const text = JSON.stringify(result, null, 2), name = `reallocation-${index}.json`;
+  ops.write(path.join(evidence, name), text, STOCK_LIMITS.nativeOutputBytes);
+  return { ordinaryFileReallocationValidated: true, acceptedCopyCount: result.replays.length, ordinaryFileBytes,
+    numericInputs: STOCK_REALLOCATION,
+    scope: 'Separate compact ordinary candidates per accepted original copy; no raw-super transaction, logical payloads, OTA binding or hardware proof',
+    replays: result.replays.map(({ metadata, ...replay }) => replay),
+    evidence: { filename: name, bytes: Buffer.byteLength(text), sha256: sha(text) } };
 }
 function controlFile(root, label, prefix, flips = [], truncate) {
   const bytes = Buffer.from(prefix.subarray(0, truncate ?? prefix.length));
@@ -901,6 +1002,7 @@ function replaceFinalOutput(filename, bytes, maximum) {
 export function finalizeStockReport(report, failure) {
   if (failure) {
     report.archiveDefinedGeometryKnown = false;
+    report.ordinaryFileReallocationValidated = false;
     if (!report.status?.startsWith('blocked-')) report.status = 'blocked-stock-geometry-finalization';
     report.error ??= String(failure?.message ?? failure).slice(0, 2000);
   }
@@ -914,6 +1016,7 @@ function stockSummary(report) {
     + `Transfer: ${report.archiveTransfer?.status ?? 'not-started'}; requests=${report.archiveTransfer?.requests ?? 0}, retries=${report.archiveTransfer?.retries ?? 0}, received bytes=${report.archiveTransfer?.receivedBytes ?? 0}, committed bytes=${report.archiveTransfer?.committedBytes ?? 0}, elapsed ms=${report.archiveTransfer?.elapsedMs ?? 0}.\n\n`
     + `Final integrity evidence: archive/members=${report.integrityEvidence?.archiveAndMembers.status ?? 'not-performed'}, native sources=${report.integrityEvidence?.nativeSources.status ?? 'not-performed'}. False unchanged flags without a completed comparison do not establish mutation.\n\n`
     + `Archive-defined geometry known: ${report.archiveDefinedGeometryKnown}. Selected OTA link, hardware, final allocation and ROM readiness remain false.\n\n`
+    + `Ordinary-file candidate reallocation validated: ${report.ordinaryFileReallocationValidated}. This is separate from final device allocation or OTA binding.\n\n`
     + `${report.error ?? ''}\n\n` + report.blockers.slice(0, 16).map(b => `- ${b}`).join('\n') + '\n';
 }
 
@@ -959,7 +1062,8 @@ export function writeFinalStockOutputs(report, failure, { reportPath, summaryPat
 export function initialStockReport(env) {
   return { schema: 1, run: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT, commit: env.GITHUB_SHA,
     ...STOCK_CLOSED_GATES, source: STOCK_SOURCE, limits: STOCK_LIMITS, sourcePins: STOCK_PINS,
-    archiveAuthenticated: false, archiveDefinedGeometryKnown: false, nativeReaderBuilt: false, nativeReaderExecuted: false,
+    archiveAuthenticated: false, archiveDefinedGeometryKnown: false, ordinaryFileReallocationValidated: false,
+    reallocationInputs: STOCK_REALLOCATION, nativeReaderBuilt: false, nativeReaderExecuted: false,
     sourceFilesUnchanged: false, originalArchiveAndMembersUnchanged: false,
     integrityEvidence: { archiveAndMembers: { status: 'not-performed', reason: 'No complete authenticated archive is available for a final comparison' },
       nativeSources: { status: 'not-performed', reason: 'No complete verified native-source baseline is available for a final comparison' } },
@@ -972,14 +1076,15 @@ export function initialStockReport(env) {
 }
 
 const productionOperations = { io: fs, download, gzipPass, diskSpace, write, exclusive, ordinary, put,
-  readOnly, at, preflightSparse, command, checkSources, compiledSources, hashFile, native, copyControls, evidenceSize };
+  readOnly, at, preflightSparse, command, checkSources, compiledSources, hashFile, native, copyControls, evidenceSize,
+  reallocate: replayStockReallocation };
 
 // The guarded CLI calls this same orchestration. Tests replace I/O boundaries
 // with bounded in-memory fixtures; no environment switch enables a local CLI.
 export async function auditStockInputs(report, { root, evidence, reports, inputs }, overrides = {}) {
   if (!Object.keys(overrides).length) requireStockRunner(); // Direct default calls retain the CLI's pre-I/O guard.
   const { io, download, gzipPass, diskSpace, write, exclusive, ordinary, put, readOnly, at, preflightSparse,
-    command, checkSources, compiledSources, hashFile, native, copyControls, evidenceSize, outputOptions } = { ...productionOperations, ...overrides };
+    command, checkSources, compiledSources, hashFile, native, copyControls, evidenceSize, reallocate, outputOptions } = { ...productionOperations, ...overrides };
   const archive = path.join(inputs, STOCK_SOURCE.filename), originalMembers = [];
   let stage = 'archive-download', failure, sourcesBefore, compileBefore, binaryHash, binary, aosp, build;
   try {
@@ -1069,7 +1174,7 @@ export async function auditStockInputs(report, { root, evidence, reports, inputs
     report.nativeReaderBuilt = true; report.nativeBinarySha256 = binaryHash;
     command('ldd', [binary], root, evidence, 'shared-providers');
     command('dpkg-query', ['-W', 'clang', 'cmake', 'ninja-build', 'zlib1g-dev'], root, evidence, 'host-packages');
-    let normalizedTotal = 0;
+    let normalizedTotal = 0, reallocationTotal = 0;
     for (const [index, member] of recognized.entries()) {
       stage = `native-member-${index}`; let filename = member.filename;
       if (member.format === 'android-sparse') {
@@ -1135,9 +1240,22 @@ export async function auditStockInputs(report, { root, evidence, reports, inputs
       coverage.status = archiveEvidenceValid ? 'native-evidence-valid' : 'native-evidence-incomplete';
       coverage.reason = archiveEvidenceValid ? null : 'Original member did not satisfy all bounded native read/topology/control requirements';
       if (!archiveEvidenceValid) report.blockers.push(`Original member ${member.name} did not satisfy all bounded native read/topology/control requirements`);
+      const candidate = report.candidates[report.candidates.length - 1];
+      candidate.reallocation = { ordinaryFileReallocationValidated: false, reason: 'Complete original-copy/topology/control evidence is required before replay' };
+      if (archiveEvidenceValid) {
+        stage = `candidate-reallocation-member-${index}`;
+        const maximumReplayBytes = views.reduce((sum, view) => sum
+          + view.copies.filter(c => c.liblpAccepted).length * (4096 + view.geometry.metadataMaxBytes), 0);
+        if (maximumReplayBytes > STOCK_LIMITS.reallocationBytes - reallocationTotal) throw new Error('Resource blocker: conservative compact replay reservation exceeds remaining aggregate output ceiling');
+        diskSpace(root, maximumReplayBytes);
+        candidate.reallocation = await reallocate(binary, filename, decoded, root, evidence, index, { native, readOnly, ordinary, at, io, write });
+        if (candidate.reallocation.ordinaryFileReallocationValidated !== true || !uint(candidate.reallocation.ordinaryFileBytes)
+          || (reallocationTotal += candidate.reallocation.ordinaryFileBytes) > STOCK_LIMITS.reallocationBytes) throw new Error('Complete replay results within aggregate ordinary-file output ceiling required');
+      }
     }
     report.archiveDefinedGeometryKnown = report.aggregateGeometryBlockers.length === 0 && selected.candidates.length === 1
       && report.candidates.length === selected.candidates.length && report.candidates[0].archiveEvidenceValid;
+    report.ordinaryFileReallocationValidated = report.archiveDefinedGeometryKnown && report.candidates.every(c => c.reallocation.ordinaryFileReallocationValidated);
     report.status = report.archiveDefinedGeometryKnown ? 'archive-defined-geometry-read-selected-ota-and-hardware-unvalidated' : 'blocked-incomplete-serialized-metadata-evidence';
   } catch (error) {
     failure = error; report.status ??= 'blocked-stock-geometry-audit'; report.blockedAtStage = stage; report.error = error.message.slice(0, 2000);
@@ -1178,7 +1296,9 @@ export async function auditStockInputs(report, { root, evidence, reports, inputs
       }
     }
     report.extractedMembers = originalMembers.filter(m => !m.normalizedOnly).map(m => ({ name: m.name, bytes: m.bytes, sha256: m.sha256, format: m.format ?? null }));
-    if (failure || !report.originalArchiveAndMembersUnchanged || report.nativeReaderExecuted && !report.sourceFilesUnchanged) report.archiveDefinedGeometryKnown = false;
+    if (failure || !report.originalArchiveAndMembersUnchanged || report.nativeReaderExecuted && !report.sourceFilesUnchanged) {
+      report.archiveDefinedGeometryKnown = false; report.ordinaryFileReallocationValidated = false;
+    }
     try { report.githubEvidenceBytes = evidenceSize(evidence); }
     catch (error) { failure ??= error; report.error ??= error.message; report.archiveDefinedGeometryKnown = false; }
     if (failure && report.status === 'archive-defined-geometry-read-selected-ota-and-hardware-unvalidated') report.status = 'blocked-final-integrity-or-resource-check';
@@ -1187,6 +1307,7 @@ export async function auditStockInputs(report, { root, evidence, reports, inputs
   }
   if (failure) throw failure;
   if (!report.archiveDefinedGeometryKnown) throw new Error('Stock geometry evidence remains blocked; read the bounded report');
+  if (!report.ordinaryFileReallocationValidated) throw new Error('Candidate ordinary-file reallocation remains blocked; read the bounded report');
   return report;
 }
 

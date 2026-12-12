@@ -1,5 +1,5 @@
-// Read original serialized archive metadata with unchanged pinned AOSP R APIs.
-// No allocator, default device opener, updater, mount or flash API is called.
+// Read original archive metadata and replay candidate allocation in ordinary
+// hosted files only. No default device opener, updater, mount or flash API.
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -12,17 +12,21 @@
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <limits>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include <android-base/unique_fd.h>
+#include <liblp/builder.h>
 #include <liblp/liblp.h>
 #include <sparse/sparse.h>
 #include "images.h"
 #include "reader.h"
 #include "utility.h"
+#include "writer.h"
 
 namespace lp = android::fs_mgr;
 namespace fs = std::filesystem;
@@ -230,6 +234,129 @@ std::string MemoryControls(const Geo& g, const Copy& c) {
 std::string Common() {
     return "\"schema\":1,\"readerRevision\":" + Q(kRevision) + ",\"defaultPartitionOpenerUsed\":false,\"inputDescriptorsReadOnly\":true";
 }
+// The only supported replay topology is the stock unsuffixed single backing
+// device. Check indices/arithmetic before importing, even on a direct CLI call.
+void CheckTopology(const lp::LpMetadata& m) {
+    Require(m.block_devices.size() == 1 && m.groups.size() <= 1024 && m.partitions.size() <= 1024 && m.extents.size() <= 1024,
+            "Replay needs bounded single-device tables");
+    const auto& d = m.block_devices[0];
+    Require(lp::GetBlockDevicePartitionName(d) == "super" && d.flags == 0 && d.size > 0 && d.size <= kImage && d.size % 512 == 0 &&
+            d.first_logical_sector <= d.size / 512 && d.first_logical_sector >= (12288 + 2ull * m.geometry.metadata_max_size * m.geometry.metadata_slot_count) / 512 &&
+            d.alignment % 512 == 0 && d.alignment_offset % 512 == 0 && (!d.alignment || d.alignment_offset < d.alignment),
+            "Unsupported stored backing/metadata bounds, flags or alignment");
+    std::set<std::string> names; std::vector<uint64_t> used(m.groups.size());
+    for (const auto& g : m.groups) Require(g.flags == 0 && names.insert(lp::GetPartitionGroupName(g)).second, "Unsupported/duplicate group flags/name");
+    names.clear(); std::set<size_t> owners; std::vector<std::pair<uint64_t, uint64_t>> ranges;
+    for (const auto& p : m.partitions) {
+        Require((p.attributes & ~LP_PARTITION_ATTR_READONLY) == 0 && names.insert(lp::GetPartitionName(p)).second && p.group_index < m.groups.size() &&
+                p.first_extent_index <= m.extents.size() && p.num_extents <= m.extents.size() - p.first_extent_index,
+                "Unsupported partition flags or invalid extent/group index");
+        uint64_t sectors = 0;
+        for (size_t i = p.first_extent_index; i < size_t(p.first_extent_index) + p.num_extents; i++) {
+            const auto& e = m.extents[i];
+            Require(owners.insert(i).second && e.num_sectors && e.num_sectors <= std::numeric_limits<uint64_t>::max() / 512 - sectors &&
+                    (e.num_sectors * 512) % m.geometry.logical_block_size == 0, "Extent ownership/size overflow/alignment");
+            sectors += e.num_sectors;
+            if (e.target_type == LP_TARGET_TYPE_LINEAR) {
+                Require(e.target_source == 0 && e.target_data >= d.first_logical_sector && e.target_data <= d.size / 512 &&
+                        e.num_sectors <= d.size / 512 - e.target_data && (!d.alignment ||
+                        e.target_data * 512 >= d.alignment_offset && (e.target_data * 512 - d.alignment_offset) % d.alignment == 0),
+                        "Linear extent backing-device bounds/alignment differ");
+                ranges.push_back({e.target_data, e.target_data + e.num_sectors});
+            } else Require(e.target_type == LP_TARGET_TYPE_ZERO && e.target_data == 0 && e.target_source == 0, "Unsupported extent target");
+        }
+        Require(sectors * 512 <= std::numeric_limits<uint64_t>::max() - used[p.group_index], "Group uint64 size overflow");
+        used[p.group_index] += sectors * 512;
+    }
+    Require(owners.size() == m.extents.size(), "Unowned extent records");
+    std::sort(ranges.begin(), ranges.end());
+    for (size_t i = 1; i < ranges.size(); i++) Require(ranges[i].first >= ranges[i - 1].second, "Overlapping extents");
+    for (size_t i = 0; i < used.size(); i++) Require(!m.groups[i].maximum_size || used[i] <= m.groups[i].maximum_size, "Group capacity exceeded");
+}
+void SameBacking(const lp::LpMetadata& actual, const lp::LpMetadata& original) {
+    Require(std::memcmp(&actual.geometry, &original.geometry, sizeof(original.geometry)) == 0 &&
+            actual.block_devices.size() == original.block_devices.size() &&
+            std::memcmp(actual.block_devices.data(), original.block_devices.data(), original.block_devices.size() * sizeof(LpMetadataBlockDevice)) == 0,
+            "Authentic geometry/backing records changed on import/export/readback");
+}
+std::unique_ptr<lp::MetadataBuilder> ClearedBuilder(const lp::LpMetadata& original) {
+    CheckTopology(original);
+    auto builder = lp::MetadataBuilder::New(original, nullptr);
+    Require(builder != nullptr, "Authentic metadata null-opener import failed");
+    auto imported = builder->Export(); Require(imported != nullptr, "Imported metadata export failed"); SameBacking(*imported, original);
+    for (const auto& g : original.groups) builder->RemoveGroupAndPartitions(lp::GetPartitionGroupName(g));
+    auto empty = builder->Export(); Require(empty && empty->partitions.empty() && empty->extents.empty(), "Remove-all-groups did not clear every original partition");
+    SameBacking(*empty, original); return builder;
+}
+std::string CapacityControls(const lp::LpMetadata& original) {
+    auto group = ClearedBuilder(original);
+    Require(group->AddGroup("overflow_control", 4096), "Native group overflow setup failed");
+    auto p = group->AddPartition("overflow_control", "overflow_control", LP_PARTITION_ATTR_READONLY);
+    Require(p && !group->ResizePartition(p, 8192) && p->size() == 0, "Native allocator accepted group capacity overflow");
+    auto physical = ClearedBuilder(original);
+    auto q = physical->AddPartition("overflow_control", LP_PARTITION_ATTR_READONLY);
+    Require(q && !physical->ResizePartition(q, original.block_devices[0].size) && q->size() == 0, "Native allocator accepted physical capacity overflow");
+    return "{\"groupCapacityOverflowRejected\":true,\"physicalCapacityOverflowRejected\":true}";
+}
+std::string Reallocate(int fd, const fs::path& prefix, const fs::path& root) {
+    Confined(prefix, root, false);
+    const auto name = prefix.filename().string();
+    Require(name.size() == 13 && name.substr(0, 12) == "reallocated-" && name.back() >= '0' && name.back() <= '3', "Fixed candidate output prefix required");
+    const auto magic = ReadAt(fd, 0, 4); uint32_t value; std::memcpy(&value, magic.data(), 4);
+    const bool compact = value == LP_METADATA_GEOMETRY_MAGIC;
+    std::vector<Geo> geometries;
+    if (compact) geometries.push_back(ReadGeo(fd, "compact", 0, true));
+    else { geometries.push_back(ReadGeo(fd, "primary", 4096, false)); geometries.push_back(ReadGeo(fd, "backup", 8192, false)); }
+    Require(compact || geometries[0].bounded && geometries[1].bounded &&
+            std::memcmp(&geometries[0].geometry, &geometries[1].geometry, sizeof(LpMetadataGeometry)) == 0, "Conflicting/unbounded original raw geometry is unsupported");
+    const std::array<const char*, 5> names = {"system", "vendor", "product", "odm", "system_ext"};
+    const std::array<uint64_t, 5> sizes = {4464414720, 1610612736, 1225023488, 1179648, 187146240};
+    std::ostringstream o; o << '{' << Common() << ",\"kind\":\"ordinary-file-candidate-reallocation\",\"importedWithNullOpener\":true,"
+      << "\"partitionTableWriterUsed\":false,\"logicalImagePayloadsRead\":false,\"replays\":[";
+    size_t count = 0; uint64_t output_bytes = 0;
+    for (const auto& g : geometries) {
+        if (!g.bounded) continue;
+        for (uint32_t slot = 0; slot < (compact ? 1 : g.geometry.metadata_slot_count); slot++) for (uint32_t backup = 0; backup < (compact ? 1u : 2u); backup++) {
+            auto original_copy = ReadCopy(fd, g, slot, backup != 0, compact);
+            if (!original_copy.metadata) continue;
+            Require(++count <= 32, "Replay copy ceiling exceeded");
+            const auto& original = *original_copy.metadata;
+            auto builder = ClearedBuilder(original);
+            Require(builder->AddGroup("qti_dynamic_partitions", 9122611200), "Reviewed candidate group creation failed");
+            std::vector<lp::Partition*> partitions;
+            for (const auto& part_name : names) {
+                auto p = builder->AddPartition(part_name, "qti_dynamic_partitions", LP_PARTITION_ATTR_READONLY);
+                Require(p != nullptr, "Candidate AddPartition failed"); partitions.push_back(p);
+            }
+            for (size_t i = 0; i < partitions.size(); i++) Require(builder->ResizePartition(partitions[i], sizes[i]) && partitions[i]->size() == sizes[i], "Exact AVB-complete ResizePartition failed");
+            auto candidate = builder->Export(); Require(candidate != nullptr, "Candidate Export failed");
+            SameBacking(*candidate, original); CheckTopology(*candidate);
+            const auto serialized = lp::SerializeMetadata(*candidate);
+            Require(!serialized.empty() && serialized.size() <= original.geometry.metadata_max_size &&
+                    (output_bytes += 4096 + serialized.size()) <= kMetadata, "Bounded candidate serialization required");
+            const auto output = prefix.string() + "-" + g.copy + "-" + original_copy.copy + "-" + std::to_string(slot) + ".img";
+            Confined(output, root, false);
+            unique_fd out(open(output.c_str(), O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600)); Ordinary(out, false);
+            Require(lp::WriteToImageFile(out, *candidate) && fsync(out) == 0 && fchmod(out, 0400) == 0, "Exclusive ordinary compact serialization failed");
+            const auto written = Ordinary(out, false); const int output_fd = out.release(); Require(close(output_fd) == 0, "Compact output close failed");
+            unique_fd readback(open(output.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC)); const auto st = Ordinary(readback);
+            Require(st.st_dev == written.st_dev && st.st_ino == written.st_ino && st.st_size == static_cast<off_t>(4096 + serialized.size()), "Exclusive output identity/size changed");
+            auto output_geo = ReadGeo(readback, "compact", 0, true); Require(output_geo.bounded, "Compact output geometry rejected");
+            auto recovered = ReadCopy(readback, output_geo, 0, false, true);
+            Require(recovered.metadata && lp::SerializeMetadata(*recovered.metadata) == serialized, "Actual compact metadata readback differs");
+            SameBacking(*recovered.metadata, original); CheckTopology(*recovered.metadata);
+            const auto controls = MemoryControls(output_geo, recovered), capacity = CapacityControls(original);
+            if (count > 1) o << ',';
+            o << "{\"geometryCopy\":" << Q(g.copy) << ",\"copy\":" << Q(original_copy.copy) << ",\"slot\":" << (compact ? "null" : std::to_string(slot))
+              << ",\"originalSerializedSha256\":" << Q(Hash(original_copy.blob.substr(0, original.header.header_size + original.header.tables_size)))
+              << ",\"importedGeometryAndBackingPreserved\":true,\"geometryAndBackingPreserved\":true,\"readbackVerified\":true,\"metadata\":" << MetadataJson(*recovered.metadata)
+              << ",\"output\":{\"filename\":" << Q(fs::path(output).filename().string()) << ",\"bytes\":" << st.st_size
+              << ",\"sha256\":" << Q(Hash(ReadAt(readback, 0, st.st_size))) << ",\"serializedSha256\":" << Q(Hash(serialized))
+              << "},\"memoryControls\":" << controls << ",\"capacityControls\":" << capacity << '}';
+        }
+    }
+    Require(count > 0, "No accepted genuine original metadata to reallocate"); o << "]}"; return o.str();
+}
 std::string Inspect(int fd) {
     const uint64_t size = Ordinary(fd).st_size;
     const auto prefix = ReadAt(fd, 0, std::min<uint64_t>(size, 4)); uint32_t magic = 0;
@@ -316,7 +443,8 @@ int main(int argc, char** argv) {
         if (mode == "inspect" && argc == 3) output = Inspect(fd);
         else if (mode == "read-slot" && argc == 4) output = ReadSlot(fd, Number(argv[3]));
         else if (mode == "decode" && argc == 4) output = Decode(fd, argv[3], root);
-        else throw std::runtime_error("Only inspect, read-slot and bounded ordinary-file decode are supported");
+        else if (mode == "reallocate" && argc == 4) output = Reallocate(fd, argv[3], root);
+        else throw std::runtime_error("Only inspect, read-slot, reallocate and bounded ordinary-file decode are supported");
         Require(output.size() <= (8u << 20), "Native output ceiling exceeded"); std::cout << output << '\n'; return 0;
     } catch (const std::exception& error) { std::cerr << "stock geometry reader: " << error.what() << '\n'; return 1; }
 }

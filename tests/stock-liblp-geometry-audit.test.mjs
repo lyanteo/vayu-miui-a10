@@ -11,6 +11,7 @@ import { createGunzip, gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { syncBuiltinESMExports } from 'node:module';
 import test from 'node:test';
+import * as stockAudit from '../scripts/stock-liblp-geometry-audit.mjs';
 import { STOCK_SOURCE, STOCK_LIMITS, STOCK_TRANSFER, STOCK_PINS, STOCK_CLOSED_GATES, OTA_COMPONENTS, requireStockRunner,
   validateDownloadHeaders, validateArchiveIdentity, safeTarName, parsePax, scanTar, imageMember, selectCandidates,
   componentBinding, classifyImage, geometryBounds, metadataBounds, verifySerializedChecksums, sparseHeader,
@@ -754,11 +755,149 @@ test('topology checks exact uint64 units indices physical bounds ownership group
   zero.extents[0].targetSource = 1; assert.throws(() => validateTopology(zero), /zero target/);
 });
 
+// Invented ordinary-file bytes exercise the validation boundary, not AOSP or
+// stock acceptance. The runner must still import each genuine native Copy.
+function reallocationFixture(raw = false) {
+  const original = topology(); original.blockDevices[0].sizeBytes = '9126805504';
+  const candidate = structuredClone(original);
+  const sizes = [['system', 4464414720], ['vendor', 1610612736], ['product', 1225023488], ['odm', 1179648], ['system_ext', 187146240]];
+  candidate.groups.push({ name: 'qti_dynamic_partitions', maximumBytes: '9122611200', flags: 0 });
+  candidate.partitions = []; candidate.extents = [];
+  let cursor = 2048n;
+  for (const [name, bytes] of sizes) {
+    candidate.partitions.push({ name, groupIndex: 1, attributes: 1, firstExtentIndex: candidate.extents.length, numExtents: 1 });
+    candidate.extents.push({ numSectors: String(bytes / 512), targetType: 0, targetData: String(cursor), targetSource: 0 });
+    cursor = (cursor + BigInt(bytes / 512) + 2047n) / 2048n * 2048n;
+  }
+  const arrays = [[candidate.partitions, 52], [candidate.extents, 24], [candidate.groups, 48], [candidate.blockDevices, 64]];
+  const h = Buffer.alloc(128), tables = Buffer.alloc(arrays.reduce((n, [a, stride]) => n + a.length * stride, 0));
+  h.writeUInt32LE(0x414c5030); h.writeUInt16LE(10, 4); h.writeUInt32LE(128, 8); h.writeUInt32LE(tables.length, 44);
+  let start = 0;
+  for (const [i, [a, stride]] of arrays.entries()) { h.writeUInt32LE(start, 80 + i * 12); h.writeUInt32LE(a.length, 84 + i * 12); h.writeUInt32LE(stride, 88 + i * 12); start += a.length * stride; }
+  let at = 0;
+  for (const p of candidate.partitions) { tables.write(p.name, at); tables.writeUInt32LE(p.attributes, at + 36); tables.writeUInt32LE(p.firstExtentIndex, at + 40); tables.writeUInt32LE(p.numExtents, at + 44); tables.writeUInt32LE(p.groupIndex, at + 48); at += 52; }
+  for (const e of candidate.extents) { tables.writeBigUInt64LE(BigInt(e.numSectors), at); tables.writeUInt32LE(e.targetType, at + 8); tables.writeBigUInt64LE(BigInt(e.targetData), at + 12); tables.writeUInt32LE(e.targetSource, at + 20); at += 24; }
+  for (const g of candidate.groups) { tables.write(g.name, at); tables.writeUInt32LE(g.flags, at + 36); tables.writeBigUInt64LE(BigInt(g.maximumBytes), at + 40); at += 48; }
+  for (const d of candidate.blockDevices) { tables.writeBigUInt64LE(BigInt(d.firstLogicalSector), at); tables.writeUInt32LE(d.alignmentBytes, at + 8); tables.writeUInt32LE(d.alignmentOffsetBytes, at + 12); tables.writeBigUInt64LE(BigInt(d.sizeBytes), at + 16); tables.write(d.name, at + 24); tables.writeUInt32LE(d.flags, at + 60); at += 64; }
+  Buffer.from(hash(tables), 'hex').copy(h, 48); Buffer.from(hash(h), 'hex').copy(h, 12);
+  candidate.header = { headerBytes: h.length, tablesBytes: tables.length };
+  const blob = Buffer.concat([h, tables]), bytes = Buffer.concat([geometry(), blob]);
+  const memoryControls = { corruptHeaderChecksumRejected: true, corruptTablesChecksumRejected: true, truncatedMetadataRejected: true, corruptGeometryChecksumRejected: true };
+  const geometryCopies = raw ? ['primary', 'backup'] : ['compact'];
+  const decoded = { schema: 1, readerRevision: STOCK_PINS.core.revision, defaultPartitionOpenerUsed: false, inputDescriptorsReadOnly: true,
+    format: raw ? 'raw-super' : 'compact-liblp', serializedMetadataRead: true, memoryControls,
+    geometryCopies: geometryCopies.map((copy, i) => ({ copy, offsetBytes: raw ? 4096 + i * 4096 : 0, liblpAccepted: true, auditBoundsSupported: true, geometry: original.geometry })),
+    geometryViews: geometryCopies.map(copy => ({ copy, geometry: original.geometry, metadataEndBytes: 274432,
+      copies: (raw ? [0, 1] : [null]).flatMap(slot => (raw ? ['primary', 'backup'] : ['compact']).map(copy => ({ copy, slot,
+        offsetBytes: raw ? 12288 + 65536 * slot + (copy === 'backup' ? 131072 : 0) : 4096,
+        safetyPreflightPassed: true, liblpCalled: true, liblpAccepted: true, metadata: structuredClone(original), serializedSha256: hash(metadata()) }))) })) };
+  const result = { schema: 1, readerRevision: STOCK_PINS.core.revision, defaultPartitionOpenerUsed: false, inputDescriptorsReadOnly: true,
+    kind: 'ordinary-file-candidate-reallocation', importedWithNullOpener: true, partitionTableWriterUsed: false, logicalImagePayloadsRead: false,
+    replays: decoded.geometryViews.flatMap(view => view.copies.map(copy => ({ geometryCopy: view.copy, copy: copy.copy, slot: copy.slot,
+      originalSerializedSha256: copy.serializedSha256, importedGeometryAndBackingPreserved: true, geometryAndBackingPreserved: true, readbackVerified: true,
+      metadata: structuredClone(candidate), output: { filename: `reallocated-0-${view.copy}-${copy.copy}-${copy.slot ?? 0}.img`, bytes: bytes.length,
+        sha256: hash(bytes), serializedSha256: hash(blob) }, memoryControls: { ...memoryControls },
+      capacityControls: { groupCapacityOverflowRejected: true, physicalCapacityOverflowRejected: true } }))) };
+  return { decoded, result, bytes };
+}
+
+test('candidate reallocation requires every accepted authentic identity and preserves geometry/backing records', () => {
+  for (const raw of [false, true]) {
+    const fixture = reallocationFixture(raw);
+    assert.equal(stockAudit.validateReallocationReport(fixture.result, fixture.decoded), fixture.result);
+    assert.equal(fixture.result.replays.length, raw ? 8 : 1);
+    for (const edit of [r => r.replays.pop(), r => r.replays.push(r.replays[0]), r => { r.replays[0].originalSerializedSha256 = '0'.repeat(64); },
+      r => { r.replays[0].slot = 7; }, r => { r.importedWithNullOpener = false; }, r => { r.defaultPartitionOpenerUsed = true; },
+      r => { r.partitionTableWriterUsed = true; }, r => { r.logicalImagePayloadsRead = true; },
+      r => { r.replays[0].metadata.geometry.metadataSlots = 3; }, r => { r.replays[0].metadata.blockDevices[0].alignmentBytes = 4096; },
+      r => { r.replays[0].metadata.blockDevices[0].sizeBytes = '9126806016'; }, r => { r.replays[0].metadata.blockDevices[0].firstLogicalSector = '4096'; },
+      r => { r.replays[0].importedGeometryAndBackingPreserved = false; }, r => { r.replays[0].geometryAndBackingPreserved = false; },
+      r => { r.replays[0].readbackVerified = false; }, r => { r.replays[0].output.filename = '../unowned.img'; },
+      r => { r.replays[0].memoryControls.corruptTablesChecksumRejected = false; }, r => { delete r.replays[0].capacityControls.physicalCapacityOverflowRejected; }]) {
+      const r = structuredClone(fixture.result); edit(r); assert.throws(() => stockAudit.validateReallocationReport(r, fixture.decoded));
+    }
+  }
+});
+
+test('candidate reallocation rejects stale sizes overlap overflow zero targets and changed group or readonly policy', () => {
+  const fixture = reallocationFixture();
+  assert.equal(stockAudit.STOCK_REALLOCATION.totalPartitionBytes, '7488376832');
+  assert.deepEqual(stockAudit.STOCK_REALLOCATION.partitions.map(p => p.bytes), ['4464414720', '1610612736', '1225023488', '1179648', '187146240']);
+  assert.equal(stockAudit.STOCK_LIMITS.reallocationCopies, 32); assert.equal(stockAudit.STOCK_LIMITS.reallocationBytes, 16 * 1024 ** 2);
+  for (const edit of [m => { m.extents[0].numSectors = String(2658725888 / 512); },
+    m => { m.extents[1].targetData = m.extents[0].targetData; }, m => { m.extents[0].numSectors = '18446744073709551615'; },
+    m => { m.extents[0].targetType = 1; m.extents[0].targetData = '0'; }, m => { m.partitions[0].attributes = 0; },
+    m => { m.partitions[0].name = 'system_a'; }, m => { m.partitions.pop(); m.extents.pop(); },
+    m => { m.groups[1].maximumBytes = '9126805504'; }, m => { m.groups[1].flags = 1; }, m => { m.partitions[0].groupIndex = 0; }]) {
+    const r = structuredClone(fixture.result); edit(r.replays[0].metadata); assert.throws(() => stockAudit.validateReallocationReport(r, fixture.decoded));
+  }
+  const plan = JSON.parse(fs.readFileSync(path.join(project, 'compat/recovery-install-contract/candidate-plan.json')));
+  for (const p of stockAudit.STOCK_REALLOCATION.partitions) assert.equal(String(plan.images.find(i => i.name === p.name).bytes), p.bytes);
+});
+
+test('candidate output validation checks actual compact bytes checksums exact length and native digests', () => {
+  const { result, bytes } = reallocationFixture(), replay = result.replays[0];
+  const checked = stockAudit.validateReallocationOutput(bytes, replay);
+  assert.equal(checked.independentSerializedChecksumsVerified, true);
+  for (const at of [8, 4096 + 12, bytes.length - 1]) {
+    const bad = Buffer.from(bytes); bad[at] ^= 0x40;
+    const row = structuredClone(replay); row.output.sha256 = hash(bad);
+    assert.throws(() => stockAudit.validateReallocationOutput(bad, row));
+  }
+  for (const bad of [bytes.subarray(0, -1), Buffer.concat([bytes, Buffer.from([0])])]) {
+    const row = structuredClone(replay); row.output.bytes = bad.length; row.output.sha256 = hash(bad);
+    assert.throws(() => stockAudit.validateReallocationOutput(bad, row));
+  }
+  for (const edit of [r => { r.output.bytes++; }, r => { r.output.sha256 = '0'.repeat(64); }, r => { r.output.serializedSha256 = '0'.repeat(64); },
+    r => { r.metadata.geometry.metadataSlots = 3; }]) {
+    const row = structuredClone(replay); edit(row); assert.throws(() => stockAudit.validateReallocationOutput(bytes, row));
+  }
+});
+
+test('native reallocation uses retained authentic Copy metadata nullptr import exclusive serializer and per-copy controls', () => {
+  const cpp = fs.readFileSync(path.join(project, 'compat/stock-liblp-geometry-audit/harness.cpp'), 'utf8');
+  assert.match(cpp, /MetadataBuilder::New\(original, nullptr\)/);
+  for (const api of ['RemoveGroupAndPartitions', 'AddGroup', 'AddPartition', 'ResizePartition', 'WriteToImageFile', 'ReadFromImageFile']) assert.ok(cpp.includes(api), api);
+  for (const field of ['importedGeometryAndBackingPreserved', 'geometryAndBackingPreserved', 'groupCapacityOverflowRejected', 'physicalCapacityOverflowRejected']) assert.ok(cpp.includes(field), field);
+  assert.doesNotMatch(cpp, /lp::PartitionOpener|UpdatePartitionTable|FlashPartitionTable|BlockDeviceInfo\s*\(/);
+  assert.match(cpp, /mode == "reallocate"/);
+});
+
+test('production replay boundary checks every actual output byte and records native versus independent controls separately', async () => {
+  const { decoded, result, bytes } = reallocationFixture(true), opened = [], closed = [], writes = [];
+  const root = '/invented-exclusive-root', evidence = `${root}/evidence`;
+  const operations = { native(binary, args) {
+    assert.deepEqual(args, ['reallocate', `${root}/inputs/source.img`, `${root}/inputs/reallocated-0`]);
+    return structuredClone(result);
+  }, readOnly(filename) { opened.push(filename); return filename; }, ordinary: () => ({ size: bytes.length }),
+  at: () => bytes, io: { closeSync: fd => closed.push(fd) }, write: (...args) => writes.push(args) };
+  const summary = await stockAudit.replayStockReallocation('/invented-binary', `${root}/inputs/source.img`, decoded, root, evidence, 0, operations);
+  assert.equal(summary.ordinaryFileReallocationValidated, true); assert.equal(summary.acceptedCopyCount, 8);
+  assert.equal(summary.ordinaryFileBytes, bytes.length * 8); assert.equal(opened.length, 8); assert.deepEqual(closed, opened);
+  assert.equal(writes.length, 1); assert.equal(summary.evidence.sha256, hash(writes[0][1]));
+  const detail = JSON.parse(writes[0][1]);
+  assert.equal(detail.replays[0].auditControls.overlapRejectedByIndependentAudit, true);
+  assert.equal(detail.replays[0].auditControls.uint64OverflowRejectedByIndependentAudit, true);
+  assert.equal(detail.replays[0].capacityControls.physicalCapacityOverflowRejected, true);
+  assert.equal(detail.replays[0].outputIndependentlyVerified, true);
+  const bad = Buffer.from(bytes); bad[bad.length - 1] ^= 0x40;
+  await assert.rejects(stockAudit.replayStockReallocation('/invented-binary', `${root}/inputs/source.img`, decoded, root, evidence, 0,
+    { ...operations, at: () => bad }), /SHA-256/);
+  assert.equal(writes.length, 1, 'a failed output must not acquire confirmed replay evidence');
+  const st = STOCK_LIMITS.metadataMaxBytes;
+  await assert.rejects(stockAudit.replayStockReallocation('/invented-binary', `${root}/inputs/source.img`, decoded, root, evidence, 0,
+    { ...operations, ordinary: () => ({ size: 4096 + st + 1 }) }), /output.*length|size/i);
+  const wrongName = structuredClone(result); wrongName.replays[0].output.filename = 'reallocated-1-primary-primary-0.img';
+  await assert.rejects(stockAudit.replayStockReallocation('/invented-binary', `${root}/inputs/source.img`, decoded, root, evidence, 0,
+    { ...operations, native: () => wrongName }), /filename.*identity/);
+  await assert.rejects(stockAudit.replayStockReallocation('/never-open', '/never-open', decoded, '/never-create', '/never-create', 0), /GitHub-hosted/);
+});
+
 test('native harness pins read APIs denies default opener preserves raw flags and actually defines negative controls', () => {
   const cpp = fs.readFileSync(path.join(project, 'compat/stock-liblp-geometry-audit/harness.cpp'), 'utf8');
   for (const api of ['ReadFromImageFile(fd)', 'ReadPrimaryGeometry', 'ReadBackupGeometry', 'ReadPrimaryMetadata', 'ReadBackupMetadata',
     'ReadMetadata(opener, "archive-super", slot)', 'ParseGeometry', 'ParseMetadata', 'F_DUPFD_CLOEXEC', 'sparse_file_import(input, true, true)']) assert.ok(cpp.includes(api), api);
-  assert.doesNotMatch(cpp, /lp::PartitionOpener|MetadataBuilder|FlashPartitionTable|UpdatePartitionTable|WriteToImageFile|\/dev\/block/);
+  assert.doesNotMatch(cpp, /lp::PartitionOpener|FlashPartitionTable|UpdatePartitionTable|\/dev\/block/);
   assert.match(cpp, /name == "archive-super" && flags == O_RDONLY/); assert.match(cpp, /slot >= 2/);
   for (const control of ['corruptHeaderChecksumRejected', 'corruptTablesChecksumRejected', 'truncatedMetadataRejected', 'corruptGeometryChecksumRejected']) assert.ok(cpp.includes(control));
   assert.match(cpp, /sizeof\(LpMetadataBlockDevice\)/); assert.match(cpp, /d.entry_size != stride/);
@@ -781,7 +920,7 @@ test('host compiler corrections are anchored and limited to the unchanged affect
 // Run production orchestration/finalization unchanged, replacing only external
 // I/O and the native boundary with bounded invented in-memory responses. These
 // fixture success fields establish no actual archive or native result.
-function orchestrationFixture({ extra, mode = () => 'ok', removalFails = false, diagnosticFails = false, closeFails = false, inspectFails = false, downloadFails = false } = {}) {
+function orchestrationFixture({ extra, mode = () => 'ok', removalFails = false, diagnosticFails = false, closeFails = false, inspectFails = false, downloadFails = false, reallocateFails = false } = {}) {
   const root = '/in-memory-stock-audit', locations = { root, inputs: `${root}/inputs`, evidence: `${root}/evidence`, reports: `${root}/reports` };
   const report = initialStockReport({ GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1', GITHUB_SHA: 'a'.repeat(40) });
   const compact = Buffer.concat([geometry(), metadata()]);
@@ -829,6 +968,12 @@ function orchestrationFixture({ extra, mode = () => 'ok', removalFails = false, 
       if (inspectFails) throw new Error('injected native inspection failure');
       return structuredClone(decoded);
     },
+    // Invent only this external native/ordinary-output boundary. The real
+    // validator and production boundary have separate byte-mutation controls.
+    reallocate() {
+      if (reallocateFails) throw new Error('injected genuine-metadata reallocation failure');
+      return { ordinaryFileReallocationValidated: true, acceptedCopyCount: 1, ordinaryFileBytes: 8192, scope: 'Invented test boundary only' };
+    },
     outputOptions: {
       writeOutput(filename, contents, maximum) {
         assert.ok(Buffer.byteLength(contents) <= maximum);
@@ -846,10 +991,12 @@ function orchestrationFixture({ extra, mode = () => 'ok', removalFails = false, 
 
 function assertBlocked(fixture) {
   assert.equal(fixture.report.archiveDefinedGeometryKnown, false);
+  assert.equal(fixture.report.ordinaryFileReallocationValidated, false);
   for (const [gate, closed] of Object.entries(STOCK_CLOSED_GATES)) assert.equal(fixture.report[gate], closed, gate);
   if (fixture.outputs.has(fixture.reportPath)) {
     const persisted = JSON.parse(fixture.outputs.get(fixture.reportPath));
     assert.equal(persisted.archiveDefinedGeometryKnown, false); assert.match(persisted.status, /^blocked-/);
+    assert.equal(persisted.ordinaryFileReallocationValidated, false);
     assert.deepEqual(persisted.candidates, fixture.report.candidates);
   }
   if (fixture.outputs.has(fixture.summaryPath)) {
@@ -862,8 +1009,19 @@ test('production orchestration retains one complete mocked compact result withou
   const fixture = orchestrationFixture(); await fixture.run();
   assert.equal(fixture.report.archiveDefinedGeometryKnown, true); assert.equal(fixture.report.candidates[0].archiveEvidenceValid, true);
   assert.equal(fixture.report.candidateCoverage[0].status, 'native-evidence-valid');
+  assert.equal(fixture.report.ordinaryFileReallocationValidated, true);
+  assert.equal(fixture.report.candidates[0].reallocation.acceptedCopyCount, 1);
   assert.equal(fixture.nativeCalls.length, 1); assert.deepEqual(fixture.attempts, { summary: 1, report: 1 });
   for (const [gate, closed] of Object.entries(STOCK_CLOSED_GATES)) assert.equal(fixture.report[gate], closed, gate);
+});
+
+test('production replay failure preserves original accepted-copy evidence but closes offline and readiness claims', async () => {
+  const fixture = orchestrationFixture({ reallocateFails: true });
+  await assert.rejects(fixture.run(), /injected genuine-metadata reallocation failure/); assertBlocked(fixture);
+  assert.equal(fixture.report.ordinaryFileReallocationValidated, false);
+  assert.equal(fixture.report.candidates[0].archiveEvidenceValid, true);
+  assert.equal(fixture.report.candidates[0].metadataCopies.length, 1);
+  assert.match(fixture.report.blockedAtStage, /candidate-reallocation/);
 });
 
 for (const extra of ['super_empty.img', 'super_1.img']) test(`production orchestration keeps aggregate geometry blocked with unresolved ${extra}`, async () => {

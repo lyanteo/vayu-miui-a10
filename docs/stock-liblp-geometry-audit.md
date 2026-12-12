@@ -1,5 +1,114 @@
 # Bounded stock archive liblp geometry audit
 
+## Authentic-stock candidate reallocation source, 2026-12-12
+
+The latest adopted stock result is run `48694509159`, report SHA-256
+`6bdfd403ecd1a07f0c0cf68b33b774c63b34bcc514c8f7c020e2a78aa2c1c7a1`.
+It authenticated the archive and read the original metadata. The historical
+transfer failures below no longer describe the current geometry evidence. See
+`docs/assembly-plan.md` and `docs/integration-results-r1-2062bfe.json` for the
+adopted results. This new reallocation delta has not been built or executed on
+a hosted runner; the coordinator owns review, publication and any dispatch.
+
+The stock `system` allocation is 2,658,725,888 bytes. The AVB-complete candidate
+requires 4,464,414,720 bytes. Summing free capacity cannot prove this resize.
+The existing native reader now has a runner-only `reallocate` operation:
+
+1. Read each original geometry/slot/copy again using the pinned raw or compact
+   APIs. Import the resulting native `LpMetadata` with
+   `MetadataBuilder::New(original, nullptr)`. JSON is output evidence, never an
+   input used to reconstruct stock metadata. Preserve every accepted identity,
+   even when two geometry views read the same physical copy.
+2. Require the supported unsuffixed single `super` backing record. Check the
+   original indices, extent ownership, sector arithmetic, physical/group bounds
+   and overlap before import. Unknown flags, multiple backing devices, conflicting
+   raw geometry or unsupported slot suffixes block this replay. No default opener
+   or backing-device constructor supplies substitute geometry.
+3. Verify geometry and every backing-record byte before and after removing all
+   original groups/partitions. Add the reviewed `qti_dynamic_partitions` group
+   with maximum 9,122,611,200 bytes. This maximum is a project choice, not the
+   original stock group maximum of 9,126,805,504 bytes. Add all five readonly
+   partitions, then resize them in the exact candidate-plan order:
+
+   | Partition | AVB-complete allocated bytes |
+   | --- | ---: |
+   | system | 4,464,414,720 |
+   | vendor | 1,610,612,736 |
+   | product | 1,225,023,488 |
+   | odm | 1,179,648 |
+   | system_ext | 187,146,240 |
+
+   The total is 7,488,376,832 bytes. Sizes match the already audited AVB-complete
+   candidate plan, but no logical image payload or AVB trust is checked here.
+4. Export through pinned liblp. Serialize each independently replayed copy with
+   `WriteToImageFile` on a preopened `O_EXCL|O_NOFOLLOW` ordinary FD. Flush, close,
+   reopen read-only and use `ReadFromImageFile` for actual readback. Geometry and
+   backing records must still equal the original. Retain separate compact
+   outputs, not a fabricated raw-super image or a selected device slot update.
+5. For every replay, require actual native group/physical capacity rejection and
+   corrupt geometry/header/table/truncation rejection. Independently check exact
+   serialized output bytes and SHA-256, geometry/header/table checksums, the
+   complete five sizes, readonly/group policy, extent ownership/nonoverlap and
+   uint64 bounds. Runtime JavaScript controls deliberately duplicate an extent
+   and overflow its sector count; their rejections are labeled audit-side, not
+   native parser rejection. Existing original-copy fallback and invalid-slot
+   controls remain unchanged.
+
+No `UpdatePartitionTable`, `FlashPartitionTable`, updater, mapper, default
+device opener or device-node operation is called. The original archive, sparse
+member, normalized input, source tree and native binary are still checked after
+all native work. Every accepted slot/copy has its own replay/readback result;
+compact output does not establish a complete raw-super transaction or the
+contents of any logical partition. The original raw tables remain untouched.
+
+### New result fields and limits
+
+- `reallocationInputs` records the fixed decimal sizes, group choice and total.
+- `candidates[].reallocation` records accepted-copy count, aggregate ordinary
+  output bytes, each original geometry/copy/slot identity and serialized hash,
+  compact output identities, native controls, separate audit controls and a
+  digest for full `reallocation-N.json` GitHub evidence.
+- `ordinaryFileReallocationValidated` is true only after complete aggregate
+  original evidence, all replay/output checks and final source/input integrity.
+  Failures leave original per-copy observations available but clear this claim.
+  Output-finalization failure also clears it.
+- Each native result identifies `kind=ordinary-file-candidate-reallocation`,
+  `importedWithNullOpener=true`, `partitionTableWriterUsed=false` and
+  `logicalImagePayloadsRead=false`. Each replay records import/export/readback
+  geometry/backing preservation, actual readback metadata and output digests.
+- New limits are 32 accepted replay identities per candidate and 16 MiB of
+  aggregate compact outputs across the audit. Each output is bounded by its
+  original metadata maximum plus one 4 KiB geometry block. Existing 1 MiB
+  metadata maximum, eight-slot, 8 MiB native/log and 96 MiB evidence caps are not
+  raised. Before native replay the script reserves each accepted copy's original
+  metadata maximum plus 4 KiB against the remaining aggregate output allowance;
+  a conservative reservation can block a layout even if its actual serialization
+  would have been smaller. Outputs stay under runner `inputs/`; artifacts include only
+  small reports and bounded JSON/log evidence, never output images or ROMs.
+
+`selectedRecoveryOtaGeometryLinked`, `hardwareGeometryValidated`, `finalAllocation`,
+`finalPartitionAllocationValidated`, `readyToPackage`, `readyToFlash` and
+`deviceBootTested` remain false regardless of ordinary-file allocation. No phone
+partition, data, driver, reboot, ROM init or SELinux operation is authorized.
+
+Local TDD uses invented inert metadata and replaced native boundaries under Bun.
+It proves validation and failure reporting only. The new native API calls,
+actual allocator behavior and authentic-stock reallocation still need the
+coordinator-reviewed hosted build/run. No archive was downloaded or native code
+built/run on the phone for this delta.
+
+The owned-file inert comparison under Bun 1.4.5 ran 55 tests: 51 passed and four
+failed. The untouched baseline ran 49: 45 passed and the same four failed. Those
+failures are the existing short-write and three gzip descriptor monkeypatch
+fixtures under Bun's builtin-ESM binding behavior. All six added tests passed.
+One existing loopback HTTP test was filtered from both comparison commands to
+honor the worker's no-network constraint; no test was disabled or edited to
+suppress these failures. Node 22 full-suite and native checks remain coordinator
+gates. RED/GREEN logs and the exact owned-file manifest are in the Task4 handoff,
+not a claim of an authentic-stock replay result.
+
+## Historical transfer status
+
 Status on 2026-12-11: run
 [48613111722](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48613111722)
 exhausted its 90-minute whole-transfer budget before archive authentication.
