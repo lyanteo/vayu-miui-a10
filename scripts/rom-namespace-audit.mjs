@@ -193,7 +193,7 @@ const initSourceDigests = {
 };
 const linkerProperties = ['ro.vndk.version', 'ro.vndk.lite', 'ro.build.version.sdk'];
 const skuProperty = 'ro.boot.product.hardware.sku';
-const relevantProperty = name => /^ro\.(?:vndk(?:\.|$)|(?:build|vendor\.build|system\.build|odm\.build|product\.build|product_services\.build|system_ext\.build)\.version\.|debuggable$|treble\.enabled$|product\.first_api_level$)/.test(name);
+const relevantProperty = name => /^ro\.(?:vndk(?:\.|$)|hardware\.(?:egl|vulkan)$|(?:build|vendor\.build|system\.build|odm\.build|product\.build|product_services\.build|system_ext\.build)\.version\.|debuggable$|treble\.enabled$|product\.first_api_level$)/.test(name);
 
 // Q init/util.cpp: expand_props reads the already initialized property area,
 // never the defaults map under construction. Unknown does not mean absent.

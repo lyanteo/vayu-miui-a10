@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { contractGates, requireContractEnvironment, readContractText, authenticateContractReports,
   attestContractSources, attestContractTrees, bindContractEvidence, validateContractPlan, contractBlockers,
   runContractAudit } from '../scripts/recovery-install-contract.mjs';
+import * as contract from '../scripts/recovery-install-contract.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pins = JSON.parse(fs.readFileSync(path.join(project, 'compat/recovery-install-contract/pins.json')));
@@ -95,6 +96,29 @@ test('readiness claims are evidence obligations and a well formed plan cannot ap
   assert.ok(blockers.some(i => i.id === 'installation-outside-capability'));
   assert.equal(validateContractPlan(actual, evidenceFixture(), pins).acceptedForInstallation, false);
   assert.equal(validateContractPlan(actual, evidenceFixture(), pins).wellFormed, false);
+});
+
+test('stock geometry blocker consumes canonical binding while missing false and legacy-only evidence stay blocked', () => {
+  const fixture = { stockLiblpGeometryAudit: { stockMetadataGeometryKnown: true, selectedRecoveryOtaGeometryLinked: true } };
+  assert.equal(contractBlockers(fixture).some(row => row.id === 'stock-geometry-unreviewed'), false);
+  for (const stock of [{ stockMetadataGeometryKnown: true },
+    { stockMetadataGeometryKnown: true, selectedRecoveryOtaGeometryLinked: false, selectedOtaBindingValidated: true },
+    { stockMetadataGeometryKnown: false, selectedRecoveryOtaGeometryLinked: true },
+    { stockMetadataGeometryKnown: true, selectedOtaBindingValidated: true },
+    { stockMetadataGeometryKnown: true, selectedRecoveryOtaGeometryLinked: 'true' }]) {
+    assert.equal(contractBlockers({ stockLiblpGeometryAudit: stock }).some(row => row.id === 'stock-geometry-unreviewed'), true);
+  }
+  assert.ok(contractBlockers(fixture).some(row => row.id === 'project-not-ready'));
+  assert.ok(Object.values(contractGates()).every(value => value === false));
+});
+
+test('geometry run provenance reads canonical latestAttempt strings without inventing an active run or accepting malformed IDs', () => {
+  const actual = JSON.parse(fs.readFileSync(path.join(project, 'port-plan.json')));
+  assert.equal(contract.geometryRunReference(actual), '48694509159');
+  for (const latestAttempt of [undefined, null, 48694509159, '', '0', '-1', '1.5', '1e3', ' 42', '42\n', {}]) {
+    assert.equal(contract.geometryRunReference({ stockLiblpGeometryAudit: { latestAttempt, activeAttempt: { run: '123' } } }), 'not-declared');
+  }
+  assert.equal(contract.geometryRunReference({}), 'not-declared');
 });
 
 test('source or report authentication never accepts arbitrarily serialized claims', () => {

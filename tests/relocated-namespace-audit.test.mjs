@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { ALLOCATION_PINS } from '../scripts/logical-avb-allocation.mjs';
 import { parseLdConfig, namespaceAccessible, namespaceClosure, RomTree } from '../scripts/rom-namespace-audit.mjs';
@@ -13,6 +14,11 @@ import { CLOSED_GATES, OVERLAY_HASHES, RELOCATED_PINS, canonicalModel, comparePr
   validateControlManifestPaths, validateSources, writeFinalRelocatedOutputs } from '../scripts/relocated-namespace-audit.mjs';
 
 const sku = 'ro.boot.product.hardware.sku';
+
+test('relocated audit pins the exact property replay helper consumed by framework routing', () => {
+  const source = fs.readFileSync(new URL('../scripts/rom-namespace-audit.mjs', import.meta.url));
+  assert.equal(createHash('sha256').update(source).digest('hex'), RELOCATED_PINS.helperSha256);
+});
 const workspace = path.resolve('.');
 const runner = { env: { GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'lyanteo/vayu-miui-a10', RUNNER_ENVIRONMENT: 'github-hosted',
   RUNNER_OS: 'Linux', GITHUB_RUN_ID: '48052000000', GITHUB_WORKSPACE: workspace, GITHUB_SHA: 'a'.repeat(40), RUNNER_TEMP: '/tmp' },

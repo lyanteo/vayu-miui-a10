@@ -226,6 +226,11 @@ export function validateContractPlan(plan, evidence, pins) {
   return { wellFormed: issues.length === 0, issues, acceptedForInstallation: false };
 }
 
+export function geometryRunReference(plan) {
+  const run = plan?.stockLiblpGeometryAudit?.latestAttempt;
+  return typeof run === 'string' && /^[1-9][0-9]*$/.test(run) ? run : 'not-declared';
+}
+
 export function contractBlockers(plan) {
   const blockers = [];
   const add = (id, satisfied, requirement) => { if (!satisfied) blockers.push({ id, requirement }); };
@@ -234,7 +239,7 @@ export function contractBlockers(plan) {
   add('active-recovery-unknown', plan?.recoveryCompatibility?.recoveryBuildIdentified === true,
     'An identified active recovery build/hash is still absent; the official candidate is an alternative');
   add('stock-geometry-unreviewed', plan?.stockLiblpGeometryAudit?.stockMetadataGeometryKnown === true
-    && plan.stockLiblpGeometryAudit.selectedOtaBindingValidated === true,
+    && plan.stockLiblpGeometryAudit.selectedRecoveryOtaGeometryLinked === true,
   'Review the sole-parent stock geometry run report, exact archive/member hashes, every metadata copy/slot and selected-OTA component binding');
   add('candidate-liblp-allocation-unvalidated', plan?.logicalLiblpAudit?.finalPartitionAllocationValidated === true,
     'Run the five exact sizes through pinned liblp on original decoded stock metadata, preserve geometry, validate/read back all extents and negative controls');
@@ -483,7 +488,7 @@ export function runContractAudit(options, env = process.env, platform = process.
     report.candidateContractSha256 = sha(candidateBytes);
     report.projectInputSha256 = tracked.find(item => item.file === path.join(project, 'port-plan.json')).sha256;
     report.blockers = contractBlockers(plan);
-    report.geometryRunDeclaredByPlan = plan.stockLiblpGeometryAudit?.activeAttempt?.run ?? 'not-declared';
+    report.geometryRunDeclaredByPlan = geometryRunReference(plan);
     for (const pin of pins.projectReferences) {
       const bytes = read(path.join(project, pin.file));
       assert(bytes.length === pin.bytes && sha(bytes) === pin.sha256, `Reviewed project reference differs: ${pin.file}`);

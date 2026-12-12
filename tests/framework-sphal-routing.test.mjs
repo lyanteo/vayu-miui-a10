@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { RomTree, parseLdConfig, compileLdSection } from '../scripts/rom-namespace-audit.mjs';
+import { RomTree, parseLdConfig, compileLdSection, qPropertyProvenance } from '../scripts/rom-namespace-audit.mjs';
 import { PINS, GATES, ABIS, project, digest, authenticateHistory, xmlTree, manifestDeclarations, publicLibraries, rootObligations,
   configCandidate, rootClosure, analyzeRoots, symbolObligations, fixtureEvidence, negativeFixturePassed, persistReports } from '../scripts/framework-sphal-routing.mjs';
 import { requireSphalRunner, validateParserFunctions, stableMetadata, checkIndependentElf, isolatedCommand, evaluateFixtureRun } from '../scripts/framework-sphal-routing-runner.mjs';
@@ -82,6 +82,32 @@ test('history is exact bytes and preserves conditional success separately from a
   assert.equal(report.scenarios.flatMap(item => item.findings.filter(f => f.kind === 'framework-direct-routing-gaps')).length, 8);
   assert.throws(() => authenticateHistory(Buffer.concat([bytes, Buffer.from(' ')])), /history bytes/);
   assert.equal(report.actualCandidateSkuKnown, false);
+});
+
+test('file property replay retains EGL and Vulkan provenance consumed by both ABI root collectors without runtime claims', () => {
+  const sources = {
+    '/system/etc/prop.default': 'ro.hardware.egl=old\nro.hardware.vulkan=old\n',
+    '/vendor/build.prop': 'ro.hardware.egl=adreno\nro.hardware.vulkan=adreno\nro.hardware.egl.extra=ignored\npersist.vendor.secret=ignored\n',
+  };
+  const replay = qPropertyProvenance(filename => Object.hasOwn(sources, filename)
+    ? { text: sources[filename], resolved: filename, source: 'unit-fixture' } : null, { vendorAndroidVersion: 30 });
+  assert.equal(replay.effective['ro.hardware.egl'], 'adreno');
+  assert.equal(replay.effective['ro.hardware.vulkan'], 'adreno');
+  assert.equal(replay.origins['ro.hardware.egl'].path, '/vendor/build.prop');
+  assert.equal(replay.origins['ro.hardware.egl'].replaces.value, 'old');
+  assert.equal(Object.hasOwn(replay.effective, 'ro.hardware.egl.extra'), false);
+  assert.equal(Object.hasOwn(replay.effective, 'persist.vendor.secret'), false);
+  for (const abi of ABIS) {
+    const implementationFiles = [`/vendor/${abi.directory}/egl/libEGL_adreno.so`, `/vendor/${abi.directory}/hw/vulkan.adreno.so`];
+    const result = rootObligations({ declarations: [], properties: replay.effective, abi, implementationFiles,
+      inspect: () => ({ abi: abi.abi, exports: [] }) });
+    assert.deepEqual(result.roots.map(root => root.path), implementationFiles);
+    assert.equal(result.unresolved.some(row => row.kind === 'loader-property-unresolved'), false);
+    assert.ok(result.roots.every(root => root.callerSelectionProven === false && root.requiredAtRuntimeProven === false));
+    assert.equal(result.allCandidateRootsProvenRequired, false);
+  }
+  assert.equal(replay.runtimePropertyStateObserved, false);
+  assert.equal(replay.initExecuted, false);
 });
 
 test('runner guard rejects local, self-hosted, wrong repository, uid and noncanonical workspace before writes', () => {

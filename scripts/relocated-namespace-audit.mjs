@@ -39,7 +39,7 @@ export const RELOCATED_PINS = Object.freeze({
   baselineRun: '48046733908', baselineCommit: '825c674c3e5d810229f67c9d80b40584ae2af103',
   baselineReportSha256: 'a3a1a080eb49ac06e5021ce294eb5c4af860c27eda003dcb1b180c1dbc314359',
   configSha256: 'f9d691be00b3b949e608fdc989af16f603a6ffe383d5da819d2219ee6334dda2',
-  helperSha256: '868f85f39d9eafedfb5e3badd63e095b3df214aa1863147410bfb2654d9d84a2',
+  helperSha256: '737a00b79d917b218d006c3cbeb9b97c68c8949796bd0c9bd1e75594fc8d3ff1',
   probeSha256: '3676c9edb630d36767e58ce67a67a325c4d210ce0dfd2d37394dd603f7ae7ab5',
   markerSha256: '6cc6c9cd840c7c2aa84a8f871d287e96e79be74ad59f13e4085b8650bae2bcda',
   currentPhoneObservationSha256: 'a784e2571ae0161a298bb31337d233a4ce5c39a1414a2c988e1ac1e3c858ad52',
