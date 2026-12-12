@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { authenticateBytes, blobId, digest, makeProjection, parseGitiles, verifySourceTree } from './first-stage-fstab-replay-sources.mjs';
-import { authenticateDtReport, inventoryFixture, makeCases, encodeFixture, verifyScenarioInput, verifyNativeResult, emptyFixture } from './first-stage-fstab-replay-cases.mjs';
+import { authenticateDtReport, authenticateCandidateFstab, inventoryFixture, makeCases, encodeFixture, verifyScenarioInput, verifyNativeResult, emptyFixture } from './first-stage-fstab-replay-cases.mjs';
 import { CLOSED_GATES, TEMP, WORKSPACE, requireHosted, canonicalDirectory, ReplayInputs, ReplayOutputs,
   finalizeReplay, persistReplay, cleanupPrivate } from './first-stage-fstab-replay-io.mjs';
 
@@ -64,10 +64,12 @@ export function validateHostElf(bytes, symbols) {
     androidBinary: false };
 }
 
-async function authenticateOnly(inputs, pins) {
+export async function authenticateReplayInputs(inputs, pins) {
   const filename = path.join(project, 'first-stage-fstab-replay-input/report', pins.report.file);
   const bytes = inputs.read(filename);
-  return authenticateDtReport(bytes, pins.report);
+  const dtReport = authenticateDtReport(bytes, pins.report);
+  const candidate = authenticateCandidateFstab(inputs.read(path.join(project, owned, 'candidate-fstab.qcom'), 65536), pins.candidate);
+  return { dtReport, candidate };
 }
 
 export async function main() {
@@ -79,7 +81,8 @@ export async function main() {
     try {
       const pins = JSON.parse(inputs.read(path.join(project, owned, 'pins.json')));
       validateReplayProject(JSON.parse(inputs.read(path.join(project, 'roms.json'))), JSON.parse(inputs.read(path.join(project, 'port-plan.json'))));
-      if (command === 'authenticate-report') await authenticateOnly(inputs, pins);
+      authenticateCandidateFstab(inputs.read(path.join(project, owned, 'candidate-fstab.qcom'), 65536), pins.candidate);
+      if (command === 'authenticate-report') await authenticateReplayInputs(inputs, pins);
     } catch (error) { failure = error; }
     const integrity = inputs.rehash();
     if (integrity.some(r => !r.unchanged)) throw new Error('Preflight/authentication input rehash failed');
@@ -91,13 +94,13 @@ export async function main() {
   const evidenceDir = path.join(project, 'first-stage-fstab-replay-evidence');
   const inputs = new ReplayInputs(), outputs = new ReplayOutputs(), failures = [];
   const report = { schema: 1, run: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT,
-    commit: process.env.GITHUB_SHA, scope: 'Native pinned AOSP fstab/parser selection with explicit host memory fixtures only',
+    commit: process.env.GITHUB_SHA, scope: 'Native pinned AOSP fstab/parser selection and full authenticated candidate file with explicit host memory fixtures only',
     ...CLOSED_GATES, nativeReplayCompleted: false, sourceFunctionsExecuted: false, nativeSourceReplayImplemented: true,
     sources: [], projections: [], evidence: [], controls: [], scenarios: [],
     remainingObligations: [
       'Actual bootloader-selected/mutated DT, overlay composition, cmdline/properties and force-normal-boot branch unknown',
       'No Xiaomi native binary equivalence or actual fstab/default/skip variant selection',
-      'Fallback text reconstructs six report rows, not the complete raw ramdisk fstab; no full-file equivalence',
+      'Legacy six-row reconstructions are controls only; complete candidate bytes do not prove actual Xiaomi file/DT selection',
       'No first-stage mount loop, root switch, AVB/liblp/devices, DSU or percent-zram provider replay',
       'Post-root-switch skip visibility is hypothetical; parser NO_SKIP_MOUNT variants do not establish init mount-loop linkability',
       'R-first/Q-next /apex creation gap and absent Q MountMissingSystemPartitions fallback remain independent',
@@ -124,7 +127,7 @@ export async function main() {
     fs.mkdirSync(reportDir, { mode: 0o700 }); reportDirectoryOwned = true;
     fs.mkdirSync(evidenceDir, { mode: 0o700 });
     const loaded = {};
-    const required = ['roms.json', 'port-plan.json', `${owned}/pins.json`, `${owned}/backend.h`, `${owned}/harness.cpp`,
+    const required = ['roms.json', 'port-plan.json', `${owned}/pins.json`, `${owned}/candidate-fstab.qcom`, `${owned}/backend.h`, `${owned}/harness.cpp`,
       'scripts/first-stage-fstab-replay.mjs', 'scripts/first-stage-fstab-replay-cases.mjs',
       'scripts/first-stage-fstab-replay-sources.mjs', 'scripts/first-stage-fstab-replay-io.mjs',
       'tests/first-stage-fstab-replay.test.mjs', '.github/workflows/first-stage-fstab-replay.yml'];
@@ -134,8 +137,10 @@ export async function main() {
     if (failures.length) throw new Error('Required owned/project input baseline failed');
     const pins = JSON.parse(loaded[`${owned}/pins.json`]);
     validateReplayProject(JSON.parse(loaded['roms.json']), JSON.parse(loaded['port-plan.json']));
-    const dtReport = await authenticateOnly(inputs, pins);
+    const { dtReport, candidate } = await authenticateReplayInputs(inputs, pins);
     report.inputDtReport = pins.report;
+    report.inputCandidateFstab = candidate.binding;
+    evidence('candidate-fstab.qcom', Buffer.from(candidate.text, 'latin1'), 65536);
     if (process.env.FIRST_STAGE_FSTAB_REPLAY_AUTH !== 'success'
       || process.env.FIRST_STAGE_FSTAB_REPLAY_TESTS !== 'success'
       || process.env.FIRST_STAGE_FSTAB_REPLAY_TOOLS !== 'success'
@@ -188,7 +193,7 @@ export async function main() {
     report.projections = projection.observations;
     report.projectionSha256 = projection.sha256;
     evidence('projected-source.inc', projection.text);
-    const cases = makeCases(dtReport, bound);
+    const cases = makeCases(dtReport, bound, candidate);
     evidence('scenarios.json', JSON.stringify(cases, null, 2), 2 * MiB);
 
     work = fs.mkdtempSync(path.join(TEMP, prefix)); canonicalDirectory(work);
@@ -248,7 +253,8 @@ export async function main() {
         const observed = JSON.parse(result.stdout);
         report.controls.push(verifyNativeResult(observed, scenario, noSkip));
         if (!noSkip && scenario.binding.tree) report.scenarios.push({ id: scenario.id, binding: scenario.binding,
-          entries: observed.entries, calls: observed.calls, dtTextStreams: observed.dtTextStreams });
+          entries: observed.entries, ...(scenario.fixture.post ? { beforePost: observed.beforePost } : {}),
+          calls: observed.calls, dtTextStreams: observed.dtTextStreams });
       }
       // Malformed/ambiguous protocols must fail before fs_mgr parser/selection entry points.
       for (const [id, bad] of [['duplicate-mode', encodeFixture(emptyFixture()) + 'M\t656e747279\t6669727374\n'],

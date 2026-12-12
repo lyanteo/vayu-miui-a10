@@ -35,6 +35,20 @@ export function authenticateDtReport(bytes, pin) {
   return report;
 }
 
+export function authenticateCandidateFstab(bytes, pin) {
+  authenticateBytes(bytes, pin, 'complete candidate fstab');
+  const o = pin.origin;
+  if (pin.file !== 'candidate-fstab.qcom' || !bounded(pin.bytes, 65536) || !pin.bytes
+    || o?.repository !== 'lyanteo/vayu-miui-a10' || !/^[1-9][0-9]*$/.test(o?.run ?? '')
+    || !/^[a-f0-9]{40}$/.test(o?.commit ?? '') || !/^[1-9][0-9]*$/.test(o?.artifactId ?? '')
+    || o?.artifact !== 'vayu-a10-experimental-profile' || !bounded(o?.artifactBytes, 1024 * 1024) || !o.artifactBytes
+    || !/^[a-f0-9]{64}$/.test(o?.artifactSha256 ?? '') || o?.member !== 'candidate/vendor/etc/fstab.qcom'
+    || o?.equalRamdiskMember !== 'ramdisk-fstab.qcom.txt' || o?.profile?.member !== 'experimental-profile.json'
+    || !bounded(o?.profile?.bytes, 1024 * 1024) || !o.profile.bytes
+    || !/^[a-f0-9]{64}$/.test(o?.profile?.sha256 ?? '')) throw new Error('Complete candidate provenance required');
+  return freeze({ text: bytes.toString('latin1'), binding: copy(pin) });
+}
+
 // This validates authenticated inventory rows; it does not parse FDT or decide bootloader selection.
 export function inventoryFixture(bytes, tree, container) {
   authenticateBytes(bytes, tree.inventory, `${tree.id} full inventory`);
@@ -137,6 +151,15 @@ export function reconstructRows(rows) {
 // The recorded hash binds the registration snapshot and the exact persisted stdin bytes.
 export function verifyScenarioInput(scenario, persisted) {
   const encoded = Buffer.from(encodeFixture(scenario.fixture));
+  if (scenario.binding?.candidate) {
+    const file = scenario.binding.candidateFile;
+    if (file === null) {
+      if (own(scenario.fixture.files, '/fstab.qcom')) throw new Error('Candidate visible in measured empty fixture view');
+    } else {
+      if (file !== '/fstab.qcom') throw new Error('Unreviewed candidate fixture path');
+      authenticateCandidateFstab(Buffer.from(scenario.fixture.files[file] ?? '', 'latin1'), scenario.binding.candidate);
+    }
+  }
   const expected = { bytes: scenario.fixtureBytes, sha256: scenario.fixtureSha256 };
   authenticateBytes(encoded, expected, `${scenario.id} registered fixture`);
   const bytes = persisted ?? encoded;
@@ -145,7 +168,7 @@ export function verifyScenarioInput(scenario, persisted) {
   return bytes;
 }
 
-export function makeCases(report, bound) {
+export function makeCases(report, bound, candidate) {
   const cases = [];
   const add = (id, fixture, expected, binding = { kind: 'synthetic-source-control' }) => {
     const encoded = encodeFixture(fixture);
@@ -180,6 +203,45 @@ export function makeCases(report, bound) {
       f.files['/proc/cmdline'] += ' androidboot.force_normal_boot=1';
       add('boot-dtb-4-hypothetical-force-normal-view', f, { mounts: [], branch: 'fallback-first', parserCount: 0, file: null },
         { ...binding, view: 'measured empty force-normal-boot ramdisk view; root switch not executed' });
+    }
+  }
+  if (candidate) {
+    const authenticated = authenticateCandidateFstab(Buffer.from(candidate.text, 'latin1'), candidate.binding);
+    // Explicit obligations for the full authenticated file, not a JavaScript fstab parser.
+    const firstMounts = ['/system', '/system_ext', '/product', '/vendor', '/odm', '/metadata'];
+    const fileMounts = [...firstMounts, '/data', '/storage/sdcard1', '/storage/sdcard1', '/vendor/firmware_mnt',
+      '/vendor/dsp', '/mnt/vendor/persist', '/vendor/bt_firmware', '/misc', '/storage/usbotg', '/cache'];
+    for (const { fixture: initial, binding } of bound) {
+      const f = copy(initial), hasDt = binding.tree !== 'boot-dtb-4';
+      f.files['/proc/cmdline'] = report.ramdisk.headerCmdline;
+      f.files['/fstab.qcom'] = authenticated.text;
+      const candidateBinding = { ...binding, candidate: authenticated.binding, candidateFile: '/fstab.qcom',
+        view: 'initial ramdisk; no root switch executed',
+        assumptions: ['Unmodified default-directory DT, no overlays, header-only cmdline, no preexisting properties',
+          'No recovery, no DSU or early skip file; actual Xiaomi selection/branch remains unknown'] };
+      const first = { mounts: firstMounts, firstStage: firstMounts.map(() => 1), branch: 'fallback-first',
+        parserCount: 1, file: '/fstab.qcom' };
+      add(`candidate-${binding.tree}-initial-first`, f, hasDt
+        ? { mounts: ['/vendor'], firstStage: [0], branch: 'dt-first', parserCount: 1, file: null } : first, candidateBinding);
+      f.entry = 'default';
+      add(`candidate-${binding.tree}-initial-default`, f, { mounts: [...(hasDt ? ['/vendor'] : []), ...fileMounts],
+        firstStage: [...(hasDt ? [0] : []), ...fileMounts.map((_, i) => Number(i < firstMounts.length))],
+        branch: 'default', parserCount: hasDt ? 2 : 1, file: '/fstab.qcom' }, candidateBinding);
+      if (!hasDt) {
+        const force = copy(f); force.entry = 'first'; delete force.files['/fstab.qcom'];
+        force.files['/proc/cmdline'] += ' androidboot.force_normal_boot=1';
+        add('candidate-boot-dtb-4-hypothetical-force-normal-view', force,
+          { mounts: [], branch: 'fallback-first', parserCount: 0, file: null },
+          { ...candidateBinding, candidateFile: null, view: 'measured empty force-normal-boot view; no root switch executed' });
+        for (const visible of [false, true]) {
+          const post = copy(f); post.entry = 'first'; post.post = true;
+          if (visible) post.postFiles[SKIP_PATH] = '/system\n';
+          add(`candidate-boot-dtb-4-hypothetical-post-skip-${visible ? 'visible' : 'absent'}`, post,
+            { ...first, beforePostEnabled: firstMounts, skipEnabledMounts: visible ? firstMounts.slice(1) : firstMounts },
+            { ...candidateBinding, view: 'hypothetical post-switch skip-only view; no root switch executed',
+              skipText: 'synthetic /system line if visible; not recovered Xiaomi skip configuration' });
+        }
+      }
     }
   }
   const fallbackText = 'system /system ext4 ro wait,logical,first_stage_mount\nother /late ext4 ro wait\n';

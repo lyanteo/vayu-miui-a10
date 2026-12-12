@@ -8,14 +8,25 @@ import { fileURLToPath } from 'node:url';
 import { authenticateBytes, blobId, digest, gitTreeId, makeProjection, projectRange, verifySourceTree } from '../scripts/first-stage-fstab-replay-sources.mjs';
 import { authenticateDtReport, inventoryFixture, encodeFixture, verifyScenarioInput, emptyFixture, syntheticDt, reconstructRows, makeCases,
   verifyNativeResult, DT_DIRECTORY, SKIP_PATH } from '../scripts/first-stage-fstab-replay-cases.mjs';
+import * as replayCases from '../scripts/first-stage-fstab-replay-cases.mjs';
 import { CLOSED_GATES, WORKSPACE, TEMP, requireHosted, ReplayInputs, ReplayOutputs, finalizeReplay,
   persistReplay, replaySummary, cleanupPrivate } from '../scripts/first-stage-fstab-replay-io.mjs';
 import { validateReplayProject, validateHostElf } from '../scripts/first-stage-fstab-replay.mjs';
+import * as replayRunner from '../scripts/first-stage-fstab-replay.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pins = JSON.parse(fs.readFileSync(path.join(root, 'compat/first-stage-fstab-replay/pins.json')));
 const pin = bytes => ({ bytes: bytes.length, sha256: digest(bytes) });
-const reproductions = { schema: 1, nativeExecutionPerformed: false, scenarioSnapshots: [], finalPairs: [], parserEvidence: [] };
+const candidateBytes = fs.readFileSync(path.join(root, 'compat/first-stage-fstab-replay/candidate-fstab.qcom'));
+const candidatePin = { file: 'candidate-fstab.qcom', bytes: 3537,
+  sha256: 'dd863280d5efc5ede94abda7d7af1589aef39e83fa1e30b69b218282ff7143ca',
+  origin: { repository: 'lyanteo/vayu-miui-a10', run: '47998854348', commit: '1a2fc3833dac583075c1e5e589bd2dfad964640e',
+    artifactId: '16139054313', artifact: 'vayu-a10-experimental-profile', artifactBytes: 838513,
+    artifactSha256: '5dbe2d33f4edd904e7e5fbe567f6408e67a3d7b286c8c58990bc29fad706c2de',
+    member: 'candidate/vendor/etc/fstab.qcom', equalRamdiskMember: 'ramdisk-fstab.qcom.txt',
+    profile: { member: 'experimental-profile.json', bytes: 20353,
+      sha256: '0599a170a15a4dac71bad2432a53a6caa394b6fdac4a0b13706e790fb3f32ecd' } } };
+const reproductions = { schema: 1, nativeExecutionPerformed: false, scenarioSnapshots: [], candidateSnapshots: [], finalPairs: [], parserEvidence: [] };
 after(() => {
   if (process.env.FIRST_STAGE_FSTAB_REPLAY_REPRO_OUTPUT) fs.writeFileSync(process.env.FIRST_STAGE_FSTAB_REPLAY_REPRO_OUTPUT,
     JSON.stringify(reproductions, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
@@ -123,6 +134,151 @@ test('six conditional report rows reconstruct only bounded input text, without a
   assert.equal(reconstructRows(rows).split('\n').filter(Boolean).length, 6);
   rows[0].source = 'ambiguous value'; assert.throws(() => reconstructRows(rows));
 });
+
+test('complete candidate fixture is byte-bound to its recorded artifact member and profile provenance', () => {
+  authenticateBytes(candidateBytes, candidatePin);
+  assert.deepEqual(pins.candidate, candidatePin);
+  const candidate = replayCases.authenticateCandidateFstab(candidateBytes, pins.candidate);
+  assert.ok(Buffer.from(candidate.text, 'latin1').equals(candidateBytes));
+  assert.deepEqual(candidate.binding, candidatePin);
+  assert.ok(candidate.text.startsWith('# Android fstab file.\n'));
+  assert.ok(candidate.text.endsWith('wait\n'));
+  assert.ok(Object.isFrozen(candidate) && Object.isFrozen(candidate.binding.origin.profile));
+});
+test('candidate authentication rejects whole-file mutations, reconstructed rows and missing provenance', () => {
+  const changed = Buffer.from(candidateBytes); changed[0] ^= 1;
+  const rows = Array.from({ length: 6 }, (_, i) => ({ source: `source${i}`, mountPoint: `/part${i}`, fsType: 'ext4',
+    mountFlags: ['ro'], managerFlags: ['wait', 'first_stage_mount'] }));
+  for (const bytes of [changed, candidateBytes.subarray(0, -1), Buffer.concat([candidateBytes, Buffer.from('\n')]),
+    Buffer.from(candidateBytes.toString().replaceAll('\n', '\r\n')), Buffer.from(reconstructRows(rows))]) {
+    assert.throws(() => replayCases.authenticateCandidateFstab(bytes, candidatePin), /SHA-256/);
+  }
+  for (const mutate of [p => { delete p.origin; }, p => { p.origin.run = 'main'; },
+    p => { p.origin.member = 'candidate/../fstab.qcom'; }, p => { p.origin.artifactSha256 = ''; },
+    p => { p.origin.profile.sha256 = ''; }, p => { p.origin.equalRamdiskMember = 'invented'; }]) {
+    const bad = structuredClone(candidatePin); mutate(bad);
+    assert.throws(() => replayCases.authenticateCandidateFstab(candidateBytes, bad), /candidate provenance/);
+  }
+});
+
+const candidateFirstMounts = ['/system', '/system_ext', '/product', '/vendor', '/odm', '/metadata'];
+const candidateAllMounts = [...candidateFirstMounts, '/data', '/storage/sdcard1', '/storage/sdcard1',
+  '/vendor/firmware_mnt', '/vendor/dsp', '/mnt/vendor/persist', '/vendor/bt_firmware', '/misc', '/storage/usbotg', '/cache'];
+function candidateControlCases() {
+  // Only registration/verifier inputs are synthetic. The complete candidate file is real, not parsed in JS.
+  const report = { ramdisk: { headerCmdline: 'androidboot.hardware=qcom', fallbackInitial: {
+    conditionalFileFirstStageEntries: candidateFirstMounts.map(mountPoint => ({ source: mountPoint.slice(1),
+      mountPoint, fsType: 'ext4', mountFlags: ['ro'], managerFlags: ['wait', 'first_stage_mount'] })) } } };
+  const bound = Array.from({ length: 5 }, (_, i) => ({ fixture: i === 4 ? emptyFixture() : syntheticDt(),
+    binding: { tree: `boot-dtb-${i}`, exposure: 'synthetic-registration-control-only' } }));
+  const before = structuredClone(bound);
+  const candidate = replayCases.authenticateCandidateFstab(candidateBytes, pins.candidate);
+  const cases = makeCases(report, bound, candidate);
+  assert.deepEqual(bound, before);
+  assert.equal(cases.length, 62);
+  return cases.filter(c => c.id.startsWith('candidate-'));
+}
+test('full candidate scenarios preserve every byte through frozen registration, hex encoding and persisted stdin', () => {
+  const cases = candidateControlCases();
+  assert.equal(cases.length, 13);
+  for (const c of cases) {
+    const encoded = verifyScenarioInput(c), file = c.binding.candidateFile;
+    assert.deepEqual(c.binding.candidate, candidatePin);
+    assert.ok(verifyScenarioInput(c, Buffer.from(encoded)).equals(encoded));
+    if (file) {
+      const row = encoded.toString().split('\n').find(line => line.startsWith('F\t' + Buffer.from(file).toString('hex') + '\t'));
+      assert.ok(Buffer.from(row.split('\t')[2], 'hex').equals(candidateBytes), c.id);
+      assert.ok(Buffer.from(c.fixture.files[file], 'latin1').equals(candidateBytes), c.id);
+      assert.throws(() => { c.fixture.files[file] += '\n'; });
+      const changed = structuredClone(c); changed.fixture.files[file] = changed.fixture.files[file].slice(0, -1);
+      const reencoded = Buffer.from(encodeFixture(changed.fixture));
+      changed.fixtureBytes = reencoded.length; changed.fixtureSha256 = digest(reencoded);
+      assert.throws(() => verifyScenarioInput(changed, reencoded), /SHA-256/);
+    } else assert.equal(Object.hasOwn(c.fixture.files, '/fstab.qcom'), false);
+    const corrupted = Buffer.from(encoded); corrupted[corrupted.length - 1] ^= 1;
+    assert.throws(() => verifyScenarioInput(c, corrupted), /SHA-256/);
+    reproductions.candidateSnapshots.push({ id: c.id, candidateFile: file, candidateSha256: c.binding.candidate.sha256,
+      fixtureSha256: c.fixtureSha256, bytePreserved: Boolean(file), nativeExecutionPerformed: false });
+  }
+});
+test('full candidate first/default expectations retain DT priority, all sixteen file rows and six first-stage rows', () => {
+  const cases = candidateControlCases();
+  for (let i = 0; i < 5; i++) {
+    const first = cases.find(c => c.id === `candidate-boot-dtb-${i}-initial-first`);
+    const direct = cases.find(c => c.id === `candidate-boot-dtb-${i}-initial-default`);
+    assert.ok(first && direct);
+    assert.equal(first.expected.branch, i === 4 ? 'fallback-first' : 'dt-first');
+    assert.equal(first.expected.file, i === 4 ? '/fstab.qcom' : null);
+    assert.deepEqual(first.expected.mounts, i === 4 ? candidateFirstMounts : ['/vendor']);
+    assert.deepEqual(first.expected.firstStage, i === 4 ? [1, 1, 1, 1, 1, 1] : [0]);
+    assert.deepEqual(direct.expected.mounts, [...(i === 4 ? [] : ['/vendor']), ...candidateAllMounts]);
+    assert.equal(direct.expected.parserCount, i === 4 ? 1 : 2);
+    assert.equal(direct.expected.file, '/fstab.qcom');
+    assert.ok(first.binding.assumptions.some(s => /Xiaomi.*unknown/.test(s)));
+    // Synthetic observations only exercise the evidence verifier, not the real native parser.
+    assert.equal(verifyNativeResult(syntheticObservation(first), first, true).passed, true);
+    assert.equal(verifyNativeResult(syntheticObservation(direct), direct, true).passed, true);
+  }
+});
+test('candidate force-normal absence and post-switch skip visibility stay separate hypothetical source views', () => {
+  const cases = candidateControlCases();
+  const force = cases.find(c => c.id === 'candidate-boot-dtb-4-hypothetical-force-normal-view');
+  assert.ok(force);
+  assert.equal(force.binding.candidateFile, null); assert.deepEqual(force.expected.mounts, []);
+  assert.ok(force.fixture.files['/proc/cmdline'].endsWith(' androidboot.force_normal_boot=1'));
+  for (const visible of [false, true]) {
+    const c = cases.find(row => row.id === `candidate-boot-dtb-4-hypothetical-post-skip-${visible ? 'visible' : 'absent'}`);
+    assert.ok(c); assert.equal(c.fixture.post, true);
+    assert.equal(Object.hasOwn(c.fixture.files, SKIP_PATH), false);
+    assert.equal(c.fixture.postFiles[SKIP_PATH], visible ? '/system\n' : undefined);
+    assert.deepEqual(c.expected.mounts, candidateFirstMounts);
+    assert.deepEqual(c.expected.beforePostEnabled, candidateFirstMounts);
+    assert.deepEqual(c.expected.skipEnabledMounts, visible ? candidateFirstMounts.slice(1) : candidateFirstMounts);
+    assert.match(c.binding.view, /hypothetical.*no root switch/);
+    assert.match(c.binding.skipText, /synthetic.*not recovered/);
+  }
+});
+test('runner evidence authentication requires complete DT report and the fixed full candidate fixture before returning inputs', async () => {
+  const report = { run: pins.report.run, commit: pins.report.commit, auditCompleted: true, dtInventoryCompleted: true,
+    allInputsUnchanged: true, temporaryCleanupPassed: true, treeCount: 25, actualDtSelectionKnown: false,
+    actualFstabSelectionKnown: false, overlaysApplied: false, sourceFunctionsExecuted: false,
+    xiaomiBinaryEquivalenceProven: false, readyToPackage: false, readyToFlash: false, deviceBootTested: false,
+    trees: Array.from({ length: 25 }, (_, i) => ({ id: i < 5 ? `boot-dtb-${i}` : `dtbo-${i}` })),
+    ramdisk: { views: { symlinks: [], forceNormalBoot: [] }, fullBootloaderCmdlineKnown: false,
+      fallbackInitial: { conditionalFileFirstStageEntries: Array(6).fill({}) } } };
+  const reportBytes = Buffer.from(JSON.stringify(report));
+  const testPins = { ...pins, report: { ...pins.report, ...pin(reportBytes) } };
+  const reportPath = path.join(root, 'first-stage-fstab-replay-input/report', pins.report.file);
+  const candidatePath = path.join(root, 'compat/first-stage-fstab-replay/candidate-fstab.qcom');
+  const reads = [];
+  const reader = candidate => ({ read(filename, maximum) {
+    reads.push(filename);
+    if (filename === reportPath) return reportBytes;
+    assert.equal(filename, candidatePath); assert.equal(maximum, 65536); return candidate;
+  } });
+  const input = await replayRunner.authenticateReplayInputs(reader(candidateBytes), testPins);
+  assert.deepEqual(input.dtReport, report);
+  assert.ok(Buffer.from(input.candidate.text, 'latin1').equals(candidateBytes));
+  assert.deepEqual(reads, [reportPath, candidatePath]);
+  const changed = Buffer.from(candidateBytes); changed[0] ^= 1;
+  await assert.rejects(replayRunner.authenticateReplayInputs(reader(changed), testPins), /SHA-256/);
+  reads.length = 0;
+  await assert.rejects(replayRunner.authenticateReplayInputs(reader(candidateBytes),
+    { ...testPins, report: { ...testPins.report, sha256: '0'.repeat(64) } }), /SHA-256/);
+  assert.deepEqual(reads, [reportPath]);
+  await assert.rejects(replayRunner.authenticateReplayInputs(reader(candidateBytes), { ...testPins, candidate: undefined }));
+});
+test('ordinary persisted candidate fixture readback rejects byte mutation and final rehash stays blocking', () => temporary(dir => {
+  const scenario = candidateControlCases().find(c => c.id === 'candidate-boot-dtb-4-initial-default');
+  const encoded = verifyScenarioInput(scenario), filename = path.join(dir, 'candidate.fixture');
+  const inputs = new ReplayInputs(), outputs = new ReplayOutputs();
+  outputs.write(filename, encoded, 262144);
+  assert.ok(verifyScenarioInput(scenario, inputs.read(filename, 262144)).equals(encoded));
+  const changed = Buffer.from(encoded); changed[changed.length - 2] ^= 1;
+  fs.writeFileSync(filename, changed);
+  assert.throws(() => verifyScenarioInput(scenario, inputs.read(filename, 262144)), /SHA-256/);
+  assert.equal(inputs.rehash()[0].unchanged, false);
+}));
 
 // Synthetic observations exercise only the production evidence verifier, never parser semantics.
 function syntheticObservation(scenario, misplaced = false) {

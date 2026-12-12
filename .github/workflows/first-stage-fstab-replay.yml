@@ -43,7 +43,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check fixed ROM pair and closed offline project gates
+      - name: Check fixed ROM pair, closed offline gates and byte-pinned complete candidate fixture
         id: guard
         run: node scripts/first-stage-fstab-replay.mjs preflight
       - name: Required JavaScript suite; no local native backend
@@ -56,7 +56,7 @@ jobs:
           run-id: '48108421719'
           path: first-stage-fstab-replay-input/report/
           github-token: ${{ github.token }}
-      - name: Authenticate entire report before downloading or reading inventory evidence
+      - name: Authenticate entire DT report and complete candidate fixture before inventory evidence
         id: auth
         run: node scripts/first-stage-fstab-replay.mjs authenticate-report
       - name: Restore full inventories on the runner only, after report authentication

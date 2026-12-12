@@ -2,6 +2,16 @@
   "schema": 1,
   "repository": "lyanteo/vayu-miui-a10",
   "report": { "run": "48108421719", "commit": "66b7e5c54415fa0f2871668c385025e7633e2645", "file": "first-stage-dt-audit.json", "bytes": 143942, "sha256": "6531d9406beb9bc0f037dad6eda75e4df5ed8ac133293c9c6116c183fa6e35aa" },
+  "candidate": {
+    "file": "candidate-fstab.qcom", "bytes": 3537, "sha256": "dd863280d5efc5ede94abda7d7af1589aef39e83fa1e30b69b218282ff7143ca",
+    "origin": {
+      "repository": "lyanteo/vayu-miui-a10", "run": "47998854348", "commit": "1a2fc3833dac583075c1e5e589bd2dfad964640e",
+      "artifactId": "16139054313", "artifact": "vayu-a10-experimental-profile", "artifactBytes": 838513,
+      "artifactSha256": "5dbe2d33f4edd904e7e5fbe567f6408e67a3d7b286c8c58990bc29fad706c2de",
+      "member": "candidate/vendor/etc/fstab.qcom", "equalRamdiskMember": "ramdisk-fstab.qcom.txt",
+      "profile": { "member": "experimental-profile.json", "bytes": 20353, "sha256": "0599a170a15a4dac71bad2432a53a6caa394b6fdac4a0b13706e790fb3f32ecd" }
+    }
+  },
   "sourceRepositories": [
     {
       "id": "core", "url": "https://android.googlesource.com/platform/system/core",

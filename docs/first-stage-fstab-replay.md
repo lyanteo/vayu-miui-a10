@@ -1,10 +1,11 @@
 # Native host first-stage fstab source replay
 
-Prepared for review by sole integrator/publisher/dispatcher
-`ses_da9579c27ffehqT4cmpy7k7WJH`. **No native build, ELF inspection, native
+Task3 candidate-file changes are prepared for sole coordinator
+`ses_d96ec8853ffeaz6ODVEFCHxMIy`. **No native build, ELF inspection, native
 execution, workflow dispatch or publication has been performed by this worker.**
-Local checks use JavaScript, small source texts and the completed small DT report.
+Local checks use inert JavaScript and the authenticated complete candidate text.
 The workflow is the only native entry point and rejects local/phone environments.
+Earlier hosted controls do not validate these new candidate scenarios.
 
 The input is successful DT inventory run
 [`48108421719`](https://github.com/lyanteo/vayu-miui-a10/actions/runs/48108421719),
@@ -15,10 +16,10 @@ That run validated five boot DTBs and twenty unapplied DTBO entries with libfdt.
 It did not execute these AOSP fstab functions. This replay adds a concrete
 host native diagnostic without selecting a boot tree or applying an overlay.
 
-The ten owned files are four `scripts/first-stage-fstab-replay*.mjs` modules,
+The eleven owned files are four `scripts/first-stage-fstab-replay*.mjs` modules,
 `tests/first-stage-fstab-replay.test.mjs`,
 `.github/workflows/first-stage-fstab-replay.yml`, this document, and
-`compat/first-stage-fstab-replay/{pins.json,backend.h,harness.cpp}`.
+`compat/first-stage-fstab-replay/{pins.json,candidate-fstab.qcom,backend.h,harness.cpp}`.
 Existing DT/init/analyzers, SELinux, shared plan and core files remain read only.
 
 ## Source and provider boundary
@@ -97,6 +98,23 @@ fixed Q/R ROM pair, no partition-write authorization, the offline plaintext/
 permissive profile and closed project readiness gates. There is no CLI path
 override, local native bypass, ROM/cache restore or replacement ROM download.
 
+The checked-in `candidate-fstab.qcom` is the complete **3537-byte** text with
+SHA-256 `dd863280d5efc5ede94abda7d7af1589aef39e83fa1e30b69b218282ff7143ca`.
+The coordinator authenticated historical run `47998854348`, commit
+`1a2fc3833dac583075c1e5e589bd2dfad964640e`, combined artifact
+`vayu-a10-experimental-profile` (ID `16139054313`). Its ZIP is 838513 bytes,
+SHA-256 `5dbe2d33f4edd904e7e5fbe567f6408e67a3d7b286c8c58990bc29fad706c2de`.
+The selected text member `candidate/vendor/etc/fstab.qcom` equals the complete
+`ramdisk-fstab.qcom.txt` bytes. The original `experimental-profile.json` is
+20353 bytes, SHA-256
+`0599a170a15a4dac71bad2432a53a6caa394b6fdac4a0b13706e790fb3f32ecd`.
+These identities are recorded in `pins.json`; no gzip/CPIO was decoded or
+executed to prepare this fixture. The worker independently checked the supplied
+text and profile size/hash. Hosted preflight and report authentication recheck
+the full checked-in candidate bytes, not the original ZIP or profile payload.
+The reviewed provenance record binds the historical export; it is not a fresh
+hosted artifact download. This avoids adding another download or ROM-cache lane.
+
 Only the small report artifact is downloaded first. Complete size/hash and
 run/commit authentication must pass before the separate full evidence artifact
 can be downloaded or read. Full inventories stay on the GitHub runner. Each of
@@ -108,8 +126,9 @@ bytes and immediate directory children beneath `/firmware/android`, bounded to
 DTBO entries or applies overlays. The rest of each full authenticated inventory
 is checked for row completeness and bounds; it is not downloaded locally.
 
-The 49 prepared scenarios run under both skip-enabled and `NO_SKIP_MOUNT`
-parser builds, for 98 expected native observations if the hosted run completes.
+The 49 legacy scenarios and 13 complete-candidate scenarios run under both
+skip-enabled and `NO_SKIP_MOUNT` parser builds, for **124 expected native
+observations** if the new hosted run completes.
 Every registration is an independent deep-frozen snapshot, including its
 expectation and binding. Its encoded length/hash is checked at registration and
 again against the persisted bytes immediately before the native subprocess.
@@ -141,13 +160,34 @@ They include:
 - Actual slotselect helper behavior with explicit `_a` or missing suffix,
   bounded malformed/duplicate native protocols, and the syscall-filter control.
 
-Fallback input is **six report-derived first-stage rows reconstructed as text**,
-including metadata. The full raw ramdisk `/fstab.qcom` was not exported in the
-previous evidence, so this cannot prove complete-file byte equivalence, parsing
-of every stock entry or behavior of other ramdisk lines. Its reconstruction,
-assumptions and report/tree identities are recorded separately. Properties and
-header-only cmdline fixtures are hypothetical; the full bootloader cmdline,
-preexisting properties, selected DT, overlays and boot branch remain unknown.
+Legacy fallback input remains six report-derived first-stage rows, including
+metadata. Those 49 snapshots and expectations are retained as controls, not
+relabeled as candidate evidence. The new `candidate-*` scenarios bind the
+entire original file, including comments, spacing, the final newline and all
+16 rows. Ten initial cases expose it for each of five hypothetical boot trees
+at `/fstab.qcom`. Trees 0–3 must still return DT-only `/vendor` from
+ReadFirstStageFstab without opening the candidate. Direct ReadDefaultFstab must
+append all 16 file rows after the DT row, including repeated SD mountpoints.
+Tree 4's first-stage fallback must parse the full file before retaining its six
+first-stage rows; its direct default view must retain all 16 rows.
+
+The remaining three candidate scenarios keep the measured empty
+force-normal-boot view separate from two hypothetical post-switch skip-only
+views. The latter start with the complete initial candidate and expose either
+no skip file or a synthetic `/system` line at the exact skip path after the
+initial parse. The line is not a recovered Xiaomi configuration. The enabled
+variant must reflect that visibility change, while `NO_SKIP_MOUNT` must not.
+No root switch or mount loop runs, and no scenario decides which Xiaomi branch
+executes. Properties and header-only cmdline remain hypothetical; bootloader
+mutations, selected DT/overlays and actual post-switch visibility are unknown.
+
+Candidate text is authenticated before scenario creation and again from each
+visible candidate fixture immediately before native execution, independently
+of the complete encoded fixture hash. A rewritten fixture hash cannot turn a
+truncated or edited candidate into accepted input. Hex encoding and persisted
+stdin readback preserve the full file byte for byte. The empty force-normal
+view records the same source provenance but explicitly contains no candidate
+file; its absence is not a successful full-file parse.
 
 ## Failure finalization and artifacts
 
@@ -195,11 +235,18 @@ false even then. The R-first/Q-next `/apex` creation gap, missing Q
 MountMissingSystemPartitions fallback, four init binary proofs and historical
 SELinux neverallow 5350/16/8 remain visible and unresolved.
 
-Local focused tests use `node --test tests/first-stage-fstab-replay.test.mjs`.
+The evidence artifact also retains the exact candidate text; the small report
+records its full length/hash/provenance and each candidate scenario's visibility.
+Post-skip report scenarios retain both before/after entries.
+
+Local focused tests use `bun test tests/first-stage-fstab-replay.test.mjs` on this
+phone, with ordinary JavaScript fixture files only. The runner uses Node22.
 Optional `FIRST_STAGE_FSTAB_REPLAY_SMALL_SOURCE` supplies only small pinned source
 texts/tree listings and `FIRST_STAGE_FSTAB_REPLAY_SMALL_REPORT` supplies the
 completed small DT report. They do not enable native tools or full inventory
-downloads. YAML is reviewed with the parent's supplied pure JS yaml 2.8.2.
+downloads. Earlier YAML review used the parent's supplied pure JS yaml 2.8.2;
+Task3 syntax and unchanged hosted/authentication ordering were checked with
+Bun's built-in YAML parser, without installing a dependency.
 The original `first-stage-fstab-replay-freeze-20261209` was rejected as
 FSTAB-R1/R2/R3; its files, review and reproductions remain unchanged. Those old
 19/19 focused and 772/716/2-fail/54-skip shared-suite results describe old bytes.
@@ -212,5 +259,10 @@ Optional `FIRST_STAGE_FSTAB_REPLAY_REPRO_OUTPUT` saves these bounded synthetic
 observations as a new exclusive JSON file for the fresh freeze.
 The final required full JS suite uses the parent's relocation/allocation fixture
 environment. **Compilation, link/provider closure, seccomp positive/negative
-controls, instrumentation traces and all 98 native results remain pending on
-GitHub Actions.** No hosted result is claimed by this preparation.
+controls, instrumentation traces and all 124 results for this changed source
+remain pending on GitHub Actions.** No hosted result is claimed by this Task3
+preparation. The candidate byte/authentication and scenario registration
+regressions were observed RED before implementation and GREEN afterward.
+The focused Bun check finished with 55 pass, 3 preexisting optional-evidence
+skips and 0 fail. Inverting the new per-scenario candidate guard caused the
+retargeted-fixture-hash mutation regression to fail; the guard was restored.
