@@ -13,24 +13,24 @@ import { assertHosted, authenticatePreviousReport, captureReferencedPlt, collect
   stringObservation, authenticateSourceClosure, copyAuthenticatedSourceClosure,
   verifySourceClosure, importAuthenticatedSourceClosure, extractDonorSystem, writeHostedResult, SOURCE_CLOSURE_PINS,
   DONOR_WINDOW_REQUESTS, EXTRACTION_COMPRESSED_OVERHEAD_BYTES, OUTPUT_MAX_BYTES, PORT_PLAN_MAX_BYTES, PINS,
-  collectApexReferences } from '../scripts/init-handoff-proof-followup.mjs';
+  collectApexReferences, collectMountCallSites } from '../scripts/init-handoff-proof-followup.mjs';
 import { decodeAarch64 } from '../scripts/init-permissive-audit.mjs';
 
-function apexElf(words = [0x10008200, 0xb0000003, 0x91018061]) {
-  const bytes = Buffer.alloc(0x300);
-  for (let offset = 0; offset < 0x180; offset += 4) bytes.writeUInt32LE(0xd503201f, offset);
+function apexElf(words = [0x10008200, 0xb0000003, 0x91018061], codeSize = 0x180) {
+  const dataOffset = Math.max(0x200, codeSize + 0x100), bytes = Buffer.alloc(dataOffset + 0x100);
+  for (let offset = 0; offset < codeSize; offset += 4) bytes.writeUInt32LE(0xd503201f, offset);
   words.forEach((word, index) => bytes.writeUInt32LE(word, index * 4));
-  Buffer.from('/apex\0').copy(bytes, 0x240);
-  Buffer.from('tmpfs\0').copy(bytes, 0x260);
+  Buffer.from('/apex\0').copy(bytes, dataOffset + 0x40);
+  Buffer.from('tmpfs\0').copy(bytes, dataOffset + 0x60);
   const offsetFor = (address, length = 1) => {
-    if (address >= 0x1000 && address + length <= 0x1180) return address - 0x1000;
-    if (address >= 0x2000 && address + length <= 0x2100) return 0x200 + address - 0x2000;
+    if (address >= 0x1000 && address + length <= 0x1000 + codeSize) return address - 0x1000;
+    if (address >= 0x2000 && address + length <= 0x2100) return dataOffset + address - 0x2000;
     return null;
   };
-  return { bytes, segments: [{ type: 1, address: 0x1000, offset: 0, fileSize: 0x180 },
-    { type: 1, address: 0x2000, offset: 0x200, fileSize: 0x100 }],
-    executable: [{ address: 0x1000, size: 0x180 }], offsetFor,
-    isCode: address => address >= 0x1000 && address < 0x1180, decodeWord: decodeAarch64 };
+  return { bytes, segments: [{ type: 1, address: 0x1000, offset: 0, fileSize: codeSize },
+    { type: 1, address: 0x2000, offset: dataOffset, fileSize: 0x100 }],
+    executable: [{ address: 0x1000, size: codeSize }], offsetFor,
+    isCode: address => address >= 0x1000 && address < 0x1000 + codeSize, decodeWord: decodeAarch64 };
 }
 
 test('APEX collection preserves real ADR and adjacent ADRP ADD bytes without claiming a mount or ordering', () => {
@@ -45,13 +45,16 @@ test('APEX collection preserves real ADR and adjacent ADRP ADD bytes without cla
   }
 });
 
-test('APEX collection does not bind a nonadjacent, wrong-register or 32-bit ADD to an ADRP', () => {
+test('Adjacent APEX references exclude nonadjacent, wrong-base-register and 32-bit ADD pairs', () => {
   for (const words of [[0xb0000003, 0xd503201f, 0x91018061],
     [0xb0000003, 0x91018081], [0xb0000003, 0x11018061]]) {
     const result = collectApexReferences(apexElf(words), []);
     assert.deepEqual(result.references, []);
     assert.equal(result.completeReferenceCoverage, false);
   }
+  const nonAdjacent = collectApexReferences(apexElf([0xb0000003, 0xd503201f, 0x91018061]), []);
+  assert.equal(nonAdjacent.nonAdjacentCandidates.length, 1);
+  assert.equal(nonAdjacent.nonAdjacentCandidates[0].defUseProven, false);
 });
 
 test('APEX collection rejects unmapped code and an observation-budget overflow instead of hiding omissions', () => {
@@ -63,6 +66,158 @@ test('APEX collection rejects unmapped code and an observation-budget overflow i
     return (0x10000000 | ((displacement & 3) << 29) | ((displacement >>> 2) << 5)) >>> 0;
   });
   assert.throws(() => collectApexReferences(apexElf(repeated), []), /APEX reference budget/);
+});
+
+function encodeAdrp(pc, target, rd) {
+  const pages = Math.floor(target / 4096) - Math.floor(pc / 4096), immediate = pages & 0x1fffff;
+  return (0x90000000 | ((immediate & 3) << 29) | ((immediate >>> 2) << 5) | rd) >>> 0;
+}
+
+function encodeAdd(rd, rn, immediate, wide = true) {
+  return ((wide ? 0x91000000 : 0x11000000) | (immediate << 10) | (rn << 5) | rd) >>> 0;
+}
+
+function encodeBl(pc, target) {
+  return (0x94000000 | (((target - pc) >> 2) & 0x3ffffff)) >>> 0;
+}
+
+test('APEX scan reports bounded non-adjacent ADRP+ADD syntax without claiming register dataflow', () => {
+  const words = [encodeAdrp(0x1000, 0x2040, 2), 0xd503201f, encodeAdd(2, 2, 0x40)];
+  const result = collectApexReferences(apexElf(words), []);
+  assert.deepEqual(result.references, []);
+  assert.deepEqual(result.nonAdjacentCandidates.map(item => [item.marker, item.address, item.target, item.gapWords]),
+    [['/apex', '0x1000', '0x2040', 1]]);
+  assert.deepEqual(result.nonAdjacentCandidates[0].rawWords, ['b0000002', 'd503201f', '91010042']);
+  assert.equal(result.nonAdjacentCandidates[0].defUseProven, false);
+  assert.equal(result.mountArgumentsProven, false);
+  assert.equal(result.preRcOrderingProven, false);
+});
+
+test('APEX non-adjacent candidates reject wrong registers, 32-bit ADDs and pairs beyond eight instructions', () => {
+  const nonAdjacent = words => collectApexReferences(apexElf(words), []).nonAdjacentCandidates;
+  assert.deepEqual(nonAdjacent([encodeAdrp(0x1000, 0x2040, 2), 0xd503201f, encodeAdd(3, 3, 0x40)]), []);
+  assert.deepEqual(nonAdjacent([encodeAdrp(0x1000, 0x2040, 2), 0xd503201f, encodeAdd(2, 2, 0x40, false)]), []);
+  assert.deepEqual(nonAdjacent([encodeAdrp(0x1000, 0x2040, 2), ...Array(8).fill(0xd503201f), encodeAdd(2, 2, 0x40)]), []);
+});
+
+test('APEX non-adjacent candidate overflow fails closed', () => {
+  const words = [];
+  for (let index = 0; index < 65; index++) {
+    const pc = 0x1000 + index * 12;
+    words.push(encodeAdrp(pc, 0x2040, 2), 0xd503201f, encodeAdd(2, 2, 0x40));
+  }
+  assert.throws(() => collectApexReferences(apexElf(words, 0x400), []), /APEX non-adjacent candidate budget/);
+  assert.throws(() => collectApexReferences(apexElf([], 512 * 1024 * 4 + 4), []), /APEX instruction scan budget/);
+});
+
+test('mount-call collection distinguishes PLT mount calls from restorecon and keeps proof gates closed', () => {
+  const words = [encodeBl(0x1000, 0x1100), encodeBl(0x1004, 0x1120), 0xd2800508, 0xd4000001];
+  const elf = apexElf(words), mapPlt = () => new Map([
+    [0x1100, { symbol: 'mount', got: 0x2200, relocationType: 1026 }],
+    [0x1120, { symbol: 'selinux_android_restorecon', got: 0x2208, relocationType: 1026 }],
+  ]);
+  const result = collectMountCallSites(elf, [{ start: 0x1000, end: 0x1010, source: 'accepted-FDE' }], mapPlt);
+  assert.deepEqual(result.pltCalls.map(item => [item.symbol, item.category, item.callAddress]),
+    [['mount', 'mount-api-candidate', '0x1000']]);
+  assert.equal(result.pltCalls[0].rawWord, '94000040');
+  assert.equal(result.svcCandidates.length, 1);
+  assert.equal(result.svcCandidates[0].rawWord, 'd4000001');
+  assert.equal(result.completeCallCoverage, false);
+  assert.equal(result.callerReachabilityProven, false);
+  assert.equal(result.mountArgumentsProven, false);
+  assert.equal(result.preRcOrderingProven, false);
+  assert.equal(result.patchLocationSelected, false);
+});
+
+test('mount-call collection fails closed above 64 matched call sites', () => {
+  const words = Array.from({ length: 65 }, (_, index) => encodeBl(0x1000 + index * 4, 0x1100));
+  const elf = apexElf(words), mapPlt = () => new Map([[0x1100, { symbol: 'mount', got: 0x2200, relocationType: 1026 }]]);
+  assert.throws(() => collectMountCallSites(elf, [], mapPlt), /[Mm]ount-call observation budget/);
+});
+
+test('mount-call collection records only direct transfers targeting accepted caller FDE starts', () => {
+  const words = [encodeBl(0x1000, 0x1010), 0xd503201f, 0xd503201f, 0xd503201f,
+    0xd503201f, encodeBl(0x1014, 0x1100)];
+  const elf = apexElf(words), mapPlt = () => new Map([
+    [0x1100, { symbol: 'mount', got: 0x2200, relocationType: 1026 }],
+  ]);
+  const result = collectMountCallSites(elf, [{ start: 0x1010, end: 0x1018, source: 'accepted-FDE' }], mapPlt);
+  assert.deepEqual(result.functionEntryTransfers.map(item => [item.transferAddress, item.targetFdeStart, item.rawWord]),
+    [['0x1000', '0x1010', '94000004']]);
+  assert.equal(result.callerReachabilityProven, false);
+  assert.equal(result.preRcOrderingProven, false);
+});
+
+test('static mount syscall syntax retains its adjacent X8 word and direct inbound transfer without proving execution', () => {
+  const words = [encodeBl(0x1000, 0x1010), 0xd503201f, 0xd503201f, 0xd503201f,
+    0xd2800508, 0xd4000001, 0xd65f03c0];
+  const result = collectMountCallSites(apexElf(words), [{ start: 0x1010, end: 0x101c }], () => new Map());
+  assert.equal(result.svcSitesScanned, 1);
+  assert.equal(result.unclassifiedSvcSites, 0);
+  assert.deepEqual(result.svcCandidates.map(item => [item.address, item.numberDefinitionAddress,
+    item.numberDefinitionRawWord, item.adjacentNumberValue, item.syscallNameCandidate]),
+  [['0x1014', '0x1010', 'd2800508', 40, 'mount']]);
+  assert.equal(result.svcCandidates[0].syscallNumberProven, false);
+  assert.deepEqual(result.svcCandidates[0].acceptedFdeCoverage.map(frame => [frame.start, frame.end]), [[0x1010, 0x101c]]);
+  assert.deepEqual(result.functionEntryTransfers.map(item => [item.transferAddress, item.targetFdeStart]),
+    [['0x1000', '0x1010']]);
+  assert.equal(result.functionEntryTransfers[0].reachabilityProven, false);
+  assert.equal(result.svcWindows[0].rows.find(row => row.address === '0x1010').rawWord, 'd2800508');
+  assert.equal(result.mountArgumentsProven, false);
+});
+
+test('static syscall candidate filtering excludes unrelated, separated, wrong-register, nonzero-SVC and address constants', () => {
+  const fixtures = [
+    [0xd28007e8, 0xd4000001],
+    [0xd2800508, 0xd503201f, 0xd4000001],
+    [0xd2800507, 0xd4000001],
+    [0xd2800508, 0xd4000021],
+    [0x10000148, 0xd4000001],
+    [0xf2800508, 0xd4000001],
+    [0xd4000001],
+  ];
+  for (const words of fixtures) {
+    const result = collectMountCallSites(apexElf(words), [], () => new Map());
+    assert.deepEqual(result.svcCandidates, [], words.map(word => word.toString(16)).join(','));
+    assert.equal(result.svcSitesScanned, 1);
+    assert.equal(result.unclassifiedSvcSites, 1);
+    assert.deepEqual(result.functionEntryTransfers, []);
+  }
+  const words = [0x52800508, 0xd4000001, 0xd28004e8, 0xd4000001, 0xd2800528, 0xd4000001,
+    0xd2800c28, 0xd4000001, 0xd2802188, 0xd4000001];
+  const result = collectMountCallSites(apexElf(words), [], () => new Map());
+  assert.deepEqual(result.svcCandidates.map(item => item.syscallNameCandidate), ['mount', 'umount2', 'pivot_root', 'unshare', 'setns']);
+});
+
+test('candidate inbound grouping requires one accepted covering FDE and retains ambiguous or absent coverage', () => {
+  const words = [encodeBl(0x1000, 0x1010), encodeBl(0x1004, 0x1014), 0xd503201f, 0xd503201f,
+    0xd2800508, 0xd4000001, encodeBl(0x1018, 0x1100)];
+  const mapPlt = () => new Map([[0x1100, { symbol: 'mount', got: 0x2200, relocationType: 1026 }]]);
+  for (const frames of [[], [{ start: 0x1010, end: 0x1020 }, { start: 0x1014, end: 0x1020 }]]) {
+    const result = collectMountCallSites(apexElf(words), frames, mapPlt);
+    assert.deepEqual(result.functionEntryTransfers, []);
+    assert.equal(result.svcCandidates[0].acceptedFdeCoverage.length, frames.length);
+    assert.equal(result.pltCalls[0].acceptedFdeCoverage.length, frames.length);
+    assert.equal(result.callerReachabilityProven, false);
+  }
+});
+
+test('static syscall evidence overflow fails closed without spending candidate budget on unrelated SVC sites', () => {
+  const repeated = (count, numberWord) => Array.from({ length: count }, () => [numberWord, 0xd4000001]).flat();
+  assert.throws(() => collectMountCallSites(apexElf(repeated(65, 0xd2800508), 0x400), [], () => new Map()),
+    /SVC candidate observation budget/);
+  const result = collectMountCallSites(apexElf(repeated(65, 0xd28007e8), 0x400), [], () => new Map());
+  assert.equal(result.svcSitesScanned, 65);
+  assert.equal(result.unclassifiedSvcSites, 65);
+  assert.deepEqual(result.svcCandidates, []);
+});
+
+test('mount-call scan rejects unmapped code and scan-budget overflow', () => {
+  const missing = apexElf([0xd503201f]), offsetFor = missing.offsetFor;
+  missing.offsetFor = (address, length) => address === 0x1004 ? null : offsetFor(address, length);
+  assert.throws(() => collectMountCallSites(missing, [], () => new Map()), /mapped executable mount-call/);
+  assert.throws(() => collectMountCallSites(apexElf([], 512 * 1024 * 4 + 4), [], () => new Map()),
+    /Mount-call instruction scan budget/);
 });
 
 function syntheticElf() {

@@ -208,9 +208,10 @@ any status-preservation premise can be discharged.
 
 The collector now retains `/apex` and `tmpfs` string observations from both pinned
 Xiaomi init ELFs. It scans existing executable sections for direct ADR and adjacent
-64-bit ADRP+ADD address materialization, using the existing decoder and raw-window
-collector. It allows at most 512K instruction slots and 64 observations per ELF;
-unmapped code or overflow fails collection rather than hiding omitted results.
+64-bit ADRP+ADD address materialization, plus bounded non-adjacent ADRP+ADD syntax
+candidates. The existing decoder and raw-window collector preserve evidence. It
+allows at most 512K instruction slots and 64 observations per ELF; unmapped code or
+overflow fails collection rather than hiding omitted results.
 
 Each match keeps raw instruction words, a bounded code window, available FDE
 coverage, and any independently matched PLT/GOT binding in that window. These
@@ -218,3 +219,40 @@ limited patterns do not cover every reference or prove mount arguments, branch
 conditions, pre-RC execution order, function identity, or a safe patch location.
 Those fields remain false, as do the existing boot and readiness gates. Original
 handoff/callback windows and all ROM/source/cache checks remain unchanged.
+
+## Mount-call-site candidates
+
+The collector also scans authenticated executable sections for direct PLT calls
+whose relocation names contain `mount`, `umount`, `setns`, or `unshare`. It retains
+each bounded call-site window, raw call word, PLT/GOT relocation evidence, and direct
+transfers that target a uniquely covering accepted FDE start containing one of
+those candidates. Absent or overlapping FDE coverage remains explicit and does not
+create a function-entry target.
+
+For static syscall stubs, it keeps only `svc #0` immediately preceded in the same
+executable section by a non-address constant definition of X8/W8 whose value is
+39 (`umount2`), 40 (`mount`), 41 (`pivot_root`), 97 (`unshare`), or 268 (`setns`).
+These numbers follow Linux v4.14's
+[`include/uapi/asm-generic/unistd.h`](https://github.com/torvalds/linux/blob/v4.14/include/uapi/asm-generic/unistd.h).
+The pair's raw words, file offsets, local context, and FDE coverage are retained.
+Counts of all scanned SVC sites and excluded sites make the filter explicit.
+This is an adjacent syntax observation, not proof that the definition executes,
+that no branch enters at the SVC, or that a kernel accepts that syscall. Non-adjacent,
+dynamic-number, other-number, and nonzero-immediate SVC sites are not collected.
+
+Non-adjacent ADRP+ADD candidates allow up to seven intervening instructions. Their
+raw intervening words are retained, but register clobbers are not analyzed and
+`defUseProven` stays false. A syntactic candidate is not a confirmed string use.
+Direct transfers to FDE starts do not prove caller reachability or execution order.
+Non-adjacent references, mount-related PLT transfers, SVC sites and direct FDE-entry
+transfers each have a 64-observation budget; overflow or unmapped code blocks
+collection. The existing 2 MiB output bound remains active.
+
+PLT/GOT evidence is also collected from the non-adjacent string candidate windows.
+Inert tests cover the syscall filter, raw X8 pair, direct inbound transfer, ambiguous
+or missing FDE coverage, and candidate overflow. No fixture executes a syscall.
+
+These observations do not prove mount arguments, that `/apex` is created, pre-RC
+ordering, kernel behavior, or a safe patch location. The `restorecon` binding stays
+distinct from mount-related PLT calls. All such proof fields and every package,
+flash, boot and device-readiness gate remain false.

@@ -464,7 +464,7 @@ export function collectApexReferences(elf, frames) {
   const markers = ['/apex', 'tmpfs'].map(marker => stringObservation(elf, elf.bytes, marker));
   const targets = new Map(markers.flatMap(item => item.occurrences.map(found =>
     [Number.parseInt(found.address, 16), item.marker])));
-  const references = [], windows = [];
+  const references = [], windows = [], nonAdjacentCandidates = [], nonAdjacentWindows = [];
   let scanInstructions = 0;
   for (const section of elf.executable) {
     const end = section.address + section.size;
@@ -495,11 +495,121 @@ export function collectApexReferences(elf, frames) {
       windows.push(collectExactWindow(elf, frames, Math.max(section.address, address - 32),
         Math.min(end, last + 36), `apex-string-reference-${references.length}`));
     }
+    for (let address = section.address; address + 4 <= end; address += 4) {
+      const offset = elf.offsetFor(address, 4);
+      if (!elf.isCode(address) || offset === null) throw new Error('Expected mapped executable APEX candidate word');
+      const word = elf.bytes.readUInt32LE(offset);
+      const instruction = elf.decodeWord(word, address);
+      if (instruction.kind !== 'constant' || instruction.addressing !== 'adrp' || instruction.rd === 31) continue;
+      for (let gapWords = 1; gapWords <= 7; gapWords++) {
+        const addAddress = address + (gapWords + 1) * 4;
+        if (addAddress + 4 > end) break;
+        const addOffset = elf.offsetFor(addAddress, 4);
+        if (addOffset === null || !elf.isCode(addAddress)) throw new Error('Expected mapped executable APEX ADD candidate');
+        const addWord = elf.bytes.readUInt32LE(addOffset), add = elf.decodeWord(addWord, addAddress);
+        if (add.kind !== 'add' || !add.wide || add.rn !== instruction.rd || add.rd === 31) continue;
+        const target = instruction.value + add.value;
+        if (!targets.has(target)) continue;
+        if (nonAdjacentCandidates.length >= 64) throw new Error('APEX non-adjacent candidate budget exceeded');
+        const rawWords = [];
+        for (let cursor = address; cursor <= addAddress; cursor += 4) {
+          const cursorOffset = elf.offsetFor(cursor, 4);
+          if (!elf.isCode(cursor) || cursorOffset === null) throw new Error('Expected mapped executable APEX pair word');
+          rawWords.push(elf.bytes.readUInt32LE(cursorOffset).toString(16).padStart(8, '0'));
+        }
+        nonAdjacentCandidates.push({ marker: targets.get(target), address: hex(address), addAddress: hex(addAddress),
+          target: hex(target), baseRegister: instruction.rd, resultRegister: add.rd, gapWords, rawWords,
+          defUseProven: false });
+        nonAdjacentWindows.push(collectExactWindow(elf, frames, Math.max(section.address, address - 32),
+          Math.min(end, addAddress + 36), `apex-nonadjacent-candidate-${nonAdjacentCandidates.length}`));
+      }
+    }
   }
-  return { markers, scanInstructions, references, windows,
-    coverage: 'Direct ADR and adjacent 64-bit ADRP+ADD only; no cross-instruction or call argument dataflow.',
+  return { markers, scanInstructions, references, windows, nonAdjacentCandidates, nonAdjacentWindows,
+    coverage: 'Direct ADR, adjacent ADRP+ADD references, and bounded non-adjacent ADRP+ADD syntax candidates only; no def-use or call-argument proof.',
     completeReferenceCoverage: false, mountArgumentsProven: false, preRcOrderingProven: false,
     patchLocationSelected: false };
+}
+
+export function collectMountCallSites(elf, frames, mapPlt) {
+  if (typeof mapPlt !== 'function') throw new Error('Pinned PLT mapper required for mount-call collection');
+  const instructions = [], sectionsByAddress = new Map();
+  let scanInstructions = 0;
+  for (const section of elf.executable) {
+    const end = section.address + section.size;
+    for (let address = section.address; address + 4 <= end; address += 4) {
+      if (++scanInstructions > 512 * 1024) throw new Error('Mount-call instruction scan budget exceeded');
+      const offset = elf.offsetFor(address, 4);
+      if (!elf.isCode(address) || offset === null) throw new Error('Expected mapped executable mount-call scan word');
+      const word = elf.bytes.readUInt32LE(offset);
+      instructions.push({ address, word, ...elf.decodeWord(word, address) });
+      sectionsByAddress.set(address, section);
+    }
+  }
+  const plt = mapPlt(elf, instructions), pltCalls = [], callWindows = [], svcCandidates = [], svcWindows = [];
+  const candidateFdeStarts = new Set();
+  const syscallNames = new Map([[39, 'umount2'], [40, 'mount'], [41, 'pivot_root'], [97, 'unshare'], [268, 'setns']]);
+  const framesAt = address => frames.filter(frame => address >= frame.start && address < frame.end);
+  let svcSitesScanned = 0, unclassifiedSvcSites = 0;
+  const categoryForSymbol = symbol => /(?:^|_)mount(?:_|$)|umount/i.test(symbol)
+    ? 'mount-api-candidate' : /setns|unshare/i.test(symbol) ? 'namespace-api-candidate' : null;
+  for (const [index, instruction] of instructions.entries()) {
+    if (['call', 'branch'].includes(instruction.kind) && Number.isSafeInteger(instruction.target)) {
+      const binding = plt.get(instruction.target);
+      const category = categoryForSymbol(binding?.symbol ?? '');
+      if (!binding || !category) continue;
+      if (pltCalls.length >= 64) throw new Error('mount-call observation budget exceeded');
+      const section = sectionsByAddress.get(instruction.address), end = section.address + section.size;
+      const offset = elf.offsetFor(instruction.address, 4);
+      const fileWindow = collectExactWindow(elf, frames, Math.max(section.address, instruction.address - 32),
+        Math.min(end, instruction.address + 36), `mount-plt-call-${pltCalls.length + 1}`);
+      const acceptedFdeCoverage = framesAt(instruction.address);
+      pltCalls.push({ symbol: binding.symbol, category, callAddress: hex(instruction.address), target: hex(instruction.target),
+        rawWord: instruction.word.toString(16).padStart(8, '0'), fileOffset: offset, got: hex(binding.got),
+        relocationType: binding.relocationType, acceptedFdeCoverage });
+      callWindows.push(fileWindow);
+      if (acceptedFdeCoverage.length === 1) candidateFdeStarts.add(acceptedFdeCoverage[0].start);
+    }
+    if (instruction.kind !== 'svc') continue;
+    svcSitesScanned++;
+    const section = sectionsByAddress.get(instruction.address), end = section.address + section.size;
+    const previous = instructions[index - 1];
+    if (instruction.immediate !== 0 || previous?.address !== instruction.address - 4
+      || sectionsByAddress.get(previous.address) !== section || previous.kind !== 'constant'
+      || previous.addressing || previous.rd !== 8 || !syscallNames.has(previous.value)) {
+      unclassifiedSvcSites++;
+      continue;
+    }
+    if (svcCandidates.length >= 64) throw new Error('SVC candidate observation budget exceeded');
+    const offset = elf.offsetFor(instruction.address, 4);
+    const acceptedFdeCoverage = framesAt(instruction.address);
+    svcCandidates.push({ address: hex(instruction.address), immediate: instruction.immediate,
+      rawWord: instruction.word.toString(16).padStart(8, '0'), fileOffset: offset,
+      numberDefinitionAddress: hex(previous.address), numberDefinitionFileOffset: elf.offsetFor(previous.address, 4),
+      numberDefinitionRawWord: previous.word.toString(16).padStart(8, '0'), adjacentNumberValue: previous.value,
+      syscallNameCandidate: syscallNames.get(previous.value), acceptedFdeCoverage, syscallNumberProven: false });
+    svcWindows.push(collectExactWindow(elf, frames, Math.max(section.address, instruction.address - 32),
+      Math.min(end, instruction.address + 36), `init-svc-candidate-${svcCandidates.length}`));
+    if (acceptedFdeCoverage.length === 1) candidateFdeStarts.add(acceptedFdeCoverage[0].start);
+  }
+  const functionEntryTransfers = [], functionEntryWindows = [];
+  for (const instruction of instructions) {
+    if (!['call', 'branch', 'conditional'].includes(instruction.kind)
+      || !candidateFdeStarts.has(instruction.target)) continue;
+    if (functionEntryTransfers.length >= 64) throw new Error('Function-entry transfer observation budget exceeded');
+    const section = sectionsByAddress.get(instruction.address), end = section.address + section.size;
+    const sourceFrames = frames.filter(frame => instruction.address >= frame.start && instruction.address < frame.end);
+    functionEntryTransfers.push({ transferAddress: hex(instruction.address), targetFdeStart: hex(instruction.target),
+      kind: instruction.kind, rawWord: instruction.word.toString(16).padStart(8, '0'),
+      sourceFdeStarts: sourceFrames.map(frame => hex(frame.start)), reachabilityProven: false });
+    functionEntryWindows.push(collectExactWindow(elf, frames, Math.max(section.address, instruction.address - 32),
+      Math.min(end, instruction.address + 36), `mount-candidate-fde-entry-${functionEntryTransfers.length}`));
+  }
+  return { scanInstructions, pltCalls, callWindows, svcSitesScanned, unclassifiedSvcSites, svcCandidates, svcWindows,
+    functionEntryTransfers, functionEntryWindows, callerReachabilityProven: false,
+    coverage: 'Direct mount/namespace PLT transfers, adjacent constant-X8/SVC-0 syscall syntax candidates, and direct transfers to uniquely covering accepted FDE starts only; no argument or reachability proof.',
+    completeCallCoverage: false,
+    mountArgumentsProven: false, preRcOrderingProven: false, patchLocationSelected: false };
 }
 
 const ordinaryFile = info => info.isFile() && !info.isSymbolicLink() && info.nlink === 1
@@ -852,10 +962,13 @@ export async function runHosted() {
       const plt = captureReferencedPlt(elf, helper.decodeAarch64, helper.mapPlt, windows);
       const apexReferences = collectApexReferences(elf, frames);
       apexReferences.referencedPltAndGot = captureReferencedPlt(elf, helper.decodeAarch64, helper.mapPlt,
-        apexReferences.windows);
+        [...apexReferences.windows, ...apexReferences.nonAdjacentWindows]);
+      const mountCallSites = collectMountCallSites(elf, frames, helper.mapPlt);
+      mountCallSites.referencedPltAndGot = captureReferencedPlt(elf, helper.decodeAarch64, helper.mapPlt,
+        mountCallSites.callWindows);
       report.inits[name] = { bytes: bytes.length, sha256: sha256(bytes), entry: hex(elf.entry),
          acceptedFdeCount: frames.length, rejectedFdeRanges: frameReview.rejected,
-         windows, pointers, stringBytes, referencedPltAndGot: plt, apexReferences,
+         windows, pointers, stringBytes, referencedPltAndGot: plt, apexReferences, mountCallSites,
         completeRequestedWindows: windows.every(window => window.completeRequestedWindow),
         functionIdentityProven: false, importedImplementationSemanticsProven: false };
     }

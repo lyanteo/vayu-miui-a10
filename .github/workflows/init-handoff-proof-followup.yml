@@ -25,7 +25,7 @@ jobs:
           node-version: '22'
       - name: Authenticate collector and helper closure; validate plan fields before tests or cache restoration
         env:
-          INIT_HANDOFF_FOLLOWUP_SCRIPT_SHA256: 74864ee624dafd1addef563af33b8b82fdd80d5734dceb9fb4e433cab635a8ca
+          INIT_HANDOFF_FOLLOWUP_SCRIPT_SHA256: 50179c32dea251a958289dbac51c5802d4c4d4065e92fb05eb4e30b669b10ece
         run: node scripts/init-handoff-proof-followup.mjs verify-source
       - name: Run focused follow-up tests
         run: node --test tests/init-handoff-proof-followup.test.mjs
@@ -57,7 +57,7 @@ jobs:
       - name: Collect exact follow-up windows and raw bindings
         id: collect
         env:
-          INIT_HANDOFF_FOLLOWUP_SCRIPT_SHA256: 74864ee624dafd1addef563af33b8b82fdd80d5734dceb9fb4e433cab635a8ca
+          INIT_HANDOFF_FOLLOWUP_SCRIPT_SHA256: 50179c32dea251a958289dbac51c5802d4c4d4065e92fb05eb4e30b669b10ece
         run: node scripts/init-handoff-proof-followup.mjs collect
       - name: Show bounded static scope and unresolved relations
         if: always()
